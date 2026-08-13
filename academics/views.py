@@ -230,11 +230,12 @@ class StudentListView(ListView):
 
 
 @method_decorator(login_required, name='dispatch')
-class StudentCreateView(CreateView):
+class StudentCreateView(SchoolRoleMixin, CreateView):
     model = Student
     form_class = StudentForm
     template_name = 'academics/student_form.html'
     success_url = reverse_lazy('academics:student_list')
+    required_roles = ['headmaster', 'admin', 'secretary']
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -525,11 +526,12 @@ class TeacherAssignmentDeleteView(DeleteView):
 
 # Student Edit/Delete Views
 @method_decorator(login_required, name='dispatch')
-class StudentUpdateView(UpdateView):
+class StudentUpdateView(SchoolRoleMixin, UpdateView):
     model = Student
     form_class = StudentForm
     template_name = 'academics/student_form.html'
     success_url = reverse_lazy('academics:student_list')
+    required_roles = ['headmaster', 'admin', 'secretary']
 
     def get_queryset(self):
         return Student.objects.filter(school=get_default_school())
@@ -554,10 +556,11 @@ class StudentUpdateView(UpdateView):
 
 
 @method_decorator(login_required, name='dispatch')
-class StudentDeleteView(DeleteView):
+class StudentDeleteView(SchoolRoleMixin, DeleteView):
     model = Student
     template_name = 'academics/student_confirm_delete.html'
     success_url = reverse_lazy('academics:student_list')
+    required_roles = ['headmaster', 'admin', 'secretary']
 
     def get_queryset(self):
         return Student.objects.filter(school=get_default_school())
