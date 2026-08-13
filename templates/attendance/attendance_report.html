@@ -1,4 +1,5 @@
 {% extends "base_dashboard.html" %}
+{% load attendance_extras %}
 {% block title %}Attendance Report{% endblock %}
 {% block page_title %}Attendance Report{% endblock %}
 {% block content %}
@@ -43,7 +44,7 @@
 {% if sessions %}
 <div class="card">
   <div class="card-header d-flex justify-content-between align-items-center">
-    <span>Attendance Matrix — {{ sessions|length }} sessions</span>
+    <span>Attendance Matrix — {{ report_scope }} · {{ sessions|length }} sessions</span>
     <div class="dropdown">
       <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
         <i class="bi bi-download me-1"></i>Export
@@ -62,21 +63,46 @@
     <table class="table table-sm table-bordered mb-0" style="font-size:.78rem;">
       <thead>
         <tr>
+          {% if not selected_class %}<th style="min-width:150px;">Class</th>{% endif %}
           <th style="min-width:150px;">Student</th>
-          {% for s in sessions %}<th class="text-center" style="min-width:50px;">{{ s.date|date:"d/m" }}</th>{% endfor %}
+          {% for s in sessions %}
+          <th class="text-center" style="min-width:70px;">
+            {% if not selected_class %}<small class="d-block text-muted">{{ s.class_section }}</small>{% endif %}
+            {{ s.date|date:"d/m" }}
+          </th>
+          {% endfor %}
           <th class="text-center">%</th>
         </tr>
       </thead>
       <tbody>
         {% for student in students %}
         <tr>
+          {% if not selected_class %}<td>{{ student.current_class|default:"-" }}</td>{% endif %}
           <td>{{ student.user.get_full_name }}</td>
           {% for s in sessions %}
           <td class="text-center">
-            <span style="color:#9ca3af;">-</span>
+            {% with student_matrix=matrix|get_item:student.id %}
+              {% with status=student_matrix|get_item:s.id %}
+                {% if status == 'present' %}
+                  <span class="badge bg-success">P</span>
+                {% elif status == 'absent' %}
+                  <span class="badge bg-danger">A</span>
+                {% elif status == 'late' %}
+                  <span class="badge bg-warning text-dark">L</span>
+                {% elif status == 'excused' %}
+                  <span class="badge bg-info text-dark">E</span>
+                {% else %}
+                  <span style="color:#9ca3af;">-</span>
+                {% endif %}
+              {% endwith %}
+            {% endwith %}
           </td>
           {% endfor %}
-          <td class="text-center fw-bold">-</td>
+          <td class="text-center fw-bold">
+            {% with pct=student_percentages|get_item:student.id %}
+              {% if pct is not None %}{{ pct }}%{% else %}-{% endif %}
+            {% endwith %}
+          </td>
         </tr>
         {% endfor %}
       </tbody>
@@ -84,5 +110,7 @@
   </div>
   <div class="card-footer text-muted" style="font-size:.75rem;">P = Present &nbsp; A = Absent &nbsp; L = Late &nbsp; E = Excused</div>
 </div>
+{% else %}
+<div class="alert alert-info">No attendance sessions found for {{ report_scope }} in {{ month }}/{{ year }}.</div>
 {% endif %}
 {% endblock %}

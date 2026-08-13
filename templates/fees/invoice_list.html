@@ -31,6 +31,8 @@
         <label class="form-label small fw-bold text-muted text-uppercase">Status</label>
         <select name="status" id="invoice-status-filter" class="form-select form-select-sm">
           <option value="">All Statuses</option>
+          <option value="unpaid_students" {% if status_filter == 'unpaid_students' %}selected{% endif %}>Unpaid Students</option>
+          <option value="partial_students" {% if status_filter == 'partial_students' %}selected{% endif %}>Partially Paid Students</option>
           <option value="unpaid" {% if status_filter == 'unpaid' %}selected{% endif %}>Unpaid</option>
           <option value="partial" {% if status_filter == 'partial' %}selected{% endif %}>Partial</option>
           <option value="paid" {% if status_filter == 'paid' %}selected{% endif %}>Paid</option>
@@ -63,7 +65,7 @@
               <a href="{% url 'fees:invoice_pdf' inv.pk %}" class="btn btn-xs btn-outline-danger" style="font-size:.72rem;padding:2px 7px;"><i class="bi bi-file-pdf"></i></a>
             </td>
           </tr>
-          {% empty %}<tr><td colspan="9" class="text-center text-muted py-4">No invoices found for {{ billing_period.label }}.</td></tr>
+          {% empty %}<tr><td colspan="10" class="text-center text-muted py-4">No invoices found for {{ billing_period.label }}.</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -100,13 +102,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         }
         
-        if (statusVal) {
+        if (statusVal === 'unpaid_students') {
+            filtered = filtered.filter(inv => inv.status === 'unpaid' || inv.status === 'overdue');
+        } else if (statusVal === 'partial_students') {
+            filtered = filtered.filter(inv => inv.status === 'partial');
+        } else if (statusVal) {
             filtered = filtered.filter(inv => inv.status === statusVal);
         }
 
         // Render the table
         if (!filtered || filtered.length === 0) {
-            tableBody.innerHTML = `<tr><td colspan="9" class="text-center text-muted py-4">No invoices found.</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="10" class="text-center text-muted py-4">No invoices found.</td></tr>`;
             return;
         }
 

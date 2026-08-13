@@ -572,7 +572,7 @@ body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f1f5f9; marg
       <i class="bi bi-house-door"></i> Dashboard
     </a>
 
-    {% if school_role in 'headmaster,teacher,admin' %}
+    {% if school_role in 'headmaster,teacher,admin,secretary,senior' %}
     <div class="nav-section">Academics</div>
     <a href="{% url 'academics:student_list' %}" class="nav-link {% if 'students' in request.path %}active{% endif %}">
       <i class="bi bi-people"></i> Students
@@ -580,7 +580,7 @@ body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f1f5f9; marg
     <a href="{% url 'academics:teacher_list' %}" class="nav-link {% if 'teachers' in request.path %}active{% endif %}">
       <i class="bi bi-person-badge"></i> Teachers
     </a>
-    {% if school_role in 'headmaster,admin,secretary' %}
+    {% if school_role in 'headmaster,admin,secretary,senior' %}
     <a href="{% url 'academics:parent_list' %}" class="nav-link {% if 'parents' in request.path %}active{% endif %}">
       <i class="bi bi-person-heart"></i> Parents
     </a>
@@ -601,7 +601,7 @@ body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f1f5f9; marg
     <a href="{% url 'attendance:home' %}" class="nav-link {% if 'attendance' in request.path and 'report' not in request.path %}active{% endif %}">
       <i class="bi bi-calendar-check"></i> Mark Attendance
     </a>
-    {% if school_role in 'headmaster,admin,secretary' %}
+    {% if school_role in 'headmaster,admin,secretary,senior' %}
     <a href="{% url 'attendance:report' %}" class="nav-link {% if 'report' in request.path %}active{% endif %}">
       <i class="bi bi-bar-chart"></i> Attendance Reports
     </a>

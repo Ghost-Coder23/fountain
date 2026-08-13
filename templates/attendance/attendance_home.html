@@ -25,7 +25,7 @@
           {% endif %}
         {% endif %}{% endfor %}
         {% endwith %}
-        {% if school_role in 'headmaster,teacher' %}
+        {% if school_role in 'headmaster,teacher,admin,secretary,senior' %}
         <a href="{% url 'attendance:mark' cs.id %}" class="btn btn-sm btn-primary w-100 mt-1">Mark Attendance</a>
         {% endif %}
       </div>

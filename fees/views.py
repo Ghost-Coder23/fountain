@@ -279,14 +279,23 @@ def invoice_list(request):
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
     billing_period = get_selected_billing_period(request, school)
     qs = FeeInvoice.objects.filter(school=school).select_related('student__user', 'fee_structure')
-    qs = filter_invoices_for_period(qs, billing_period)
+
+    status_filter = request.GET.get('status')
+    # Student-centric filters should ignore the billing period so users can see
+    # all unpaid / partially-paid / overdue students regardless of month.
+    if status_filter not in ('unpaid_students', 'partial_students', 'overdue'):
+        qs = filter_invoices_for_period(qs, billing_period)
+
     if school_user and school_user.role == 'parent':
         qs = qs.filter(student__parent_email=request.user.email)
 
-    status_filter = request.GET.get('status')
     search = request.GET.get('search')
     if status_filter:
-        if status_filter == 'overdue':
+        if status_filter == 'unpaid_students':
+            qs = qs.filter(status__in=['unpaid', 'overdue'])
+        elif status_filter == 'partial_students':
+            qs = qs.filter(status='partial')
+        elif status_filter == 'overdue':
             qs = qs.filter(status__in=['unpaid', 'partial', 'overdue'], due_date__lt=date.today())
         else:
             qs = qs.filter(status=status_filter)
@@ -356,6 +365,7 @@ def invoice_detail(request, pk):
         'payments': payments,
         'payment_form': payment_form,
         'available_credit': available_credit,
+        'today': date.today(),
     })
 
 
@@ -377,7 +387,11 @@ def record_payment(request, invoice_pk):
             payment.save()
             messages.success(request, f'Payment of {payment.currency} {payment.amount} recorded.')
         else:
-            messages.error(request, f'Form errors: {form.errors}')
+            error_messages = []
+            for field, errors in form.errors.items():
+                for error in errors:
+                    error_messages.append(f"{field}: {error}")
+            messages.error(request, "Payment could not be recorded. " + "; ".join(error_messages))
     return redirect('fees:invoice_detail', pk=invoice_pk)
 
 

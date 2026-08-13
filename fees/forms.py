@@ -96,16 +96,18 @@ class FeePaymentForm(forms.ModelForm):
             'payment_date': forms.DateInput(attrs={'type': 'date'}),
             'notes': forms.Textarea(attrs={'rows': 2}),
         }
-    
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['payment_date'].required = False
+
     def clean_payment_date(self):
         date_obj = self.cleaned_data.get('payment_date')
         if date_obj:
             tz = pytz.timezone('Africa/Harare')
             dt = tz.localize(datetime.combine(date_obj, time(12, 0)))
-            self.instance.payment_date = dt
-        else:
-            self.instance.payment_date = timezone.now()
-        return self.cleaned_data.get('payment_date')
+            return dt
+        return timezone.now()
 
 
 class PaymentConfigForm(forms.ModelForm):

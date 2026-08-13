@@ -8,16 +8,17 @@ FIXED:
 
 import os
 from pathlib import Path
+from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / '.env')
 
 SECRET_KEY = os.environ.get(
     'DJANGO_SECRET_KEY',
     'django-insecure-change-this-in-production-use-env-var'
 )
 
-# DEBUG = os.environ.get('DJANGO_DEBUG', 'True') == 'True'
-DEBUG = False
+DEBUG = os.environ.get('DJANGO_DEBUG', 'True') == 'True'
 
 ADMINS = [
     ('Admin', 'bsoftdgital@gmail.com'),

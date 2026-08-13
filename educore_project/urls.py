@@ -4,6 +4,7 @@ from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 from django.views.generic import TemplateView
+from django.views.generic.base import RedirectView
 from schools import views as school_views
 from django.conf.urls import handler404, handler500, handler403, handler400
 
@@ -35,6 +36,7 @@ urlpatterns = [
     # Platform superadmin
     path('platform/', include('superadmin.urls')),
     # PWA Support
+    path('favicon.ico', RedirectView.as_view(url=settings.STATIC_URL + 'icons/icon-192.png', permanent=True)),
     path('sw.js', school_views.service_worker, name='service_worker'),
     path('manifest.json', school_views.manifest, name='manifest'),
     path('offline/', school_views.offline_view, name='offline'),

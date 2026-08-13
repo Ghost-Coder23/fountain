@@ -181,6 +181,8 @@ def headmaster_admin_dashboard(request, school, membership):
     unpaid_invoices = invoices_for_period.filter(status='unpaid').count()
     partial_invoices = invoices_for_period.filter(status='partial').count()
     overdue_invoices = invoices_for_period.filter(status__in=['unpaid','partial', 'overdue'], due_date__lt=today).count()
+    unpaid_students = invoices_for_period.filter(status__in=['unpaid', 'overdue']).values('student').distinct().count()
+    partial_students = invoices_for_period.filter(status='partial').values('student').distinct().count()
     recent_invoices = invoices_for_period.select_related(
         'student__user'
     ).order_by('-created_at')[:8]
@@ -442,6 +444,8 @@ def headmaster_admin_dashboard(request, school, membership):
         'unpaid_invoices': unpaid_invoices,
         'partial_invoices': partial_invoices,
         'overdue_invoices': overdue_invoices,
+        'unpaid_students': unpaid_students,
+        'partial_students': partial_students,
         'recent_invoices': recent_invoices,
         'recent_payments': recent_payments,
         'pending_payments_count': pending_payments_count,
@@ -515,6 +519,8 @@ def secretary_dashboard(request, school, membership):
     unpaid_invoices = invoices_for_period.filter(status='unpaid').count()
     partial_invoices = invoices_for_period.filter(status='partial').count()
     overdue_invoices = invoices_for_period.filter(status__in=['unpaid','partial', 'overdue'], due_date__lt=today).count()
+    unpaid_students = invoices_for_period.filter(status__in=['unpaid', 'overdue']).values('student').distinct().count()
+    partial_students = invoices_for_period.filter(status='partial').values('student').distinct().count()
 
     # At-risk students (attendance < 80% this month)
     month_start = today.replace(day=1)
@@ -668,6 +674,8 @@ def secretary_dashboard(request, school, membership):
         'unpaid_invoices': unpaid_invoices,
         'partial_invoices': partial_invoices,
         'overdue_invoices': overdue_invoices,
+        'unpaid_students': unpaid_students,
+        'partial_students': partial_students,
         'classes_marked_today_admin': classes_marked_today,
         'classes_not_marked': classes_unmarked_today,
         'classes_data': classes_data,

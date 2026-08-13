@@ -124,13 +124,15 @@ def filter_invoices_for_period(invoices, period):
         term = period.get('term')
         if term:
             return invoices.filter(term=term)
-        return invoices.none()
+        # No current term configured — fall back to all invoices instead of returning nothing
+        return invoices.all()
     if period['scope'] == 'year':
         ay = period.get('academic_year')
         if ay:
             # invoices within academic year range
             return invoices.filter(billing_period_start__gte=ay.start_date, billing_period_start__lte=ay.end_date)
-        return invoices.none()
+        # No current academic year configured — fall back to all invoices instead of returning nothing
+        return invoices.all()
     return invoices.filter(billing_year=period['year'], billing_month=period['month'])
 
 

@@ -25,7 +25,7 @@
 
   <div class="row g-3 mb-3">
     <div class="col-md-3">
-      <a href="{% url 'fees:invoice_list' %}?{{ period_query }}&status=unpaid" class="text-decoration-none">
+      <a href="{% url 'fees:invoice_list' %}?{{ period_query }}&status=unpaid_students" class="text-decoration-none">
         <div class="card p-3">
           <div class="fw-semibold small text-muted">Unpaid Students</div>
           <div class="h2 mt-1">{{ unpaid_students }}</div>
@@ -33,7 +33,7 @@
       </a>
     </div>
     <div class="col-md-3">
-      <a href="{% url 'fees:invoice_list' %}?{{ period_query }}&status=partial" class="text-decoration-none">
+      <a href="{% url 'fees:invoice_list' %}?{{ period_query }}&status=partial_students" class="text-decoration-none">
         <div class="card p-3">
           <div class="fw-semibold small text-muted">Partially Paid</div>
           <div class="h2 mt-1">{{ partial_students }}</div>
@@ -53,6 +53,18 @@
         <div class="fw-semibold small text-muted">Recent Payments</div>
         <div class="h5 mt-1">{{ recent_payments|length }}</div>
       </div>
+    </div>
+  </div>
+
+  <div class="card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <span><i class="bi bi-calendar-check me-2"></i>Attendance Operations</span>
+      <a href="{% url 'attendance:report' %}" class="btn btn-sm btn-outline-primary">Open Report</a>
+    </div>
+    <div class="card-body">
+      <a href="{% url 'attendance:home' %}" class="btn btn-primary">
+        <i class="bi bi-check2-square me-1"></i>Mark School Attendance
+      </a>
     </div>
   </div>
 
