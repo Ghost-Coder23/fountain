@@ -9,17 +9,17 @@
 </button>
 </div>
 <div class="card">
-<div class="table-responsive"><table class="table table-hover mb-0">
+<div class="table-responsive"><table class="table table-hover mb-0 table-mobile-cards">
 <thead class="table-light"><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
 <tbody>
 {% for u in users %}
 <tr>
-<td>{{ u.user.get_full_name|default:u.user.username }}</td>
-<td>{{ u.user.email }}</td>
-<td><span class="badge badge-role-{{ u.role }}">{{ u.get_role_display }}</span></td>
-<td>{% if u.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-secondary">Inactive</span>{% endif %}</td>
-<td>
-  <div class="btn-group btn-group-sm">
+<td data-label="Name">{{ u.user.get_full_name|default:u.user.username }}</td>
+<td data-label="Email">{{ u.user.email }}</td>
+<td data-label="Role"><span class="badge badge-role-{{ u.role }}">{{ u.get_role_display }}</span></td>
+<td data-label="Status">{% if u.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-secondary">Inactive</span>{% endif %}</td>
+<td data-label="Actions">
+  <div class="btn-group btn-group-sm btn-group-mobile">
     <a href="/school/user/{{ u.pk }}/edit/" class="btn btn-outline-primary" title="Edit">
       <i class="bi bi-pencil"></i>
     </a>

@@ -2,7 +2,31 @@
 Notifications utility functions
 SMS is stubbed - integrate Africa's Talking / any provider later by replacing send_sms()
 """
-from .models import Notification, SMSLog
+from .models import Notification, SMSLog, Activity
+from schools.models import SchoolUser
+
+
+def log_activity(school, actor, verb, target_type='', target_id='', description=''):
+    """Create an activity log entry for audit trail."""
+    from django.contrib.auth.models import User
+    if isinstance(actor, str):
+        try:
+            actor = SchoolUser.objects.get(user__username=actor, school=school)
+        except SchoolUser.DoesNotExist:
+            return
+    elif isinstance(actor, User):
+        try:
+            actor = SchoolUser.objects.get(user=actor, school=school)
+        except SchoolUser.DoesNotExist:
+            return
+    Activity.objects.create(
+        school=school,
+        actor=actor,
+        verb=verb,
+        target_type=target_type,
+        target_id=str(target_id) if target_id else '',
+        description=description,
+    )
 
 
 def send_sms(school, phone, name, message):

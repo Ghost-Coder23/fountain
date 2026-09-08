@@ -670,14 +670,14 @@
       <div class="card dashboard-card">
         <div class="card-header"><i class="bi bi-building me-2"></i>Students Per Class</div>
         <div class="card-body p-0">
-          <table class="table soft-table table-hover mb-0">
+          <table class="table soft-table table-hover mb-0 table-mobile-cards">
             <thead><tr><th>Class</th><th>Students</th><th></th></tr></thead>
             <tbody>
               {% for cd in classes_data %}
               <tr>
-                <td>{{ cd.class }}</td>
-                <td>{{ cd.count }}</td>
-                <td><a href="{% url 'academics:student_list' %}?class={{ cd.class.id }}" class="btn btn-sm btn-outline-secondary py-0 px-2">View</a></td>
+                <td data-label="Class">{{ cd.class }}</td>
+                <td data-label="Students">{{ cd.count }}</td>
+                <td data-label="Action"><a href="{% url 'academics:student_list' %}?class={{ cd.class.id }}" class="btn btn-sm btn-outline-secondary py-0 px-2">View</a></td>
               </tr>
               {% empty %}
               <tr><td colspan="3" class="text-muted text-center py-3">No classes set up yet.</td></tr>
@@ -694,16 +694,16 @@
           <a href="{% url 'fees:invoice_list' %}?{{ period_query }}" class="btn btn-sm btn-outline-primary py-0 px-2">All</a>
         </div>
         <div class="card-body p-0">
-          <table class="table soft-table table-hover mb-0">
+          <table class="table soft-table table-hover mb-0 table-mobile-cards">
             <thead><tr><th>Student</th>{% if role != 'secretary' %}<th>Amount</th>{% endif %}<th>Status</th></tr></thead>
             <tbody>
               {% for inv in recent_invoices %}
               <tr>
-                <td><a href="{% url 'fees:invoice_detail' inv.pk %}">{{ inv.student.user.get_full_name }}</a></td>
+                <td data-label="Student"><a href="{% url 'fees:invoice_detail' inv.pk %}">{{ inv.student.user.get_full_name }}</a></td>
                 {% if role != 'secretary' %}
-                <td><span class="money-amount">{{ inv.currency }} {{ inv.amount }}</span></td>
+                <td data-label="Amount"><span class="money-amount">{{ inv.currency }} {{ inv.amount }}</span></td>
                 {% endif %}
-                <td><span class="badge {% if inv.status == 'paid' %}bg-success{% elif inv.status == 'partial' %}bg-warning text-dark{% elif inv.status == 'unpaid' or inv.status == 'overdue' %}bg-danger{% else %}bg-secondary{% endif %}">{{ inv.get_status_display }}</span></td>
+                <td data-label="Status"><span class="badge {% if inv.status == 'paid' %}bg-success{% elif inv.status == 'partial' %}bg-warning text-dark{% elif inv.status == 'unpaid' or inv.status == 'overdue' %}bg-danger{% else %}bg-secondary{% endif %}">{{ inv.get_status_display }}</span></td>
               </tr>
               {% empty %}
               <tr><td colspan="{% if role == 'secretary' %}2{% else %}3{% endif %}" class="text-muted text-center py-3">No invoices yet.</td></tr>
@@ -720,16 +720,16 @@
           <a href="{% url 'fees:home' %}?{{ period_query }}" class="btn btn-sm btn-outline-primary py-0 px-2">All</a>
         </div>
         <div class="card-body p-0">
-          <table class="table soft-table table-hover mb-0">
+          <table class="table soft-table table-hover mb-0 table-mobile-cards">
             <thead><tr><th>Student</th>{% if role != 'secretary' %}<th>Amount</th>{% endif %}<th>Method</th></tr></thead>
             <tbody>
               {% for pay in recent_payments %}
               <tr>
-                <td><a href="{% url 'fees:invoice_detail' pay.invoice.pk %}">{{ pay.invoice.student.user.get_full_name }}</a></td>
+                <td data-label="Student"><a href="{% url 'fees:invoice_detail' pay.invoice.pk %}">{{ pay.invoice.student.user.get_full_name }}</a></td>
                 {% if role != 'secretary' %}
-                <td><span class="money-amount">{{ pay.currency }} {{ pay.amount }}</span></td>
+                <td data-label="Amount"><span class="money-amount">{{ pay.currency }} {{ pay.amount }}</span></td>
                 {% endif %}
-                <td><span class="badge {% if pay.status == 'confirmed' %}bg-success{% elif pay.status == 'pending' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ pay.get_method_display }}</span></td>
+                <td data-label="Method"><span class="badge {% if pay.status == 'confirmed' %}bg-success{% elif pay.status == 'pending' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ pay.get_method_display }}</span></td>
               </tr>
               {% empty %}
               <tr><td colspan="{% if role == 'secretary' %}2{% else %}3{% endif %}" class="text-muted text-center py-3">No payments yet.</td></tr>

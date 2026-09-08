@@ -15,27 +15,27 @@
       </div>
       <div class="card-body p-0">
         <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
+          <table class="table table-hover align-middle mb-0 table-mobile-cards">
             <thead class="table-light"><tr><th class="ps-4">Name</th><th>Class Level</th><th>Amount</th><th>Billing Cycle</th><th>Term/Month</th><th>Year</th><th class="pe-4 text-end">Mandatory</th><th class="pe-4 text-end">Actions</th></tr></thead>
             <tbody>
               {% for s in structures %}
               <tr>
-                <td class="ps-4 fw-bold text-primary">{{ s.name }}</td>
-                <td><span class="badge bg-light text-dark">{{ s.class_level|default:"All Classes" }}</span></td>
-                <td><strong>{{ s.currency }} {{ s.amount }}</strong></td>
-                <td><span class="badge bg-primary-subtle text-primary">{{ s.get_billing_cycle_display }}</span></td>
-                <td><small class="text-muted">
+                <td class="ps-4 fw-bold text-primary" data-label="Name">{{ s.name }}</td>
+                <td data-label="Class Level"><span class="badge bg-light text-dark">{{ s.class_level|default:"All Classes" }}</span></td>
+                <td data-label="Amount"><strong>{{ s.currency }} {{ s.amount }}</strong></td>
+                <td data-label="Billing Cycle"><span class="badge bg-primary-subtle text-primary">{{ s.get_billing_cycle_display }}</span></td>
+                <td data-label="Term/Month"><small class="text-muted">
                     {% if s.billing_cycle == 'monthly' %}
                         {{ s.get_month_display|default:"All Months" }}
                     {% else %}
                         {{ s.term|default:"Yearly" }}
                     {% endif %}
                 </small></td>
-                <td><small class="text-muted">{{ s.academic_year }}</small></td>
-                <td class="pe-4 text-end">
+                <td data-label="Year"><small class="text-muted">{{ s.academic_year }}</small></td>
+                <td class="pe-4 text-end" data-label="Mandatory">
                   {% if s.is_mandatory %}<span class="badge bg-success-subtle text-success rounded-pill">Yes</span>{% else %}<span class="badge bg-secondary-subtle text-secondary rounded-pill">No</span>{% endif %}
                 </td>
-                <td class="pe-4 text-end">
+                <td class="pe-4 text-end" data-label="Actions">
                   <a href="{% url 'fees:structure_edit' s.pk %}" class="btn btn-sm btn-outline-primary py-0 px-2">Edit</a>
                   <form method="post" action="{% url 'fees:structure_delete' s.pk %}" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this fee structure?');">
                     {% csrf_token %}

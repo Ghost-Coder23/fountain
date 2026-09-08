@@ -11,7 +11,7 @@
 <div class="card">
   <div class="card-body p-0">
     <div class="table-responsive">
-      <table class="table table-hover mb-0">
+      <table class="table table-hover mb-0 table-mobile-cards">
         <thead class="table-light">
           <tr>
             <th>Name</th>
@@ -23,14 +23,14 @@
         <tbody>
           {% for parent in parents %}
           <tr>
-            <td>
+            <td data-label="Name">
               <div>
                 <strong>{{ parent.user.get_full_name }}</strong>
                 <div class="small text-muted">@{{ parent.user.username }}</div>
               </div>
             </td>
-            <td>{{ parent.user.email }}</td>
-            <td>
+            <td data-label="Email">{{ parent.user.email }}</td>
+            <td data-label="Children">
               {% for link in parent.child_links.all %}
                 <span class="badge bg-light text-dark mb-1">
                   <i class="bi bi-person me-1"></i>{{ link.student.user.get_full_name }}
@@ -39,7 +39,7 @@
                 <span class="text-muted small">No children linked</span>
               {% endfor %}
             </td>
-            <td>
+            <td data-label="Actions">
               <div class="btn-group btn-group-sm">
                 {% if request.user != parent.user %}
                 <a href="{% url 'messaging:start' parent.user.id %}" class="btn btn-outline-info">

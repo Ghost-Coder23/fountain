@@ -59,7 +59,7 @@
 
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-hover mb-0">
+        <table class="table table-hover mb-0 table-mobile-cards">
             <thead class="table-light">
                 <tr>
                     <th>Student</th>
@@ -73,7 +73,7 @@
             <tbody id="student-table-body">
                 {% for student in students %}
                 <tr>
-                    <td>
+                    <td data-label="Student">
                         <div class="d-flex align-items-center gap-2">
                             <div style="width:32px;height:32px;border-radius:50%;background:#e0e7ff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:0.75rem;color:#4338ca;">
                                 {{ student.user.first_name|first|upper }}{{ student.user.last_name|first|upper }}
@@ -84,15 +84,17 @@
                             </div>
                         </div>
                     </td>
-                    <td><code>{{ student.admission_number }}</code></td>
-                    <td>{{ student.current_class|default:'—' }}</td>
-                    <td>{{ student.get_gender_display }}</td>
-                    <td class="small text-muted">{{ student.parent_name }}<br>{{ student.parent_phone }}</td>
-                    <td>
-                        <a href="{% url 'academics:student_detail' student.pk %}" class="btn btn-xs btn-sm btn-outline-primary">View</a>
-                        <a href="{% url 'academics:student_edit' student.pk %}" class="btn btn-xs btn-sm btn-outline-warning">Edit</a>
-                        <a href="{% url 'academics:student_delete' student.pk %}" class="btn btn-xs btn-sm btn-outline-danger">Delete</a>
-                        <a href="{% url 'results:student_results' student.pk %}" class="btn btn-xs btn-sm btn-outline-secondary">Results</a>
+                    <td data-label="Admission"><code>{{ student.admission_number }}</code></td>
+                    <td data-label="Class">{{ student.current_class|default:'—' }}</td>
+                    <td data-label="Gender">{{ student.get_gender_display }}</td>
+                    <td data-label="Parent Contact" class="small text-muted">{{ student.parent_name }}<br>{{ student.parent_phone }}</td>
+                    <td data-label="Actions">
+                        <div class="btn-group-mobile">
+                            <a href="{% url 'academics:student_detail' student.pk %}" class="btn btn-xs btn-sm btn-outline-primary">View</a>
+                            <a href="{% url 'academics:student_edit' student.pk %}" class="btn btn-xs btn-sm btn-outline-warning">Edit</a>
+                            {% if school_role != 'secretary' %}<a href="{% url 'academics:student_delete' student.pk %}" class="btn btn-xs btn-sm btn-outline-danger">Delete</a>{% endif %}
+                            <a href="{% url 'results:student_results' student.pk %}" class="btn btn-xs btn-sm btn-outline-secondary">Results</a>
+                        </div>
                     </td>
                 </tr>
                 {% empty %}

@@ -81,7 +81,7 @@
             <div class="card-body p-0">
                 {% if recent_results %}
                 <div class="table-responsive">
-                <table class="table table-hover mb-0">
+                <table class="table table-hover mb-0 table-mobile-cards">
                     <thead class="table-light">
                         <tr>
                             <th>Student</th>
@@ -93,10 +93,10 @@
                     <tbody>
                         {% for summary in recent_results %}
                         <tr>
-                            <td>{{ summary.student.user.get_full_name }}</td>
-                            <td>{{ summary.term.name }}</td>
-                            <td>{{ summary.average|floatformat:1 }}%</td>
-                            <td>{% if summary.class_position %}#{{ summary.class_position }}{% else %}-{% endif %}</td>
+                            <td data-label="Student">{{ summary.student.user.get_full_name }}</td>
+                            <td data-label="Term">{{ summary.term.name }}</td>
+                            <td data-label="Average">{{ summary.average|floatformat:1 }}%</td>
+                            <td data-label="Position">{% if summary.class_position %}#{{ summary.class_position }}{% else %}-{% endif %}</td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -113,7 +113,7 @@
         <div class="card mb-3">
             <div class="card-header">Manage Entities</div>
             <div class="card-body p-0">
-                <table class="table table-hover mb-0">
+                <table class="table table-hover mb-0 table-mobile-cards">
                     <thead class="table-light">
                         <tr>
                             <th>Type</th>
@@ -124,9 +124,9 @@
                     <tbody>
                         {% for teacher in teachers %}
                         <tr>
-                            <td>Teacher</td>
-                            <td>{{ teacher.user.get_full_name }}</td>
-                            <td>
+                            <td data-label="Type">Teacher</td>
+                            <td data-label="Name">{{ teacher.user.get_full_name }}</td>
+                            <td data-label="Actions">
                                 <a href="{% url 'academics:teacher_edit' teacher.pk %}" class="btn btn-xs btn-outline-primary">Edit</a>
                                 <a href="{% url 'academics:teacher_delete' teacher.pk %}" class="btn btn-xs btn-outline-danger" onclick="return confirm('Delete this teacher?');">Delete</a>
                             </td>
@@ -134,9 +134,9 @@
                         {% endfor %}
                         {% for student in students %}
                         <tr>
-                            <td>Student</td>
-                            <td>{{ student.user.get_full_name }}</td>
-                            <td>
+                            <td data-label="Type">Student</td>
+                            <td data-label="Name">{{ student.user.get_full_name }}</td>
+                            <td data-label="Actions">
                                 <a href="{% url 'academics:student_edit' student.pk %}" class="btn btn-xs btn-outline-primary">Edit</a>
                                 <a href="{% url 'academics:student_delete' student.pk %}" class="btn btn-xs btn-outline-danger" onclick="return confirm('Delete this student?');">Delete</a>
                             </td>
@@ -144,9 +144,9 @@
                         {% endfor %}
                         {% for subject in subjects %}
                         <tr>
-                            <td>Subject</td>
-                            <td>{{ subject.name }}</td>
-                            <td>
+                            <td data-label="Type">Subject</td>
+                            <td data-label="Name">{{ subject.name }}</td>
+                            <td data-label="Actions">
                                 <a href="{% url 'academics:subject_edit' subject.pk %}" class="btn btn-xs btn-outline-primary">Edit</a>
                                 <a href="{% url 'academics:subject_delete' subject.pk %}" class="btn btn-xs btn-outline-danger" onclick="return confirm('Delete this subject?');">Delete</a>
                             </td>
@@ -154,9 +154,9 @@
                         {% endfor %}
                         {% for class_section in class_sections %}
                         <tr>
-                            <td>Class</td>
-                            <td>{{ class_section }}</td>
-                            <td>
+                            <td data-label="Type">Class</td>
+                            <td data-label="Name">{{ class_section }}</td>
+                            <td data-label="Actions">
                                 <a href="{% url 'academics:class_section_edit' class_section.pk %}" class="btn btn-xs btn-outline-primary">Edit</a>
                                 <a href="{% url 'academics:class_section_delete' class_section.pk %}" class="btn btn-xs btn-outline-danger" onclick="return confirm('Delete this class?');">Delete</a>
                             </td>

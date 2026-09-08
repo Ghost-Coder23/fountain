@@ -5,6 +5,7 @@ Fees views - Fee structures, invoices, payments
 """
 import uuid
 from datetime import date
+from notifications.utils import log_activity
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.contrib.auth.decorators import login_required
@@ -116,6 +117,7 @@ def expense_list(request):
                 cat.school = school
                 cat.save()
                 messages.success(request, 'Expense category added.')
+                log_activity(school, request.user, 'created expense category', 'ExpenseCategory', cat.pk, f"Created expense category {cat.name}")
                 return redirect('fees:expense_list')
         elif 'add_expense' in request.POST:
             exp_form = ExpenseForm(school=school, data=request.POST)
@@ -125,6 +127,7 @@ def expense_list(request):
                 exp.recorded_by = SchoolUser.objects.filter(user=request.user, school=school).first()
                 exp.save()
                 messages.success(request, 'Expense recorded.')
+                log_activity(school, request.user, 'recorded expense', 'Expense', exp.pk, f"Recorded expense {exp.currency} {exp.amount} for {exp.category.name}")
                 return redirect('fees:expense_list')
                 
     context = {
@@ -223,6 +226,7 @@ def quick_payment(request):
                     )
 
                 messages.success(request, f'Payment of {currency} {amount} recorded for {student.user.get_full_name()}.')
+                log_activity(school, request.user, 'recorded quick payment', 'FeePayment', payment.pk, f"Recorded quick payment of {currency} {amount} for {student.user.get_full_name()}")
                 return redirect('fees:invoice_detail', pk=invoice.pk)
             except Exception as e:
                 messages.error(request, f'Error recording payment: {str(e)}')
@@ -242,6 +246,7 @@ def fee_structure_list(request):
             fs.school = school
             fs.save()
             messages.success(request, 'Fee structure created.')
+            log_activity(school, request.user, 'created fee structure', 'FeeStructure', fs.pk, f"Created fee structure {fs.name}")
             return redirect('fees:structure_list')
     return render(request, 'fees/fee_structure_list.html', {'structures': structures, 'form': form})
 
@@ -256,6 +261,7 @@ def fee_structure_edit(request, pk):
         if form.is_valid():
             form.save()
             messages.success(request, 'Fee structure updated.')
+            log_activity(school, request.user, 'updated fee structure', 'FeeStructure', structure.pk, f"Updated fee structure {structure.name}")
             return redirect('fees:structure_list')
     else:
         form = FeeStructureForm(school=school, instance=structure)
@@ -268,8 +274,10 @@ def fee_structure_delete(request, pk):
     school = get_default_school()
     structure = get_object_or_404(FeeStructure, pk=pk, school=school)
     if request.method == 'POST':
+        structure_name = structure.name
         structure.delete()
         messages.success(request, 'Fee structure deleted.')
+        log_activity(school, request.user, 'deleted fee structure', 'FeeStructure', structure.pk, f"Deleted fee structure {structure_name}")
     return redirect('fees:structure_list')
 
 
@@ -344,6 +352,7 @@ def create_invoice(request):
             except Exception:
                 pass
             messages.success(request, f'Invoice #{invoice.invoice_number} created.')
+            log_activity(school, request.user, 'created invoice', 'FeeInvoice', invoice.pk, f"Created invoice #{invoice.invoice_number} for {invoice.student.user.get_full_name()}")
             return redirect('fees:invoice_detail', pk=invoice.pk)
     return render(request, 'fees/invoice_form.html', {'form': form, 'title': 'Create Invoice', 'billing_period': billing_period})
 
@@ -386,6 +395,7 @@ def record_payment(request, invoice_pk):
             payment.status = 'confirmed'
             payment.save()
             messages.success(request, f'Payment of {payment.currency} {payment.amount} recorded.')
+            log_activity(school, request.user, 'recorded payment', 'FeePayment', payment.pk, f"Recorded payment of {payment.currency} {payment.amount} for invoice #{payment.invoice.invoice_number}")
         else:
             error_messages = []
             for field, errors in form.errors.items():
@@ -704,6 +714,7 @@ def void_and_replace_invoice(request, pk):
     reason = request.POST.get('reason', '').strip()
     try:
         new_inv = inv.void_and_replace(school_user, reason=reason)
+        log_activity(school, request.user, 'voided invoice', 'FeeInvoice', inv.pk, f"Voided invoice #{inv.invoice_number} and created replacement #{new_inv.invoice_number}")
         return JsonResponse({'ok': True, 'new_invoice_id': new_inv.pk, 'new_invoice_number': new_inv.invoice_number})
     except Exception as e:
         return JsonResponse({'ok': False, 'error': str(e)}, status=500)

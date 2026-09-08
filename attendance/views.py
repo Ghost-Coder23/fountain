@@ -16,6 +16,7 @@ from .forms import AttendanceSessionForm
 from academics.models import ClassSection, Student
 from schools.models import SchoolUser
 from core.utils import export_to_excel, export_to_csv, get_default_school
+from notifications.utils import log_activity
 
 
 
@@ -128,6 +129,7 @@ def mark_attendance(request, class_id):
             )
 
         messages.success(request, f'Attendance saved for {class_section} on {selected_date}.')
+        log_activity(school, request.user, 'marked attendance', 'AttendanceSession', session.pk, f"Marked attendance for {class_section} on {selected_date}")
         return redirect('attendance:home')
 
     student_records = []

@@ -75,6 +75,7 @@ def create_announcement(request):
             is_active=True,
         )
         create_announcement_notifications(ann)
+        log_activity(school, request.user, 'created announcement', 'Announcement', ann.pk, f"Created announcement '{ann.title}' for {ann.audience}")
         from django.contrib import messages
         messages.success(request, 'Announcement created and sent to all relevant users.')
         return redirect('notifications:announcements')
@@ -107,6 +108,26 @@ def activity_feed(request):
             'created_at': a.created_at.isoformat(),
         })
     return JsonResponse(data, safe=False)
+
+
+@login_required
+def audit_log(request):
+    school = get_default_school()
+    school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
+    if not school_user or school_user.role not in ('headmaster', 'admin'):
+        messages.error(request, "You do not have permission to view the audit log.")
+        return redirect('dashboard')
+
+    # Recent activities
+    activities = Activity.objects.filter(school=school).select_related('actor__user').order_by('-created_at')[:200]
+
+    # Users with last login info
+    users = SchoolUser.objects.filter(school=school).select_related('user').order_by('-user__last_login')
+
+    return render(request, 'notifications/audit_log.html', {
+        'activities': activities,
+        'users': users,
+    })
 
 
 @login_required

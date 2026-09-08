@@ -16,6 +16,7 @@ from core.utils import SchoolRoleMixin, send_welcome_email, export_to_excel, exp
 from .models import AcademicYear, ClassLevel, Subject, ClassSection, Student, TeacherSubjectAssignment
 from .forms import AcademicYearForm, ClassLevelForm, SubjectForm, ClassSectionForm, StudentForm, TeacherForm, TeacherAssignmentForm
 from schools.models import SchoolUser
+from notifications.utils import log_activity
 
 
 # Academic Year Views
@@ -235,7 +236,7 @@ class StudentCreateView(SchoolRoleMixin, CreateView):
     form_class = StudentForm
     template_name = 'academics/student_form.html'
     success_url = reverse_lazy('academics:student_list')
-    required_roles = ['headmaster', 'admin', 'secretary']
+    required_roles = ['headmaster', 'admin']
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -325,7 +326,9 @@ class StudentCreateView(SchoolRoleMixin, CreateView):
                 'password': password
             }
             
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        log_activity(get_default_school(), self.request.user, 'created student', 'Student', self.object.pk, f"Created student {user.get_full_name()}")
+        return response
 
 
 @method_decorator(login_required, name='dispatch')
@@ -397,7 +400,7 @@ class TeacherCreateView(SchoolRoleMixin, CreateView):
     form_class = TeacherForm
     template_name = 'academics/teacher_form.html'
     success_url = reverse_lazy('academics:teacher_list')
-    required_roles = ['headmaster', 'admin', 'secretary']
+    required_roles = ['headmaster', 'admin']
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -455,7 +458,9 @@ class TeacherCreateView(SchoolRoleMixin, CreateView):
                 )
         
         messages.success(self.request, f'Teacher {user.get_full_name()} created and notified!')
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        log_activity(get_default_school(), self.request.user, 'created teacher', 'SchoolUser', self.object.pk, f"Created teacher {user.get_full_name()}")
+        return response
 
 
 # Teacher Assignment Views
@@ -477,7 +482,7 @@ class TeacherAssignmentCreateView(SchoolRoleMixin, CreateView):
     form_class = TeacherAssignmentForm
     template_name = 'academics/teacher_assignment_form.html'
     success_url = reverse_lazy('academics:teacher_assignment_list')
-    required_roles = ['headmaster', 'admin', 'secretary']
+    required_roles = ['headmaster', 'admin']
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -531,7 +536,7 @@ class StudentUpdateView(SchoolRoleMixin, UpdateView):
     form_class = StudentForm
     template_name = 'academics/student_form.html'
     success_url = reverse_lazy('academics:student_list')
-    required_roles = ['headmaster', 'admin', 'secretary']
+    required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
         return Student.objects.filter(school=get_default_school())
@@ -552,7 +557,9 @@ class StudentUpdateView(SchoolRoleMixin, UpdateView):
             user.email = form.cleaned_data['email']
         user.save()
         messages.success(self.request, 'Student updated successfully!')
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        log_activity(get_default_school(), self.request.user, 'updated student', 'Student', self.object.pk, f"Updated student {user.get_full_name()}")
+        return response
 
 
 @method_decorator(login_required, name='dispatch')
@@ -560,14 +567,17 @@ class StudentDeleteView(SchoolRoleMixin, DeleteView):
     model = Student
     template_name = 'academics/student_confirm_delete.html'
     success_url = reverse_lazy('academics:student_list')
-    required_roles = ['headmaster', 'admin', 'secretary']
+    required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
         return Student.objects.filter(school=get_default_school())
 
     def delete(self, request, *args, **kwargs):
+        student = self.get_object()
         messages.success(request, 'Student deleted successfully!')
-        return super().delete(request, *args, **kwargs)
+        response = super().delete(request, *args, **kwargs)
+        log_activity(get_default_school(), request.user, 'deleted student', 'Student', student.pk, f"Deleted student {student.user.get_full_name()}")
+        return response
 
 
 # Subject Edit/Delete Views
@@ -643,7 +653,9 @@ class TeacherUpdateView(UpdateView):
 
     def form_valid(self, form):
         messages.success(self.request, 'Teacher updated successfully!')
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        log_activity(get_default_school(), self.request.user, 'updated teacher', 'SchoolUser', self.object.pk, f"Updated teacher {self.object.user.get_full_name()}")
+        return response
 
 
 @method_decorator(login_required, name='dispatch')
@@ -656,8 +668,11 @@ class TeacherDeleteView(DeleteView):
         return SchoolUser.objects.filter(school=get_default_school(), role='teacher')
 
     def delete(self, request, *args, **kwargs):
+        teacher = self.get_object()
         messages.success(request, 'Teacher deleted successfully!')
-        return super().delete(request, *args, **kwargs)
+        response = super().delete(request, *args, **kwargs)
+        log_activity(get_default_school(), request.user, 'deleted teacher', 'SchoolUser', teacher.pk, f"Deleted teacher {teacher.user.get_full_name()}")
+        return response
 
 
 # Export Views

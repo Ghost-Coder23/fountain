@@ -102,22 +102,22 @@
       </div>
       <div class="card-body p-0">
         <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
+          <table class="table table-hover align-middle mb-0 table-mobile-cards">
             <thead class="table-light"><tr><th class="ps-4">Student</th><th>Amount</th><th>Status</th><th class="pe-4 text-end">Action</th></tr></thead>
             <tbody>
               {% for inv in recent_invoices %}
               <tr>
-                <td class="ps-4">
+                <td class="ps-4" data-label="Student">
                   <div class="fw-bold">{{ inv.student.user.get_full_name }}</div>
                   <small class="text-muted">#{{ inv.invoice_number }}</small>
                 </td>
                 {% if not is_secretary %}
-                <td><span class="money-amount">{{ inv.currency }} {{ inv.amount }}</span></td>
+                <td data-label="Amount"><span class="money-amount">{{ inv.currency }} {{ inv.amount }}</span></td>
                 {% else %}
-                <td><span class="text-muted">---</span></td>
+                <td data-label="Amount"><span class="text-muted">---</span></td>
                 {% endif %}
-                <td><span class="badge rounded-pill {% if inv.status == 'paid' %}bg-success{% elif inv.status == 'partial' %}bg-warning text-dark{% elif inv.status == 'unpaid' or inv.status == 'overdue' %}bg-danger{% else %}bg-secondary{% endif %}">{{ inv.get_status_display }}</span></td>
-                <td class="pe-4 text-end"><a href="{% url 'fees:invoice_detail' inv.pk %}" class="btn btn-sm btn-light">View</a></td>
+                <td data-label="Status"><span class="badge rounded-pill {% if inv.status == 'paid' %}bg-success{% elif inv.status == 'partial' %}bg-warning text-dark{% elif inv.status == 'unpaid' or inv.status == 'overdue' %}bg-danger{% else %}bg-secondary{% endif %}">{{ inv.get_status_display }}</span></td>
+                <td data-label="Action" class="pe-4 text-end"><a href="{% url 'fees:invoice_detail' inv.pk %}" class="btn btn-sm btn-light">View</a></td>
               </tr>
               {% empty %}<tr><td colspan="4" class="text-center text-muted py-4">No invoices yet.</td></tr>
               {% endfor %}
@@ -134,19 +134,19 @@
       </div>
       <div class="card-body p-0">
         <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
+          <table class="table table-hover align-middle mb-0 table-mobile-cards">
             <thead class="table-light"><tr><th class="ps-4">Title</th><th>Category</th><th>Amount</th><th class="pe-4 text-end">Date</th></tr></thead>
             <tbody>
               {% for exp in recent_expenses %}
               <tr>
-                <td class="ps-4 fw-bold">{{ exp.title }}</td>
-                <td><span class="badge bg-light text-dark">{{ exp.category.name }}</span></td>
+                <td class="ps-4 fw-bold" data-label="Title">{{ exp.title }}</td>
+                <td data-label="Category"><span class="badge bg-light text-dark">{{ exp.category.name }}</span></td>
                 {% if not is_secretary %}
-                <td class="text-danger fw-bold"><span class="money-amount">-{{ exp.currency }} {{ exp.amount }}</span></td>
+                <td data-label="Amount" class="text-danger fw-bold"><span class="money-amount">-{{ exp.currency }} {{ exp.amount }}</span></td>
                 {% else %}
-                <td class="text-muted">---</td>
+                <td data-label="Amount" class="text-muted">---</td>
                 {% endif %}
-                <td class="pe-4 text-end text-muted small">{{ exp.date }}</td>
+                <td data-label="Date" class="pe-4 text-end text-muted small">{{ exp.date }}</td>
               </tr>
               {% empty %}<tr><td colspan="4" class="text-center text-muted py-4">No expenses recorded.</td></tr>
               {% endfor %}

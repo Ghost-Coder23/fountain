@@ -20,6 +20,7 @@ from core.utils import SchoolRoleMixin, school_role_required, get_default_school
 from .models import Term, GradeScale, StudentResult, TermSummary, AssessmentComponent
 from .forms import TermForm, GradeScaleForm, StudentResultForm, BulkResultEntryForm, TermApprovalForm, AssessmentComponentForm
 from academics.models import Student, Subject, ClassSection, AcademicYear
+from notifications.utils import log_activity
 
 
 @method_decorator(login_required, name='dispatch')
@@ -345,6 +346,7 @@ class ResultEntryView(TemplateView):
                 r.save(update_fields=['position'])
 
         messages.success(request, 'Results submitted! Pending headmaster approval.')
+        log_activity(school, request.user, 'submitted results', 'StudentResult', '', f"Submitted results for {subject.name} - {class_section}")
         return redirect(f"{request.path}?class={class_id}&subject={subject_id}&term={term_id}")
 
 
@@ -372,9 +374,11 @@ class PendingApprovalsView(ListView):
         if action == 'approve':
             results.update(status='approved', approved_by=request.user.school_memberships.filter(school=get_default_school()).first())
             messages.success(request, f'{results.count()} results approved!')
+            log_activity(get_default_school(), request.user, 'approved results', 'StudentResult', '', f"Approved {results.count()} results")
         elif action == 'lock':
             results.update(status='locked')
             messages.success(request, f'{results.count()} results locked!')
+            log_activity(get_default_school(), request.user, 'locked results', 'StudentResult', '', f"Locked {results.count()} results")
 
         return redirect('results:pending_approvals')
 
@@ -429,6 +433,7 @@ def approve_all_results(request):
 
         count = qs.update(status='approved', approved_by=school_user)
         messages.success(request, f'{count} results approved successfully!')
+        log_activity(school, request.user, 'approved all results', 'StudentResult', '', f"Approved all {count} pending results")
 
     return redirect('results:pending_approvals')
 

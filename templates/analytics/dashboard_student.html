@@ -112,17 +112,17 @@
           <span class="text-muted small">{{ subject_count }} subject{{ subject_count|pluralize }}</span>
         </div>
         <div class="card-body p-0">
-          <table class="table soft-table table-hover mb-0">
+          <table class="table soft-table table-hover mb-0 table-mobile-cards">
             <thead><tr><th>Subject</th><th>CA</th><th>Exam</th><th>Total</th><th>Grade</th><th>Position</th></tr></thead>
             <tbody>
               {% for r in current_results %}
               <tr>
-                <td>{{ r.subject.name }}</td>
-                <td>{{ r.continuous_assessment|floatformat:1 }}</td>
-                <td>{{ r.exam_score|floatformat:1 }}</td>
-                <td><strong>{{ r.total_score|floatformat:1 }}</strong></td>
-                <td><span class="badge bg-secondary">{{ r.grade|default:"-" }}</span></td>
-                <td>{{ r.position|default:"-" }}</td>
+                <td data-label="Subject">{{ r.subject.name }}</td>
+                <td data-label="CA">{{ r.continuous_assessment|floatformat:1 }}</td>
+                <td data-label="Exam">{{ r.exam_score|floatformat:1 }}</td>
+                <td data-label="Total"><strong>{{ r.total_score|floatformat:1 }}</strong></td>
+                <td data-label="Grade"><span class="badge bg-secondary">{{ r.grade|default:"-" }}</span></td>
+                <td data-label="Position">{{ r.position|default:"-" }}</td>
               </tr>
               {% endfor %}
             </tbody>

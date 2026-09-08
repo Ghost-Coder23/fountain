@@ -17,7 +17,7 @@
 <div class="card">
   <div class="card-body p-0">
     <div class="table-responsive">
-      <table class="table table-hover mb-0">
+      <table class="table table-hover mb-0 table-mobile-cards">
         <thead class="table-light">
           <tr>
             <th>Name</th>
@@ -32,15 +32,15 @@
         <tbody>
           {% for teacher in teachers %}
           <tr>
-            <td>
+            <td data-label="Name">
               <div>
                 <strong>{{ teacher.user.get_full_name }}</strong>
                 <div class="small text-muted">{{ teacher.role }}</div>
               </div>
             </td>
-            <td>{{ teacher.user.email }}</td>
-            <td>{{ teacher.phone|default:"—" }}</td>
-            <td>
+            <td data-label="Email">{{ teacher.user.email }}</td>
+            <td data-label="Phone">{{ teacher.phone|default:"—" }}</td>
+            <td data-label="Classes Assigned">
               {% with assignments=teacher.subject_assignments.all %}
                 {% if assignments %}
                   {% for assignment in assignments %}
@@ -51,7 +51,7 @@
                 {% endif %}
               {% endwith %}
             </td>
-            <td>
+            <td data-label="Subjects">
               {% with subjects=teacher.subjects.all %}
                 {% if subjects %}
                   {% for subject in subjects %}
@@ -62,12 +62,12 @@
                 {% endif %}
               {% endwith %}
             </td>
-            <td>
+            <td data-label="Status">
               <span class="badge {% if teacher.is_active %}bg-success{% else %}bg-danger{% endif %}">
                 {% if teacher.is_active %}Active{% else %}Inactive{% endif %}
               </span>
             </td>
-            <td>
+            <td data-label="Actions">
               <div class="btn-group btn-group-sm" role="group">
                 {% if request.user != teacher.user %}
                 <a href="{% url 'messaging:start' teacher.user.id %}" class="btn btn-outline-info" title="Message">

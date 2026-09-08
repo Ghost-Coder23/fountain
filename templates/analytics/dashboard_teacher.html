@@ -157,14 +157,14 @@
           <span class="badge-soft">{{ results_entry_pct }}% complete</span>
         </div>
         <div class="card-body p-0">
-          <table class="table soft-table table-hover mb-0">
+          <table class="table soft-table table-hover mb-0 table-mobile-cards">
             <thead><tr><th>Class</th><th>Subject</th><th>Progress</th><th>Remaining</th><th></th></tr></thead>
             <tbody>
               {% for pe in pending_entry %}
               <tr>
-                <td>{{ pe.assignment.class_section }}</td>
-                <td>{{ pe.assignment.subject.name }}</td>
-                <td>
+                <td data-label="Class">{{ pe.assignment.class_section }}</td>
+                <td data-label="Subject">{{ pe.assignment.subject.name }}</td>
+                <td data-label="Progress">
                   <div class="d-flex align-items-center gap-2">
                     <div class="progress flex-grow-1" style="height:6px;">
                       <div class="progress-bar {% if pe.complete %}bg-success{% else %}bg-warning{% endif %}"
@@ -173,14 +173,14 @@
                     <small class="text-muted">{{ pe.entered }}/{{ pe.total }}</small>
                   </div>
                 </td>
-                <td>
+                <td data-label="Remaining">
                   {% if pe.remaining > 0 %}
                     <span class="text-danger fw-semibold">{{ pe.remaining }}</span>
                   {% else %}
                     <span class="text-success fw-semibold">0</span>
                   {% endif %}
                 </td>
-                <td>
+                <td data-label="Actions">
                   <a href="{% url 'results:result_entry' %}?class={{ pe.assignment.class_section.id }}&subject={{ pe.assignment.subject.id }}{% if current_term %}&term={{ current_term.id }}{% endif %}"
                      class="btn btn-sm btn-outline-primary py-0 px-2">Open</a>
                 </td>
@@ -196,14 +196,14 @@
       <div class="card dashboard-card">
         <div class="card-header"><i class="bi bi-bar-chart me-2"></i>Class Averages</div>
         <div class="card-body p-0">
-          <table class="table soft-table table-hover mb-0">
+          <table class="table soft-table table-hover mb-0 table-mobile-cards">
             <thead><tr><th>Class</th><th>Subject</th><th>Average</th></tr></thead>
             <tbody>
               {% for ca in class_averages %}
               <tr>
-                <td>{{ ca.class }}</td>
-                <td>{{ ca.subject.name }}</td>
-                <td>
+                <td data-label="Class">{{ ca.class }}</td>
+                <td data-label="Subject">{{ ca.subject.name }}</td>
+                <td data-label="Average">
                   <span class="fw-semibold {% if ca.average >= 70 %}text-success{% elif ca.average >= 50 %}text-warning{% else %}text-danger{% endif %}">
                     {{ ca.average }}%
                   </span>

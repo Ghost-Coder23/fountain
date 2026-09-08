@@ -46,23 +46,25 @@
 <div class="card">
   <div class="card-body p-0">
     <div class="table-responsive">
-      <table class="table table-hover mb-0">
+      <table class="table table-hover mb-0 table-mobile-cards">
         <thead><tr><th>Invoice #</th><th>Student</th><th>Period</th><th>Amount</th><th>Paid</th><th>Balance</th><th>Credit</th><th>Due Date</th><th>Status</th><th></th></tr></thead>
         <tbody id="invoice-table-body">
           {% for inv in invoices %}
           <tr>
-            <td><code>{{ inv.invoice_number }}</code></td>
-            <td>{{ inv.student.user.get_full_name }}</td>
-            <td>{{ inv.billing_period_label }}</td>
-            <td><span class="money-amount">{{ inv.currency }} {{ inv.amount }}</span></td>
-            <td class="text-success"><span class="money-amount">{{ inv.currency }} {{ inv.amount_paid }}</span></td>
-            <td class="{% if inv.balance > 0 %}text-danger fw-semibold{% else %}text-success{% endif %}"><span class="money-amount">{{ inv.currency }} {{ inv.balance }}</span></td>
-            <td class="text-success"><span class="money-amount">{{ inv.currency }} {{ student_credit_map|get_item:inv.student_id|default:0 }}</span></td>
-            <td>{{ inv.due_date|default:"-" }}</td>
-            <td><span class="badge {% if inv.status == 'paid' %}bg-success{% elif inv.status == 'partial' %}bg-warning text-dark{% elif inv.status == 'unpaid' or inv.status == 'overdue' %}bg-danger{% else %}bg-secondary{% endif %}">{{ inv.get_status_display }}</span></td>
-            <td>
-              <a href="{% url 'fees:invoice_detail' inv.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:.72rem;padding:2px 7px;">View</a>
-              <a href="{% url 'fees:invoice_pdf' inv.pk %}" class="btn btn-xs btn-outline-danger" style="font-size:.72rem;padding:2px 7px;"><i class="bi bi-file-pdf"></i></a>
+            <td data-label="Invoice #"><code>{{ inv.invoice_number }}</code></td>
+            <td data-label="Student">{{ inv.student.user.get_full_name }}</td>
+            <td data-label="Period">{{ inv.billing_period_label }}</td>
+            <td data-label="Amount"><span class="money-amount">{{ inv.currency }} {{ inv.amount }}</span></td>
+            <td data-label="Paid" class="text-success"><span class="money-amount">{{ inv.currency }} {{ inv.amount_paid }}</span></td>
+            <td data-label="Balance" class="{% if inv.balance > 0 %}text-danger fw-semibold{% else %}text-success{% endif %}"><span class="money-amount">{{ inv.currency }} {{ inv.balance }}</span></td>
+            <td data-label="Credit" class="text-success"><span class="money-amount">{{ inv.currency }} {{ student_credit_map|get_item:inv.student_id|default:0 }}</span></td>
+            <td data-label="Due Date">{{ inv.due_date|default:"-" }}</td>
+            <td data-label="Status"><span class="badge {% if inv.status == 'paid' %}bg-success{% elif inv.status == 'partial' %}bg-warning text-dark{% elif inv.status == 'unpaid' or inv.status == 'overdue' %}bg-danger{% else %}bg-secondary{% endif %}">{{ inv.get_status_display }}</span></td>
+            <td data-label="Actions">
+              <div class="btn-group-mobile">
+                <a href="{% url 'fees:invoice_detail' inv.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:.72rem;padding:2px 7px;">View</a>
+                <a href="{% url 'fees:invoice_pdf' inv.pk %}" class="btn btn-xs btn-outline-danger" style="font-size:.72rem;padding:2px 7px;"><i class="bi bi-file-pdf"></i></a>
+              </div>
             </td>
           </tr>
           {% empty %}<tr><td colspan="10" class="text-center text-muted py-4">No invoices found for {{ billing_period.label }}.</td></tr>

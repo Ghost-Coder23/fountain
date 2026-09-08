@@ -89,25 +89,25 @@
   </div>
 
   <div class="row g-3 mb-4">
-    <div class="col-3">
+    <div class="col-6 col-md-3">
       <div class="mini-box" data-status="unpaid" title="Click to view unpaid invoices">
         <div class="mini-value text-danger">{{ unpaid_invoices|default:0 }}</div>
         <div class="mini-label">Unpaid Invoices</div>
       </div>
     </div>
-    <div class="col-3">
+    <div class="col-6 col-md-3">
       <div class="mini-box" data-status="partial" title="Click to view partially paid invoices">
         <div class="mini-value text-warning">{{ partial_invoices|default:0 }}</div>
         <div class="mini-label">Partially Paid</div>
       </div>
     </div>
-    <div class="col-3">
+    <div class="col-6 col-md-3">
       <div class="mini-box" data-status="paid" title="Click to view paid invoices">
         <div class="mini-value text-success">{{ total_paid|default:0 }}</div>
         <div class="mini-label">Paid Amount</div>
       </div>
     </div>
-    <div class="col-3">
+    <div class="col-6 col-md-3">
       <div class="mini-box" data-status="overdue" title="Click to view overdue invoices">
         <div class="mini-value text-danger">{{ overdue_invoices|default:0 }}</div>
         <div class="mini-label">Overdue</div>
@@ -181,14 +181,14 @@
           <span class="badge bg-warning text-dark">{{ at_risk|length }}</span>
         </div>
         <div class="card-body p-0">
-          <table class="table soft-table table-hover mb-0">
+          <table class="table soft-table table-hover mb-0 table-mobile-cards">
             <thead><tr><th>Student</th><th>Class</th><th>Attendance</th></tr></thead>
             <tbody>
               {% for student, pct in at_risk %}
               <tr>
-                <td><a href="{% url 'academics:student_detail' student.pk %}">{{ student.user.get_full_name }}</a></td>
-                <td>{{ student.current_class }}</td>
-                <td><span class="badge {% if pct < 60 %}bg-danger{% else %}bg-warning text-dark{% endif %}">{{ pct }}%</span></td>
+                <td data-label="Student"><a href="{% url 'academics:student_detail' student.pk %}">{{ student.user.get_full_name }}</a></td>
+                <td data-label="Class">{{ student.current_class }}</td>
+                <td data-label="Attendance"><span class="badge {% if pct < 60 %}bg-danger{% else %}bg-warning text-dark{% endif %}">{{ pct }}%</span></td>
               </tr>
               {% endfor %}
             </tbody>
@@ -203,14 +203,14 @@
       <div class="card dashboard-card">
         <div class="card-header"><i class="bi bi-trophy me-2"></i>Top Performers {% if current_term %}- {{ current_term.name }}{% endif %}</div>
         <div class="card-body p-0">
-          <table class="table soft-table table-hover mb-0">
+          <table class="table soft-table table-hover mb-0 table-mobile-cards">
             <thead><tr><th>Student</th><th>Class</th><th>Average</th></tr></thead>
             <tbody>
               {% for summary in top_performers %}
               <tr>
-                <td>{{ summary.student.user.get_full_name }}</td>
-                <td>{{ summary.class_section }}</td>
-                <td><span class="fw-semibold text-success">{{ summary.average|floatformat:1 }}%</span></td>
+                <td data-label="Student">{{ summary.student.user.get_full_name }}</td>
+                <td data-label="Class">{{ summary.class_section }}</td>
+                <td data-label="Average"><span class="fw-semibold text-success">{{ summary.average|floatformat:1 }}%</span></td>
               </tr>
               {% endfor %}
             </tbody>
@@ -225,14 +225,14 @@
       <div class="card dashboard-card">
         <div class="card-header"><i class="bi bi-bar-chart me-2"></i>Class Performance</div>
         <div class="card-body p-0">
-          <table class="table soft-table table-hover mb-0">
+          <table class="table soft-table table-hover mb-0 table-mobile-cards">
             <thead><tr><th>Class</th><th>Average</th><th></th></tr></thead>
             <tbody>
               {% for cp in class_performance %}
               <tr>
-                <td>{{ cp.class }}</td>
-                <td><strong>{{ cp.average }}%</strong></td>
-                <td>
+                <td data-label="Class">{{ cp.class }}</td>
+                <td data-label="Average"><strong>{{ cp.average }}%</strong></td>
+                <td data-label="Performance">
                   <div class="progress" style="height:6px;min-width:100px;">
                     <div class="progress-bar {% if cp.average >= 70 %}bg-success{% elif cp.average >= 50 %}bg-warning{% else %}bg-danger{% endif %}" style="width:{{ cp.average }}%"></div>
                   </div>
@@ -254,15 +254,15 @@
           <a href="{% url 'results:pending_approvals' %}" class="btn btn-sm btn-outline-primary py-0 px-2">View All</a>
         </div>
         <div class="card-body p-0">
-          <table class="table soft-table table-hover mb-0">
+          <table class="table soft-table table-hover mb-0 table-mobile-cards">
             <thead><tr><th>Student</th><th>Subject</th><th>Score</th><th>Grade</th></tr></thead>
             <tbody>
               {% for r in recent_pending %}
               <tr>
-                <td>{{ r.student.user.get_full_name }}</td>
-                <td>{{ r.subject.name }}</td>
-                <td>{{ r.total_score|floatformat:1 }}</td>
-                <td>{{ r.grade|default:"-" }}</td>
+                <td data-label="Student">{{ r.student.user.get_full_name }}</td>
+                <td data-label="Subject">{{ r.subject.name }}</td>
+                <td data-label="Score">{{ r.total_score|floatformat:1 }}</td>
+                <td data-label="Grade">{{ r.grade|default:"-" }}</td>
               </tr>
               {% endfor %}
             </tbody>

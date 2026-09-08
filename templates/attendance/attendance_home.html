@@ -40,16 +40,16 @@
 <div class="card">
   <div class="card-header"><i class="bi bi-clock-history me-2"></i>Recent Sessions</div>
   <div class="card-body p-0">
-    <table class="table table-hover mb-0">
+    <table class="table table-hover mb-0 table-mobile-cards">
       <thead><tr><th>Class</th><th>Date</th><th>Status</th><th>Marked By</th><th></th></tr></thead>
       <tbody>
         {% for s in recent_sessions %}
         <tr>
-          <td>{{ s.class_section }}</td>
-          <td>{{ s.date }}</td>
-          <td>{% if s.is_finalized %}<span class="badge bg-success">Finalized</span>{% else %}<span class="badge bg-warning text-dark">Draft</span>{% endif %}</td>
-          <td>{{ s.marked_by.user.get_full_name|default:"-" }}</td>
-          <td><a href="{% url 'attendance:session_detail' s.id %}" class="btn btn-xs btn-outline-secondary" style="font-size:.75rem;padding:2px 8px;">View</a></td>
+          <td data-label="Class">{{ s.class_section }}</td>
+          <td data-label="Date">{{ s.date }}</td>
+          <td data-label="Status">{% if s.is_finalized %}<span class="badge bg-success">Finalized</span>{% else %}<span class="badge bg-warning text-dark">Draft</span>{% endif %}</td>
+          <td data-label="Marked By">{{ s.marked_by.user.get_full_name|default:"-" }}</td>
+          <td data-label="Action"><a href="{% url 'attendance:session_detail' s.id %}" class="btn btn-xs btn-outline-secondary" style="font-size:.75rem;padding:2px 8px;">View</a></td>
         </tr>
         {% endfor %}
       </tbody>

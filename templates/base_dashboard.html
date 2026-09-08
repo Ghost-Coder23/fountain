@@ -424,57 +424,139 @@ body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f1f5f9; marg
 
 /* Mobile Responsive Improvements */
 @media (max-width: 768px) {
+  :root { --sidebar-width: min(86vw, 320px); }
+  body { overflow-x: hidden; }
+  .sidebar { transform: translateX(-100%); }
+  .sidebar.open { transform: translateX(0); }
+  .main-content { margin-left: 0; }
+  .topbar {
+    padding: 0.85rem 1rem;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .topbar-left,
+  .topbar-right {
+    width: 100%;
+  }
+  .topbar-right {
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+  .page-content { padding: 1rem 0.85rem 1.5rem; }
+  .card-header, .card-body { padding-left: 1rem; padding-right: 1rem; }
+  .btn-group { flex-wrap: wrap; }
+  .stat-card .stat-number { font-size: 1.5rem; }
+  #offline-banner {
+    top: 10px;
+    left: 0.75rem;
+    right: 0.75rem;
+    transform: none;
+    width: auto;
+    border-radius: 16px;
+  }
+  .sync-status {
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: 0.75rem;
+    border-radius: 16px;
+    text-align: center;
+  }
+
+  /* Card improvements */
   .card {
     margin-bottom: 12px;
     border-radius: 12px;
   }
-  
   .card-body {
     padding: 16px;
   }
-  
   .row.g-3 {
     --bs-gutter-y: 12px;
   }
-  
+
+  /* Table improvements */
   .table-responsive {
     -webkit-overflow-scrolling: touch;
     border-radius: 10px;
   }
-  
   .table td, .table th {
     padding: 10px 8px;
     white-space: nowrap;
   }
-  
+  /* Card-style table rows on mobile */
+  .table-mobile-cards thead { display: none; }
+  .table-mobile-cards tbody { display: block; }
+  .table-mobile-cards tr {
+    display: block;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    margin-bottom: 12px;
+    padding: 12px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+  }
+  .table-mobile-cards td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border: none;
+    white-space: normal;
+  }
+  .table-mobile-cards td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: #64748b;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-right: 12px;
+  }
+  .table-mobile-cards td:last-child {
+    border-bottom: none;
+  }
+
+  /* Button improvements */
   .btn-sm {
     padding: 4px 10px;
     font-size: 0.82rem;
   }
-  
+  .btn-group-mobile {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .btn-group-mobile .btn {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* Typography */
   h5, h6 {
     font-size: 1.05rem;
   }
-  
+
+  /* Topbar */
   .topbar {
     padding: 10px 12px;
   }
-  
   .topbar-right {
     gap: 8px;
   }
-  
+
+  /* Sidebar */
   .sidebar {
     width: 260px;
   }
-  
+
   /* Search and filter forms on mobile */
   .d-flex.gap-2.align-items-center,
   .d-flex.gap-2 {
     flex-wrap: wrap;
     width: 100%;
   }
-  
+
   /* Make form inputs take full width on mobile */
   input[name="search"],
   select[name="class"],
@@ -483,7 +565,7 @@ body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f1f5f9; marg
     width: 100% !important;
     max-width: 100% !important;
   }
-  
+
   /* Install banner on mobile */
   .install-banner {
     width: calc(100% - 30px) !important;
@@ -494,33 +576,30 @@ body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f1f5f9; marg
     flex-direction: column;
     padding: 14px 16px;
   }
-  
   .install-banner .text {
     width: 100%;
     text-align: center;
   }
-  
   .install-banner .btn-group {
     width: 100%;
     justify-content: center;
   }
-  
+
   /* Alert on mobile */
   .alert {
     padding: 12px 14px;
   }
-  
+
   /* Pagination on mobile */
   .pagination-sm .page-link {
     padding: 6px 10px;
     font-size: 0.8rem;
   }
-  
+
   /* Stat cards on mobile */
   .stat-card {
     padding: 14px;
   }
-  
   .stat-card .stat-number {
     font-size: 1.4rem !important;
   }
@@ -530,16 +609,13 @@ body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f1f5f9; marg
   .content {
     padding: 12px;
   }
-  
   .row.g-3 > [class*="col-"] {
     width: 100%;
   }
-  
   .btn {
     padding: 8px 14px;
     font-size: 0.875rem;
   }
-  
   .topbar .btn-sm {
     padding: 6px 10px;
   }
@@ -571,6 +647,12 @@ body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f1f5f9; marg
     <a href="{% url 'analytics:dashboard' %}" class="nav-link {% if request.path == '/analytics/dashboard/' %}active{% endif %}">
       <i class="bi bi-house-door"></i> Dashboard
     </a>
+
+    {% if school_role in 'headmaster,admin' %}
+    <a href="{% url 'notifications:audit_log' %}" class="nav-link {% if 'audit' in request.path %}active{% endif %}">
+      <i class="bi bi-journal-text"></i> Audit Log
+    </a>
+    {% endif %}
 
     {% if school_role in 'headmaster,teacher,admin,secretary,senior' %}
     <div class="nav-section">Academics</div>

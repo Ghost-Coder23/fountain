@@ -16,18 +16,18 @@
 </div></div>
 <div class="card">
   <div class="card-body p-0">
-    <table class="table table-hover mb-0">
+    <table class="table table-hover mb-0 table-mobile-cards">
       <thead><tr><th>School</th><th>Subdomain</th><th>Email</th><th>Status</th><th>Students</th><th>Registered</th><th>Actions</th></tr></thead>
       <tbody>
         {% for s in schools %}
         <tr>
-          <td><strong>{{ s.name }}</strong></td>
-          <td><code>{{ s.subdomain }}</code></td>
-          <td>{{ s.email }}</td>
-          <td><span class="badge {% if s.status == 'active' %}bg-success{% elif s.status == 'pending' %}bg-warning text-dark{% elif s.status == 'suspended' %}bg-danger{% else %}bg-secondary{% endif %}">{{ s.get_status_display }}</span></td>
-          <td>{{ s.student_count }}</td>
-          <td>{{ s.created_at|date:"d M Y" }}</td>
-          <td class="d-flex gap-1">
+          <td data-label="School"><strong>{{ s.name }}</strong></td>
+          <td data-label="Subdomain"><code>{{ s.subdomain }}</code></td>
+          <td data-label="Email">{{ s.email }}</td>
+          <td data-label="Status"><span class="badge {% if s.status == 'active' %}bg-success{% elif s.status == 'pending' %}bg-warning text-dark{% elif s.status == 'suspended' %}bg-danger{% else %}bg-secondary{% endif %}">{{ s.get_status_display }}</span></td>
+          <td data-label="Students">{{ s.student_count }}</td>
+          <td data-label="Registered">{{ s.created_at|date:"d M Y" }}</td>
+          <td data-label="Actions" class="btn-group-mobile">
             <a href="{% url 'superadmin:school_detail' s.id %}" class="btn btn-xs btn-outline-secondary" style="font-size:.72rem;padding:2px 7px;">View</a>
             {% if s.status == 'pending' %}<a href="{% url 'superadmin:approve_school' s.id %}" class="btn btn-xs btn-success" style="font-size:.72rem;padding:2px 7px;" onclick="return confirm('Approve?')">Approve</a>{% endif %}
             {% if s.status == 'active' %}<a href="{% url 'superadmin:suspend_school' s.id %}" class="btn btn-xs btn-danger" style="font-size:.72rem;padding:2px 7px;" onclick="return confirm('Suspend?')">Suspend</a>{% endif %}
