@@ -121,8 +121,8 @@ def audit_log(request):
     # Recent activities
     activities = Activity.objects.filter(school=school).select_related('actor__user').order_by('-created_at')[:200]
 
-    # Users with last login info
-    users = SchoolUser.objects.filter(school=school).select_related('user').order_by('-user__last_login')
+    # Users with last login info (exclude students)
+    users = SchoolUser.objects.filter(school=school).exclude(role='student').select_related('user').order_by('-user__last_login')
 
     return render(request, 'notifications/audit_log.html', {
         'activities': activities,
