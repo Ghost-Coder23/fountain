@@ -54,7 +54,7 @@
         {% if request.user != link.parent.user %}
         <a href="{% url 'messaging:start' link.parent.user.id %}" class="btn btn-sm btn-outline-info">
             <i class="bi bi-chat-left-dots me-1"></i>Message
-        </a>{% endif %}
+        </a>
         {% endif %}
     </td>
 </tr>
