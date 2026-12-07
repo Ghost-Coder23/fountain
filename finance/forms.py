@@ -61,16 +61,36 @@ class JournalEntryForm(forms.Form):
     reference = forms.CharField(max_length=80, required=False)
     description = forms.CharField(max_length=240)
     currency = forms.ChoiceField(choices=[("USD", "USD"), ("ZWG", "ZWG"), ("ZAR", "ZAR"), ("BWP", "BWP")])
-    debit_account = forms.ModelChoiceField(queryset=Account.objects.none())
-    credit_account = forms.ModelChoiceField(queryset=Account.objects.none())
-    amount = forms.DecimalField(min_value="0.01", max_digits=14, decimal_places=2)
 
     def __init__(self, school, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["journal"].queryset = Journal.objects.filter(school=school, is_active=True)
-        self.fields["debit_account"].queryset = Account.objects.filter(school=school, is_active=True)
-        self.fields["credit_account"].queryset = Account.objects.filter(school=school, is_active=True)
         for field in self.fields.values():
             field.widget.attrs.update({"class": "form-control"})
-        for name in ("journal", "currency", "debit_account", "credit_account"):
-            self.fields[name].widget.attrs["class"] = "form-select"
+        self.fields["journal"].widget.attrs["class"] = "form-select"
+        self.fields["currency"].widget.attrs["class"] = "form-select"
+
+
+class JournalLineForm(forms.Form):
+    account = forms.ModelChoiceField(queryset=Account.objects.none(), required=False)
+    description = forms.CharField(max_length=240, required=False)
+    debit = forms.DecimalField(min_value=0, max_digits=14, decimal_places=2, required=False)
+    credit = forms.DecimalField(min_value=0, max_digits=14, decimal_places=2, required=False)
+
+    def __init__(self, school, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["account"].queryset = Account.objects.filter(school=school, is_active=True)
+        for field in self.fields.values():
+            field.widget.attrs.update({"class": "form-control"})
+        self.fields["account"].widget.attrs["class"] = "form-select"
+
+    def clean(self):
+        cleaned = super().clean()
+        debit = cleaned.get("debit") or 0
+        credit = cleaned.get("credit") or 0
+        account = cleaned.get("account")
+        if debit and credit:
+            raise forms.ValidationError("A line can be either a debit or a credit, not both.")
+        if (debit or credit) and not account:
+            self.add_error("account", "Choose an account for this amount.")
+        return cleaned
