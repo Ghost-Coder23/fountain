@@ -58,7 +58,7 @@ def campus_create(request):
         messages.success(request, f"{campus.name} has been added.")
     else:
         messages.error(request, "Please correct the campus details and try again.")
-    return redirect("schools:campuses")
+    return redirect("campuses")
 
 
 @login_required
@@ -72,7 +72,7 @@ def campus_update(request, campus_id):
         messages.success(request, f"{campus.name} has been updated.")
     else:
         messages.error(request, "Campus details were not saved. Check the fields and try again.")
-    return redirect("schools:campuses")
+    return redirect("campuses")
 
 
 @login_required
@@ -104,7 +104,7 @@ def campus_assign_user(request, campus_id):
         )
     else:
         messages.error(request, "The campus assignment could not be saved. Check the selected user and details.")
-    return redirect("schools:campuses")
+    return redirect("campuses")
 
 
 @login_required
@@ -118,4 +118,4 @@ def campus_assignment_deactivate(request, assignment_id):
     assignment.is_primary = False
     assignment.save(update_fields=("is_active", "is_primary", "updated_at"))
     messages.success(request, "The campus assignment has been deactivated.")
-    return redirect("schools:campuses")
+    return redirect("campuses")
