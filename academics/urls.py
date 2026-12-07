@@ -25,6 +25,7 @@ urlpatterns = [
     path('students/add/', views.StudentCreateView.as_view(), name='student_add'),
     path('students/<uuid:pk>/', views.StudentDetailView.as_view(), name='student_detail'),
     path('students/<uuid:pk>/edit/', views.StudentUpdateView.as_view(), name='student_edit'),
+    path('students/<uuid:pk>/transfer-campus/', views.student_campus_transfer, name='student_campus_transfer'),
     path('students/<uuid:pk>/delete/', views.StudentDeleteView.as_view(), name='student_delete'),
     path('teachers/', views.TeacherListView.as_view(), name='teacher_list'),
     path('teachers/add/', views.TeacherCreateView.as_view(), name='teacher_add'),
