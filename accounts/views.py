@@ -12,7 +12,7 @@ from .forms import CustomAuthenticationForm, UserProfileForm, PasswordChangeForm
 
 
 def portal_entry(request):
-    \"\"\"Send visitors to sign-in and authenticated users to their workspace.\"\"\"
+    """Send visitors to sign-in and authenticated users to their workspace."""
     if request.user.is_authenticated:
         return redirect('workspace')
     return redirect('accounts:login')
