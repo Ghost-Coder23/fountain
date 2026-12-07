@@ -12,7 +12,7 @@ application = get_wsgi_application()
 
 
 def _bootstrap_staging_test_admin():
-    """Create a disposable staging admin only when explicitly enabled."""
+    """Create a disposable full-access staging admin only when explicitly enabled."""
     if os.environ.get('ACADEMIALINK_STAGING_BOOTSTRAP_ADMIN') != '1':
         return
 
@@ -26,6 +26,7 @@ def _bootstrap_staging_test_admin():
 
     from django.contrib.auth import get_user_model
     from django.db import transaction
+    from schools.models import School, SchoolUser
 
     User = get_user_model()
     username = 'admin'
@@ -44,8 +45,16 @@ def _bootstrap_staging_test_admin():
         user.set_password(password)
         user.save()
 
+        school = School.objects.order_by('id').first()
+        if school is not None:
+            SchoolUser.objects.update_or_create(
+                user=user,
+                school=school,
+                defaults={'role': 'admin', 'is_active': True},
+            )
+
     logging.getLogger(__name__).warning(
-        'AcademiaLink staging test administrator is ready: %s', email
+        'AcademiaLink staging full-access administrator is ready: %s', email
     )
 
 
