@@ -1,0 +1,63 @@
+{% extends "base_academialink.html" %}
+{% block title %}Dashboard | AcademiaLink{% endblock %}
+{% block page_title %}School overview{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div class="al-page-heading mb-0">
+    <h1>Good day, {{ request.user.first_name|default:request.user.username }}</h1>
+    <p>Here is your AcademiaLink workspace for {{ school.name }}.</p>
+  </div>
+  <a href="{% url 'core:apps' %}" class="btn btn-primary rounded-3 px-3"><i class="bi bi-grid-3x3-gap me-2"></i>Explore Apps</a>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-12 col-md-4">
+    <div class="bg-white border rounded-4 p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3"><span class="small text-secondary fw-semibold">ACTIVE APPLICATIONS</span><i class="bi bi-grid text-primary fs-5"></i></div>
+      <div class="fs-2 fw-bold">{{ active_modules|length }}</div>
+      <div class="small text-secondary">Applications enabled in this school</div>
+    </div>
+  </div>
+  <div class="col-12 col-md-4">
+    <div class="bg-white border rounded-4 p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3"><span class="small text-secondary fw-semibold">WORKSPACE</span><i class="bi bi-building text-primary fs-5"></i></div>
+      <div class="fs-5 fw-bold">{{ school.name }}</div>
+      <div class="small text-secondary">School installation</div>
+    </div>
+  </div>
+  <div class="col-12 col-md-4">
+    <div class="bg-white border rounded-4 p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3"><span class="small text-secondary fw-semibold">PLATFORM</span><i class="bi bi-shield-check text-primary fs-5"></i></div>
+      <div class="fs-5 fw-bold">AcademiaLink</div>
+      <div class="small text-secondary">Powered by BC Labs</div>
+    </div>
+  </div>
+</div>
+
+<div class="d-flex align-items-center justify-content-between mb-3">
+  <div><h2 class="h5 fw-bold mb-1">Your applications</h2><p class="small text-secondary mb-0">Open an application to continue working.</p></div>
+</div>
+<div class="row g-3">
+  {% for item in active_modules %}
+    <div class="col-12 col-sm-6 col-xl-4">
+      <a href="{{ item.url }}" class="text-decoration-none text-reset">
+        <div class="bg-white border rounded-4 p-3 h-100" style="transition:transform .18s ease,box-shadow .18s ease">
+          <div class="d-flex align-items-center gap-3 mb-3">
+            <div class="rounded-3 d-grid place-items-center p-3" style="background:#edf3fb;color:#23466f"><i class="bi bi-{{ item.module.icon }} fs-4"></i></div>
+            <div><div class="fw-bold">{{ item.module.name }}</div><div class="small text-success">Active</div></div>
+            <i class="bi bi-arrow-up-right ms-auto text-secondary"></i>
+          </div>
+          <p class="small text-secondary mb-0">{{ item.description }}</p>
+        </div>
+      </a>
+    </div>
+  {% empty %}
+    <div class="col-12"><div class="bg-white border rounded-4 p-4 text-center"><i class="bi bi-grid fs-2 text-secondary"></i><h3 class="h6 fw-bold mt-2">No applications activated yet</h3><p class="small text-secondary">Visit Apps to install the applications your school needs.</p><a class="btn btn-primary btn-sm" href="{% url 'core:apps' %}">Open Apps</a></div></div>
+  {% endfor %}
+</div>
+
+<div class="bg-white border rounded-4 p-4 mt-4">
+  <div class="d-flex align-items-center gap-2 mb-2"><i class="bi bi-stars text-primary"></i><h2 class="h6 fw-bold mb-0">Your school at a glance</h2></div>
+  <p class="small text-secondary mb-0">Operational insights, AI-generated summaries and recommended actions will appear here as the reporting and AI services are connected to verified school data.</p>
+</div>
+{% endblock %}
