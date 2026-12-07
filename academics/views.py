@@ -202,6 +202,7 @@ class SubjectCreateView(CreateView):
 
 # Class Section Views
 @method_decorator(login_required, name='dispatch')
+@method_decorator(login_required, name='dispatch')
 class ClassSectionListView(ListView):
     model = ClassSection
     template_name = 'academics/class_section_list.html'
@@ -222,11 +223,12 @@ class ClassSectionListView(ListView):
 
 
 @method_decorator(login_required, name='dispatch')
-class ClassSectionCreateView(CreateView):
+class ClassSectionCreateView(SchoolRoleMixin, CreateView):
     model = ClassSection
     form_class = ClassSectionForm
     template_name = 'academics/class_section_form.html'
     success_url = reverse_lazy('academics:class_section_list')
+    required_roles = ['headmaster', 'admin']
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -720,11 +722,12 @@ class SubjectDeleteView(DeleteView):
 
 # Class Section Edit/Delete Views
 @method_decorator(login_required, name='dispatch')
-class ClassSectionUpdateView(UpdateView):
+class ClassSectionUpdateView(SchoolRoleMixin, UpdateView):
     model = ClassSection
     form_class = ClassSectionForm
     template_name = 'academics/class_section_form.html'
     success_url = reverse_lazy('academics:class_section_list')
+    required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
         return ClassSection.objects.filter(school=get_default_school())
@@ -740,10 +743,11 @@ class ClassSectionUpdateView(UpdateView):
 
 
 @method_decorator(login_required, name='dispatch')
-class ClassSectionDeleteView(DeleteView):
+class ClassSectionDeleteView(SchoolRoleMixin, DeleteView):
     model = ClassSection
     template_name = 'academics/class_section_confirm_delete.html'
     success_url = reverse_lazy('academics:class_section_list')
+    required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
         return ClassSection.objects.filter(school=get_default_school())
