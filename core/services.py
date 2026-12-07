@@ -1,0 +1,104 @@
+"""Business rules for installing and activating school modules."""
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils import timezone
+
+from .models import ModuleDefinition, SchoolModule
+
+
+def _school_module(school, module):
+    record, _ = SchoolModule.objects.get_or_create(
+        school=school,
+        module=module,
+        defaults={
+            "entitlement_status": (
+                "pending" if module.requires_subscription else "not_required"
+            )
+        },
+    )
+    return record
+
+
+@transaction.atomic
+def install_module(*, school, module_key, actor=None):
+    """Record installation only when the catalogue and subscription allow it."""
+    module = ModuleDefinition.objects.select_for_update().get(key=module_key)
+    if not module.is_listed and not module.is_core:
+        raise ValidationError("This module is not currently available to this school.")
+
+    record = _school_module(school, module)
+    if module.requires_subscription and record.entitlement_status not in {"active", "grace"}:
+        raise ValidationError("An active module subscription is required before installation.")
+
+    record.is_installed = True
+    record.installed_at = timezone.now()
+    record.installed_by = actor
+    record.save(update_fields=("is_installed", "installed_at", "installed_by", "updated_at"))
+    return record
+
+
+@transaction.atomic
+def activate_module(*, school, module_key, actor=None):
+    """Activate an installed module after checking entitlement and dependencies."""
+    module = ModuleDefinition.objects.select_for_update().get(key=module_key)
+    record = SchoolModule.objects.select_for_update().filter(
+        school=school, module=module, is_installed=True
+    ).first()
+    if record is None:
+        raise ValidationError("Install this module before activating it.")
+
+    if module.requires_subscription and record.entitlement_status not in {"active", "grace"}:
+        raise ValidationError("This module requires a valid subscription.")
+
+    dependencies = module.dependency_links.select_related("dependency").all()
+    for link in dependencies:
+        dependency_record = SchoolModule.objects.filter(
+            school=school,
+            module=link.dependency,
+            is_installed=True,
+            is_enabled=True,
+        ).first()
+        if dependency_record is None:
+            raise ValidationError(
+                f"Activate the required {link.dependency.name} module first."
+            )
+        if (
+            link.dependency.requires_subscription
+            and dependency_record.entitlement_status not in {"active", "grace"}
+        ):
+            raise ValidationError(
+                f"The required {link.dependency.name} subscription is not valid."
+            )
+
+    record.is_enabled = True
+    record.enabled_at = timezone.now()
+    record.enabled_by = actor
+    record.save(update_fields=("is_enabled", "enabled_at", "enabled_by", "updated_at"))
+    return record
+
+
+@transaction.atomic
+def deactivate_module(*, school, module_key):
+    """Disable access without deleting installation records or business data."""
+    module = ModuleDefinition.objects.select_for_update().get(key=module_key)
+    record = SchoolModule.objects.select_for_update().filter(
+        school=school, module=module
+    ).first()
+    if record is None:
+        return None
+
+    active_dependents = SchoolModule.objects.filter(
+        school=school,
+        module__dependency_links__dependency=module,
+        is_installed=True,
+        is_enabled=True,
+    ).select_related("module")
+    if active_dependents.exists():
+        names = ", ".join(item.module.name for item in active_dependents)
+        raise ValidationError(
+            f"Deactivate dependent modules first: {names}."
+        )
+
+    record.is_enabled = False
+    record.save(update_fields=("is_enabled", "updated_at"))
+    return record
