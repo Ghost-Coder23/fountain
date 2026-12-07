@@ -84,7 +84,7 @@ MODULE_NAVIGATION = {
     "examinations": [("Enter results", "results:result_entry"), ("Pending approvals", "results:pending_approvals"), ("Terms", "results:term_list"), ("Grade scales", "results:grade_scale_list")],
     "fees": [("Fees overview", "fees:home"), ("Invoices", "fees:invoice_list"), ("Fee structures", "fees:structure_list"), ("Expenses", "fees:expense_list")],
     "basic-finance": [("Finance overview", "finance:basic_dashboard"), ("Record transaction", "finance:simple_transaction")],
-    "accounting": [("Chart of accounts", "finance:accounts"), ("Journal entries", "finance:journals"), ("Trial balance", "finance:trial_balance")],
+    "accounting": [("Chart of accounts", "finance:accounts"), ("Journal entries", "finance:journals"), ("Trial balance", "finance:trial_balance"), ("Financial statements", "finance:financial_reports")],
     "timetable": [("Timetable overview", "timetable:dashboard"), ("Subjects", "timetable:subjects"), ("Teachers", "timetable:teachers"), ("Classes", "timetable:classes"), ("Timetables", "timetable:timetables")],
     "inventory": [("Inventory overview", "inventory:dashboard")],
     "communication": [("Messages", "messaging:list")],
