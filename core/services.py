@@ -20,6 +20,25 @@ def _school_module(school, module):
 
 
 @transaction.atomic
+def ensure_core_modules(school):
+    """Provision mandatory platform modules for a school without changing legacy data."""
+    now = timezone.now()
+    core_modules = ModuleDefinition.objects.filter(is_core=True)
+    for module in core_modules:
+        SchoolModule.objects.get_or_create(
+            school=school,
+            module=module,
+            defaults={
+                "is_installed": True,
+                "is_enabled": True,
+                "entitlement_status": "not_required",
+                "installed_at": now,
+                "enabled_at": now,
+            },
+        )
+
+
+@transaction.atomic
 def install_module(*, school, module_key, actor=None):
     """Record installation only when the catalogue and subscription allow it."""
     module = ModuleDefinition.objects.select_for_update().get(key=module_key)
@@ -86,6 +105,8 @@ def deactivate_module(*, school, module_key):
     ).first()
     if record is None:
         return None
+    if module.is_core:
+        raise ValidationError("Core platform applications cannot be deactivated.")
 
     active_dependents = SchoolModule.objects.filter(
         school=school,
