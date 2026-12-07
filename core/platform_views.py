@@ -26,8 +26,13 @@ def _school_and_membership(request):
     staging_admin_email = os.environ.get("ACADEMIALINK_TEST_ADMIN_EMAIL", "").strip().lower()
     if (
         os.environ.get("ACADEMIALINK_STAGING_BOOTSTRAP_ADMIN") == "1"
-        and staging_admin_email
-        and request.user.email.strip().lower() == staging_admin_email
+        and (
+            request.user.username == "admin"
+            or (
+                staging_admin_email
+                and request.user.email.strip().lower() == staging_admin_email
+            )
+        )
     ):
         changed_fields = []
         if not request.user.is_active:
