@@ -28,7 +28,10 @@ def _request_campus_scope(request):
     campuses = get_accessible_campuses(request.user, school)
     requested_id = request.GET.get('campus')
     if requested_id:
-        selected = campuses.filter(pk=requested_id).first()
+        selected = next(
+            (campus for campus in campuses if str(campus.pk) == str(requested_id)),
+            None,
+        )
         if selected is None:
             return campuses.none(), None
         return campuses.filter(pk=selected.pk), selected
