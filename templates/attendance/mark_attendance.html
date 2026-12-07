@@ -27,7 +27,6 @@
 {% for item in student_records %}<div class="student-line" data-student="{{ item.student.user.get_full_name|lower }} {{ item.student.admission_number|lower }}">
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3"><div class="d-flex align-items-center gap-3"><div class="rounded-circle d-grid place-items-center fw-bold" style="width:38px;height:38px;background:#edf3fa;color:#285b91">{{ item.student.user.first_name|slice:":1"|upper }}{{ item.student.user.last_name|slice:":1"|upper }}</div><div><div class="fw-bold">{{ item.student.user.get_full_name }}</div><div class="small text-muted">{{ item.student.admission_number }}</div></div></div>
 <div class="student-controls"><div class="status-pick">
-{% for value,label in item.record.STATUS_CHOICES %}{% endfor %}
 {% with current=item.record.status|default:"present" %}
 {% for value,label in statuses %}<input type="radio" id="s{{ item.student.id }}-{{ value }}" name="status_{{ item.student.id }}" value="{{ value }}" {% if current == value %}checked{% endif %} {% if locked %}disabled{% endif %}><label for="s{{ item.student.id }}-{{ value }}">{{ label }}</label>{% endfor %}
 {% endwith %}
