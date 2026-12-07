@@ -595,8 +595,7 @@ class TeacherCreateView(SchoolRoleMixin, CreateView):
                     teacher=school_user,
                     subject=subject,
                     class_section=class_section,
-                    academic_year__is_current=True,  # Current year
-                    defaults={'academic_year': AcademicYear.objects.filter(school=get_default_school(), is_current=True).first()}
+                    academic_year=class_section.academic_year,
                 )
         
         messages.success(self.request, f'Teacher {user.get_full_name()} created and notified!')
