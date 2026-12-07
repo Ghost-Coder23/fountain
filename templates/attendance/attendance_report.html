@@ -1,116 +1,38 @@
 {% extends "base_dashboard.html" %}
 {% load attendance_extras %}
-{% block title %}Attendance Report{% endblock %}
-{% block page_title %}Attendance Report{% endblock %}
+{% block title %}Attendance insights · AcademiaLink{% endblock %}
+{% block page_title %}Attendance insights{% endblock %}
+{% block extra_css %}
+<style>
+.rep-hero{background:linear-gradient(120deg,#142d4d,#285b91);color:#fff;border-radius:16px;padding:22px 25px}
+.rep-kpi{border:1px solid #e6ebf2;border-radius:13px;background:#fff;padding:15px;height:100%}
+.rep-kpi small{font-size:.7rem;color:#718096;text-transform:uppercase;letter-spacing:.07em;font-weight:800}
+.rep-kpi strong{display:block;font-size:1.5rem;margin-top:5px}
+.rep-matrix th{white-space:nowrap;font-size:.72rem}.rep-matrix td{font-size:.8rem;white-space:nowrap}
+.rep-student{position:sticky;left:0;background:#fff;z-index:2;min-width:190px}
+.rep-matrix thead .rep-student{background:#f6f8fb;z-index:3}
+.rep-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.75rem;color:#64748b}
+</style>
+{% endblock %}
 {% block content %}
-<div class="card mb-3">
-  <div class="card-body">
-    <form method="get" class="row g-2 align-items-end">
-      <div class="col-md-4">
-        <label class="form-label fw-semibold" style="font-size:.8rem;">Class</label>
-        <select name="class" class="form-select form-select-sm">
-          <option value="">All Classes</option>
-          {% for c in classes %}<option value="{{ c.id }}" {% if selected_class == c.id %}selected{% endif %}>{{ c }}</option>{% endfor %}
-        </select>
-      </div>
-      <div class="col-md-3">
-        <label class="form-label fw-semibold" style="font-size:.8rem;">Month</label>
-    <select name="month" class="form-select form-select-sm">
-      <option value="1" {% if month == 1 %}selected{% endif %}>Jan</option>
-      <option value="2" {% if month == 2 %}selected{% endif %}>Feb</option>
-      <option value="3" {% if month == 3 %}selected{% endif %}>Mar</option>
-      <option value="4" {% if month == 4 %}selected{% endif %}>Apr</option>
-      <option value="5" {% if month == 5 %}selected{% endif %}>May</option>
-      <option value="6" {% if month == 6 %}selected{% endif %}>Jun</option>
-      <option value="7" {% if month == 7 %}selected{% endif %}>Jul</option>
-      <option value="8" {% if month == 8 %}selected{% endif %}>Aug</option>
-      <option value="9" {% if month == 9 %}selected{% endif %}>Sep</option>
-      <option value="10" {% if month == 10 %}selected{% endif %}>Oct</option>
-      <option value="11" {% if month == 11 %}selected{% endif %}>Nov</option>
-      <option value="12" {% if month == 12 %}selected{% endif %}>Dec</option>
-    </select>
-      </div>
-      <div class="col-md-2">
-        <label class="form-label fw-semibold" style="font-size:.8rem;">Year</label>
-        <input type="number" name="year" class="form-control form-control-sm" value="{{ year }}" min="2020" max="2035">
-      </div>
-      <div class="col-md-2">
-        <button type="submit" class="btn btn-sm btn-primary w-100">Generate</button>
-      </div>
-    </form>
-  </div>
+<div class="rep-hero mb-4"><div class="d-flex flex-wrap justify-content-between align-items-center gap-3"><div><div class="small text-white-50 text-uppercase fw-bold mb-1" style="letter-spacing:.1em">Performance intelligence</div><h3 class="fw-bold mb-1">Attendance insights</h3><div class="text-white-50 small">Review class participation and individual attendance patterns.</div></div><a href="{% url 'attendance:home' %}" class="btn btn-outline-light"><i class="bi bi-arrow-left me-1"></i>Overview</a></div></div>
+<form method="get" class="card mb-4"><div class="card-body"><div class="row g-3 align-items-end">
+<div class="col-md-5"><label class="form-label">Class / scope</label><select name="class" class="form-select"><option value="">All accessible classes</option>{% for c in classes %}<option value="{{ c.id }}" {% if selected_class == c.id %}selected{% endif %}>{{ c }} · {{ c.campus.name|default:"Main campus" }}</option>{% endfor %}</select></div>
+<div class="col-6 col-md-3"><label class="form-label">Month</label><select name="month" class="form-select">{% for n,label in month_choices %}<option value="{{ n }}" {% if month == n %}selected{% endif %}>{{ label }}</option>{% endfor %}{% if not month_choices %}<option value="{{ month }}" selected>{{ month }}</option>{% endif %}</select></div>
+<div class="col-6 col-md-2"><label class="form-label">Year</label><input type="number" name="year" class="form-control" value="{{ year }}" min="2000" max="2100"></div>
+<div class="col-md-2"><button class="btn btn-primary w-100"><i class="bi bi-funnel me-1"></i>Apply</button></div>
+</div></div></form>
+<div class="row g-3 mb-4">
+<div class="col-6 col-xl-3"><div class="rep-kpi"><small>Registers</small><strong>{{ total_sessions }}</strong><span class="text-muted small">In selected period</span></div></div>
+<div class="col-6 col-xl-3"><div class="rep-kpi"><small>Students</small><strong>{{ total_students }}</strong><span class="text-muted small">In selected scope</span></div></div>
+<div class="col-6 col-xl-3"><div class="rep-kpi"><small>Present</small><strong class="text-success">{{ report_totals.present }}</strong><span class="text-muted small">Attendance records</span></div></div>
+<div class="col-6 col-xl-3"><div class="rep-kpi"><small>Absent</small><strong class="text-danger">{{ report_totals.absent }}</strong><span class="text-muted small">Attendance records</span></div></div>
 </div>
-
-{% if sessions %}
-<div class="card">
-  <div class="card-header d-flex justify-content-between align-items-center">
-    <span>Attendance Matrix — {{ report_scope }} · {{ sessions|length }} sessions</span>
-    <div class="dropdown">
-      <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-        <i class="bi bi-download me-1"></i>Export
-      </button>
-      <ul class="dropdown-menu">
-        <li><a class="dropdown-item" href="{% url 'attendance:export_attendance' 'excel' %}?{% if selected_class %}class={{ selected_class }}&{% endif %}month={{ month }}&year={{ year }}">
-          <i class="bi bi-file-earmark-excel me-2"></i>Export to Excel
-        </a></li>
-        <li><a class="dropdown-item" href="{% url 'attendance:export_attendance' 'csv' %}?{% if selected_class %}class={{ selected_class }}&{% endif %}month={{ month }}&year={{ year }}">
-          <i class="bi bi-file-earmark-spreadsheet me-2"></i>Export to CSV
-        </a></li>
-      </ul>
-    </div>
-  </div>
-  <div class="card-body p-0" style="overflow-x:auto;">
-    <table class="table table-sm table-bordered mb-0" style="font-size:.78rem;">
-      <thead>
-        <tr>
-          {% if not selected_class %}<th style="min-width:150px;">Class</th>{% endif %}
-          <th style="min-width:150px;">Student</th>
-          {% for s in sessions %}
-          <th class="text-center" style="min-width:70px;">
-            {% if not selected_class %}<small class="d-block text-muted">{{ s.class_section }}</small>{% endif %}
-            {{ s.date|date:"d/m" }}
-          </th>
-          {% endfor %}
-          <th class="text-center">%</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for student in students %}
-        <tr>
-          {% if not selected_class %}<td>{{ student.current_class|default:"-" }}</td>{% endif %}
-          <td>{{ student.user.get_full_name }}</td>
-          {% for s in sessions %}
-          <td class="text-center">
-            {% with student_matrix=matrix|get_item:student.id %}
-              {% with status=student_matrix|get_item:s.id %}
-                {% if status == 'present' %}
-                  <span class="badge bg-success">P</span>
-                {% elif status == 'absent' %}
-                  <span class="badge bg-danger">A</span>
-                {% elif status == 'late' %}
-                  <span class="badge bg-warning text-dark">L</span>
-                {% elif status == 'excused' %}
-                  <span class="badge bg-info text-dark">E</span>
-                {% else %}
-                  <span style="color:#9ca3af;">-</span>
-                {% endif %}
-              {% endwith %}
-            {% endwith %}
-          </td>
-          {% endfor %}
-          <td class="text-center fw-bold">
-            {% with pct=student_percentages|get_item:student.id %}
-              {% if pct is not None %}{{ pct }}%{% else %}-{% endif %}
-            {% endwith %}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  <div class="card-footer text-muted" style="font-size:.75rem;">P = Present &nbsp; A = Absent &nbsp; L = Late &nbsp; E = Excused</div>
-</div>
-{% else %}
-<div class="alert alert-info">No attendance sessions found for {{ report_scope }} in {{ month }}/{{ year }}.</div>
-{% endif %}
+<div class="card"><div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-3"><div><strong>Register matrix</strong><div class="small text-muted">{{ report_scope }} · {{ month }}/{{ year }}</div></div><div class="dropdown"><button class="btn btn-sm btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-download me-1"></i>Export</button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="{% url 'attendance:export_attendance' 'excel' %}?{% if selected_class %}class={{ selected_class }}&{% endif %}month={{ month }}&year={{ year }}">Excel workbook</a></li><li><a class="dropdown-item" href="{% url 'attendance:export_attendance' 'csv' %}?{% if selected_class %}class={{ selected_class }}&{% endif %}month={{ month }}&year={{ year }}">CSV file</a></li></ul></div></div>
+{% if sessions and students %}<div class="table-responsive"><table class="table table-hover align-middle rep-matrix mb-0"><thead><tr>{% if not selected_class %}<th>Class</th>{% endif %}<th class="rep-student">Student</th>{% for s in sessions %}<th class="text-center">{% if not selected_class %}<small class="d-block text-muted">{{ s.class_section }}</small>{% endif %}{{ s.date|date:"d M" }}</th>{% endfor %}<th class="text-center">Rate</th></tr></thead><tbody>
+{% for student in students %}<tr>{% if not selected_class %}<td>{{ student.current_class|default:"—" }}</td>{% endif %}<td class="rep-student"><div class="fw-semibold">{{ student.user.get_full_name }}</div><small class="text-muted">{{ student.admission_number }}</small></td>
+{% for s in sessions %}<td class="text-center">{% with row=matrix|get_item:student.id %}{% with status=row|get_item:s.id %}{% if status == "present" %}<span class="badge text-bg-success">P</span>{% elif status == "absent" %}<span class="badge text-bg-danger">A</span>{% elif status == "late" %}<span class="badge text-bg-warning">L</span>{% elif status == "excused" %}<span class="badge text-bg-info">E</span>{% else %}<span class="text-muted">·</span>{% endif %}{% endwith %}{% endwith %}</td>{% endfor %}
+<td class="text-center fw-bold">{% with pct=student_percentages|get_item:student.id %}{% if pct is not None %}{{ pct }}%{% else %}—{% endif %}{% endwith %}</td></tr>{% endfor %}
+</tbody></table></div><div class="card-footer"><div class="rep-legend"><span><span class="badge text-bg-success">P</span> Present</span><span><span class="badge text-bg-danger">A</span> Absent</span><span><span class="badge text-bg-warning">L</span> Late</span><span><span class="badge text-bg-info">E</span> Excused</span></div></div>
+{% else %}<div class="text-center py-5"><i class="bi bi-calendar2-x fs-1 text-muted"></i><h5 class="mt-3">No attendance data for this period</h5><p class="text-muted mb-0">Try another month or choose a different class.</p></div>{% endif %}</div>
 {% endblock %}
