@@ -22,6 +22,8 @@ urlpatterns = [
     # path('registration-pending/', TemplateView.as_view(template_name='schools/registration_pending.html'), name='registration_pending'),
     # Auth
     path('accounts/', include('accounts.urls')),
+    # AcademiaLink application catalogue and module management
+    path('apps/', include('core.urls')),
     # School management
     path('school/', include('schools.urls')),
     # Academic modules
