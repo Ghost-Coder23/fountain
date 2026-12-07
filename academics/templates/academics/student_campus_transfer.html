@@ -1,0 +1,42 @@
+{% extends 'base_dashboard.html' %}
+{% block title %}Transfer Student — AcademiaLink{% endblock %}
+{% block page_title %}Transfer Student{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-body">
+        <div class="text-muted small mb-1">STUDENT TRANSFER</div>
+        <h4 class="fw-bold mb-1">{{ student.user.get_full_name }}</h4>
+        <div class="text-muted">Admission number: {{ student.admission_number }}</div>
+        {% with current=student.campus_enrollments.all %}
+          {% for enrollment in current %}
+            {% if enrollment.is_current %}
+              <div class="mt-3">Current campus: <strong>{{ enrollment.campus.name }}</strong></div>
+            {% endif %}
+          {% endfor %}
+        {% endwith %}
+      </div>
+    </div>
+    <div class="card border-0 shadow-sm">
+      <div class="card-body p-4">
+        <p class="text-muted">Choose the receiving campus and, if known, the student's new class. The previous campus record will be closed and retained in the student's history.</p>
+        <form method="post">
+          {% csrf_token %}
+          {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+          {% for field in form %}
+            <div class="mb-3">
+              <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+              {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </div>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary">Confirm Transfer</button>
+          <a href="{% url 'academics:student_detail' student.pk %}" class="btn btn-light ms-2">Cancel</a>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
