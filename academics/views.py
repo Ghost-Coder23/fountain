@@ -12,13 +12,27 @@ from django.contrib.auth.models import User
 from django.http import JsonResponse, HttpResponseForbidden
 from django.views.decorators.http import require_GET
 from django.utils.html import escape
+from django.db.models import Q
 
 from core.utils import SchoolRoleMixin, send_welcome_email, export_to_excel, export_to_csv, get_default_school
 from .models import AcademicYear, ClassLevel, Subject, ClassSection, Student, TeacherSubjectAssignment
 from .campus_services import ensure_student_campus_enrollment, transfer_student
 from .forms import AcademicYearForm, ClassLevelForm, SubjectForm, ClassSectionForm, StudentForm, StudentCampusTransferForm, TeacherForm, TeacherAssignmentForm
 from schools.models import Campus, SchoolUser
+from schools.campus_services import get_accessible_campuses
 from notifications.utils import log_activity
+
+
+def _request_campus_scope(request):
+    school = get_default_school()
+    campuses = get_accessible_campuses(request.user, school)
+    requested_id = request.GET.get('campus')
+    if requested_id:
+        selected = campuses.filter(pk=requested_id).first()
+        if selected is None:
+            return campuses.none(), None
+        return campuses.filter(pk=selected.pk), selected
+    return campuses, None
 
 
 # Academic Year Views
@@ -167,7 +181,17 @@ class ClassSectionListView(ListView):
     context_object_name = 'class_sections'
 
     def get_queryset(self):
-        return ClassSection.objects.filter(school=get_default_school()).select_related('class_level', 'academic_year')
+        campuses, _selected = _request_campus_scope(self.request)
+        return ClassSection.objects.filter(
+            school=get_default_school(), campus__in=campuses
+        ).select_related('class_level', 'academic_year', 'campus')
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        campuses, selected = _request_campus_scope(self.request)
+        context['campuses'] = campuses
+        context['selected_campus'] = selected
+        return context
 
 
 @method_decorator(login_required, name='dispatch')
@@ -206,7 +230,11 @@ class StudentListView(ListView):
             else:
                 self.request.session['show_password_once'] = True
 
-        queryset = Student.objects.filter(school=get_default_school()).select_related('user', 'current_class')
+        campuses, selected_campus = _request_campus_scope(self.request)
+        queryset = Student.objects.filter(school=get_default_school()).filter(
+            Q(campus_enrollments__is_current=True, campus_enrollments__campus__in=campuses)
+            | Q(campus_enrollments__isnull=True, current_class__campus__in=campuses)
+        ).select_related('user', 'current_class').distinct()
 
         # Filter by class if provided
         class_id = self.request.GET.get('class')
@@ -228,7 +256,12 @@ class StudentListView(ListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['class_sections'] = ClassSection.objects.filter(school=get_default_school())
+        campuses, selected_campus = _request_campus_scope(self.request)
+        context['class_sections'] = ClassSection.objects.filter(
+            school=get_default_school(), campus__in=campuses
+        )
+        context['campuses'] = campuses
+        context['selected_campus'] = selected_campus
         return context
 
 
