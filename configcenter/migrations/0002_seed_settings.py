@@ -36,6 +36,7 @@ SETTINGS = [
         "allowed_scopes": ["school", "campus"],
         "allowed_roles": ["admin", "headmaster"],
         "sort_order": 10,
+        "is_active": False,
     },
     {
         "key": "academics.promote_requires_fee_clearance",
@@ -47,6 +48,7 @@ SETTINGS = [
         "allowed_scopes": ["school"],
         "allowed_roles": ["admin", "headmaster"],
         "sort_order": 20,
+        "is_active": False,
     },
     {
         "key": "fees.allow_partial_payments",
@@ -58,6 +60,7 @@ SETTINGS = [
         "allowed_scopes": ["school", "campus"],
         "allowed_roles": ["admin", "headmaster"],
         "sort_order": 10,
+        "is_active": False,
     },
     {
         "key": "fees.receipt_prefix",
@@ -69,6 +72,7 @@ SETTINGS = [
         "allowed_scopes": ["school", "campus"],
         "allowed_roles": ["admin", "headmaster"],
         "sort_order": 20,
+        "is_active": False,
     },
     {
         "key": "notifications.parent_sms_enabled",
@@ -80,6 +84,7 @@ SETTINGS = [
         "allowed_scopes": ["school", "campus"],
         "allowed_roles": ["admin", "headmaster"],
         "sort_order": 10,
+        "is_active": False,
     },
     {
         "key": "workspace.show_ai_insights",
@@ -108,6 +113,7 @@ SETTINGS = [
         "allowed_scopes": ["school", "user"],
         "allowed_roles": ["admin", "headmaster", "teacher", "central_bursar"],
         "sort_order": 20,
+        "is_active": False,
     },
     {
         "key": "security.require_reason_for_financial_reversal",
@@ -119,6 +125,7 @@ SETTINGS = [
         "allowed_scopes": ["school"],
         "allowed_roles": ["admin", "headmaster"],
         "sort_order": 10,
+        "is_active": False,
     },
 ]
 
