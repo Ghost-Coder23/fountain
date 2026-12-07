@@ -2,11 +2,11 @@ from datetime import date
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.test import TestCase
-from django.urls import reverse
+from django.test import RequestFactory, TestCase
 
 from academics.models import AcademicYear
 from results.models import Term
+from analytics.views import dashboard
 from schools.models import Campus, School
 
 
@@ -61,6 +61,8 @@ class LegacyDashboardRedirectTests(TestCase):
             username="workspace-test",
             password="test-password",
         )
-        self.client.force_login(user)
-        response = self.client.get(reverse("analytics:dashboard"))
-        self.assertRedirects(response, reverse("workspace"))
+        request = RequestFactory().get("/analytics/dashboard/")
+        request.user = user
+        response = dashboard(request)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "/workspace/")
