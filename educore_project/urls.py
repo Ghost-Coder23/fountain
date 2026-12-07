@@ -40,6 +40,7 @@ urlpatterns = [
     # New modules
     path('attendance/', include('attendance.urls')),
     path('fees/', include('fees.urls')),
+    path('finance/', include('finance.urls')),
     path('notifications/', include('notifications.urls')),
     path('analytics/', include('analytics.urls')),
     # Platform superadmin
