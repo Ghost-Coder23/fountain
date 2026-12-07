@@ -2,5 +2,29 @@
 {% block title %}New journal entry · Full Accounting{% endblock %}
 {% block page_title %}New journal entry{% endblock %}
 {% block content %}
-<div class="mb-4"><a href="{% url 'finance:journals' %}" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Back to journals</a><h1 class="h3 fw-bold mt-2 mb-1">Create a journal entry</h1><p class="text-secondary mb-0">This entry posts one debit and one credit of equal value.</p></div><div class="row justify-content-center"><div class="col-12 col-xl-8"><div class="card"><div class="card-body p-4"><form method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}<div class="row g-3">{% for field in form %}<div class="col-12 col-md-6"><label class="form-label">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<div class="small text-danger">{{ error }}</div>{% endfor %}</div>{% endfor %}</div><div class="alert alert-info mt-3 small">Posted entries cannot be edited or deleted. If an entry is incorrect, reverse it and post a corrected entry.</div><div class="d-flex justify-content-end gap-2"><a href="{% url 'finance:journals' %}" class="btn btn-light">Cancel</a><button type="submit" class="btn btn-primary">Post journal entry</button></div></form></div></div></div></div>
+<div class="mb-4"><a href="{% url 'finance:journals' %}" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Back to journals</a><h1 class="h3 fw-bold mt-2 mb-1">Create a journal entry</h1><p class="text-secondary mb-0">Add as many debit and credit lines as needed. The entry must balance before it can be posted.</p></div>
+<div class="row justify-content-center"><div class="col-12 col-xxl-10"><div class="card"><div class="card-body p-4"><form method="post" id="journal-entry-form">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}<div class="row g-3 mb-4">{% for field in form %}<div class="col-12 col-md-6"><label class="form-label">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<div class="small text-danger">{{ error }}</div>{% endfor %}</div>{% endfor %}</div>
+<div class="d-flex justify-content-between align-items-center mb-2"><div><h2 class="h6 fw-bold mb-1">Journal lines</h2><p class="small text-secondary mb-0">Enter a debit or a credit for each account line.</p></div><button class="btn btn-sm btn-outline-primary" type="button" id="add-journal-line"><i class="bi bi-plus-lg me-1"></i>Add line</button></div>
+{{ formset.management_form }}{% if formset.non_form_errors %}<div class="alert alert-danger">{{ formset.non_form_errors }}</div>{% endif %}
+<div class="table-responsive"><table class="table align-middle"><thead><tr><th style="min-width:210px">Account</th><th style="min-width:180px">Description</th><th style="min-width:130px" class="text-end">Debit</th><th style="min-width:130px" class="text-end">Credit</th></tr></thead><tbody id="journal-lines">{% for line in formset %}<tr><td>{{ line.account }}{% for error in line.account.errors %}<div class="small text-danger">{{ error }}</div>{% endfor %}</td><td>{{ line.description }}</td><td>{{ line.debit }}{% for error in line.debit.errors %}<div class="small text-danger">{{ error }}</div>{% endfor %}</td><td>{{ line.credit }}{% for error in line.credit.errors %}<div class="small text-danger">{{ error }}</div>{% endfor %}{% for error in line.non_field_errors %}<div class="small text-danger">{{ error }}</div>{% endfor %}</td></tr>{% endfor %}</tbody></table></div>
+<template id="empty-journal-line"><tr><td>{{ formset.empty_form.account }}</td><td>{{ formset.empty_form.description }}</td><td>{{ formset.empty_form.debit }}</td><td>{{ formset.empty_form.credit }}</td></tr></template>
+<div class="alert alert-info mt-3 small">Posted entries cannot be edited or deleted. Corrections must be made using an authorised reversal and a new journal entry.</div><div class="d-flex justify-content-end gap-2"><a href="{% url 'finance:journals' %}" class="btn btn-light">Cancel</a><button type="submit" class="btn btn-primary">Validate and post entry</button></div></form></div></div></div></div>
 {% endblock %}
+{% block extra_js %}<script>
+(function(){
+ const add=document.getElementById("add-journal-line");
+ const total=document.getElementById("id_form-TOTAL_FORMS");
+ const body=document.getElementById("journal-lines");
+ const template=document.getElementById("empty-journal-line");
+ if(!add||!total||!body||!template)return;
+ add.addEventListener("click",function(){
+   const index=parseInt(total.value,10);
+   if(index>=20){add.disabled=true;return;}
+   const wrapper=document.createElement("tbody");
+   wrapper.innerHTML=template.innerHTML.replace(/__prefix__/g,String(index));
+   body.appendChild(wrapper.firstElementChild);
+   total.value=String(index+1);
+   if(index+1>=20)add.disabled=true;
+ });
+})();
+</script>{% endblock %}
