@@ -1,4 +1,5 @@
 """Safe helpers for writing append-only audit events."""
+import ipaddress
 from .models import AuditEvent
 
 
@@ -40,8 +41,11 @@ def record_event(
     ip_address = None
     user_agent = ""
     if request is not None:
-        forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip()
-        ip_address = forwarded or request.META.get("REMOTE_ADDR") or None
+        candidate_ip = request.META.get("REMOTE_ADDR") or ""
+        try:
+            ip_address = str(ipaddress.ip_address(candidate_ip)) if candidate_ip else None
+        except ValueError:
+            ip_address = None
         user_agent = request.META.get("HTTP_USER_AGENT", "")[:500]
     if obj is not None:
         object_type = object_type or obj.__class__.__name__
