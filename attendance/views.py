@@ -130,7 +130,8 @@ def mark_attendance(request, class_id):
         "attendance.lock_after_submission", school, class_section.campus, True
     ))
     can_correct = _can_correct_finalized(request.user, membership)
-    correction_mode = bool(session.is_finalized and locked and can_correct)
+    correction_mode = bool(session.is_finalized and can_correct)
+    was_finalized = session.is_finalized
 
     if request.method == "POST":
         if locked and not can_correct:
@@ -166,7 +167,7 @@ def mark_attendance(request, class_id):
                         session=session, student=student,
                         defaults={"status": status, "notes": notes},
                     )
-                    if status == "absent":
+                    if status == "absent" and (not old or old.status != "absent"):
                         absent_students.append(student)
                 session.is_finalized = True
                 session.marked_by = membership
@@ -174,8 +175,8 @@ def mark_attendance(request, class_id):
 
             record_event(
                 school=school, campus=class_section.campus, actor=request.user,
-                action="update" if correction_mode else "create", module="attendance",
-                summary=("Corrected submitted attendance" if correction_mode else "Submitted attendance")
+                action="update" if was_finalized else "create", module="attendance",
+                summary=("Updated submitted attendance" if was_finalized else "Submitted attendance")
                     + f" · {class_section} · {selected_date}",
                 obj=session, reason=reason, request=request, changes=changes,
             )
@@ -185,11 +186,11 @@ def mark_attendance(request, class_id):
             except Exception:
                 logger.exception("Attendance absence notifications failed for session %s", session.pk)
             try:
-                log_activity(school, request.user, "corrected attendance" if correction_mode else "marked attendance",
+                log_activity(school, request.user, "corrected attendance" if was_finalized else "marked attendance",
                              "AttendanceSession", session.pk, f"{class_section} · {selected_date}")
             except Exception:
                 logger.exception("Attendance activity logging failed for session %s", session.pk)
-            messages.success(request, f"Attendance {'corrected' if correction_mode else 'submitted'} for {class_section}.")
+            messages.success(request, f"Attendance {'updated' if was_finalized else 'submitted'} for {class_section}.")
             return redirect("attendance:session_detail", session_id=session.pk)
 
     student_records = [{"student": student, "record": existing.get(student.pk)} for student in students]
