@@ -12,6 +12,9 @@
   .app-status.active{background:#e8f7ef;color:#167344}
   .app-status.locked{background:#fff4df;color:#946200}
   .app-actions form{display:inline}
+  .role-access{border-top:1px solid #edf0f4;margin-top:14px;padding-top:12px}
+  .role-access summary{font-size:.78rem;font-weight:700;color:#31577f;cursor:pointer}
+  .role-access label{font-size:.78rem;color:#475569;display:flex;align-items:center;gap:7px;margin:.35rem 0}
 </style>
 {% endblock %}
 {% block content %}
@@ -71,6 +74,19 @@
             </div>
           {% endif %}
         </div>
+        {% if can_manage_modules and item.installation and item.installation.is_installed %}
+          <details class="role-access">
+            <summary>Manage role access</summary>
+            <form method="post" action="{% url 'core:update_module_roles' item.module.key %}" class="mt-2">
+              {% csrf_token %}
+              <label><input type="checkbox" name="allow_all_roles" {% if not item.installation.allowed_roles %}checked{% endif %}> All active school members</label>
+              {% for role_value, role_label in role_choices %}
+                <label><input type="checkbox" name="allowed_roles" value="{{ role_value }}" {% if role_value in item.installation.allowed_roles %}checked{% endif %}> {{ role_label }}</label>
+              {% endfor %}
+              <button class="btn btn-sm btn-outline-primary mt-2" type="submit">Save access</button>
+            </form>
+          </details>
+        {% endif %}
         {% if item.module.requires_subscription %}
           <div class="small text-secondary mt-3"><i class="bi bi-shield-lock me-1"></i>Subscription entitlement required</div>
         {% elif item.module.is_paid %}
