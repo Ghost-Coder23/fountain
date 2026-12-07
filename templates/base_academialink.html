@@ -27,9 +27,23 @@
     .al-search{width:min(340px,35vw);border:1px solid var(--al-border);border-radius:10px;padding:9px 12px;background:#f8fafc;font-size:.82rem}
     .al-page{padding:30px;max-width:1600px;margin:0 auto}.al-page-heading{margin-bottom:22px}.al-page-heading h1{font-size:1.65rem;font-weight:750;letter-spacing:-.04em;margin:0}.al-page-heading p{color:var(--al-muted);margin:6px 0 0;font-size:.9rem}
     .al-user{height:36px;width:36px;border-radius:50%;background:#e8eef7;color:#23466f;display:grid;place-items:center;font-weight:800}
-    @media(max-width:900px){:root{--al-sidebar:76px}.al-brand{padding:18px 16px;justify-content:center}.al-brand>span:last-child,.al-nav-label,.al-nav a span,.al-nav summary span,.al-nav summary .chevron,.al-subnav,.al-sidebar-bottom a span{display:none}.al-nav a,.al-nav summary,.al-sidebar-bottom a{justify-content:center;padding:13px 8px}.al-nav details[open] .al-subnav{display:none}.al-main{margin-left:76px}.al-topbar{padding:0 18px}.al-page{padding:20px}}
-    .al-menu-toggle{display:none;border:1px solid var(--al-border);background:#fff;border-radius:9px;width:36px;height:36px;color:var(--al-navy)}
+    .al-menu-toggle{display:grid;place-items:center;border:1px solid var(--al-border);background:#fff;border-radius:9px;width:38px;height:38px;color:var(--al-navy);flex:0 0 auto}
+    .al-menu-toggle:hover{background:#f1f5f9;border-color:#cbd5e1}
     .al-sidebar-overlay{display:none}
+    body.al-sidebar-collapsed{--al-sidebar:76px}
+    body.al-sidebar-collapsed .al-brand{padding:18px 16px;justify-content:center}
+    body.al-sidebar-collapsed .al-brand>span:last-child,
+    body.al-sidebar-collapsed .al-nav-label,
+    body.al-sidebar-collapsed .al-nav a span,
+    body.al-sidebar-collapsed .al-nav summary span,
+    body.al-sidebar-collapsed .al-nav summary .chevron,
+    body.al-sidebar-collapsed .al-subnav,
+    body.al-sidebar-collapsed .al-sidebar-bottom a span{display:none}
+    body.al-sidebar-collapsed .al-nav a,
+    body.al-sidebar-collapsed .al-nav summary,
+    body.al-sidebar-collapsed .al-sidebar-bottom a{justify-content:center;padding:13px 8px}
+    body.al-sidebar-collapsed .al-nav details[open] .al-subnav{display:none}
+    @media(max-width:900px){.al-topbar{padding:0 18px}.al-page{padding:20px}}
     @media(max-width:560px){
       :root{--al-sidebar:0px}
       .al-sidebar{width:264px;transform:translateX(-100%);transition:transform .2s ease}
@@ -41,7 +55,8 @@
       .al-sidebar-overlay{display:block;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:90;opacity:0;visibility:hidden;transition:all .2s}
       body.al-nav-open .al-sidebar-overlay{opacity:1;visibility:visible}
       .al-main{margin-left:0}.al-topbar{height:60px;padding:0 14px}.al-search{display:none}.al-page{padding:16px}
-      .al-menu-toggle{display:grid;place-items:center}
+      body.al-sidebar-collapsed{--al-sidebar:0px}
+      body.al-sidebar-collapsed .al-sidebar{transform:translateX(-100%)}
     }
     {% block extra_css %}{% endblock %}
   </style>
@@ -81,7 +96,7 @@
 <main class="al-main">
   <header class="al-topbar">
     <div class="d-flex align-items-center gap-2">
-      <button class="al-menu-toggle" id="al-menu-toggle" type="button" aria-label="Open navigation"><i class="bi bi-list fs-5"></i></button>
+      <button class="al-menu-toggle" id="al-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="true" title="Collapse navigation"><i class="bi bi-layout-sidebar-inset fs-5"></i></button>
       <div><div class="al-topbar-title">{% block page_title %}Workspace{% endblock %}</div><div class="al-topbar-meta">{{ school.name|default:"School workspace" }}</div></div>
     </div>
     <div class="d-flex align-items-center gap-3">
@@ -106,11 +121,44 @@
   (function(){
     const toggle=document.getElementById("al-menu-toggle");
     const overlay=document.getElementById("al-sidebar-overlay");
+    const body=document.body;
     if(!toggle||!overlay)return;
-    const close=()=>document.body.classList.remove("al-nav-open");
-    toggle.addEventListener("click",()=>document.body.classList.toggle("al-nav-open"));
-    overlay.addEventListener("click",close);
-    document.querySelectorAll(".al-sidebar a").forEach(link=>link.addEventListener("click",close));
+    const mobile=window.matchMedia("(max-width: 560px)");
+    const storageKey="academialink.sidebar.collapsed";
+    const setButtonState=(expanded,label)=>{
+      toggle.setAttribute("aria-expanded",String(expanded));
+      toggle.setAttribute("aria-label",label);
+      toggle.setAttribute("title",label);
+    };
+    const syncMode=()=>{
+      if(mobile.matches){
+        body.classList.remove("al-sidebar-collapsed");
+        setButtonState(body.classList.contains("al-nav-open"),"Toggle navigation");
+      }else{
+        body.classList.remove("al-nav-open");
+        let collapsed=false;
+        try{collapsed=localStorage.getItem(storageKey)==="true"}catch(error){}
+        body.classList.toggle("al-sidebar-collapsed",collapsed);
+        setButtonState(!collapsed,collapsed?"Expand navigation":"Collapse navigation");
+      }
+    };
+    syncMode();
+    toggle.addEventListener("click",()=>{
+      if(mobile.matches){
+        body.classList.toggle("al-nav-open");
+        setButtonState(body.classList.contains("al-nav-open"),"Toggle navigation");
+      }else{
+        const collapsed=body.classList.toggle("al-sidebar-collapsed");
+        try{localStorage.setItem(storageKey,String(collapsed))}catch(error){}
+        setButtonState(!collapsed,collapsed?"Expand navigation":"Collapse navigation");
+      }
+    });
+    overlay.addEventListener("click",()=>body.classList.remove("al-nav-open"));
+    document.querySelectorAll(".al-sidebar a").forEach(link=>link.addEventListener("click",()=>{
+      if(mobile.matches)body.classList.remove("al-nav-open");
+    }));
+    if(mobile.addEventListener)mobile.addEventListener("change",syncMode);
+    else mobile.addListener(syncMode);
   })();
 </script>
 {% block extra_js %}{% endblock %}
