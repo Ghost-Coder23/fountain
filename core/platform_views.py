@@ -41,6 +41,17 @@ MODULE_NAVIGATION = {
 }
 
 
+def _user_can_access_module(request, membership, installation):
+    if request.user.is_superuser or (
+        membership is not None and membership.role in {"admin", "headmaster"}
+    ):
+        return True
+    if membership is None:
+        return False
+    allowed_roles = installation.allowed_roles
+    return not allowed_roles or membership.role in allowed_roles
+
+
 def _can_manage_modules(request, membership):
     return request.user.is_superuser or (
         membership is not None and membership.role in {"admin", "headmaster"}
@@ -121,13 +132,19 @@ def apps_catalogue(request):
             and installation.is_enabled
             and installation.has_valid_entitlement
         )
+        can_access = bool(
+            is_active and _user_can_access_module(request, membership, installation)
+        )
+        if is_active and not can_access:
+            status = "Not assigned to your role"
         modules.append({
             "module": module,
             "installation": installation,
             "status": status,
             "is_active": is_active,
+            "can_access": can_access,
         })
-        if is_active:
+        if can_access:
             children = []
             for label, route_name in MODULE_NAVIGATION.get(module.key, []):
                 try:
@@ -144,7 +161,7 @@ def apps_catalogue(request):
         "school": school,
         "modules": modules,
         "can_manage_modules": _can_manage_modules(request, membership),
-        "active_module_count": sum(item["is_active"] for item in modules),
+        "active_module_count": sum(item["can_access"] for item in modules),
         "sidebar_modules": sidebar_modules,
     })
 
