@@ -1,8 +1,14 @@
 """Schools URL configuration"""
 from django.urls import path
 from . import views
+from . import campus_views
 
 urlpatterns = [
+    path('campuses/', campus_views.campus_list, name='campuses'),
+    path('campuses/add/', campus_views.campus_create, name='campus_create'),
+    path('campuses/<int:campus_id>/update/', campus_views.campus_update, name='campus_update'),
+    path('campuses/<int:campus_id>/assign/', campus_views.campus_assign_user, name='campus_assign_user'),
+    path('campus-assignments/<int:assignment_id>/deactivate/', campus_views.campus_assignment_deactivate, name='campus_assignment_deactivate'),
     path('dashboard/', views.DashboardView.as_view(), name='dashboard'),
     path('settings/', views.SchoolSettingsView.as_view(), name='school_settings'),
     path('users/', views.UserManagementView.as_view(), name='user_management'),
