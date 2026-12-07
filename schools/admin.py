@@ -61,3 +61,17 @@ class GalleryItemAdmin(admin.ModelAdmin):
             'classes': ('collapse',)
         }),
     )
+
+
+@admin.register(Campus)
+class CampusAdmin(admin.ModelAdmin):
+    list_display = ("name", "code", "school", "is_default", "is_active")
+    list_filter = ("school", "is_default", "is_active")
+    search_fields = ("name", "code", "school__name")
+
+
+@admin.register(CampusUserAssignment)
+class CampusUserAssignmentAdmin(admin.ModelAdmin):
+    list_display = ("school_user", "campus", "role", "is_primary", "is_active")
+    list_filter = ("campus__school", "campus", "role", "is_active")
+    search_fields = ("school_user__user__username", "school_user__user__email", "campus__name")
