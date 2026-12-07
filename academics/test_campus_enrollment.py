@@ -1,4 +1,4 @@
-from datetime import date
+from django.utils import timezone
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -48,7 +48,7 @@ class StudentCampusEnrollmentTests(TestCase):
         second = transfer_student(
             student=self.student,
             destination_campus=self.north,
-            transfer_date=date(2026, 12, 1),
+            transfer_date=timezone.localdate(),
             reason="Family relocation",
             actor=self.user,
         )
