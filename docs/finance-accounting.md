@@ -15,7 +15,7 @@ The finance Django app owns school-scoped accounts, journals, journal entries an
 
 Posted and reversed journal entries are immutable through the model save/delete paths. Corrections are made using a counter-entry. A reversal retains a link to the original entry and is written to the Audit Trail.
 
-Default accounts are provisioned idempotently when a finance workspace is first opened. They include cash, bank, mobile-money clearing, receivables, payables, student advances, equity, fee income, other income and expense accounts. The initial journals are General, Cash and Bank.
+Default accounts are provisioned idempotently when a finance workspace is first opened. They include cash, bank, mobile-money clearing, receivables, payables, student advances, equity, fee income, other income and expense accounts. The initial journals are General, Cash and Bank. Bank reconciliation allows an authorised finance user to select unreconciled posted ledger lines for a bank/cash account and match the opening balance plus selected movement to the statement closing balance. A journal line can only be reconciled once.
 
 ## Fees integration
 
@@ -31,7 +31,7 @@ Reports and ledgers are viewed one currency at a time (USD, ZWG, ZAR or BWP). Am
 
 This is the first usable accounting foundation, not yet a complete statutory accounting package. Before production use, complete and verify:
 
-- Bank statement import and reconciliation workflow.
+- Bank statement file import (CSV/OFX), automated matching suggestions and reconciliation exception handling.
 - Supplier records, purchase bills, payable ageing and supplier payments.
 - Tax/VAT setup, tax reports and tax-inclusive/exclusive transaction handling.
 - Fixed assets and depreciation.
