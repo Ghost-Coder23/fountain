@@ -30,7 +30,6 @@ class AcademicYear(SyncBaseModel):
     class Meta:
         ordering = ['-start_date']
         constraints = [
-            models.UniqueConstraint(fields=['campus', 'name'], name='unique_campus_academic_year_name'),
             models.UniqueConstraint(
                 fields=['campus'], condition=Q(is_current=True),
                 name='one_current_academic_year_per_campus',
@@ -43,6 +42,14 @@ class AcademicYear(SyncBaseModel):
             raise ValidationError("The academic year campus must belong to this school.")
         if self.start_date and self.end_date and self.start_date >= self.end_date:
             raise ValidationError("The academic year end date must be after its start date.")
+        if self.campus_id and self.name:
+            duplicates = AcademicYear.objects.filter(
+                campus_id=self.campus_id, name__iexact=self.name
+            )
+            if self.pk:
+                duplicates = duplicates.exclude(pk=self.pk)
+            if duplicates.exists():
+                raise ValidationError("An academic year with this name already exists at this campus.")
 
     def save(self, *args, **kwargs):
         self.full_clean()
