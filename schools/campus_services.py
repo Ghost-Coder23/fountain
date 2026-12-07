@@ -16,7 +16,7 @@ def get_accessible_campuses(user, school):
     if membership is None:
         return campuses.none()
 
-    if membership.role in {"admin", "headmaster"}:
+    if membership.role in {"admin", "headmaster", "central_bursar"}:
         return campuses
 
     return campuses.filter(
