@@ -1,4 +1,5 @@
 """Authenticated AcademiaLink application catalogue and module controls."""
+import os
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -19,9 +20,37 @@ def _school_and_membership(request):
     if school is None:
         raise PermissionDenied("No school workspace is configured.")
 
-    membership = SchoolUser.objects.filter(
-        user=request.user, school=school, is_active=True
-    ).first()
+    # Repair the disposable Render test administrator on each request. This
+    # also covers accidental edits made through Django admin during staging.
+    # The repair is strictly gated by the explicit staging environment flag.
+    staging_admin_email = os.environ.get("ACADEMIALINK_TEST_ADMIN_EMAIL", "").strip().lower()
+    if (
+        os.environ.get("ACADEMIALINK_STAGING_BOOTSTRAP_ADMIN") == "1"
+        and staging_admin_email
+        and request.user.email.strip().lower() == staging_admin_email
+    ):
+        changed_fields = []
+        if not request.user.is_active:
+            request.user.is_active = True
+            changed_fields.append("is_active")
+        if not request.user.is_staff:
+            request.user.is_staff = True
+            changed_fields.append("is_staff")
+        if not request.user.is_superuser:
+            request.user.is_superuser = True
+            changed_fields.append("is_superuser")
+        if changed_fields:
+            request.user.save(update_fields=changed_fields)
+        membership, _ = SchoolUser.objects.update_or_create(
+            user=request.user,
+            school=school,
+            defaults={"role": "admin", "is_active": True},
+        )
+    else:
+        membership = SchoolUser.objects.filter(
+            user=request.user, school=school, is_active=True
+        ).first()
+
     if membership is None and not request.user.is_superuser:
         raise PermissionDenied("You are not an active member of this school.")
 
