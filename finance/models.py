@@ -1,0 +1,115 @@
+from decimal import Decimal
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.utils import timezone
+from schools.models import School, Campus, SchoolUser
+
+
+class Account(models.Model):
+    TYPES = [("asset", "Asset"), ("liability", "Liability"), ("equity", "Equity"), ("income", "Income"), ("expense", "Expense")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="finance_accounts")
+    code = models.CharField(max_length=20)
+    name = models.CharField(max_length=140)
+    account_type = models.CharField(max_length=16, choices=TYPES)
+    description = models.TextField(blank=True)
+    is_control_account = models.BooleanField(default=False)
+    is_cash_account = models.BooleanField(default=False)
+    allow_reconciliation = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("code",)
+        constraints = [models.UniqueConstraint(fields=("school", "code"), name="finance_unique_account_code")]
+
+    def __str__(self):
+        return f"{self.code} · {self.name}"
+
+
+class Journal(models.Model):
+    TYPES = [("general", "General"), ("cash", "Cash"), ("bank", "Bank"), ("sales", "Sales"), ("purchases", "Purchases")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="finance_journals")
+    name = models.CharField(max_length=100)
+    code = models.CharField(max_length=12)
+    journal_type = models.CharField(max_length=16, choices=TYPES, default="general")
+    default_debit_account = models.ForeignKey(Account, null=True, blank=True, on_delete=models.PROTECT, related_name="default_debit_journals")
+    default_credit_account = models.ForeignKey(Account, null=True, blank=True, on_delete=models.PROTECT, related_name="default_credit_journals")
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("code",)
+        constraints = [models.UniqueConstraint(fields=("school", "code"), name="finance_unique_journal_code")]
+
+    def __str__(self):
+        return f"{self.code} · {self.name}"
+
+
+class JournalEntry(models.Model):
+    STATUSES = [("draft", "Draft"), ("posted", "Posted"), ("reversed", "Reversed")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="finance_entries")
+    campus = models.ForeignKey(Campus, null=True, blank=True, on_delete=models.PROTECT, related_name="finance_entries")
+    journal = models.ForeignKey(Journal, on_delete=models.PROTECT, related_name="entries")
+    entry_date = models.DateField(default=timezone.localdate, db_index=True)
+    reference = models.CharField(max_length=80, blank=True, db_index=True)
+    description = models.CharField(max_length=240)
+    currency = models.CharField(max_length=3, default="USD")
+    source = models.CharField(max_length=40, default="manual", db_index=True)
+    status = models.CharField(max_length=12, choices=STATUSES, default="draft", db_index=True)
+    created_by = models.ForeignKey(SchoolUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="finance_entries")
+    posted_at = models.DateTimeField(null=True, blank=True)
+    reversed_entry = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversal_entries")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-entry_date", "-id")
+
+    def __str__(self):
+        return self.reference or f"Entry #{self.pk}"
+
+    def save(self, *args, **kwargs):
+        if self.pk and JournalEntry.objects.filter(pk=self.pk, status__in=("posted", "reversed")).exists():
+            raise ValidationError("Posted accounting entries are immutable. Create a reversal instead.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.status in ("posted", "reversed"):
+            raise ValidationError("Posted accounting entries cannot be deleted.")
+        return super().delete(*args, **kwargs)
+
+    @property
+    def total_debit(self):
+        return self.lines.aggregate(total=models.Sum("debit"))["total"] or Decimal("0.00")
+
+    @property
+    def total_credit(self):
+        return self.lines.aggregate(total=models.Sum("credit"))["total"] or Decimal("0.00")
+
+
+class JournalLine(models.Model):
+    entry = models.ForeignKey(JournalEntry, on_delete=models.CASCADE, related_name="lines")
+    account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="journal_lines")
+    description = models.CharField(max_length=240, blank=True)
+    debit = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal("0.00"))
+    credit = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal("0.00"))
+
+    class Meta:
+        ordering = ("id",)
+        constraints = [models.CheckConstraint(condition=(models.Q(debit__gte=0) & models.Q(credit__gte=0)), name="finance_journal_line_nonnegative")]
+
+    def clean(self):
+        if (self.debit > 0 and self.credit > 0) or (self.debit == 0 and self.credit == 0):
+            raise ValidationError("A journal line must contain either a debit or a credit, not both.")
+        if self.entry_id and self.account_id and self.entry.school_id != self.account.school_id:
+            raise ValidationError("The account must belong to the same school as the journal entry.")
+        if self.entry_id and self.entry.status in ("posted", "reversed"):
+            raise ValidationError("Lines on posted entries are immutable.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.entry.status in ("posted", "reversed"):
+            raise ValidationError("Lines on posted entries cannot be deleted.")
+        return super().delete(*args, **kwargs)
