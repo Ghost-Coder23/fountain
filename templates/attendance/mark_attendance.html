@@ -1,320 +1,53 @@
 {% extends "base_dashboard.html" %}
-{% block title %}Mark Attendance{% endblock %}
-{% block page_title %}Mark Attendance — {{ class_section }}{% endblock %}
+{% block title %}Take Attendance · AcademiaLink{% endblock %}
+{% block page_title %}Take attendance{% endblock %}
 {% block extra_css %}
 <style>
-.att-btn-group .btn { font-size:.78rem; padding:4px 10px; }
-.att-btn-group .btn.active-selection {
-  box-shadow: 0 0 0 0.18rem rgba(37, 99, 235, 0.18);
-  font-weight: 700;
-}
-.selected-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin-top: 0.5rem;
-  padding: 0.4rem 0.85rem;
-  border-radius: 999px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-}
-.selected-badge.unmarked {
-  background: #f1f5f9;
-  color: #64748b;
-  border: 2px dashed #cbd5e1;
-  box-shadow: none;
-}
-.selected-badge.present-badge {
-  background: #22c55e;
-  color: #fff;
-  border: 2px solid #16a34a;
-  animation: badgePulse 0.4s ease;
-}
-.selected-badge.absent-badge {
-  background: #ef4444;
-  color: #fff;
-  border: 2px solid #dc2626;
-  animation: badgePulse 0.4s ease;
-}
-.selected-badge.late-badge {
-  background: #f59e0b;
-  color: #fff;
-  border: 2px solid #d97706;
-  animation: badgePulse 0.4s ease;
-}
-.selected-badge.excused-badge {
-  background: #3b82f6;
-  color: #fff;
-  border: 2px solid #2563eb;
-  animation: badgePulse 0.4s ease;
-}
-@keyframes badgePulse {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.08); }
-  100% { transform: scale(1); }
-}
-.att-row.present-row { background: #f0fdf4; }
-.att-row.absent-row { background: #fff1f2; }
-.att-row.late-row { background: #fffbeb; }
-.att-row.excused-row { background: #eff6ff; }
-.next-btn {
-  opacity: 0;
-  transition: opacity 0.2s ease;
-  pointer-events: none;
-}
-.next-btn.visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-@media (max-width: 767.98px) {
-  .attendance-toolbar {
-    flex-direction: column;
-    align-items: stretch !important;
-    gap: 0.75rem;
-  }
-  .attendance-actions {
-    flex-direction: column;
-  }
-  .attendance-actions .form-control,
-  .attendance-actions .btn {
-    width: 100% !important;
-  }
-  .att-btn-group {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: 100%;
-    gap: 0.45rem;
-  }
-  .att-btn-group .btn {
-    font-size: 0.82rem;
-    padding: 0.55rem 0.5rem;
-  }
-  #att-table thead {
-    display: none;
-  }
-  #att-table,
-  #att-table tbody,
-  #att-table tr,
-  #att-table td {
-    display: block;
-    width: 100%;
-  }
-  #att-table tbody {
-    display: grid;
-    gap: 0.9rem;
-    padding: 1rem;
-  }
-  #att-table tr {
-    border: 0;
-    border-radius: 16px;
-    padding: 1rem;
-    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
-  }
-  #att-table td {
-    border: 0;
-    padding: 0.35rem 0;
-  }
-  #att-table td[data-label="#"] {
-    display: none;
-  }
-  #att-table td::before {
-    content: attr(data-label);
-    display: block;
-    font-size: 0.72rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: #64748b;
-    margin-bottom: 0.3rem;
-  }
-}
+.register-head{background:linear-gradient(120deg,#142d4d,#285b91);color:white;border-radius:16px;padding:22px}
+.student-line{border:1px solid #e8edf3;border-radius:12px;padding:13px 15px;background:white}
+.student-line:hover{border-color:#b9cde3;background:#fbfdff}
+.status-pick{display:flex;gap:5px;flex-wrap:wrap}.status-pick input{position:absolute;opacity:0;pointer-events:none}
+.status-pick label{padding:7px 11px;border:1px solid #dce4ee;border-radius:8px;font-size:.77rem;font-weight:700;color:#607086;cursor:pointer;min-width:76px;text-align:center}
+.status-pick input:checked+label{background:#eaf2fb;border-color:#3978c5;color:#24598e;box-shadow:inset 0 0 0 1px #3978c5}
+.status-pick input[value=present]:checked+label{background:#eaf8f0;border-color:#23965e;color:#187346}
+.status-pick input[value=absent]:checked+label{background:#fff0f0;border-color:#dc5555;color:#b83232}
+.status-pick input[value=late]:checked+label{background:#fff7e7;border-color:#d79a26;color:#96620c}
+@media(max-width:767px){.student-line{padding:12px}.student-controls{width:100%}.status-pick label{flex:1}}
 </style>
 {% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3 attendance-toolbar">
-  <div>
-    <h5 class="mb-0">{{ class_section }}</h5>
-    <small class="text-muted">{{ selected_date }}</small>
-  </div>
-  <div class="d-flex gap-2 attendance-actions">
-    <input type="date" class="form-control form-control-sm" value="{{ selected_date }}"
-      onchange="window.location='?date='+this.value" style="width:145px;">
-    <a href="{% url 'attendance:home' %}" class="btn btn-sm btn-outline-secondary">Back</a>
-  </div>
+<div class="register-head mb-4"><div class="d-flex flex-wrap justify-content-between align-items-center gap-3"><div><div class="small text-white-50 text-uppercase fw-semibold mb-1" style="letter-spacing:.1em">Daily register · {{ selected_date|date:"l, d F Y" }}</div><h3 class="fw-bold mb-1">{{ class_section }}</h3><div class="text-white-50 small">{{ class_section.campus.name|default:"Main campus" }} · {{ student_records|length }} students</div></div><a href="{% url 'attendance:home' %}" class="btn btn-outline-light btn-sm"><i class="bi bi-arrow-left me-1"></i>Attendance overview</a></div></div>
+{% if locked %}<div class="alert alert-warning"><i class="bi bi-lock-fill me-2"></i>This register has been submitted and is locked. Contact an administrator for corrections.</div>{% endif %}
+<form method="post" id="attendance-form">{% csrf_token %}
+<div class="card mb-3"><div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3"><div><div class="fw-bold">Mark the register</div><div class="small text-muted">Choose one status for every student, then submit the register.</div></div><div class="d-flex flex-wrap gap-2">
+<button type="button" class="btn btn-sm btn-outline-success" data-bulk="present" {% if locked %}disabled{% endif %}>All present</button><button type="button" class="btn btn-sm btn-outline-danger" data-bulk="absent" {% if locked %}disabled{% endif %}>All absent</button><button type="button" class="btn btn-sm btn-outline-secondary" id="clear-statuses" {% if locked %}disabled{% endif %}>Clear</button>
+</div></div></div>
+<div class="d-flex justify-content-between align-items-center mb-2"><span class="small text-muted"><strong>{{ student_records|length }}</strong> students in this class</span><input id="student-search" class="form-control form-control-sm" style="max-width:260px" placeholder="Search student or admission no."></div>
+<div class="d-grid gap-2 mb-4" id="student-list">
+{% for item in student_records %}<div class="student-line" data-student="{{ item.student.user.get_full_name|lower }} {{ item.student.admission_number|lower }}">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3"><div class="d-flex align-items-center gap-3"><div class="rounded-circle d-grid place-items-center fw-bold" style="width:38px;height:38px;background:#edf3fa;color:#285b91">{{ item.student.user.first_name|slice:":1"|upper }}{{ item.student.user.last_name|slice:":1"|upper }}</div><div><div class="fw-bold">{{ item.student.user.get_full_name }}</div><div class="small text-muted">{{ item.student.admission_number }}</div></div></div>
+<div class="student-controls"><div class="status-pick">
+{% for value,label in item.record.STATUS_CHOICES %}{% endfor %}
+{% with current=item.record.status|default:"present" %}
+{% for value,label in statuses %}<input type="radio" id="s{{ item.student.id }}-{{ value }}" name="status_{{ item.student.id }}" value="{{ value }}" {% if current == value %}checked{% endif %} {% if locked %}disabled{% endif %}><label for="s{{ item.student.id }}-{{ value }}">{{ label }}</label>{% endfor %}
+{% endwith %}
+</div></div></div>
+<div class="mt-2"><input class="form-control form-control-sm" name="notes_{{ item.student.id }}" maxlength="200" placeholder="Optional note" value="{{ item.record.notes|default:'' }}" {% if locked %}disabled{% endif %}></div></div>
+{% empty %}<div class="card text-center py-5"><div class="card-body text-muted">No active students are assigned to this class.</div></div>{% endfor %}
 </div>
-
-{% if is_finalized %}
-<div class="alert alert-success"><i class="bi bi-check-circle me-2"></i>This attendance session has been finalized. You can still edit below.</div>
-{% endif %}
-
-<form method="post" id="att-form" data-offline-model="attendance_record">
-  {% csrf_token %}
-  <div class="card mb-3">
-    <div class="card-header d-flex justify-content-between align-items-center">
-      <span>{{ student_records|length }} Students</span>
-      <div class="d-flex gap-2">
-        <button type="button" class="btn btn-sm btn-success" onclick="markAll('present')">All Present</button>
-        <button type="button" class="btn btn-sm btn-danger" onclick="markAll('absent')">All Absent</button>
-      </div>
-    </div>
-    <div class="card-body p-0">
-      <div class="table-responsive">
-        <table class="table table-hover mb-0" id="att-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Student</th>
-              <th>Status</th>
-              <th>Notes</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for item in student_records %}
-            {% with current_status=item.record.status|default:"" %}
-            <tr class="att-row {% if current_status %}{{ current_status }}-row{% endif %}" id="row-{{ item.student.id }}" data-index="{{ forloop.counter0 }}" data-total="{{ student_records|length }}">
-              <td class="text-muted" data-label="#">{{ forloop.counter }}</td>
-              <td data-label="Student">
-                <div class="fw-semibold">{{ item.student.user.get_full_name }}</div>
-                <small class="text-muted">{{ item.student.admission_number }}</small>
-              </td>
-              <td data-label="Status">
-                <div class="btn-group att-btn-group" role="group">
-                  <input type="radio" name="status_{{ item.student.id }}" value="present" id="p_{{ item.student.id }}"
-                    {% if current_status == 'present' %}checked{% endif %}
-                    data-student="{{ item.student.id }}" data-status="present" style="display:none;">
-                  <label for="p_{{ item.student.id }}" class="btn btn-sm {% if current_status == 'present' %}btn-success active-selection{% else %}btn-outline-success{% endif %}" data-student="{{ item.student.id }}" data-status="present">{% if current_status == 'present' %}<i class="bi bi-check2 me-1"></i>{% endif %}Present</label>
-
-                  <input type="radio" name="status_{{ item.student.id }}" value="absent" id="a_{{ item.student.id }}"
-                    {% if current_status == 'absent' %}checked{% endif %}
-                    data-student="{{ item.student.id }}" data-status="absent" style="display:none;">
-                  <label for="a_{{ item.student.id }}" class="btn btn-sm {% if current_status == 'absent' %}btn-danger active-selection{% else %}btn-outline-danger{% endif %}" data-student="{{ item.student.id }}" data-status="absent">{% if current_status == 'absent' %}<i class="bi bi-check2 me-1"></i>{% endif %}Absent</label>
-
-                  <input type="radio" name="status_{{ item.student.id }}" value="late" id="l_{{ item.student.id }}"
-                    {% if current_status == 'late' %}checked{% endif %}
-                    data-student="{{ item.student.id }}" data-status="late" style="display:none;">
-                  <label for="l_{{ item.student.id }}" class="btn btn-sm {% if current_status == 'late' %}btn-warning active-selection{% else %}btn-outline-warning{% endif %}" data-student="{{ item.student.id }}" data-status="late">{% if current_status == 'late' %}<i class="bi bi-check2 me-1"></i>{% endif %}Late</label>
-
-                  <input type="radio" name="status_{{ item.student.id }}" value="excused" id="e_{{ item.student.id }}"
-                    {% if current_status == 'excused' %}checked{% endif %}
-                    data-student="{{ item.student.id }}" data-status="excused" style="display:none;">
-                  <label for="e_{{ item.student.id }}" class="btn btn-sm {% if current_status == 'excused' %}btn-info active-selection{% else %}btn-outline-info{% endif %}" data-student="{{ item.student.id }}" data-status="excused">{% if current_status == 'excused' %}<i class="bi bi-check2 me-1"></i>{% endif %}Excused</label>
-                </div>
-                <div style="display:flex; align-items:center; gap:0.5rem; margin-top:0.5rem; flex-wrap:wrap;">
-                  <div id="selected_{{ item.student.id }}" class="selected-badge {% if current_status %}{{ current_status }}-badge{% else %}unmarked{% endif %}">
-                    {% if current_status %}
-                      <i class="bi bi-check-circle-fill"></i>
-                      {{ item.record.get_status_display }}
-                    {% else %}
-                      <i class="bi bi-circle"></i>
-                      Not marked
-                    {% endif %}
-                  </div>
-                  <button type="button" class="btn btn-sm btn-outline-primary next-btn" id="next_{{ item.student.id }}" data-student="{{ item.student.id }}" title="Move to next student (Enter)">
-                    <i class="bi bi-arrow-right-short"></i> Next
-                  </button>
-                </div>
-              </td>
-              <td data-label="Notes">
-                <input type="text" name="notes_{{ item.student.id }}" class="form-control form-control-sm"
-                  placeholder="Optional notes" value="{{ item.record.notes|default:'' }}" style="min-width:120px;">
-              </td>
-            </tr>
-            {% endwith %}
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-  {% if school_role in 'headmaster,teacher,admin,secretary,senior' %}
-  <div class="d-flex gap-2 justify-content-end">
-    <a href="{% url 'attendance:home' %}" class="btn btn-outline-secondary">Cancel</a>
-    <button type="submit" class="btn btn-primary"><i class="bi bi-check-circle me-1"></i>Save Attendance</button>
-  </div>
-  {% endif %}
+{% if correction_mode %}<div class="mb-3"><label class="form-label fw-semibold">Reason for correction <span class="text-danger">*</span></label><textarea class="form-control" name="reason" rows="2" minlength="5" required placeholder="Explain why this submitted register needs to be corrected."></textarea></div>{% endif %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 sticky-bottom bg-white border rounded-3 p-3 shadow-sm"><span class="small text-muted">{% if correction_mode %}<i class="bi bi-shield-check me-1"></i>Correction will be recorded in the Audit Trail.{% else %}Submitting finalises this attendance register.{% endif %}</span><div class="d-flex gap-2"><a href="{% url 'attendance:home' %}" class="btn btn-light">Cancel</a><button class="btn btn-primary px-4" type="submit" {% if locked or not student_records %}disabled{% endif %}>{% if correction_mode %}Save correction{% else %}Submit register{% endif %}<i class="bi bi-check2 ms-1"></i></button></div></div>
 </form>
-{% endblock %}
-{% block extra_js %}
 <script>
-const statuses = ['present','absent','late','excused'];
-const statusColors = {present:'success',absent:'danger',late:'warning',excused:'info'};
-const statusLabels = {present:'Present',absent:'Absent',late:'Late',excused:'Excused'};
-const statusBadgeClasses = {present:'present-badge',absent:'absent-badge',late:'late-badge',excused:'excused-badge'};
-
-function updateRow(studentId, status) {
-  const row = document.getElementById('row-'+studentId);
-  row.className = 'att-row ' + status + '-row';
-  statuses.forEach(s => {
-    const lbl = row.querySelector('.att-btn-group label[data-student="'+studentId+'"][data-status="'+s+'"]');
-    if (lbl) {
-      const selected = s === status;
-      lbl.className = 'btn btn-sm ' + (selected ? 'btn-'+statusColors[s]+' active-selection' : 'btn-outline-'+statusColors[s]);
-      lbl.innerHTML = (selected ? '<i class="bi bi-check2 me-1"></i>' : '') + statusLabels[s];
-    }
-  });
-  const selectedStatus = document.getElementById('selected_'+studentId);
-  if (selectedStatus) {
-    selectedStatus.className = 'selected-badge ' + statusBadgeClasses[status];
-    selectedStatus.innerHTML = '<i class="bi bi-check-circle-fill"></i> ' + statusLabels[status];
-  }
-  const nextBtn = document.getElementById('next_'+studentId);
-  if (nextBtn) {
-    nextBtn.classList.add('visible');
-  }
-}
-
-function focusNext(studentId) {
-  const row = document.getElementById('row-'+studentId);
-  const index = parseInt(row.getAttribute('data-index'), 10);
-  const total = parseInt(row.getAttribute('data-total'), 10);
-  const nextIndex = index + 1;
-  if (nextIndex < total) {
-    const nextRow = document.querySelector('tr[data-index="'+nextIndex+'"]');
-    if (nextRow) {
-      nextRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      const firstBtn = nextRow.querySelector('.att-btn-group label');
-      if (firstBtn) {
-        firstBtn.focus();
-      }
-    }
-  }
-}
-
-function markAll(status) {
-  document.querySelectorAll('input[type=radio][value="'+status+'"]').forEach(r => {
-    r.checked = true;
-    const studentId = r.getAttribute('data-student');
-    updateRow(studentId, status);
-  });
-}
-
-// Event delegation for status buttons
-document.getElementById('att-table').addEventListener('change', function(e) {
-  if (e.target.type === 'radio' && e.target.name.startsWith('status_')) {
-    const studentId = e.target.getAttribute('data-student');
-    const status = e.target.getAttribute('data-status');
-    if (studentId && status) {
-      updateRow(studentId, status);
-    }
-  }
-});
-
-// Keyboard navigation: Enter key moves to next student
-document.addEventListener('keydown', function(e) {
-  if (e.key === 'Enter' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
-    const activeEl = document.activeElement;
-    if (activeEl && activeEl.closest('.att-btn-group')) {
-      e.preventDefault();
-      const row = activeEl.closest('tr');
-      if (row) {
-        const studentId = row.id.replace('row-', '');
-        focusNext(parseInt(studentId, 10));
-      }
-    }
-  }
+document.addEventListener("DOMContentLoaded",()=>{
+ const form=document.getElementById("attendance-form");
+ document.querySelectorAll("[data-bulk]").forEach(btn=>btn.addEventListener("click",()=>{
+  const value=btn.dataset.bulk;form.querySelectorAll('input[type="radio"][value="'+value+'"]').forEach(input=>{input.checked=true;});
+ }));
+ document.getElementById("clear-statuses")?.addEventListener("click",()=>form.querySelectorAll('input[type="radio"]').forEach(input=>input.checked=false));
+ document.getElementById("student-search")?.addEventListener("input",event=>{
+  const q=event.target.value.toLowerCase();document.querySelectorAll(".student-line").forEach(row=>row.hidden=!row.dataset.student.includes(q));
+ });
 });
 </script>
 {% endblock %}
