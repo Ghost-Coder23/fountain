@@ -8,7 +8,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from core.utils import get_default_school
-from schools.models import SchoolUser
+from schools.models import SchoolUser, CampusUserAssignment
 from .models import Account, Journal, JournalEntry, JournalLine
 from .forms import SimpleTransactionForm, AccountForm, JournalEntryForm
 from .services import ensure_finance_setup, post_entry, reverse_entry
@@ -26,7 +26,16 @@ def _context(request):
 
 
 def _can_manage(membership, user):
-    return user.is_superuser or (membership and membership.role in {"admin", "headmaster", "central_bursar"})
+    if user.is_superuser or (membership and membership.role in {"admin", "headmaster", "central_bursar"}):
+        return True
+    return bool(membership and CampusUserAssignment.objects.filter(school_user=membership, is_active=True, role="bursar").exists())
+
+
+def _campus_for_user(school, membership):
+    if membership is None or membership.role == "central_bursar":
+        return None
+    assignment = CampusUserAssignment.objects.filter(school_user=membership, is_active=True).order_by("-is_primary", "campus__name").select_related("campus").first()
+    return assignment.campus if assignment else school.campuses.filter(is_default=True, is_active=True).first()
 
 
 @login_required
@@ -77,7 +86,7 @@ def simple_transaction(request):
                      if kind == "income" else [{"account": category, "debit": amount}, {"account": payment, "credit": amount}])
             try:
                 entry = post_entry(school=school, journal=journal, description=data["description"], currency=data["currency"],
-                                   lines=lines, actor=membership, reference=data["reference"], source=f"basic_{kind}", entry_date=data["date"])
+                                   lines=lines, actor=membership, campus=_campus_for_user(school, membership), reference=data["reference"], source=f"basic_{kind}", entry_date=data["date"])
                 messages.success(request, "Transaction recorded and posted successfully.")
                 return redirect("finance:basic_dashboard")
             except ValidationError as exc:
@@ -123,9 +132,8 @@ def journal_create(request):
         else:
             try:
                 entry = post_entry(school=school, journal=d["journal"], description=d["description"], currency=d["currency"],
-                                   reference=d["reference"], actor=membership,
+                                   reference=d["reference"], actor=membership, campus=_campus_for_user(school, membership), entry_date=d["date"],
                                    lines=[{"account": d["debit_account"], "debit": d["amount"]}, {"account": d["credit_account"], "credit": d["amount"]}])
-                JournalEntry.objects.filter(pk=entry.pk).update(entry_date=d["date"])
                 messages.success(request, "Journal entry posted. Posted entries are locked against editing.")
                 return redirect("finance:journals")
             except ValidationError as exc:
