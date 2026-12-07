@@ -11,11 +11,16 @@ from schools.models import Campus, SchoolUser
 class AcademicYearForm(forms.ModelForm):
     class Meta:
         model = AcademicYear
-        fields = ['name', 'start_date', 'end_date', 'is_current']
+        fields = ['campus', 'name', 'start_date', 'end_date', 'is_current']
         widgets = {
             'start_date': forms.DateInput(attrs={'type': 'date'}),
             'end_date': forms.DateInput(attrs={'type': 'date'}),
         }
+
+    def __init__(self, school=None, campuses=None, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if school:
+            self.fields['campus'].queryset = campuses if campuses is not None else Campus.objects.filter(school=school, is_active=True)
 
 
 class ClassLevelForm(forms.ModelForm):
@@ -43,7 +48,11 @@ class ClassSectionForm(forms.ModelForm):
                 school=school, role='teacher', is_active=True
             )
             self.fields['class_level'].queryset = ClassLevel.objects.filter(school=school)
-            self.fields['academic_year'].queryset = AcademicYear.objects.filter(school=school)
+            campus_id = self.data.get('campus') if self.is_bound else getattr(self.instance, 'campus_id', None)
+            years = AcademicYear.objects.filter(school=school)
+            if campus_id:
+                years = years.filter(campus_id=campus_id)
+            self.fields['academic_year'].queryset = years
 
     def clean(self):
         cleaned = super().clean()
@@ -55,6 +64,8 @@ class ClassSectionForm(forms.ModelForm):
             self.add_error('class_level', "The class level belongs to another school.")
         if year and campus and year.school_id != campus.school_id:
             self.add_error('academic_year', "The academic year belongs to another school.")
+        elif year and campus and year.campus_id != campus.pk:
+            self.add_error('academic_year', "Choose an academic year belonging to this campus.")
         if teacher and campus and teacher.school_id != campus.school_id:
             self.add_error('class_teacher', "The teacher belongs to another school.")
         return cleaned
