@@ -120,3 +120,88 @@ class BankReconciliationForm(forms.Form):
         if cleaned.get("period_start") and cleaned.get("period_end") and cleaned["period_start"] > cleaned["period_end"]:
             raise forms.ValidationError("The period start must be on or before the period end.")
         return cleaned
+
+
+from .models import Supplier, SupplierBill, SupplierPayment
+
+
+class SupplierForm(forms.ModelForm):
+    class Meta:
+        model = Supplier
+        fields = ("name", "contact_person", "email", "phone", "tax_number", "address", "is_active")
+        widgets = {"address": forms.Textarea(attrs={"rows": 2})}
+
+    def __init__(self, school, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.school = school
+        for field in self.fields.values():
+            field.widget.attrs.update({"class": "form-control"})
+
+    def clean_name(self):
+        name = self.cleaned_data["name"]
+        qs = Supplier.objects.filter(school=self.school, name=name)
+        if self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError("A supplier with this name already exists.")
+        return name
+
+    def save(self, commit=True):
+        obj = super().save(commit=False)
+        obj.school = self.school
+        if commit:
+            obj.save()
+        return obj
+
+
+class SupplierBillForm(forms.ModelForm):
+    class Meta:
+        model = SupplierBill
+        fields = ("supplier", "bill_number", "issue_date", "due_date", "currency", "description", "expense_account", "amount")
+        widgets = {
+            "issue_date": forms.DateInput(attrs={"type": "date"}),
+            "due_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, school, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.school = school
+        self.fields["supplier"].queryset = Supplier.objects.filter(school=school, is_active=True)
+        self.fields["expense_account"].queryset = Account.objects.filter(school=school, account_type="expense", is_active=True)
+        for field in self.fields.values():
+            field.widget.attrs.update({"class": "form-control"})
+        for name in ("supplier", "currency", "expense_account"):
+            self.fields[name].widget.attrs["class"] = "form-select"
+
+    def clean(self):
+        cleaned = super().clean()
+        supplier = cleaned.get("supplier")
+        account = cleaned.get("expense_account")
+        if supplier and supplier.school_id != self.school.pk:
+            self.add_error("supplier", "Choose a supplier from this school.")
+        if account and account.school_id != self.school.pk:
+            self.add_error("expense_account", "Choose an account from this school.")
+        return cleaned
+
+    def save(self, commit=True):
+        obj = super().save(commit=False)
+        obj.school = self.school
+        if commit:
+            obj.save()
+        return obj
+
+
+class SupplierPaymentForm(forms.Form):
+    amount = forms.DecimalField(min_value="0.01", max_digits=16, decimal_places=2)
+    payment_date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
+    payment_account = forms.ModelChoiceField(queryset=Account.objects.none())
+    reference = forms.CharField(max_length=100, required=False)
+
+    def __init__(self, school, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["payment_account"].queryset = Account.objects.filter(
+            school=school, is_active=True, is_cash_account=True,
+        )
+        for field in self.fields.values():
+            field.widget.attrs.update({"class": "form-control"})
+        self.fields["payment_account"].widget.attrs["class"] = "form-select"
