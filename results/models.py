@@ -2,13 +2,14 @@
 Results models - Marks, Grades, and Report Cards
 """
 from django.db import models
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, MaxValueValidator
 from academics.models import Student, Subject, ClassSection, AcademicYear, TeacherSubjectAssignment
 from core.models import TenantManager, SyncBaseModel
 
 
 class Term(SyncBaseModel):
-    """Academic term (e.g., First Term, Second Term, Third Term)"""
+    """Campus-specific academic term with protected historical associations."""
     TERM_CHOICES = [
         (1, 'First Term'),
         (2, 'Second Term'),
@@ -25,6 +26,55 @@ class Term(SyncBaseModel):
     class Meta:
         ordering = ['academic_year', 'term_number']
         unique_together = ['academic_year', 'term_number']
+
+    def clean(self):
+        super().clean()
+        if self.start_date and self.end_date and self.start_date >= self.end_date:
+            raise ValidationError("The term end date must be after its start date.")
+
+        if self.academic_year_id and self.start_date and self.start_date < self.academic_year.start_date:
+            raise ValidationError("The term cannot start before its academic year.")
+        if self.academic_year_id and self.end_date and self.end_date > self.academic_year.end_date:
+            raise ValidationError("The term cannot end after its academic year.")
+
+        if self.academic_year_id and self.start_date and self.end_date:
+            overlapping = Term.objects.filter(
+                academic_year_id=self.academic_year_id,
+                start_date__lte=self.end_date,
+                end_date__gte=self.start_date,
+            )
+            if self.pk:
+                overlapping = overlapping.exclude(pk=self.pk)
+            if overlapping.exists():
+                raise ValidationError("Term dates cannot overlap another term in the same academic year.")
+
+        if self.is_current and self.academic_year_id:
+            current_terms = Term.objects.filter(
+                academic_year_id=self.academic_year_id,
+                is_current=True,
+            )
+            if self.pk:
+                current_terms = current_terms.exclude(pk=self.pk)
+            if current_terms.exists():
+                raise ValidationError("Only one term can be current in an academic year.")
+
+        if self.pk:
+            previous_year_id = Term.objects.filter(pk=self.pk).values_list(
+                "academic_year_id", flat=True
+            ).first()
+            if previous_year_id and previous_year_id != self.academic_year_id:
+                has_history = (
+                    self.student_results.exists()
+                    or self.summaries.exists()
+                )
+                if has_history:
+                    raise ValidationError(
+                        "A term containing results or summaries cannot be moved to another academic year."
+                    )
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} - {self.academic_year.name}"
