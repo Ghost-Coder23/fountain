@@ -20,6 +20,7 @@ from core.utils import SchoolRoleMixin, school_role_required, get_default_school
 from .models import Term, GradeScale, StudentResult, TermSummary, AssessmentComponent
 from .forms import TermForm, GradeScaleForm, StudentResultForm, BulkResultEntryForm, TermApprovalForm, AssessmentComponentForm
 from academics.models import Student, Subject, ClassSection, AcademicYear
+from schools.campus_services import get_accessible_campuses
 from notifications.utils import log_activity
 
 
@@ -31,9 +32,11 @@ class TermListView(SchoolRoleMixin, ListView):
     required_roles = ['headmaster', 'admin', 'senior']
 
     def get_queryset(self):
+        campuses = get_accessible_campuses(self.request.user, get_default_school())
         return Term.objects.filter(
-            academic_year__school=get_default_school()
-        ).select_related('academic_year')
+            academic_year__school=get_default_school(),
+            academic_year__campus__in=campuses,
+        ).select_related('academic_year', 'academic_year__campus')
 
 
 @method_decorator(login_required, name='dispatch')
@@ -47,7 +50,10 @@ class TermCreateView(SchoolRoleMixin, CreateView):
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
         if hasattr(form, 'fields') and 'academic_year' in form.fields:
-            form.fields['academic_year'].queryset = AcademicYear.objects.filter(school=get_default_school())
+            campuses = get_accessible_campuses(self.request.user, get_default_school())
+            form.fields['academic_year'].queryset = AcademicYear.objects.filter(
+                school=get_default_school(), campus__in=campuses
+            )
         return form
 
     def form_valid(self, form):
@@ -70,14 +76,19 @@ class TermUpdateView(SchoolRoleMixin, UpdateView):
     required_roles = ['headmaster', 'admin', 'senior']
 
     def get_queryset(self):
+        campuses = get_accessible_campuses(self.request.user, get_default_school())
         return Term.objects.filter(
-            academic_year__school=get_default_school()
-        ).select_related('academic_year')
+            academic_year__school=get_default_school(),
+            academic_year__campus__in=campuses,
+        ).select_related('academic_year', 'academic_year__campus')
 
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
         if hasattr(form, 'fields') and 'academic_year' in form.fields:
-            form.fields['academic_year'].queryset = AcademicYear.objects.filter(school=get_default_school())
+            campuses = get_accessible_campuses(self.request.user, get_default_school())
+            form.fields['academic_year'].queryset = AcademicYear.objects.filter(
+                school=get_default_school(), campus__in=campuses
+            )
         return form
 
     def form_valid(self, form):
@@ -99,8 +110,10 @@ class TermDeleteView(SchoolRoleMixin, DeleteView):
     required_roles = ['headmaster', 'admin', 'senior']
 
     def get_queryset(self):
+        campuses = get_accessible_campuses(self.request.user, get_default_school())
         return Term.objects.filter(
-            academic_year__school=get_default_school()
+            academic_year__school=get_default_school(),
+            academic_year__campus__in=campuses,
         )
 
     def delete(self, request, *args, **kwargs):
