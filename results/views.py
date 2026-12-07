@@ -484,7 +484,10 @@ class StudentProceedView(TemplateView):
         class_id = self.request.GET.get('class')
 
         if class_id:
-            source_class = get_object_or_404(ClassSection, id=class_id, school=school)
+            campuses = get_accessible_campuses(self.request.user, school)
+            source_class = get_object_or_404(
+                ClassSection, id=class_id, school=school, campus__in=campuses
+            )
             students = Student.objects.filter(
                 current_class=source_class,
                 is_active=True
