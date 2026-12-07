@@ -55,14 +55,14 @@
       <form method="post" novalidate>
         {% csrf_token %}
         {% if form.errors or form.non_field_errors %}
-          <div class="alert alert-danger rounded-3 small">{% if form.non_field_errors %}{{ form.non_field_errors.0 }}{% else %}Invalid username or password. Please try again.{% endif %}</div>
+          <div class="alert alert-danger rounded-3 small">{% if form.non_field_errors %}{{ form.non_field_errors.0 }}{% else %}Invalid email or password. Please try again.{% endif %}</div>
         {% endif %}
         {% if messages %}{% for message in messages %}
           <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} rounded-3 small">{{ message }}</div>
         {% endfor %}{% endif %}
         <div class="field">
-          <label class="form-label" for="id_username">Email or username</label>
-          <input class="form-control" type="text" name="username" id="id_username" autocomplete="username" placeholder="Enter your email or username" value="{{ form.username.value|default:'' }}" required autofocus>
+          <label class="form-label" for="id_username">Email address</label>
+          <input class="form-control" type="text" name="username" id="id_username" autocomplete="username" placeholder="Enter your email address" value="{{ form.username.value|default:'' }}" required autofocus>
         </div>
         <div class="field">
           <label class="form-label" for="id_password">Password</label>
