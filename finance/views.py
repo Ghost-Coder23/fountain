@@ -11,9 +11,9 @@ from django.views.decorators.http import require_POST
 from django.forms import formset_factory
 from core.utils import get_default_school
 from schools.models import SchoolUser, CampusUserAssignment
-from .models import Account, Journal, JournalEntry, JournalLine, BankReconciliation, BankReconciliationItem
-from .forms import SimpleTransactionForm, AccountForm, JournalEntryForm, JournalLineForm, BankReconciliationForm
-from .services import ensure_finance_setup, post_entry, reverse_entry
+from .models import Account, Journal, JournalEntry, JournalLine, BankReconciliation, BankReconciliationItem, Supplier, SupplierBill, SupplierPayment
+from .forms import SimpleTransactionForm, AccountForm, JournalEntryForm, JournalLineForm, BankReconciliationForm, SupplierForm, SupplierBillForm, SupplierPaymentForm
+from .services import ensure_finance_setup, post_entry, reverse_entry, post_supplier_bill, pay_supplier_bill, reverse_supplier_payment, reverse_supplier_bill
 from fees.models import FeeInvoice
 
 
@@ -326,6 +326,130 @@ def bank_reconciliation(request):
         "selected_ids": [str(value) for value in selected_ids],
         "reconciliations": reconciliations,
     })
+
+
+@login_required
+def supplier_list(request):
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can manage suppliers.")
+    suppliers = Supplier.objects.filter(school=school)
+    form = SupplierForm(school, request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        supplier = form.save()
+        messages.success(request, f"Supplier {supplier.name} saved.")
+        return redirect("finance:suppliers")
+    return render(request, "finance/suppliers.html", {
+        "school": school, "suppliers": suppliers, "form": form,
+    })
+
+
+@login_required
+def supplier_bills(request):
+    school, membership = _context(request)
+    bills = SupplierBill.objects.filter(school=school).select_related("supplier", "expense_account")
+    return render(request, "finance/supplier_bills.html", {
+        "school": school, "bills": bills, "can_manage": _can_manage(membership, request.user),
+    })
+
+
+@login_required
+def supplier_bill_create(request):
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can enter supplier bills.")
+    ensure_finance_setup(school)
+    form = SupplierBillForm(school, request.POST or None, initial={
+        "issue_date": timezone.localdate(), "currency": "USD",
+    })
+    if request.method == "POST" and form.is_valid():
+        bill = form.save(commit=False)
+        bill.created_by = membership
+        bill.full_clean()
+        bill.save()
+        try:
+            post_supplier_bill(bill=bill, actor=membership, campus=_campus_for_user(school, membership))
+            messages.success(request, "Supplier bill posted to Accounts Payable.")
+            return redirect("finance:supplier_bill_detail", bill_id=bill.pk)
+        except ValidationError as exc:
+            bill.delete()
+            form.add_error(None, exc.message)
+    return render(request, "finance/supplier_bill_form.html", {"school": school, "form": form})
+
+
+@login_required
+def supplier_bill_detail(request, bill_id):
+    school, membership = _context(request)
+    bill = get_object_or_404(
+        SupplierBill.objects.select_related("supplier", "expense_account", "journal_entry"),
+        pk=bill_id, school=school,
+    )
+    payment_form = SupplierPaymentForm(school, initial={"payment_date": timezone.localdate()})
+    return render(request, "finance/supplier_bill_detail.html", {
+        "school": school, "bill": bill, "payment_form": payment_form,
+        "can_manage": _can_manage(membership, request.user),
+    })
+
+
+@login_required
+@require_POST
+def supplier_payment_create(request, bill_id):
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can pay supplier bills.")
+    bill = get_object_or_404(SupplierBill, pk=bill_id, school=school)
+    form = SupplierPaymentForm(school, request.POST)
+    if form.is_valid():
+        data = form.cleaned_data
+        try:
+            pay_supplier_bill(
+                bill=bill, amount=data["amount"], payment_account=data["payment_account"],
+                payment_date=data["payment_date"], actor=membership, reference=data["reference"],
+            )
+            messages.success(request, "Supplier payment recorded and posted.")
+        except ValidationError as exc:
+            messages.error(request, exc.message)
+    else:
+        messages.error(request, "Please correct the supplier payment details.")
+    return redirect("finance:supplier_bill_detail", bill_id=bill.pk)
+
+
+@login_required
+@require_POST
+def supplier_payment_reverse(request, payment_id):
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can reverse supplier payments.")
+    payment = get_object_or_404(SupplierPayment, pk=payment_id, school=school, status="confirmed")
+    reason = request.POST.get("reason", "").strip()
+    if len(reason) < 5:
+        messages.error(request, "Provide a reason of at least five characters.")
+    else:
+        try:
+            reverse_supplier_payment(payment=payment, actor=membership, reason=reason)
+            messages.success(request, "Supplier payment reversed.")
+        except ValidationError as exc:
+            messages.error(request, exc.message)
+    return redirect("finance:supplier_bill_detail", bill_id=payment.bill_id)
+
+
+@login_required
+@require_POST
+def supplier_bill_reverse(request, bill_id):
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can reverse supplier bills.")
+    bill = get_object_or_404(SupplierBill, pk=bill_id, school=school)
+    reason = request.POST.get("reason", "").strip()
+    if len(reason) < 5:
+        messages.error(request, "Provide a reason of at least five characters.")
+    else:
+        try:
+            reverse_supplier_bill(bill=bill, actor=membership, reason=reason)
+            messages.success(request, "Supplier bill reversed.")
+        except ValidationError as exc:
+            messages.error(request, exc.message)
+    return redirect("finance:supplier_bill_detail", bill_id=bill.pk)
 
 
 @login_required
