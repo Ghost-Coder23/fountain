@@ -1,6 +1,6 @@
 """Schools admin configuration"""
 from django.contrib import admin
-from .models import School, SchoolUser, GalleryItem
+from .models import School, SchoolUser, GalleryItem, Campus, CampusUserAssignment
 
 
 @admin.register(School)
