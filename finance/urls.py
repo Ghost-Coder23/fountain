@@ -9,6 +9,7 @@ urlpatterns = [
     path("accounting/journals/", views.journal_list, name="journals"),
     path("accounting/journals/new/", views.journal_create, name="journal_create"),
     path("accounting/trial-balance/", views.trial_balance, name="trial_balance"),
+    path("accounting/reports/", views.financial_reports, name="financial_reports"),
     path("accounting/ledger/<int:account_id>/", views.ledger, name="ledger"),
     path("accounting/journals/<int:entry_id>/reverse/", views.reverse, name="reverse"),
 ]
