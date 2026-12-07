@@ -89,8 +89,23 @@ class ClassSection(SyncBaseModel):
         unique_together = ['class_level', 'section_name', 'academic_year', 'campus']
         ordering = ['class_level__order', 'section_name']
 
+    def clean(self):
+        super().clean()
+        if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
+            raise ValidationError("The campus must belong to this school.")
+        if self.class_level_id and self.school_id and self.class_level.school_id != self.school_id:
+            raise ValidationError("The class level must belong to this school.")
+        if self.academic_year_id and self.school_id and self.academic_year.school_id != self.school_id:
+            raise ValidationError("The academic year must belong to this school.")
+        if self.class_teacher_id and self.school_id and self.class_teacher.school_id != self.school_id:
+            raise ValidationError("The class teacher must belong to this school.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
+
     def __str__(self):
-        return f"{self.class_level.name} {self.section_name} - {self.academic_year.name}"
+        return f"{self.class_level.name} {this.section_name} - {this.academic_year.name}"
 
 
 class Student(SyncBaseModel):
@@ -188,6 +203,21 @@ class TeacherSubjectAssignment(SyncBaseModel):
 
     class Meta:
         unique_together = ['teacher', 'subject', 'class_section', 'academic_year']
+
+    def clean(self):
+        super().clean()
+        if self.class_section_id:
+            class_school_id = self.class_section.school_id
+            if self.school_id and self.school_id != class_school_id:
+                raise ValidationError("The class must belong to this school.")
+            if self.subject_id and self.subject.school_id != class_school_id:
+                raise ValidationError("The subject must belong to this school.")
+            if self.teacher_id and self.teacher.school_id != class_school_id:
+                raise ValidationError("The teacher must belong to this school.")
+            if self.academic_year_id and self.academic_year.school_id != class_school_id:
+                raise ValidationError("The academic year must belong to this school.")
+            if self.academic_year_id and self.class_section.academic_year_id != self.academic_year_id:
+                raise ValidationError("The assignment academic year must match the class section.")
 
     def __str__(self):
         return f"{self.teacher.user.get_full_name()} - {self.subject.name} ({self.class_section})"
