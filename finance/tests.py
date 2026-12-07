@@ -58,3 +58,59 @@ class DoubleEntryLedgerTests(TestCase):
         ensure_finance_setup(self.school)
         self.assertEqual(self.school.finance_accounts.count(), 11)
         self.assertEqual(self.school.finance_journals.count(), 3)
+
+
+class FeeLedgerIntegrationTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from schools.models import SchoolUser
+        from academics.models import Student
+        from fees.models import FeeInvoice
+        self.school = School.objects.create(name="Fee Sync School", subdomain="fee-sync-test", email="fees@example.test", status="active")
+        user = get_user_model().objects.create_user(username="fee-sync-student", password="test")
+        school_user = SchoolUser.objects.create(user=user, school=self.school, role="student")
+        self.student = Student.objects.create(
+            user=user, school=self.school, school_user=school_user,
+            admission_number="SYNC-001", gender="M", address="Test address",
+        )
+        self.invoice = FeeInvoice.objects.create(
+            school=self.school, student=self.student, invoice_number="SYNC-INV-001",
+            amount=Decimal("100.00"), currency="USD",
+        )
+
+    def test_new_invoice_and_confirmed_payment_post_to_ledger(self):
+        from fees.models import FeePayment
+        invoice_entry = JournalEntry.objects.get(
+            school=self.school, source="fee_invoice", source_object_id=str(self.invoice.pk)
+        )
+        self.assertEqual(invoice_entry.total_debit, Decimal("100.00"))
+        payment = FeePayment.objects.create(
+            invoice=self.invoice, amount=Decimal("40.00"), currency="USD",
+            method="cash", status="confirmed",
+        )
+        payment_entry = JournalEntry.objects.get(
+            school=self.school, source="fee_payment", source_object_id=str(payment.pk)
+        )
+        self.assertEqual(payment_entry.total_debit, Decimal("40.00"))
+        self.assertEqual(payment_entry.total_credit, Decimal("40.00"))
+
+    def test_amended_confirmed_payment_is_reversed_and_reposted(self):
+        from fees.models import FeePayment
+        payment = FeePayment.objects.create(
+            invoice=self.invoice, amount=Decimal("20.00"), currency="USD",
+            method="cash", status="confirmed",
+        )
+        original = JournalEntry.objects.get(
+            school=self.school, source="fee_payment", source_object_id=str(payment.pk)
+        )
+        payment.amount = Decimal("30.00")
+        payment.save()
+        original.refresh_from_db()
+        self.assertEqual(original.status, "reversed")
+        corrected = JournalEntry.objects.filter(
+            school=self.school, source="fee_payment", source_object_id__startswith=f"{payment.pk}:v",
+            status="posted",
+        ).first()
+        self.assertIsNotNone(corrected)
+        self.assertEqual(corrected.total_debit, Decimal("30.00"))
+        self.assertEqual(corrected.total_credit, Decimal("30.00"))
