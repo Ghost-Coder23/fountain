@@ -167,6 +167,7 @@ def apps_catalogue(request):
         "can_manage_modules": _can_manage_modules(request, membership),
         "active_module_count": sum(item["can_access"] for item in modules),
         "sidebar_modules": sidebar_modules,
+        "role_choices": SchoolUser.ROLE_CHOICES,
     })
 
 
@@ -215,4 +216,32 @@ def deactivate_school_module(request, module_key):
         messages.success(request, f"{module.name} has been deactivated. Its data has been preserved.")
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
+    return redirect("core:apps")
+
+
+@login_required
+@require_POST
+def update_module_roles(request, module_key):
+    """Set which school roles can access an installed application."""
+    school, membership = _school_and_membership(request)
+    if not _can_manage_modules(request, membership):
+        raise PermissionDenied("Only authorised school administrators can manage application access.")
+
+    module = get_object_or_404(ModuleDefinition, key=module_key, is_listed=True)
+    installation = get_object_or_404(
+        SchoolModule, school=school, module=module, is_installed=True
+    )
+
+    if request.POST.get("allow_all_roles") == "on":
+        installation.allowed_roles = []
+    else:
+        selected_roles = request.POST.getlist("allowed_roles")
+        valid_roles = {value for value, _label in SchoolUser.ROLE_CHOICES}
+        if not selected_roles or any(role not in valid_roles for role in selected_roles):
+            messages.error(request, "Select at least one valid role, or choose all active school members.")
+            return redirect("core:apps")
+        installation.allowed_roles = selected_roles
+
+    installation.save(update_fields=("allowed_roles", "updated_at"))
+    messages.success(request, f"Access rules for {module.name} have been updated.")
     return redirect("core:apps")
