@@ -1,0 +1,176 @@
+from decimal import Decimal
+from datetime import date
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError, PermissionDenied
+from django.db.models import Sum, Q
+from django.shortcuts import render, redirect, get_object_or_404
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+from core.utils import get_default_school
+from schools.models import SchoolUser
+from .models import Account, Journal, JournalEntry, JournalLine
+from .forms import SimpleTransactionForm, AccountForm, JournalEntryForm
+from .services import ensure_finance_setup, post_entry, reverse_entry
+
+
+def _context(request):
+    school = get_default_school()
+    if school is None:
+        raise PermissionDenied("No school workspace is configured.")
+    membership = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
+    if membership is None and not request.user.is_superuser:
+        raise PermissionDenied("You are not an active member of this school.")
+    return school, membership
+
+
+def _can_manage(membership, user):
+    return user.is_superuser or (membership and membership.role in {"admin", "headmaster", "central_bursar"})
+
+
+@login_required
+def basic_dashboard(request):
+    school, membership = _context(request)
+    ensure_finance_setup(school)
+    entries = JournalEntry.objects.filter(school=school, status__in=("posted", "reversed"))
+    year_start = date(timezone.localdate().year, 1, 1)
+    year_entries = entries.filter(entry_date__gte=year_start)
+    lines = JournalLine.objects.filter(entry__in=year_entries)
+    income = lines.filter(account__account_type="income").aggregate(v=Sum("credit"))["v"] or Decimal("0")
+    expenses = lines.filter(account__account_type="expense").aggregate(v=Sum("debit"))["v"] or Decimal("0")
+    cash = lines.filter(account__is_cash_account=True).aggregate(v=Sum("debit")-Sum("credit"))["v"] or Decimal("0")
+    recent = entries.select_related("journal", "campus").prefetch_related("lines__account")[:8]
+    return render(request, "finance/basic_dashboard.html", {
+        "school": school, "income": income, "expenses": expenses, "net": income-expenses,
+        "cash_movement": cash, "recent_entries": recent, "can_manage": _can_manage(membership, request.user),
+        "year": timezone.localdate().year,
+    })
+
+
+@login_required
+def simple_transaction(request):
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("You do not have permission to record financial transactions.")
+    accounts = ensure_finance_setup(school)
+    form = SimpleTransactionForm(school, request.POST or None, initial={"date": timezone.localdate(), "currency": "USD"})
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        kind = data["kind"]
+        payment = data["payment_account"]
+        category = data["category_account"]
+        if (kind == "income" and category.account_type != "income") or (kind == "expense" and category.account_type != "expense"):
+            form.add_error("category_account", "Choose a category matching the transaction type.")
+        else:
+            journal = Journal.objects.get(school=school, code="CSH" if payment.code == "1000" else "BNK" if payment.code == "1010" else "GEN")
+            amount = data["amount"]
+            lines = ([{"account": payment, "debit": amount}, {"account": category, "credit": amount}]
+                     if kind == "income" else [{"account": category, "debit": amount}, {"account": payment, "credit": amount}])
+            try:
+                entry = post_entry(school=school, journal=journal, description=data["description"], currency=data["currency"],
+                                   lines=lines, actor=membership, reference=data["reference"], source=f"basic_{kind}")
+                JournalEntry.objects.filter(pk=entry.pk).update(entry_date=data["date"])
+                messages.success(request, "Transaction recorded and posted successfully.")
+                return redirect("finance:basic_dashboard")
+            except ValidationError as exc:
+                form.add_error(None, exc.message)
+    return render(request, "finance/transaction_form.html", {"form": form, "school": school})
+
+
+@login_required
+def account_list(request):
+    school, membership = _context(request)
+    ensure_finance_setup(school)
+    accounts = Account.objects.filter(school=school)
+    form = AccountForm(school, request.POST or None)
+    if request.method == "POST":
+        if not _can_manage(membership, request.user):
+            raise PermissionDenied("Only authorised finance managers can change the chart of accounts.")
+        if form.is_valid():
+            account = form.save()
+            messages.success(request, f"Account {account.code} was saved.")
+            return redirect("finance:accounts")
+    return render(request, "finance/accounts.html", {"accounts": accounts, "form": form, "can_manage": _can_manage(membership, request.user), "school": school})
+
+
+@login_required
+def journal_list(request):
+    school, membership = _context(request)
+    ensure_finance_setup(school)
+    entries = JournalEntry.objects.filter(school=school).select_related("journal", "created_by__user")
+    return render(request, "finance/journals.html", {"entries": entries[:100], "school": school, "can_manage": _can_manage(membership, request.user)})
+
+
+@login_required
+def journal_create(request):
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can post journals.")
+    ensure_finance_setup(school)
+    form = JournalEntryForm(school, request.POST or None, initial={"date": timezone.localdate(), "currency": "USD"})
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        if d["debit_account"] == d["credit_account"]:
+            form.add_error("credit_account", "Choose a different account for the credit.")
+        else:
+            try:
+                entry = post_entry(school=school, journal=d["journal"], description=d["description"], currency=d["currency"],
+                                   reference=d["reference"], actor=membership,
+                                   lines=[{"account": d["debit_account"], "debit": d["amount"]}, {"account": d["credit_account"], "credit": d["amount"]}])
+                JournalEntry.objects.filter(pk=entry.pk).update(entry_date=d["date"])
+                messages.success(request, "Journal entry posted. Posted entries are locked against editing.")
+                return redirect("finance:journals")
+            except ValidationError as exc:
+                form.add_error(None, exc.message)
+    return render(request, "finance/journal_form.html", {"form": form, "school": school})
+
+
+@login_required
+def trial_balance(request):
+    school, membership = _context(request)
+    ensure_finance_setup(school)
+    accounts = Account.objects.filter(school=school, is_active=True).order_by("code")
+    rows, total_debit, total_credit = [], Decimal("0.00"), Decimal("0.00")
+    for account in accounts:
+        lines = JournalLine.objects.filter(account=account, entry__status__in=("posted", "reversed"))
+        debit = (lines.aggregate(v=Sum("debit"))["v"] or Decimal("0")) - (lines.aggregate(v=Sum("credit"))["v"] or Decimal("0"))
+        if debit >= 0:
+            dr, cr = debit, Decimal("0")
+        else:
+            dr, cr = Decimal("0"), -debit
+        if dr or cr:
+            rows.append({"account": account, "debit": dr, "credit": cr})
+            total_debit += dr; total_credit += cr
+    return render(request, "finance/trial_balance.html", {"rows": rows, "total_debit": total_debit, "total_credit": total_credit, "school": school})
+
+
+@login_required
+def ledger(request, account_id):
+    school, membership = _context(request)
+    account = get_object_or_404(Account, pk=account_id, school=school)
+    lines = JournalLine.objects.filter(account=account, entry__status__in=("posted", "reversed")).select_related("entry", "entry__journal").order_by("entry__entry_date", "id")
+    balance = Decimal("0.00")
+    rows = []
+    for line in lines:
+        balance += line.debit - line.credit
+        rows.append({"line": line, "balance": balance})
+    return render(request, "finance/ledger.html", {"account": account, "rows": rows, "school": school})
+
+
+@login_required
+@require_POST
+def reverse(request, entry_id):
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can reverse entries.")
+    entry = get_object_or_404(JournalEntry, pk=entry_id, school=school, status="posted")
+    reason = request.POST.get("reason", "").strip()
+    if len(reason) < 5:
+        messages.error(request, "Please provide a clear reason of at least five characters.")
+    else:
+        try:
+            reverse_entry(entry=entry, actor=membership, reason=reason)
+            messages.success(request, "Entry reversed with a matching audit trail.")
+        except ValidationError as exc:
+            messages.error(request, exc.message)
+    return redirect("finance:journals")
