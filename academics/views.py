@@ -71,7 +71,13 @@ class AcademicYearListView(SchoolRoleMixin, ListView):
     required_roles = ['headmaster']
 
     def get_queryset(self):
-        return AcademicYear.objects.filter(school=get_default_school())
+        campuses, _selected = _request_campus_scope(self.request)
+        return AcademicYear.objects.filter(school=get_default_school(), campus__in=campuses)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['campuses'], context['selected_campus'] = _request_campus_scope(self.request)
+        return context
 
 
 @method_decorator(login_required, name='dispatch')
@@ -82,8 +88,18 @@ class AcademicYearCreateView(SchoolRoleMixin, CreateView):
     success_url = reverse_lazy('academics:academic_year_list')
     required_roles = ['headmaster']
 
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['school'] = get_default_school()
+        kwargs['campuses'] = get_accessible_campuses(self.request.user, get_default_school())
+        return kwargs
+
     def form_valid(self, form):
         form.instance.school = get_default_school()
+        if form.cleaned_data.get('is_current'):
+            AcademicYear.objects.filter(
+                campus=form.cleaned_data['campus'], is_current=True
+            ).update(is_current=False)
         messages.success(self.request, 'Academic year created successfully!')
         return super().form_valid(form)
 
@@ -99,7 +115,17 @@ class AcademicYearUpdateView(SchoolRoleMixin, UpdateView):
     def get_queryset(self):
         return AcademicYear.objects.filter(school=get_default_school())
 
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['school'] = get_default_school()
+        kwargs['campuses'] = get_accessible_campuses(self.request.user, get_default_school())
+        return kwargs
+
     def form_valid(self, form):
+        if form.cleaned_data.get('is_current'):
+            AcademicYear.objects.filter(
+                campus=form.cleaned_data['campus'], is_current=True
+            ).exclude(pk=self.object.pk).update(is_current=False)
         messages.success(self.request, 'Academic year updated successfully!')
         return super().form_valid(form)
 
@@ -115,6 +141,10 @@ class AcademicYearDeleteView(SchoolRoleMixin, DeleteView):
         return AcademicYear.objects.filter(school=get_default_school())
 
     def delete(self, request, *args, **kwargs):
+        year = self.get_object()
+        if year.sections.exists() or year.terms.exists() or year.teacher_assignments.exists() or year.yearly_results.exists():
+            messages.error(request, "This academic year contains classes, terms, assignments or results. Preserve it instead of deleting historical school records.")
+            return redirect(self.success_url)
         messages.success(request, 'Academic year deleted successfully!')
         return super().delete(request, *args, **kwargs)
 
