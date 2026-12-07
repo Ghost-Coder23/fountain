@@ -71,7 +71,7 @@ class StudentCampusEnrollmentTests(TestCase):
         with self.assertRaises(ValidationError):
             transfer_student(
                 student=self.student, destination_campus=self.other_campus,
-                transfer_date=date(2026, 12, 1),
+                transfer_date=timezone.localdate(),
             )
         self.assertEqual(
             StudentCampusEnrollment.objects.filter(student=self.student, is_current=True).count(),
