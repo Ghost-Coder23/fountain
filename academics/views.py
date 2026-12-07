@@ -14,6 +14,7 @@ from django.utils.html import escape
 
 from core.utils import SchoolRoleMixin, send_welcome_email, export_to_excel, export_to_csv, get_default_school
 from .models import AcademicYear, ClassLevel, Subject, ClassSection, Student, TeacherSubjectAssignment
+from .campus_services import ensure_student_campus_enrollment
 from .forms import AcademicYearForm, ClassLevelForm, SubjectForm, ClassSectionForm, StudentForm, TeacherForm, TeacherAssignmentForm
 from schools.models import SchoolUser
 from notifications.utils import log_activity
@@ -327,6 +328,7 @@ class StudentCreateView(SchoolRoleMixin, CreateView):
             }
             
         response = super().form_valid(form)
+        ensure_student_campus_enrollment(student=self.object, actor=self.request.user)
         log_activity(get_default_school(), self.request.user, 'created student', 'Student', self.object.pk, f"Created student {user.get_full_name()}")
         return response
 
