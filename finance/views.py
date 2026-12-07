@@ -137,10 +137,13 @@ def journal_create(request):
 def trial_balance(request):
     school, membership = _context(request)
     ensure_finance_setup(school)
+    currency = request.GET.get("currency", "USD").upper()
+    if currency not in {"USD", "ZWG", "ZAR", "BWP"}:
+        currency = "USD"
     accounts = Account.objects.filter(school=school, is_active=True).order_by("code")
     rows, total_debit, total_credit = [], Decimal("0.00"), Decimal("0.00")
     for account in accounts:
-        lines = JournalLine.objects.filter(account=account, entry__status__in=("posted", "reversed"))
+        lines = JournalLine.objects.filter(account=account, entry__currency=currency, entry__status__in=("posted", "reversed"))
         debit = (lines.aggregate(v=Sum("debit"))["v"] or Decimal("0")) - (lines.aggregate(v=Sum("credit"))["v"] or Decimal("0"))
         if debit >= 0:
             dr, cr = debit, Decimal("0")
@@ -149,20 +152,82 @@ def trial_balance(request):
         if dr or cr:
             rows.append({"account": account, "debit": dr, "credit": cr})
             total_debit += dr; total_credit += cr
-    return render(request, "finance/trial_balance.html", {"rows": rows, "total_debit": total_debit, "total_credit": total_credit, "school": school})
+    return render(request, "finance/trial_balance.html", {"rows": rows, "total_debit": total_debit, "total_credit": total_credit, "school": school, "currency": currency})
 
 
 @login_required
 def ledger(request, account_id):
     school, membership = _context(request)
     account = get_object_or_404(Account, pk=account_id, school=school)
-    lines = JournalLine.objects.filter(account=account, entry__status__in=("posted", "reversed")).select_related("entry", "entry__journal").order_by("entry__entry_date", "id")
+    currency = request.GET.get("currency", "USD").upper()
+    if currency not in {"USD", "ZWG", "ZAR", "BWP"}:
+        currency = "USD"
+    lines = JournalLine.objects.filter(account=account, entry__currency=currency, entry__status__in=("posted", "reversed")).select_related("entry", "entry__journal").order_by("entry__entry_date", "id")
     balance = Decimal("0.00")
     rows = []
     for line in lines:
         balance += line.debit - line.credit
         rows.append({"line": line, "balance": balance})
-    return render(request, "finance/ledger.html", {"account": account, "rows": rows, "school": school})
+    return render(request, "finance/ledger.html", {"account": account, "rows": rows, "school": school, "currency": currency})
+
+
+@login_required
+def financial_reports(request):
+    school, membership = _context(request)
+    ensure_finance_setup(school)
+    currency = request.GET.get("currency", "USD").upper()
+    if currency not in {"USD", "ZWG", "ZAR", "BWP"}:
+        currency = "USD"
+    today = timezone.localdate()
+    try:
+        end_date = date.fromisoformat(request.GET.get("end", today.isoformat()))
+    except (TypeError, ValueError):
+        end_date = today
+    start_date = date(end_date.year, 1, 1)
+    accounts = Account.objects.filter(school=school, is_active=True).order_by("code")
+    profit_loss, balance_sheet = [], []
+    total_income = Decimal("0.00")
+    total_expenses = Decimal("0.00")
+    cash_movement = Decimal("0.00")
+    for account in accounts:
+        period_lines = JournalLine.objects.filter(account=account, entry__currency=currency,
+            entry__status__in=("posted", "reversed"), entry__entry_date__gte=start_date, entry__entry_date__lte=end_date)
+        period_debit = period_lines.aggregate(v=Sum("debit"))["v"] or Decimal("0")
+        period_credit = period_lines.aggregate(v=Sum("credit"))["v"] or Decimal("0")
+        if account.account_type == "income":
+            value = period_credit - period_debit
+            if value:
+                profit_loss.append({"account": account, "amount": value})
+                total_income += value
+        elif account.account_type == "expense":
+            value = period_debit - period_credit
+            if value:
+                profit_loss.append({"account": account, "amount": -value})
+                total_expenses += value
+        if account.is_cash_account:
+            cash_movement += period_debit - period_credit
+        balance_lines = JournalLine.objects.filter(account=account, entry__currency=currency,
+            entry__status__in=("posted", "reversed"), entry__entry_date__lte=end_date)
+        dr = balance_lines.aggregate(v=Sum("debit"))["v"] or Decimal("0")
+        cr = balance_lines.aggregate(v=Sum("credit"))["v"] or Decimal("0")
+        if account.account_type == "asset":
+            value = dr - cr
+        elif account.account_type in ("liability", "equity"):
+            value = cr - dr
+        else:
+            continue
+        if value:
+            balance_sheet.append({"account": account, "amount": value})
+    net_profit = total_income - total_expenses
+    return render(request, "finance/financial_reports.html", {
+        "school": school, "currency": currency, "start_date": start_date, "end_date": end_date,
+        "profit_loss": profit_loss, "balance_sheet": balance_sheet,
+        "total_income": total_income, "total_expenses": total_expenses,
+        "net_profit": net_profit, "cash_movement": cash_movement,
+        "total_assets": sum((r["amount"] for r in balance_sheet if r["account"].account_type == "asset"), Decimal("0")),
+        "total_liabilities": sum((r["amount"] for r in balance_sheet if r["account"].account_type == "liability"), Decimal("0")),
+        "total_equity": sum((r["amount"] for r in balance_sheet if r["account"].account_type == "equity"), Decimal("0")) + net_profit,
+    })
 
 
 @login_required
