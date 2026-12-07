@@ -35,6 +35,33 @@ def _request_campus_scope(request):
     return campuses, None
 
 
+def _students_visible_to_request(request, campuses=None):
+    school = get_default_school()
+    campuses = campuses if campuses is not None else get_accessible_campuses(request.user, school)
+    queryset = Student.objects.filter(school=school).filter(
+        Q(campus_enrollments__is_current=True, campus_enrollments__campus__in=campuses)
+        | Q(campus_enrollments__isnull=True, current_class__campus__in=campuses)
+    ).distinct()
+    if request.user.is_superuser:
+        return queryset
+
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if membership is None:
+        return queryset.none()
+    if membership.role == 'student':
+        return queryset.filter(school_user=membership)
+    if membership.role == 'parent':
+        return queryset.filter(parent_links__parent=membership).distinct()
+    if membership.role == 'teacher':
+        assigned_classes = TeacherSubjectAssignment.objects.filter(
+            teacher=membership
+        ).values_list('class_section_id', flat=True)
+        return queryset.filter(current_class_id__in=assigned_classes)
+    return queryset
+
+
 # Academic Year Views
 @method_decorator(login_required, name='dispatch')
 class AcademicYearListView(SchoolRoleMixin, ListView):
@@ -231,10 +258,9 @@ class StudentListView(ListView):
                 self.request.session['show_password_once'] = True
 
         campuses, selected_campus = _request_campus_scope(self.request)
-        queryset = Student.objects.filter(school=get_default_school()).filter(
-            Q(campus_enrollments__is_current=True, campus_enrollments__campus__in=campuses)
-            | Q(campus_enrollments__isnull=True, current_class__campus__in=campuses)
-        ).select_related('user', 'current_class').distinct()
+        queryset = _students_visible_to_request(self.request, campuses).select_related(
+            'user', 'current_class'
+        )
 
         # Filter by class if provided
         class_id = self.request.GET.get('class')
@@ -374,11 +400,7 @@ class StudentDetailView(DetailView):
     context_object_name = 'student'
 
     def get_queryset(self):
-        campuses = get_accessible_campuses(self.request.user, get_default_school())
-        return Student.objects.filter(school=get_default_school()).filter(
-            Q(campus_enrollments__is_current=True, campus_enrollments__campus__in=campuses)
-            | Q(campus_enrollments__isnull=True, current_class__campus__in=campuses)
-        ).distinct()
+        return _students_visible_to_request(self.request)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -771,10 +793,9 @@ class TeacherDeleteView(DeleteView):
 def export_students(request, format='excel'):
     """Export students to Excel or CSV"""
     campuses, _selected = _request_campus_scope(request)
-    queryset = Student.objects.filter(school=get_default_school()).filter(
-        Q(campus_enrollments__is_current=True, campus_enrollments__campus__in=campuses)
-        | Q(campus_enrollments__isnull=True, current_class__campus__in=campuses)
-    ).select_related('user', 'current_class').distinct()
+    queryset = _students_visible_to_request(request, campuses).select_related(
+        'user', 'current_class'
+    )
 
     # Apply same filters as student list
     class_id = request.GET.get('class')
