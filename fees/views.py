@@ -1,4 +1,5 @@
 from core.utils import get_default_school
+from audittrail.services import record_event
 from core.utils_api import api_error, api_ok
 """
 Fees views - Fee structures, invoices, payments
@@ -226,6 +227,12 @@ def quick_payment(request):
                     )
 
                 messages.success(request, f'Payment of {currency} {amount} recorded for {student.user.get_full_name()}.')
+                record_event(
+                    school=school, actor=request.user, action="create", module="fees",
+                    summary=f"Recorded quick payment of {currency} {amount} for {student.user.get_full_name()}",
+                    obj=payment, request=request,
+                    changes={"amount": amount, "currency": currency, "method": method, "status": payment.status},
+                )
                 log_activity(school, request.user, 'recorded quick payment', 'FeePayment', payment.pk, f"Recorded quick payment of {currency} {amount} for {student.user.get_full_name()}")
                 return redirect('fees:invoice_detail', pk=invoice.pk)
             except Exception as e:
@@ -395,6 +402,12 @@ def record_payment(request, invoice_pk):
             payment.status = 'confirmed'
             payment.save()
             messages.success(request, f'Payment of {payment.currency} {payment.amount} recorded.')
+            record_event(
+                school=school, actor=request.user, action="create", module="fees",
+                summary=f"Recorded payment of {payment.currency} {payment.amount} for invoice #{payment.invoice.invoice_number}",
+                obj=payment, request=request,
+                changes={"amount": payment.amount, "currency": payment.currency, "method": payment.method, "status": payment.status},
+            )
             log_activity(school, request.user, 'recorded payment', 'FeePayment', payment.pk, f"Recorded payment of {payment.currency} {payment.amount} for invoice #{payment.invoice.invoice_number}")
         else:
             error_messages = []
@@ -413,10 +426,20 @@ def edit_payment(request, payment_pk):
     if request.method == 'POST':
         form = FeePaymentForm(data=request.POST, instance=payment)
         if form.is_valid():
+            before = {field: getattr(payment, field, None) for field in ("amount", "currency", "method", "reference", "status")}
             payment = form.save()
             payment.received_by = school_user
             payment.save()
             payment.invoice.update_balance()
+            after = {field: getattr(payment, field, None) for field in before}
+            record_event(
+                school=school, actor=request.user, action="update", module="fees",
+                summary=f"Updated payment for invoice #{payment.invoice.invoice_number}",
+                obj=payment, request=request,
+                changes={field: {"before": str(before[field]) if before[field] is not None else None,
+                                 "after": str(after[field]) if after[field] is not None else None}
+                          for field in before},
+            )
             messages.success(request, 'Payment updated successfully!')
             return redirect('fees:invoice_detail', pk=payment.invoice.pk)
     else:
