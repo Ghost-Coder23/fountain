@@ -32,6 +32,10 @@
               </div>
             {% endif %}
           {% endfor %}
+          <div class="form-check mb-3">
+            {{ create_form.is_active }}
+            <label class="form-check-label small" for="{{ create_form.is_active.id_for_label }}">Campus is active</label>
+          </div>
           <button class="btn btn-primary w-100" type="submit">Add campus</button>
         </form>
       </div>
