@@ -1,401 +1,87 @@
-{% extends 'base.html' %}
-
-{% block title %}Login | {{ current_school.name|default:"AcademiaLink" }}{% endblock %}
-
-{% block extra_css %}
-<style>
-    :root {
-        --login-primary: #dc2626;
-        --login-primary-dark: #b91c1c;
-        --login-primary-soft: #dc262615;
-        --login-bg: #fdfdfd;
-    }
-
-    body {
-        background-color: var(--login-bg);
-        margin: 0;
-        padding: 0;
-        min-height: 100vh;
-    }
-
-    /* Remove default navbar for login if preferred, but keeping for now as base.html has it. 
-       Let's make the login page take full height minus navbar. */
-    .login-wrapper {
-        min-height: calc(100vh - 70px); /* Adjust based on navbar height */
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .split-card {
-        display: flex;
-        width: 100%;
-        max-width: 1100px;
-        min-height: 650px;
-        background: #fff;
-        border-radius: 30px;
-        box-shadow: 0 30px 60px -12px rgba(0,0,0,0.12);
-        overflow: hidden;
-        margin: 2rem;
-    }
-
-    /* Branding Side */
-    .brand-side {
-        flex: 1.2;
-        background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
-        padding: 4rem;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        color: white;
-        text-align: center;
-        position: relative;
-        overflow: hidden;
-    }
-
-    .brand-side::before {
-        content: '';
-        position: absolute;
-        top: -20%;
-        right: -20%;
-        width: 60%;
-        height: 60%;
-        background: rgba(255,255,255,0.05);
-        border-radius: 50%;
-        pointer-events: none;
-    }
-
-    .brand-side::after {
-        content: '';
-        position: absolute;
-        bottom: -10%;
-        left: -10%;
-        width: 40%;
-        height: 40%;
-        background: rgba(255,255,255,0.03);
-        border-radius: 50%;
-        pointer-events: none;
-    }
-
-    .brand-content {
-        position: relative;
-        z-index: 2;
-        animation: fadeInDown 0.8s ease-out;
-    }
-
-    .school-logo-large {
-        width: 140px;
-        height: 140px;
-        background: white;
-        border-radius: 35px;
-        padding: 20px;
-        margin-bottom: 2rem;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: 0 20px 40px rgba(0,0,0,0.2);
-    }
-
-    .school-logo-large img {
-        max-width: 100%;
-        max-height: 100%;
-        object-fit: contain;
-    }
-
-    .brand-title {
-        font-size: 3rem;
-        font-weight: 800;
-        margin-bottom: 1rem;
-        letter-spacing: -0.03em;
-        line-height: 1;
-    }
-
-    .brand-motto {
-        font-size: 1.125rem;
-        opacity: 0.9;
-        font-weight: 500;
-        max-width: 400px;
-        margin: 0 auto;
-        line-height: 1.6;
-    }
-
-    /* Form Side */
-    .form-side {
-        flex: 1;
-        padding: 4rem;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        background: #fff;
-    }
-
-    .login-form-header {
-        margin-bottom: 2.5rem;
-    }
-
-    .login-form-header h2 {
-        font-size: 1.875rem;
-        font-weight: 800;
-        color: #1e293b;
-        margin-bottom: 0.5rem;
-        letter-spacing: -0.02em;
-    }
-
-    .login-form-header p {
-        color: #64748b;
-        font-weight: 500;
-    }
-
-    .form-floating > .form-control {
-        border: 2px solid #f1f5f9;
-        border-radius: 16px;
-        padding: 1rem 1.25rem;
-        height: calc(3.5rem + 2px);
-        font-weight: 500;
-        color: #1e293b;
-        background-color: #f8fafc;
-    }
-
-    .form-floating > .form-control:focus {
-        border-color: var(--login-primary);
-        background-color: #fff;
-        box-shadow: 0 0 0 4px var(--login-primary-soft);
-    }
-
-    .form-floating > label {
-        padding: 1rem 1.25rem;
-        color: #94a3b8;
-        font-weight: 600;
-    }
-
-    .input-group-custom {
-        position: relative;
-        margin-bottom: 1.5rem;
-    }
-
-    .input-icon {
-        position: absolute;
-        right: 1.25rem;
-        top: 50%;
-        transform: translateY(-50%);
-        color: #94a3b8;
-        z-index: 10;
-        cursor: pointer;
-        transition: color 0.2s;
-    }
-
-    .input-icon:hover {
-        color: var(--login-primary);
-    }
-
-    .btn-submit {
-        background: var(--login-primary);
-        color: white;
-        border: none;
-        border-radius: 16px;
-        padding: 1rem;
-        font-weight: 700;
-        font-size: 1rem;
-        width: 100%;
-        margin-top: 1rem;
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.75rem;
-        box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.2);
-    }
-
-    .btn-submit:hover {
-        background: var(--login-primary-dark);
-        transform: translateY(-2px);
-        box-shadow: 0 20px 25px -5px rgba(79, 70, 229, 0.3);
-    }
-
-    .form-footer {
-        margin-top: 2rem;
-        text-align: center;
-        color: #64748b;
-        font-size: 0.875rem;
-        font-weight: 500;
-    }
-
-    .form-footer a {
-        color: var(--login-primary);
-        font-weight: 700;
-        text-decoration: none;
-    }
-
-    .form-footer a:hover {
-        text-decoration: underline;
-    }
-
-    /* Animations */
-    @keyframes fadeInDown {
-        from {
-            opacity: 0;
-            transform: translateY(-20px);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
-    }
-
-    /* Responsive */
-    @media (max-width: 992px) {
-        .split-card {
-            flex-direction: column;
-            max-width: 500px;
-            margin: 1rem;
-        }
-        .brand-side {
-            padding: 3rem 2rem;
-            flex: none;
-        }
-        .brand-title {
-            font-size: 2.25rem;
-        }
-        .form-side {
-            padding: 3rem 2rem;
-        }
-    }
-</style>
-{% endblock %}
-
-{% block content %}
-<div class="login-wrapper">
-    <div class="split-card">
-        <!-- Brand Side -->
-        <div class="brand-side">
-            <div class="brand-content">
-                <div class="school-logo-large">
-                    {% if current_school.logo %}
-                        <img src="{{ current_school.logo.url }}" alt="{{ current_school.name }}">
-                    {% else %}
-                        <i class="bi bi-mortarboard-fill text-primary" style="font-size: 4rem;"></i>
-                    {% endif %}
-                </div>
-                <h1 class="brand-title">{{ current_school.name|default:"AcademiaLink" }}</h1>
-                <p class="brand-motto">
-                    {% if current_school.motto %}
-                        "{{ current_school.motto }}"
-                    {% else %}
-                        Empowering education through digital innovation.
-                    {% endif %}
-                </p>
-            </div>
-        </div>
-
-        <!-- Form Side -->
-        <div class="form-side">
-            <div class="login-form-header">
-                <h2>Welcome Back</h2>
-                <p>Please enter your details to sign in.</p>
-            </div>
-
-            <form method="post" novalidate>
-                {% csrf_token %}
-
-                {% if form.errors or form.non_field_errors %}
-                <div class="alert alert-danger rounded-4 border-0 mb-4 p-3 small">
-                    <i class="bi bi-exclamation-triangle-fill me-2"></i>
-                    {% if form.non_field_errors %}
-                        {{ form.non_field_errors.0 }}
-                    {% else %}
-                        Invalid email or password. Please try again.
-                    {% endif %}
-                </div>
-                {% endif %}
-
-                {% if messages %}
-                {% for message in messages %}
-                <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} rounded-4 border-0 mb-4 p-3 small">
-                    <i class="bi bi-info-circle-fill me-2"></i>
-                    {{ message }}
-                </div>
-                {% endfor %}
-                {% endif %}
-
-                <div class="input-group-custom">
-                    <div class="form-floating">
-                        <input type="email" name="username" class="form-control {% if form.username.errors %}is-invalid{% endif %}" id="id_username" placeholder="name@example.com" value="{{ form.username.value|default:'' }}" required>
-                        <label for="id_username">Email Address</label>
-                    </div>
-                    {% if form.username.errors %}
-                        <div class="invalid-feedback d-block ps-3 mt-1 small fw-bold">
-                            {{ form.username.errors.0 }}
-                        </div>
-                    {% endif %}
-                </div>
-
-                <div class="input-group-custom">
-                    <div class="form-floating">
-                        <input type="password" name="password" class="form-control {% if form.password.errors %}is-invalid{% endif %}" id="id_password" placeholder="Password" required>
-                        <label for="id_password">Password</label>
-                    </div>
-                    <i class="bi bi-eye input-icon" id="togglePassword"></i>
-                    {% if form.password.errors %}
-                        <div class="invalid-feedback d-block ps-3 mt-1 small fw-bold">
-                            {{ form.password.errors.0 }}
-                        </div>
-                    {% endif %}
-                </div>
-
-                <div class="d-flex justify-content-between align-items-center mb-4">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="remember" name="remember">
-                        <label class="form-check-label text-muted small fw-semibold" for="remember">
-                            Remember for 30 days
-                        </label>
-                    </div>
-                    <a href="{% url 'accounts:password_reset' %}" class="small fw-bold text-decoration-none" style="color: var(--login-primary);">
-                        Forgot password?
-                    </a>
-                </div>
-
-                <button type="submit" class="btn-submit">
-                    Sign In <i class="bi bi-arrow-right"></i>
-                </button>
-            </form>
-
-            <div class="form-footer">
-                <div class="mt-4">
-                    <a href="{% url 'home' %}" class="text-muted text-decoration-none">
-                        <i class="bi bi-house-door me-1"></i> Back to Homepage
-                    </a>
-                </div>
-            </div>
-        </div>
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14243b">
+  <title>Sign in | AcademiaLink</title>
+  <link rel="stylesheet" href="{% static 'bootstrap/css/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'bootstrap-icons/bootstrap-icons-1.11.0/font/bootstrap-icons.css' %}">
+  <style>
+    :root{--navy:#14243b;--blue:#3269a8;--muted:#718096;--line:#e5eaf1}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#f3f6fa;color:#172033;font-family:Inter,"Segoe UI",system-ui,sans-serif}
+    .portal{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(390px,.95fr)}
+    .identity{background:linear-gradient(145deg,#14243b,#203e63);color:#fff;padding:clamp(36px,7vw,100px);display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+    .identity:before,.identity:after{content:"";position:absolute;border:1px solid rgba(255,255,255,.1);border-radius:50%;width:460px;height:460px;right:-180px;top:-180px}
+    .identity:after{width:320px;height:320px;right:-90px;top:-90px}
+    .brand,.identity-copy,.identity-foot{position:relative;z-index:1}
+    .brand{display:flex;align-items:center;gap:13px;font-weight:800;font-size:1.25rem;letter-spacing:-.03em}
+    .brand-mark{width:46px;height:46px;border-radius:14px;background:#fff;color:var(--navy);display:grid;place-items:center;font-weight:900}
+    .eyebrow{text-transform:uppercase;letter-spacing:.16em;font-size:.72rem;font-weight:800;color:#a9c2df}
+    .identity h1{font-size:clamp(2.3rem,4vw,4rem);line-height:1.05;letter-spacing:-.055em;font-weight:800;max-width:620px;margin:18px 0}
+    .identity-copy p{color:#c7d5e5;font-size:1.05rem;line-height:1.8;max-width:520px}
+    .identity-foot{color:#9eb2ca;font-size:.8rem}
+    .login-area{display:grid;place-items:center;padding:40px 24px}
+    .login-card{width:min(100%,430px);background:#fff;border:1px solid var(--line);border-radius:22px;padding:clamp(28px,4vw,48px);box-shadow:0 20px 60px rgba(20,36,59,.08)}
+    .login-card h2{font-size:1.8rem;font-weight:800;letter-spacing:-.04em;margin:0 0 8px;color:var(--navy)}
+    .sub{color:var(--muted);font-size:.92rem;margin-bottom:30px}
+    .form-label{font-size:.82rem;font-weight:700;color:#34445a;margin-bottom:8px}
+    .form-control{height:52px;border:1px solid var(--line);border-radius:11px;padding:12px 14px}
+    .form-control:focus{border-color:var(--blue);box-shadow:0 0 0 4px rgba(50,105,168,.1)}
+    .field{margin-bottom:20px}.password-wrap{position:relative}.password-wrap button{position:absolute;right:12px;top:50%;transform:translateY(-50%);border:0;background:none;color:#718096}
+    .submit{height:52px;width:100%;border:0;border-radius:11px;background:var(--blue);color:#fff;font-weight:750;margin-top:8px}
+    .submit:hover{background:#28588f}.help{display:flex;justify-content:space-between;align-items:center;margin:4px 0 18px;font-size:.82rem}
+    a{color:var(--blue);text-decoration:none;font-weight:650}a:hover{text-decoration:underline}
+    .security-note{display:flex;gap:9px;align-items:center;color:#7b8798;font-size:.78rem;margin-top:26px;padding-top:20px;border-top:1px solid var(--line)}
+    @media(max-width:800px){.portal{grid-template-columns:1fr}.identity{min-height:230px;padding:28px 26px}.identity h1{font-size:2.1rem}.identity-copy p{font-size:.9rem;margin-bottom:0}.identity-foot{display:none}.login-area{padding:28px 16px}.login-card{box-shadow:none}}
+  </style>
+</head>
+<body>
+<div class="portal">
+  <section class="identity">
+    <div class="brand"><span class="brand-mark">AL</span><span>AcademiaLink</span></div>
+    <div class="identity-copy">
+      <div class="eyebrow">School management workspace</div>
+      <h1>Your school.<br>One connected workspace.</h1>
+      <p>Access the tools your school uses every day — academics, students, finance, communication and more — in one secure portal.</p>
     </div>
+    <div class="identity-foot">A school operations platform by BC Labs</div>
+  </section>
+  <main class="login-area">
+    <div class="login-card">
+      <h2>Sign in to your portal</h2>
+      <p class="sub">Enter your account details to continue to your school workspace.</p>
+      <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.errors or form.non_field_errors %}
+          <div class="alert alert-danger rounded-3 small">{% if form.non_field_errors %}{{ form.non_field_errors.0 }}{% else %}Invalid username or password. Please try again.{% endif %}</div>
+        {% endif %}
+        {% if messages %}{% for message in messages %}
+          <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} rounded-3 small">{{ message }}</div>
+        {% endfor %}{% endif %}
+        <div class="field">
+          <label class="form-label" for="id_username">Email or username</label>
+          <input class="form-control" type="text" name="username" id="id_username" autocomplete="username" placeholder="Enter your email or username" value="{{ form.username.value|default:'' }}" required autofocus>
+        </div>
+        <div class="field">
+          <label class="form-label" for="id_password">Password</label>
+          <div class="password-wrap">
+            <input class="form-control" type="password" name="password" id="id_password" autocomplete="current-password" placeholder="Enter your password" required>
+            <button type="button" id="togglePassword" aria-label="Show password"><i class="bi bi-eye"></i></button>
+          </div>
+        </div>
+        <div class="help"><label class="d-flex align-items-center gap-2 text-secondary"><input type="checkbox" name="remember"> Remember me</label><a href="{% url 'accounts:password_reset' %}">Forgot password?</a></div>
+        <button class="submit" type="submit">Continue to workspace <i class="bi bi-arrow-right ms-1"></i></button>
+      </form>
+      <div class="security-note"><i class="bi bi-shield-lock"></i><span>Your session is protected. Access is based on your school account and permissions.</span></div>
+    </div>
+  </main>
 </div>
-{% endblock %}
-
-{% block extra_js %}
 <script>
-    const togglePassword = document.querySelector('#togglePassword');
-    const password = document.querySelector('#id_password');
-
-    togglePassword.addEventListener('click', function (e) {
-        const type = password.getAttribute('type') === 'password' ? 'text' : 'password';
-        password.setAttribute('type', type);
-        this.classList.toggle('bi-eye');
-        this.classList.toggle('bi-eye-slash');
-    });
-
-    // Simple fade-in effect for form elements
-    document.querySelectorAll('.input-group-custom').forEach((el, index) => {
-        el.style.opacity = '0';
-        el.style.transform = 'translateY(10px)';
-        el.style.transition = `all 0.4s ease-out ${0.2 + (index * 0.1)}s`;
-        
-        setTimeout(() => {
-            el.style.opacity = '1';
-            el.style.transform = 'translateY(0)';
-        }, 100);
-    });
+  const toggle=document.getElementById("togglePassword");
+  const password=document.getElementById("id_password");
+  toggle.addEventListener("click",()=>{const show=password.type==="password";password.type=show?"text":"password";toggle.innerHTML=show?'<i class="bi bi-eye-slash"></i>':'<i class="bi bi-eye"></i>';toggle.setAttribute("aria-label",show?"Hide password":"Show password");});
 </script>
-{% endblock %}
-
-
+</body>
+</html>
