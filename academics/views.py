@@ -5,6 +5,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.views.generic import ListView, CreateView, UpdateView, DetailView, DeleteView
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
 from django.contrib.auth.models import User
@@ -387,8 +388,8 @@ def student_campus_transfer(request, pk):
                     reason=form.cleaned_data.get('reason', ''),
                     actor=request.user,
                 )
-            except Exception as exc:
-                form.add_error(None, str(exc))
+            except ValidationError as exc:
+                form.add_error(None, exc.messages if hasattr(exc, 'messages') else str(exc))
             else:
                 log_activity(
                     school, request.user, 'transferred student campus',
