@@ -4,7 +4,7 @@ from .models import (
     AcademicYear, ClassLevel, Subject, ClassSection, 
     Student, TeacherSubjectAssignment
 )
-from schools.models import SchoolUser
+from schools.models import Campus, SchoolUser
 
 
 class AcademicYearForm(forms.ModelForm):
@@ -32,11 +32,12 @@ class SubjectForm(forms.ModelForm):
 class ClassSectionForm(forms.ModelForm):
     class Meta:
         model = ClassSection
-        fields = ['class_level', 'section_name', 'class_teacher', 'academic_year']
+        fields = ['campus', 'class_level', 'section_name', 'class_teacher', 'academic_year']
 
     def __init__(self, school=None, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if school:
+            self.fields['campus'].queryset = Campus.objects.filter(school=school, is_active=True)
             self.fields['class_teacher'].queryset = SchoolUser.objects.filter(
                 school=school, role='teacher', is_active=True
             )
