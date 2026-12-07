@@ -41,8 +41,8 @@ def basic_dashboard(request):
     year_start = date(timezone.localdate().year, 1, 1)
     year_entries = entries.filter(entry_date__gte=year_start)
     lines = JournalLine.objects.filter(entry__in=year_entries)
-    income = lines.filter(account__account_type="income").aggregate(v=Sum("credit"))["v"] or Decimal("0")
-    expenses = lines.filter(account__account_type="expense").aggregate(v=Sum("debit"))["v"] or Decimal("0")
+    income = lines.filter(account__account_type="income").aggregate(v=Sum("credit") - Sum("debit"))["v"] or Decimal("0")
+    expenses = lines.filter(account__account_type="expense").aggregate(v=Sum("debit") - Sum("credit"))["v"] or Decimal("0")
     cash = lines.filter(account__is_cash_account=True).aggregate(v=Sum("debit")-Sum("credit"))["v"] or Decimal("0")
     recent = entries.select_related("journal", "campus").prefetch_related("lines__account")[:8]
     fee_invoices = FeeInvoice.objects.filter(school=school, currency=currency, is_void=False)
