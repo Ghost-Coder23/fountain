@@ -39,30 +39,8 @@ def get_recent_announcements(school, audiences, limit=5):
 
 @login_required
 def dashboard(request):
-    school = get_default_school()
-    if not school:
-        return redirect('home')
-    try:
-        membership = SchoolUser.objects.get(user=request.user, school=school, is_active=True)
-    except SchoolUser.DoesNotExist:
-        return redirect('home')
-
-    role = membership.role
-    # Directors and headmasters see the Director dashboard
-    if role in ['admin', 'headmaster']:
-        return headmaster_admin_dashboard(request, school, membership)
-    # 'senior' role maps to the Senior operational dashboard
-    if role == 'senior':
-        return headmaster_only_dashboard(request, school, membership)
-    elif role == 'secretary':
-        return secretary_dashboard(request, school, membership)
-    elif role == 'teacher':
-        return teacher_dashboard(request, school, membership)
-    elif role == 'parent':
-        return parent_dashboard(request, school, membership)
-    elif role == 'student':
-        return student_dashboard(request, school, membership)
-    return redirect('home')
+    """Compatibility redirect: all signed-in users enter through AcademiaLink."""
+    return redirect('workspace')
 
 
 def headmaster_only_dashboard(request, school, membership):
