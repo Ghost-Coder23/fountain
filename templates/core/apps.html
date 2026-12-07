@@ -51,7 +51,11 @@
           <span class="small text-secondary">{{ item.module.get_category_display }}</span>
           {% if can_manage_modules %}
             <div class="app-actions">
-              {% if not item.installation or not item.installation.is_installed %}
+              {% if item.module.is_core %}
+                <span class="small fw-semibold text-secondary">Core app</span>
+              {% elif item.module.requires_subscription and not item.installation.has_valid_entitlement %}
+                <button class="btn btn-sm btn-outline-secondary" type="button" disabled>Subscription required</button>
+              {% elif not item.installation or not item.installation.is_installed %}
                 <form method="post" action="{% url 'core:install_module' item.module.key %}">
                   {% csrf_token %}<button class="btn btn-sm btn-outline-primary" type="submit">Install</button>
                 </form>
