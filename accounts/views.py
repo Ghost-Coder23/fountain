@@ -11,6 +11,13 @@ from django.contrib.auth.views import LoginView, LogoutView
 from .forms import CustomAuthenticationForm, UserProfileForm, PasswordChangeForm
 
 
+def portal_entry(request):
+    \"\"\"Send visitors to sign-in and authenticated users to their workspace.\"\"\"
+    if request.user.is_authenticated:
+        return redirect('workspace')
+    return redirect('accounts:login')
+
+
 class CustomLoginView(LoginView):
     """Custom login view with school context awareness"""
     form_class = CustomAuthenticationForm
