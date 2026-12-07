@@ -1,4 +1,5 @@
 from core.utils import get_default_school
+from core.services import ensure_core_modules, user_can_access_module
 """
 EduCore API Views — Fixed
 FIXES:
@@ -45,6 +46,12 @@ class InitialSyncView(APIView):
         school = get_default_school()
         if not school:
             return Response({"error": "School context not found"}, status=404)
+        ensure_core_modules(school)
+
+        access = {
+            key: user_can_access_module(user=request.user, school=school, module_key=key)
+            for key in ("students", "academics", "attendance", "examinations", "fees", "communication", "notifications")
+        }
 
         data = {
             "school": SchoolSerializer(school).data,
@@ -78,6 +85,19 @@ class InitialSyncView(APIView):
             StudentResult.objects.filter(student__school=school).order_by('-created_at')[:200], many=True
         ).data
 
+        module_payloads = {
+            "students": ("students", "teachers", "school_users"),
+            "academics": ("academic_years", "class_levels", "subjects", "class_sections"),
+            "attendance": ("attendance_sessions",),
+            "examinations": ("terms", "grade_scales", "results"),
+            "fees": ("fee_structures", "expense_categories", "fee_invoices", "fee_payments", "expenses"),
+            "communication": ("announcements",),
+        }
+        for module_key, payload_keys in module_payloads.items():
+            if not access[module_key]:
+                for payload_key in payload_keys:
+                    data.pop(payload_key, None)
+
         return Response(data)
 
 
@@ -95,21 +115,24 @@ class BatchSyncView(APIView):
 
     def post(self, request):
         school = get_default_school()
+        if not school:
+            return Response({"error": "School context not found"}, status=404)
+        ensure_core_modules(school)
         operations = request.data.get('operations', [])
         results = []
 
         model_map = {
-            'student': (Student, StudentSerializer),
-            'attendance_session': (AttendanceSession, AttendanceSessionSerializer),
-            'attendance_record': (AttendanceRecord, AttendanceRecordSerializer),
-            'student_result': (StudentResult, StudentResultSerializer),
-            'fee_invoice': (FeeInvoice, FeeInvoiceSerializer),
-            'fee_payment': (FeePayment, FeePaymentSerializer),
-            'fee_structure': (FeeStructure, FeeStructureSerializer),
-            'expense_category': (ExpenseCategory, ExpenseCategorySerializer),
-            'expense': (Expense, ExpenseSerializer),
-            'announcement': (Announcement, AnnouncementSerializer),
-            'school_user': (SchoolUser, SchoolUserSerializer),
+            'student': (Student, StudentSerializer, "students"),
+            'attendance_session': (AttendanceSession, AttendanceSessionSerializer, "attendance"),
+            'attendance_record': (AttendanceRecord, AttendanceRecordSerializer, "attendance"),
+            'student_result': (StudentResult, StudentResultSerializer, "examinations"),
+            'fee_invoice': (FeeInvoice, FeeInvoiceSerializer, "fees"),
+            'fee_payment': (FeePayment, FeePaymentSerializer, "fees"),
+            'fee_structure': (FeeStructure, FeeStructureSerializer, "fees"),
+            'expense_category': (ExpenseCategory, ExpenseCategorySerializer, "fees"),
+            'expense': (Expense, ExpenseSerializer, "fees"),
+            'announcement': (Announcement, AnnouncementSerializer, "communication"),
+            'school_user': (SchoolUser, SchoolUserSerializer, "students"),
         }
 
         for op in operations:
@@ -139,7 +162,16 @@ class BatchSyncView(APIView):
                 })
                 continue
 
-            model_class, serializer_class = model_map[model_name]
+            model_class, serializer_class, module_key = model_map[model_name]
+            if not user_can_access_module(
+                user=request.user, school=school, module_key=module_key
+            ):
+                results.append({
+                    "id": client_id,
+                    "status": "error",
+                    "message": "You do not have access to this application.",
+                })
+                continue
 
             # FIX: each operation gets its own atomic block.
             # Previously one big transaction.atomic() meant a single bad fee
