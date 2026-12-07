@@ -1,5 +1,5 @@
 from django.db.models import Q
-from django.db.models.signals import pre_save, post_save
+from django.db.models.signals import pre_save, post_save, pre_delete
 from django.dispatch import receiver
 from fees.models import FeeInvoice, FeePayment
 from .models import JournalEntry
@@ -15,6 +15,9 @@ def remember_payment_state(sender, instance, **kwargs):
             "payment_date", "invoice_id", "applied_amount",
         ).first()
         instance._finance_previous_values = old
+        if old and old["status"] == "confirmed" and instance.status not in ("confirmed", "reversed"):
+            from django.core.exceptions import ValidationError
+            raise ValidationError("A confirmed payment cannot be downgraded. Reverse it instead.")
 
 
 @receiver(post_save, sender=FeeInvoice)
@@ -100,3 +103,20 @@ def sync_fee_payment(sender, instance, created, **kwargs):
         entry_date=instance.payment_date.date(), actor=instance.received_by,
         lines=lines,
     )
+
+
+@receiver(pre_delete, sender=FeePayment)
+def protect_posted_fee_payment(sender, instance, **kwargs):
+    if JournalEntry.objects.filter(school=instance.invoice.school, source="fee_payment").filter(
+        Q(source_object_id=str(instance.pk)) | Q(source_object_id__startswith=f"{instance.pk}:v"),
+        status__in=("posted", "reversed"),
+    ).exists():
+        from django.core.exceptions import ValidationError
+        raise ValidationError("A payment represented in the accounting ledger cannot be deleted. Reverse it instead.")
+
+
+@receiver(pre_delete, sender=FeeInvoice)
+def protect_posted_fee_invoice(sender, instance, **kwargs):
+    if JournalEntry.objects.filter(school=instance.school, source="fee_invoice", source_object_id=str(instance.pk)).exists():
+        from django.core.exceptions import ValidationError
+        raise ValidationError("An invoice represented in the accounting ledger cannot be deleted. Void it with a reason instead.")
