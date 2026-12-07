@@ -14,6 +14,7 @@ from schools.models import School, SchoolUser
 from core.utils import get_default_school
 from .models import ModuleDefinition, SchoolModule, SchoolAppPreference
 from audittrail.services import record_event
+from configcenter.services import get_effective_setting
 from django.db import transaction
 
 from .services import (
@@ -113,6 +114,9 @@ def workspace_dashboard(request):
     """Hybrid AcademiaLink landing dashboard with application shortcuts."""
     school, membership = _school_and_membership(request)
     ensure_core_modules(school)
+    show_ai_insights = get_effective_setting(
+        key="workspace.show_ai_insights", school=school, user=request.user
+    )[0]
     installations = {
         item.module_id: item
         for item in SchoolModule.objects.filter(
@@ -153,6 +157,7 @@ def workspace_dashboard(request):
         "sidebar_modules": sidebar_modules,
         "active_modules": active_modules,
         "can_manage_modules": _can_manage_modules(request, membership),
+        "show_ai_insights": show_ai_insights,
     })
 
 
