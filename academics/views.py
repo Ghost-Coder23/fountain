@@ -8,15 +8,15 @@ from django.contrib import messages
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
 from django.contrib.auth.models import User
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponseForbidden
 from django.views.decorators.http import require_GET
 from django.utils.html import escape
 
 from core.utils import SchoolRoleMixin, send_welcome_email, export_to_excel, export_to_csv, get_default_school
 from .models import AcademicYear, ClassLevel, Subject, ClassSection, Student, TeacherSubjectAssignment
-from .campus_services import ensure_student_campus_enrollment
-from .forms import AcademicYearForm, ClassLevelForm, SubjectForm, ClassSectionForm, StudentForm, TeacherForm, TeacherAssignmentForm
-from schools.models import SchoolUser
+from .campus_services import ensure_student_campus_enrollment, transfer_student
+from .forms import AcademicYearForm, ClassLevelForm, SubjectForm, ClassSectionForm, StudentForm, StudentCampusTransferForm, TeacherForm, TeacherAssignmentForm
+from schools.models import Campus, SchoolUser
 from notifications.utils import log_activity
 
 
@@ -356,7 +356,53 @@ class StudentDetailView(DetailView):
         context['student_total_invoiced'] = total_invoiced
         context['student_total_paid'] = total_paid
         context['student_balance'] = total_invoiced - total_paid
+        context['campus_enrollments'] = self.object.campus_enrollments.select_related('campus').order_by('-start_date')
+        context['current_campus_enrollment'] = self.object.campus_enrollments.filter(is_current=True).select_related('campus').first()
         return context
+
+
+@login_required
+def student_campus_transfer(request, pk):
+    school = get_default_school()
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if not request.user.is_superuser and (
+        membership is None or membership.role not in ('admin', 'headmaster')
+    ):
+        return HttpResponseForbidden("Only school administrators can transfer students between campuses.")
+
+    student = get_object_or_404(Student.objects.select_related('school', 'user'), pk=pk, school=school)
+    if request.method == 'POST':
+        form = StudentCampusTransferForm(
+            school=school, student=student, data=request.POST
+        )
+        if form.is_valid():
+            try:
+                enrollment = transfer_student(
+                    student=student,
+                    destination_campus=form.cleaned_data['campus'],
+                    destination_class=form.cleaned_data.get('destination_class'),
+                    transfer_date=form.cleaned_data.get('transfer_date'),
+                    reason=form.cleaned_data.get('reason', ''),
+                    actor=request.user,
+                )
+            except Exception as exc:
+                form.add_error(None, str(exc))
+            else:
+                log_activity(
+                    school, request.user, 'transferred student campus',
+                    'Student', student.pk,
+                    f"Transferred {student.user.get_full_name()} to {enrollment.campus.name}",
+                )
+                messages.success(request, f"Student transferred to {enrollment.campus.name}. Previous campus history was preserved.")
+                return redirect('academics:student_detail', pk=student.pk)
+    else:
+        form = StudentCampusTransferForm(school=school, student=student)
+
+    return render(request, 'academics/student_campus_transfer.html', {
+        'student': student, 'form': form,
+    })
 
 
 # Teacher Views
@@ -622,6 +668,11 @@ class ClassSectionUpdateView(UpdateView):
 
     def get_queryset(self):
         return ClassSection.objects.filter(school=get_default_school())
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['school'] = get_default_school()
+        return kwargs
 
     def form_valid(self, form):
         messages.success(self.request, 'Class section updated successfully!')
