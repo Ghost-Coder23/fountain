@@ -1,0 +1,41 @@
+{% extends "base_academialink.html" %}
+{% block title %}Configuration Centre | AcademiaLink{% endblock %}
+{% block page_title %}Configuration Centre{% endblock %}
+{% block extra_css %}
+<style>
+.cfg-hero{background:linear-gradient(120deg,#172b4d,#31577f);color:#fff;border-radius:18px;padding:24px;margin-bottom:20px}.cfg-hero h1{font-size:1.55rem;font-weight:850;letter-spacing:-.04em;margin:0}.cfg-hero p{color:#c6d4e4;margin:7px 0 0;font-size:.86rem}
+.cfg-toolbar,.cfg-card{background:#fff;border:1px solid #e5eaf1;border-radius:15px}.cfg-toolbar{padding:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.cfg-toolbar select{border:1px solid #dce3ec;border-radius:9px;padding:9px 12px;background:#fff;font-size:.84rem}
+.cfg-category{font-size:.72rem;text-transform:uppercase;letter-spacing:.12em;font-weight:850;color:#718096;margin:22px 0 10px}.cfg-card{padding:17px;display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,320px);gap:20px;align-items:center;margin-bottom:10px;transition:border-color .15s,box-shadow .15s}.cfg-card:hover{border-color:#bfd0e3;box-shadow:0 8px 22px rgba(15,35,60,.05)}
+.cfg-label{font-size:.9rem;font-weight:800;color:#24364b}.cfg-description{font-size:.76rem;color:#718096;margin-top:5px}.cfg-meta{font-size:.68rem;color:#94a3b8;margin-top:7px}
+.cfg-control input,.cfg-control select{width:100%;border:1px solid #dce3ec;border-radius:9px;padding:9px 10px;font-size:.84rem;background:#fff}.cfg-control input[type=checkbox]{width:18px;height:18px}.cfg-save{display:flex;justify-content:flex-end;margin-top:7px}.cfg-scope-note{font-size:.75rem;color:#718096;margin-left:auto}
+@media(max-width:700px){.cfg-card{grid-template-columns:1fr;gap:12px}.cfg-save{justify-content:flex-start}}
+</style>
+{% endblock %}
+{% block content %}
+<section class="cfg-hero"><div class="small text-white-50 fw-bold text-uppercase mb-2" style="letter-spacing:.14em">AcademiaLink · BC Labs</div><h1>Configuration Centre</h1><p>Control how your school works. Settings support platform defaults, school rules, campus overrides and personal preferences.</p></section>
+<form method="get" class="cfg-toolbar">
+  <label class="small fw-bold text-secondary" for="cfg-scope">Apply settings to</label>
+  <select name="scope" id="cfg-scope" onchange="this.form.submit()"><option value="school" {% if scope == "school" %}selected{% endif %}>School-wide defaults</option><option value="campus" {% if scope == "campus" %}selected{% endif %}>Campus override</option><option value="user" {% if scope == "user" %}selected{% endif %}>My preferences</option></select>
+  {% if scope == "campus" %}<select name="campus" onchange="this.form.submit()"><option value="">Choose a campus</option>{% for item in campuses %}<option value="{{ item.pk }}" {% if campus.pk == item.pk %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>{% endif %}
+  <span class="cfg-scope-note">{% if scope == "school" %}Changes affect the whole school unless overridden.{% elif scope == "campus" %}Campus values override school-wide defaults.{% else %}Personal preferences take precedence for your account.{% endif %}</span>
+</form>
+{% regroup rows by definition.category as categories %}
+{% for group in categories %}
+  <h2 class="cfg-category">{{ group.grouper|title }}</h2>
+  {% for row in group.list %}
+  <article class="cfg-card">
+    <div><div class="cfg-label">{{ row.definition.label }}</div><div class="cfg-description">{{ row.definition.description }}</div><div class="cfg-meta">Key: {{ row.definition.key }} · {% if row.overridden %}Custom value{% else %}Inherited default{% endif %}</div></div>
+    <form method="post" class="cfg-control">{% csrf_token %}<input type="hidden" name="key" value="{{ row.definition.key }}"><input type="hidden" name="scope" value="{{ scope }}">{% if campus %}<input type="hidden" name="campus" value="{{ campus.pk }}">{% endif %}
+      {% if row.definition.value_type == "boolean" %}<div class="d-flex align-items-center justify-content-between"><label class="form-check-label small fw-semibold">Enabled</label><input type="hidden" name="value" value="false"><input type="checkbox" name="value" value="true" {% if row.value %}checked{% endif %}></div>
+      {% elif row.definition.value_type == "choice" %}<select name="value">{% for choice in row.definition.choices %}<option value="{{ choice.value }}" {% if row.value|stringformat:"s" == choice.value|stringformat:"s" %}selected{% endif %}>{{ choice.label }}</option>{% endfor %}</select>
+      {% elif row.definition.value_type == "integer" %}<input type="number" step="1" name="value" value="{{ row.value }}">
+      {% elif row.definition.value_type == "decimal" %}<input type="number" step="0.01" name="value" value="{{ row.value }}">
+      {% else %}<input type="text" name="value" value="{{ row.value }}"> {% endif %}
+      <div class="cfg-save"><button type="submit" class="btn btn-sm btn-outline-primary">Save setting</button></div>
+    </form>
+  </article>
+  {% endfor %}
+{% empty %}
+  <div class="bg-white border rounded-4 p-4 text-center text-secondary">No settings are registered for this scope yet.</div>
+{% endfor %}
+{% endblock %}
