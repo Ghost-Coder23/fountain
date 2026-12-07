@@ -29,14 +29,6 @@
   </div>
 </section>
 
-{% if messages %}
-  {% for message in messages %}
-    <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
-      {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-  {% endfor %}
-{% endif %}
-
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
     <h3 class="h5 fw-bold mb-1">Application catalogue</h3>
@@ -51,7 +43,7 @@
       <article class="app-card">
         <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
           <div class="app-icon"><i class="bi bi-{{ item.module.icon }}"></i></div>
-          <span class="app-status {% if item.is_active %}active{% elif item.module.requires_subscription and not item.is_active %}locked{% endif %}">{{ item.status }}</span>
+          <span class="app-status {% if item.can_access %}active{% elif item.module.requires_subscription and not item.can_access %}locked{% endif %}">{{ item.status }}</span>
         </div>
         <h4 class="h6 fw-bold mb-1">{{ item.module.name }}</h4>
         <p class="app-description mb-3">{{ item.module.description }}</p>
