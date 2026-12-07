@@ -43,28 +43,22 @@ def coerce_setting_value(definition, raw_value):
 
 
 def get_effective_setting(*, key, school, campus=None, user=None):
+    """Resolve values in order: platform default < school < campus < user."""
     definition = SettingDefinition.objects.get(key=key, is_active=True)
     value = definition.default_value
     source = "Platform default"
     overridden = False
-    if user is not None and "user" in definition.allowed_scopes:
-        personal = SettingValue.objects.filter(
-            school=school, definition=definition, user=user, campus__isnull=True
-        ).first()
-        if personal:
-            value, source, overridden = personal.value, "Personal preference", True
+    school_value = SettingValue.objects.filter(
+        school=school, definition=definition, campus__isnull=True, user__isnull=True
+    ).first()
+    if school_value:
+        value, source, overridden = school_value.value, "School setting", True
     if campus is not None and "campus" in definition.allowed_scopes:
         campus_value = SettingValue.objects.filter(
             school=school, definition=definition, campus=campus, user__isnull=True
         ).first()
         if campus_value:
             value, source, overridden = campus_value.value, f"Campus · {campus.name}", True
-    school_value = SettingValue.objects.filter(
-        school=school, definition=definition, campus__isnull=True, user__isnull=True
-    ).first()
-    if school_value:
-        value, source, overridden = school_value.value, "School setting", True
-    # The most specific permitted override wins: personal > campus > school > platform.
     if user is not None and "user" in definition.allowed_scopes:
         personal = SettingValue.objects.filter(
             school=school, definition=definition, user=user, campus__isnull=True
@@ -85,6 +79,8 @@ def update_setting(*, key, raw_value, school, actor, scope="school", campus=None
     if scope == "user":
         if not membership and not actor.is_superuser:
             raise PermissionDenied("You are not an active member of this school.")
+        if definition.allowed_roles and not actor.is_superuser and membership.role not in definition.allowed_roles:
+            raise PermissionDenied("Your role cannot change this personal preference.")
         target_user = actor
         target_campus = None
     else:
