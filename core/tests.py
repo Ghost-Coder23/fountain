@@ -17,7 +17,7 @@ class ModuleLifecycleTests(TestCase):
             email="school@example.test", status="active",
         )
         self.students = ModuleDefinition.objects.create(
-            key="students", name="Students", app_label="students",
+            key="test-students", name="Students", app_label="students",
             is_core=True, category="academic",
         )
         self.library = ModuleDefinition.objects.create(
@@ -27,9 +27,9 @@ class ModuleLifecycleTests(TestCase):
         ModuleDependency.objects.create(module=self.library, dependency=self.students)
 
     def test_module_can_be_installed_and_activated(self):
-        install_module(school=self.school, module_key="students", actor=self.user)
+        install_module(school=self.school, module_key="test-students", actor=self.user)
         record = activate_module(
-            school=self.school, module_key="students", actor=self.user
+            school=self.school, module_key="test-students", actor=self.user
         )
         self.assertTrue(record.is_installed)
         self.assertTrue(record.is_enabled)
@@ -49,15 +49,15 @@ class ModuleLifecycleTests(TestCase):
             activate_module(school=self.school, module_key="library")
 
     def test_deactivation_preserves_installation_and_blocks_dependents(self):
-        install_module(school=self.school, module_key="students")
-        activate_module(school=self.school, module_key="students")
+        install_module(school=self.school, module_key="test-students")
+        activate_module(school=self.school, module_key="test-students")
         install_module(school=self.school, module_key="library")
         activate_module(school=self.school, module_key="library")
         with self.assertRaises(ValidationError):
-            deactivate_module(school=self.school, module_key="students")
+            deactivate_module(school=self.school, module_key="test-students")
 
         deactivate_module(school=self.school, module_key="library")
-        students = deactivate_module(school=self.school, module_key="students")
+        students = deactivate_module(school=self.school, module_key="test-students")
         self.assertTrue(students.is_installed)
         self.assertFalse(students.is_enabled)
         self.assertEqual(SchoolModule.objects.count(), 2)
