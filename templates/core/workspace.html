@@ -53,7 +53,7 @@
  let dragged=null,moved=false;
  const tiles=()=>Array.from(grid.querySelectorAll("[data-module-key]"));
  const csrf=(document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)||[])[1];
- function place(x,y){const target=document.elementFromPoint(x,y)?.closest("[data-module-key]");if(!target||target===dragged||!grid.contains(target))return;const r=target.getBoundingClientRect();grid.insertBefore(dragged,y<r.top+r.height/2?target:target.nextSibling);tiles().forEach(t=>t.classList.toggle("drag-over",t===target));moved=true;}
+ function place(x,y){const target=document.elementFromPoint(x,y)?.closest("[data-module-key]");if(!target||target===dragged||!grid.contains(target))return;const r=target.getBoundingClientRect();const beforeY=y<r.top+r.height/2;const beforeX=Math.abs(y-(r.top+r.height/2))<r.height*.35&&x<r.left+r.width/2;grid.insertBefore(dragged,(beforeY||beforeX)?target:target.nextSibling);tiles().forEach(t=>t.classList.toggle("drag-over",t===target));moved=true;}
  grid.querySelectorAll(".workspace-drag").forEach(handle=>{
   handle.addEventListener("pointerdown",e=>{dragged=handle.closest("[data-module-key]");moved=false;dragged?.classList.add("dragging");handle.setPointerCapture?.(e.pointerId);e.preventDefault();});
   handle.addEventListener("pointermove",e=>{if(dragged)place(e.clientX,e.clientY);});
