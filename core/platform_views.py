@@ -1,5 +1,7 @@
 """Authenticated AcademiaLink application catalogue and module controls."""
 import os
+import json
+from django.http import JsonResponse
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -9,7 +11,7 @@ from django.views.decorators.http import require_POST
 
 from schools.models import School, SchoolUser
 from core.utils import get_default_school
-from .models import ModuleDefinition, SchoolModule
+from .models import ModuleDefinition, SchoolModule, SchoolAppPreference
 from .services import (
     activate_module, deactivate_module, ensure_core_modules, install_module,
 )
@@ -137,6 +139,9 @@ def workspace_dashboard(request):
             "description": module.description,
         })
 
+    preferences = {p.module_id: p.sort_order for p in SchoolAppPreference.objects.filter(school=school, user=request.user)}
+    active_modules.sort(key=lambda item: (preferences.get(item["module"].pk, 100000), item["module"].name.lower()))
+
     return render(request, "core/workspace.html", {
         "school": school,
         "sidebar_modules": sidebar_modules,
@@ -202,6 +207,9 @@ def apps_catalogue(request):
                 "children": children,
                 "url": children[0]["url"] if children else "/apps/",
             })
+
+    preferences = {p.module_id: p.sort_order for p in SchoolAppPreference.objects.filter(school=school, user=request.user)}
+    modules.sort(key=lambda item: (preferences.get(item["module"].pk, 100000), item["module"].sort_order, item["module"].name.lower()))
 
     return render(request, "core/apps.html", {
         "school": school,
@@ -287,3 +295,45 @@ def update_module_roles(request, module_key):
     installation.save(update_fields=("allowed_roles", "updated_at"))
     messages.success(request, f"Access rules for {module.name} have been updated.")
     return redirect("core:apps")
+
+
+@login_required
+def app_detail(request, module_key):
+    """Show a full app profile before the school decides to install it."""
+    school, membership = _school_and_membership(request)
+    ensure_core_modules(school)
+    module = get_object_or_404(ModuleDefinition, key=module_key, is_listed=True)
+    installation = SchoolModule.objects.filter(school=school, module=module).first()
+    can_manage = _can_manage_modules(request, membership)
+    can_access = bool(installation and installation.is_installed and installation.is_enabled and installation.has_valid_entitlement and _user_can_access_module(request, membership, installation))
+    if not can_manage and not can_access:
+        raise PermissionDenied("You do not have permission to view this application.")
+    return render(request, "core/app_detail.html", {
+        "school": school, "module": module, "installation": installation,
+        "can_manage_modules": can_manage, "is_active": can_access,
+    })
+
+
+@login_required
+@require_POST
+def save_app_order(request):
+    """Persist a user's drag-and-drop order for visible catalogue/workspace tiles."""
+    school, membership = _school_and_membership(request)
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+        keys = payload.get("module_keys", [])
+        if not isinstance(keys, list) or len(keys) > 200 or any(not isinstance(key, str) for key in keys):
+            raise ValueError("Invalid app order.")
+    except (ValueError, UnicodeDecodeError, AttributeError):
+        return JsonResponse({"ok": False, "error": "Invalid app order."}, status=400)
+
+    allowed = set(ModuleDefinition.objects.filter(is_listed=True, key__in=keys).values_list("key", flat=True))
+    if len(allowed) != len(set(keys)):
+        return JsonResponse({"ok": False, "error": "One or more applications are unavailable."}, status=400)
+    modules = {m.key: m for m in ModuleDefinition.objects.filter(key__in=allowed)}
+    for index, key in enumerate(keys, start=1):
+        SchoolAppPreference.objects.update_or_create(
+            school=school, user=request.user, module=modules[key],
+            defaults={"sort_order": index * 10},
+        )
+    return JsonResponse({"ok": True, "saved": len(keys)})
