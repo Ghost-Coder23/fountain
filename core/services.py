@@ -123,3 +123,29 @@ def deactivate_module(*, school, module_key):
     record.is_enabled = False
     record.save(update_fields=("is_enabled", "updated_at"))
     return record
+
+
+def user_can_access_module(*, user, school, module_key):
+    """Shared entitlement and role check for web and API module boundaries."""
+    if user.is_superuser:
+        return True
+
+    from schools.models import SchoolUser
+
+    membership = SchoolUser.objects.filter(
+        user=user, school=school, is_active=True
+    ).first()
+    if membership is None:
+        return False
+    if membership.role in {"admin", "headmaster"}:
+        return True
+
+    installation = SchoolModule.objects.select_related("module").filter(
+        school=school,
+        module__key=module_key,
+        is_installed=True,
+        is_enabled=True,
+    ).first()
+    if installation is None or not installation.has_valid_entitlement:
+        return False
+    return not installation.allowed_roles or membership.role in installation.allowed_roles
