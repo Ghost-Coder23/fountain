@@ -162,3 +162,97 @@ class BankReconciliationItem(models.Model):
 
     class Meta:
         ordering = ("journal_line__entry__entry_date", "id")
+
+
+class Supplier(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="finance_suppliers")
+    name = models.CharField(max_length=180)
+    contact_person = models.CharField(max_length=140, blank=True)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    tax_number = models.CharField(max_length=60, blank=True)
+    address = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name",)
+        constraints = [models.UniqueConstraint(fields=("school", "name"), name="finance_unique_supplier_name")]
+
+    def __str__(self):
+        return self.name
+
+
+class SupplierBill(models.Model):
+    STATUSES = [("draft", "Draft"), ("posted", "Posted"), ("partial", "Partially paid"), ("paid", "Paid"), ("reversed", "Reversed")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="supplier_bills")
+    supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name="bills")
+    bill_number = models.CharField(max_length=80)
+    issue_date = models.DateField(default=timezone.localdate)
+    due_date = models.DateField(null=True, blank=True)
+    currency = models.CharField(max_length=3, default="USD")
+    description = models.CharField(max_length=240)
+    expense_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="supplier_bills")
+    amount = models.DecimalField(max_digits=16, decimal_places=2)
+    paid_amount = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal("0.00"))
+    status = models.CharField(max_length=12, choices=STATUSES, default="draft", db_index=True)
+    journal_entry = models.ForeignKey(JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="supplier_bills")
+    created_by = models.ForeignKey(SchoolUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="created_supplier_bills")
+    posted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-issue_date", "-id")
+        constraints = [models.UniqueConstraint(fields=("school", "supplier", "bill_number"), name="finance_unique_supplier_bill_number")]
+
+    def clean(self):
+        if self.supplier_id and self.school_id and self.supplier.school_id != self.school_id:
+            raise ValidationError("The supplier must belong to this school.")
+        if self.expense_account_id and self.school_id and self.expense_account.school_id != self.school_id:
+            raise ValidationError("The expense account must belong to this school.")
+        if self.amount is not None and self.amount <= 0:
+            raise ValidationError("Bill amount must be greater than zero.")
+
+    def save(self, *args, **kwargs):
+        if self.pk and SupplierBill.objects.filter(pk=self.pk, status__in=("posted", "partial", "paid", "reversed")).exists():
+            raise ValidationError("Posted supplier bills are locked. Use a reversal or adjustment.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.status != "draft":
+            raise ValidationError("Posted supplier bills cannot be deleted.")
+        return super().delete(*args, **kwargs)
+
+    @property
+    def balance(self):
+        return max(self.amount - self.paid_amount, Decimal("0.00"))
+
+
+class SupplierPayment(models.Model):
+    STATUSES = [("confirmed", "Confirmed"), ("reversed", "Reversed")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="supplier_payments")
+    bill = models.ForeignKey(SupplierBill, on_delete=models.PROTECT, related_name="payments")
+    payment_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="supplier_payments")
+    amount = models.DecimalField(max_digits=16, decimal_places=2)
+    payment_date = models.DateField(default=timezone.localdate)
+    reference = models.CharField(max_length=100, blank=True)
+    status = models.CharField(max_length=12, choices=STATUSES, default="confirmed")
+    journal_entry = models.ForeignKey(JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="supplier_payments")
+    created_by = models.ForeignKey(SchoolUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="supplier_payments")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-payment_date", "-id")
+
+    def clean(self):
+        if self.bill_id and self.school_id and self.bill.school_id != self.school_id:
+            raise ValidationError("The bill must belong to this school.")
+        if self.payment_account_id and self.school_id and self.payment_account.school_id != self.school_id:
+            raise ValidationError("The payment account must belong to this school.")
+        if self.payment_account_id and not self.payment_account.is_cash_account:
+            raise ValidationError("Choose a cash, bank or mobile-money account.")
+        if self.amount is not None and self.amount <= 0:
+            raise ValidationError("Payment amount must be greater than zero.")
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Supplier payments cannot be deleted. Reverse the payment instead.")
