@@ -27,11 +27,10 @@
     <a href="#data-security"><i class="bi bi-shield-lock"></i>Data & security</a>
   </nav>
   <div>
+    <form method="post">{% csrf_token %}
     <section class="settings-panel" id="school-profile">
       <h2>School profile and identity</h2><p>These details identify your school across the workspace, reports and communications.</p>
-      <form method="post">
-        {% csrf_token %}
-        <div class="settings-grid">
+      <div class="settings-grid">
           <div class="settings-field"><label for="{{ form.theme_color.id_for_label }}">Workspace theme colour</label>{{ form.theme_color }}{{ form.theme_color.errors }}</div>
           <div class="settings-field"><label for="{{ form.motto.id_for_label }}">School motto</label>{{ form.motto }}{{ form.motto.errors }}</div>
           <div class="settings-field"><label for="{{ form.phone.id_for_label }}">Contact phone</label>{{ form.phone }}{{ form.phone.errors }}</div>
@@ -39,22 +38,18 @@
           <div class="settings-field"><label for="{{ form.website.id_for_label }}">Website</label>{{ form.website }}{{ form.website.errors }}</div>
           <div class="settings-field"><label for="{{ form.address.id_for_label }}">School address</label>{{ form.address }}{{ form.address.errors }}</div>
         </div>
-        <div class="d-flex justify-content-end mt-3"><button class="btn btn-primary px-4" type="submit"><i class="bi bi-check2 me-1"></i>Save school profile</button></div>
-      </form>
     </section>
     <section class="settings-panel" id="academic-rules">
       <h2>Academic and assessment rules</h2><p>Set the school's default grading approach. Campus-specific calendars and assessment rules will be managed in the academic configuration tools.</p>
-      <form method="post">
-        {% csrf_token %}
-        <div class="settings-grid">
+      <div class="settings-grid">
           <div class="settings-field"><label for="{{ form.grading_system.id_for_label }}">Grading system</label>{{ form.grading_system }}{{ form.grading_system.errors }}</div>
           <div class="settings-field"><label for="{{ form.ca_weight.id_for_label }}">Continuous assessment weight (%)</label>{{ form.ca_weight }}{{ form.ca_weight.errors }}</div>
           <div class="settings-field"><label for="{{ form.exam_weight.id_for_label }}">Examination weight (%)</label>{{ form.exam_weight }}{{ form.exam_weight.errors }}</div>
         </div>
         <div class="small text-secondary mt-2">For custom weights, CA and examination weights must total 100%.</div>
-        <div class="d-flex justify-content-end mt-3"><button class="btn btn-primary px-4" type="submit">Save academic rules</button></div>
-      </form>
     </section>
+    <div class="d-flex justify-content-end mb-4"><button class="btn btn-primary px-4" type="submit"><i class="bi bi-check2 me-1"></i>Save school and academic settings</button></div>
+    </form>
     <section class="settings-panel" id="school-structure">
       <h2>School structure</h2><p>Manage the campuses and school-wide structure that academic and operational modules use.</p>
       <div class="settings-shortcuts">
