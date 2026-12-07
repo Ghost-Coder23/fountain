@@ -18,7 +18,7 @@ class Migration(migrations.Migration):
                 ("key", models.SlugField(max_length=80, unique=True)),
                 ("name", models.CharField(max_length=120)),
                 ("description", models.TextField(blank=True)),
-                ("app_label", models.CharField(max_length=100, unique=True)),
+                ("app_label", models.CharField(max_length=100)),
                 ("category", models.CharField(choices=[("academic", "Academic"), ("finance", "Finance"), ("administration", "Administration"), ("engagement", "Engagement"), ("operations", "Operations"), ("platform", "Platform")], default="academic", max_length=24)),
                 ("icon", models.CharField(default="grid", max_length=60)),
                 ("version", models.CharField(default="1.0.0", max_length=30)),
