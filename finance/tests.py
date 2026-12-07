@@ -114,3 +114,50 @@ class FeeLedgerIntegrationTests(TestCase):
         self.assertIsNotNone(corrected)
         self.assertEqual(corrected.total_debit, Decimal("30.00"))
         self.assertEqual(corrected.total_credit, Decimal("30.00"))
+
+
+class BankReconciliationTests(TestCase):
+    def setUp(self):
+        from .models import BankReconciliation, BankReconciliationItem
+        self.school = School.objects.create(name="Bank Match School", subdomain="bank-match-test", email="bank@example.test", status="active")
+        self.accounts = ensure_finance_setup(self.school)
+        self.bank = self.accounts["1010"]
+        self.journal = self.school.finance_journals.get(code="BNK")
+        self.entry = post_entry(
+            school=self.school, journal=self.journal, description="Deposit", currency="USD",
+            lines=[{"account": self.bank, "debit": "125.00"},
+                   {"account": self.accounts["4100"], "credit": "125.00"}],
+        )
+        self.bank_line = self.entry.lines.get(account=self.bank)
+
+    def test_reconciliation_calculates_statement_difference(self):
+        from .models import BankReconciliation, BankReconciliationItem
+        reconciliation = BankReconciliation.objects.create(
+            school=self.school, account=self.bank,
+            period_start=self.entry.entry_date, period_end=self.entry.entry_date,
+            currency="USD", opening_balance=Decimal("25.00"),
+            statement_balance=Decimal("150.00"),
+        )
+        BankReconciliationItem.objects.create(reconciliation=reconciliation, journal_line=self.bank_line)
+        reconciliation.refresh_from_db()
+        self.assertEqual(reconciliation.matched_movement, Decimal("125.00"))
+        self.assertEqual(reconciliation.calculated_closing_balance, Decimal("150.00"))
+        self.assertEqual(reconciliation.difference, Decimal("0.00"))
+
+    def test_same_bank_line_cannot_be_reconciled_twice(self):
+        from .models import BankReconciliation, BankReconciliationItem
+        first = BankReconciliation.objects.create(
+            school=self.school, account=self.bank,
+            period_start=self.entry.entry_date, period_end=self.entry.entry_date,
+            currency="USD", opening_balance=Decimal("0.00"),
+            statement_balance=Decimal("125.00"),
+        )
+        second = BankReconciliation.objects.create(
+            school=self.school, account=self.bank,
+            period_start=self.entry.entry_date, period_end=self.entry.entry_date,
+            currency="USD", opening_balance=Decimal("0.00"),
+            statement_balance=Decimal("125.00"),
+        )
+        BankReconciliationItem.objects.create(reconciliation=first, journal_line=self.bank_line)
+        with self.assertRaises(Exception):
+            BankReconciliationItem.objects.create(reconciliation=second, journal_line=self.bank_line)
