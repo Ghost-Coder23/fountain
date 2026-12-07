@@ -44,6 +44,13 @@ class ModuleDefinition(models.Model):
     requires_subscription = models.BooleanField(default=False)
     sort_order = models.PositiveIntegerField(default=100)
     navigation = models.JSONField(default=list, blank=True)
+    tagline = models.CharField(max_length=180, blank=True)
+    publisher = models.CharField(max_length=120, default="BC Labs")
+    publisher_url = models.URLField(blank=True)
+    documentation_url = models.URLField(blank=True)
+    support_url = models.URLField(blank=True)
+    features = models.JSONField(default=list, blank=True)
+    is_featured = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -142,3 +149,16 @@ class SchoolModule(models.Model):
         if self.entitlement_status == "grace":
             return self.grace_until is not None and self.grace_until >= now
         return False
+
+
+class SchoolAppPreference(models.Model):
+    """Per-user ordering of application tiles inside a school's workspace/catalogue."""
+    school = models.ForeignKey("schools.School", on_delete=models.CASCADE, related_name="app_preferences")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="school_app_preferences")
+    module = models.ForeignKey(ModuleDefinition, on_delete=models.CASCADE, related_name="user_preferences")
+    sort_order = models.PositiveIntegerField(default=100)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("sort_order", "module__name")
+        constraints = [models.UniqueConstraint(fields=("school", "user", "module"), name="unique_user_school_app_preference")]
