@@ -80,7 +80,15 @@ def campus_update(request, campus_id):
 def campus_assign_user(request, campus_id):
     school = _school_admin(request)
     campus = get_object_or_404(Campus, pk=campus_id, school=school)
-    form = CampusAssignmentForm(request.POST, school=school, campus=campus)
+    member = get_object_or_404(
+        SchoolUser, pk=request.POST.get("school_user"), school=school, is_active=True
+    )
+    existing = CampusUserAssignment.objects.filter(
+        school_user=member, campus=campus
+    ).first()
+    form = CampusAssignmentForm(
+        request.POST, instance=existing, school=school, campus=campus
+    )
     if form.is_valid():
         assignment = form.save(commit=False)
         assignment.campus = campus
@@ -88,7 +96,7 @@ def campus_assign_user(request, campus_id):
             if assignment.is_primary:
                 CampusUserAssignment.objects.filter(
                     school_user=assignment.school_user, is_primary=True
-                ).update(is_primary=False)
+                ).exclude(pk=assignment.pk).update(is_primary=False)
             assignment.save()
         messages.success(
             request,
