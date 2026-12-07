@@ -129,4 +129,11 @@ class SchoolModule(models.Model):
     def has_valid_entitlement(self):
         if not self.module.requires_subscription:
             return True
-        return self.entitlement_status in {"active", "grace"}
+        from django.utils import timezone
+
+        now = timezone.now()
+        if self.entitlement_status == "active":
+            return self.subscription_expires_at is None or self.subscription_expires_at >= now
+        if self.entitlement_status == "grace":
+            return self.grace_until is not None and self.grace_until >= now
+        return False
