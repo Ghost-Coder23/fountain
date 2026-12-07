@@ -46,6 +46,10 @@ class InitialSyncView(APIView):
         school = get_default_school()
         if not school:
             return Response({"error": "School context not found"}, status=404)
+        if not request.user.is_superuser and not SchoolUser.objects.filter(
+            user=request.user, school=school, is_active=True
+        ).exists():
+            return Response({"error": "You are not an active member of this school."}, status=403)
         ensure_core_modules(school)
 
         access = {
@@ -117,6 +121,10 @@ class BatchSyncView(APIView):
         school = get_default_school()
         if not school:
             return Response({"error": "School context not found"}, status=404)
+        if not request.user.is_superuser and not SchoolUser.objects.filter(
+            user=request.user, school=school, is_active=True
+        ).exists():
+            return Response({"error": "You are not an active member of this school."}, status=403)
         ensure_core_modules(school)
         operations = request.data.get('operations', [])
         results = []
