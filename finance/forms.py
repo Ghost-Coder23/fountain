@@ -17,6 +17,12 @@ class SimpleTransactionForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["payment_account"].queryset = Account.objects.filter(school=school, is_active=True, is_cash_account=True)
         self.fields["category_account"].queryset = Account.objects.filter(school=school, is_active=True, account_type__in=("income", "expense"))
+        for field in self.fields.values():
+            field.widget.attrs.update({"class": "form-control"})
+        self.fields["kind"].widget.attrs["class"] = "form-select"
+        self.fields["currency"].widget.attrs["class"] = "form-select"
+        self.fields["payment_account"].widget.attrs["class"] = "form-select"
+        self.fields["category_account"].widget.attrs["class"] = "form-select"
 
 
 class AccountForm(forms.ModelForm):
@@ -28,6 +34,18 @@ class AccountForm(forms.ModelForm):
     def __init__(self, school, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.school = school
+        for field in self.fields.values():
+            field.widget.attrs.update({"class": "form-control"})
+        self.fields["account_type"].widget.attrs["class"] = "form-select"
+
+    def clean_code(self):
+        code = self.cleaned_data["code"]
+        qs = Account.objects.filter(school=self.school, code=code)
+        if self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError("An account with this code already exists.")
+        return code
 
     def save(self, commit=True):
         obj = super().save(commit=False)
@@ -52,3 +70,7 @@ class JournalEntryForm(forms.Form):
         self.fields["journal"].queryset = Journal.objects.filter(school=school, is_active=True)
         self.fields["debit_account"].queryset = Account.objects.filter(school=school, is_active=True)
         self.fields["credit_account"].queryset = Account.objects.filter(school=school, is_active=True)
+        for field in self.fields.values():
+            field.widget.attrs.update({"class": "form-control"})
+        for name in ("journal", "currency", "debit_account", "credit_account"):
+            self.fields[name].widget.attrs["class"] = "form-select"
