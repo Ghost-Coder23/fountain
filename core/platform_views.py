@@ -76,6 +76,8 @@ def workspace_dashboard(request):
         installation = installations.get(module.pk)
         if not installation or not installation.has_valid_entitlement:
             continue
+        if not _user_can_access_module(request, membership, installation):
+            continue
 
         children = []
         for label, route_name in MODULE_NAVIGATION.get(module.key, []):
@@ -137,6 +139,8 @@ def apps_catalogue(request):
         )
         if is_active and not can_access:
             status = "Not assigned to your role"
+        if not _can_manage_modules(request, membership) and not can_access:
+            continue
         modules.append({
             "module": module,
             "installation": installation,
