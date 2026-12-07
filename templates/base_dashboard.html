@@ -1,6 +1,6 @@
 {% extends "base_academialink.html" %}
 {# Compatibility wrapper: legacy module pages now use the single AcademiaLink shell. #}
-{% block title %}{% endblock %}
+{% block title %}{{ block.super }}{% endblock %}
 {% block extra_css %}{% endblock %}
 {% block page_title %}{{ block.super }}{% endblock %}
 {% block content %}{% endblock %}
