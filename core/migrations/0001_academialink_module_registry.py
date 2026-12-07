@@ -72,8 +72,4 @@ class Migration(migrations.Migration):
             model_name="moduledependency",
             constraint=models.UniqueConstraint(fields=("module", "dependency"), name="unique_module_dependency"),
         ),
-        migrations.AddConstraint(
-            model_name="moduledependency",
-            constraint=models.CheckConstraint(condition=models.Q(("module", models.F("dependency")), _negated=True), name="module_cannot_depend_on_itself"),
-        ),
     ]
