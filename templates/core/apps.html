@@ -1,0 +1,89 @@
+{% extends "base_dashboard.html" %}
+{% block title %}Apps | AcademiaLink{% endblock %}
+{% block page_title %}Apps{% endblock %}
+{% block extra_css %}
+<style>
+  .apps-intro{background:linear-gradient(120deg,#172b4d,#263f63);color:#fff;border-radius:18px;padding:1.5rem}
+  .app-card{height:100%;background:#fff;border:1px solid #e5eaf1;border-radius:16px;padding:1.15rem;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+  .app-card:hover{transform:translateY(-2px);border-color:#b9c9df;box-shadow:0 12px 28px rgba(15,35,60,.08)}
+  .app-icon{height:46px;width:46px;border-radius:13px;background:#edf3fb;color:#23466f;display:grid;place-items:center;font-size:1.35rem}
+  .app-description{min-height:42px;color:#64748b;font-size:.84rem}
+  .app-status{font-size:.72rem;font-weight:700;border-radius:99px;padding:.35rem .65rem;background:#f1f5f9;color:#475569}
+  .app-status.active{background:#e8f7ef;color:#167344}
+  .app-status.locked{background:#fff4df;color:#946200}
+  .app-actions form{display:inline}
+</style>
+{% endblock %}
+{% block content %}
+<section class="apps-intro mb-4">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+    <div>
+      <div class="small text-white-50 fw-semibold text-uppercase mb-2">AcademiaLink workspace</div>
+      <h2 class="h3 fw-bold mb-1">Applications for {{ school.name }}</h2>
+      <p class="mb-0 text-white-50">Install the tools your school needs. Your data stays in place when an application is deactivated.</p>
+    </div>
+    <div class="text-end">
+      <div class="display-6 fw-bold">{{ active_module_count }}</div>
+      <div class="small text-white-50">Active applications</div>
+    </div>
+  </div>
+</section>
+
+{% if messages %}
+  {% for message in messages %}
+    <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+      {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+  {% endfor %}
+{% endif %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h3 class="h5 fw-bold mb-1">Application catalogue</h3>
+    <p class="text-secondary small mb-0">Only authorised school administrators can install or manage applications.</p>
+  </div>
+  <span class="badge rounded-pill text-bg-light">{{ modules|length }} applications</span>
+</div>
+
+<div class="row g-3">
+  {% for item in modules %}
+    <div class="col-12 col-md-6 col-xl-4">
+      <article class="app-card">
+        <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
+          <div class="app-icon"><i class="bi bi-{{ item.module.icon }}"></i></div>
+          <span class="app-status {% if item.is_active %}active{% elif item.module.requires_subscription and not item.is_active %}locked{% endif %}">{{ item.status }}</span>
+        </div>
+        <h4 class="h6 fw-bold mb-1">{{ item.module.name }}</h4>
+        <p class="app-description mb-3">{{ item.module.description }}</p>
+        <div class="d-flex align-items-center justify-content-between gap-2">
+          <span class="small text-secondary">{{ item.module.get_category_display }}</span>
+          {% if can_manage_modules %}
+            <div class="app-actions">
+              {% if not item.installation or not item.installation.is_installed %}
+                <form method="post" action="{% url 'core:install_module' item.module.key %}">
+                  {% csrf_token %}<button class="btn btn-sm btn-outline-primary" type="submit">Install</button>
+                </form>
+              {% elif not item.is_active %}
+                <form method="post" action="{% url 'core:activate_module' item.module.key %}">
+                  {% csrf_token %}<button class="btn btn-sm btn-primary" type="submit">Activate</button>
+                </form>
+              {% else %}
+                <form method="post" action="{% url 'core:deactivate_module' item.module.key %}" onsubmit="return confirm('Deactivate this application? Existing data will be preserved.');">
+                  {% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit">Deactivate</button>
+                </form>
+              {% endif %}
+            </div>
+          {% endif %}
+        </div>
+        {% if item.module.requires_subscription %}
+          <div class="small text-secondary mt-3"><i class="bi bi-shield-lock me-1"></i>Subscription entitlement required</div>
+        {% elif item.module.is_paid %}
+          <div class="small text-secondary mt-3"><i class="bi bi-credit-card me-1"></i>Paid application</div>
+        {% endif %}
+      </article>
+    </div>
+  {% empty %}
+    <div class="col-12"><div class="alert alert-info">No applications are currently available. Contact BC Labs.</div></div>
+  {% endfor %}
+</div>
+{% endblock %}
