@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "api",
     "timetable",
+    "finance.apps.FinanceConfig",
 ]
 
 MIDDLEWARE = [
