@@ -19,6 +19,26 @@ def get_accessible_campuses(user, school):
     if membership.role in {"admin", "headmaster", "central_bursar"}:
         return campuses
 
+    if membership.role == "student":
+        from academics.models import StudentCampusEnrollment
+        student = getattr(membership, "student_details", None)
+        if student is None:
+            return campuses.none()
+        campus_ids = StudentCampusEnrollment.objects.filter(
+            student=student, is_current=True
+        ).values_list("campus_id", flat=True)
+        return campuses.filter(pk__in=campus_ids)
+
+    if membership.role == "parent":
+        from academics.models import ParentStudentLink, StudentCampusEnrollment
+        child_ids = ParentStudentLink.objects.filter(parent=membership).values_list(
+            "student_id", flat=True
+        )
+        campus_ids = StudentCampusEnrollment.objects.filter(
+            student_id__in=child_ids, is_current=True
+        ).values_list("campus_id", flat=True)
+        return campuses.filter(pk__in=campus_ids).distinct()
+
     return campuses.filter(
         user_assignments__school_user=membership,
         user_assignments__is_active=True,
