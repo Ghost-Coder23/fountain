@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "inventory.apps.InventoryConfig",
     "core",
     "audittrail",
+    "configcenter",
     "messaging",
     "rest_framework",
     "api",
