@@ -7,10 +7,11 @@ from django.db.models import Sum, Q
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from django.forms import formset_factory
 from core.utils import get_default_school
 from schools.models import SchoolUser, CampusUserAssignment
 from .models import Account, Journal, JournalEntry, JournalLine
-from .forms import SimpleTransactionForm, AccountForm, JournalEntryForm
+from .forms import SimpleTransactionForm, AccountForm, JournalEntryForm, JournalLineForm
 from .services import ensure_finance_setup, post_entry, reverse_entry
 from fees.models import FeeInvoice
 
@@ -124,21 +125,37 @@ def journal_create(request):
     if not _can_manage(membership, request.user):
         raise PermissionDenied("Only authorised finance managers can post journals.")
     ensure_finance_setup(school)
+    LineFormSet = formset_factory(JournalLineForm, extra=4, max_num=20, validate_max=True)
     form = JournalEntryForm(school, request.POST or None, initial={"date": timezone.localdate(), "currency": "USD"})
-    if request.method == "POST" and form.is_valid():
+    formset = LineFormSet(request.POST or None, form_kwargs={"school": school})
+    if request.method == "POST" and form.is_valid() and formset.is_valid():
         d = form.cleaned_data
-        if d["debit_account"] == d["credit_account"]:
-            form.add_error("credit_account", "Choose a different account for the credit.")
-        else:
-            try:
-                entry = post_entry(school=school, journal=d["journal"], description=d["description"], currency=d["currency"],
-                                   reference=d["reference"], actor=membership, campus=_campus_for_user(school, membership), entry_date=d["date"],
-                                   lines=[{"account": d["debit_account"], "debit": d["amount"]}, {"account": d["credit_account"], "credit": d["amount"]}])
-                messages.success(request, "Journal entry posted. Posted entries are locked against editing.")
-                return redirect("finance:journals")
-            except ValidationError as exc:
-                form.add_error(None, exc.message)
-    return render(request, "finance/journal_form.html", {"form": form, "school": school})
+        lines = []
+        for line_form in formset:
+            row = line_form.cleaned_data
+            if not row:
+                continue
+            debit = row.get("debit") or Decimal("0")
+            credit = row.get("credit") or Decimal("0")
+            if debit or credit:
+                lines.append({
+                    "account": row["account"], "description": row.get("description", ""),
+                    "debit": debit, "credit": credit,
+                })
+        try:
+            entry = post_entry(
+                school=school, journal=d["journal"], description=d["description"],
+                currency=d["currency"], reference=d["reference"], actor=membership,
+                campus=_campus_for_user(school, membership), entry_date=d["date"],
+                lines=lines,
+            )
+            messages.success(request, "Balanced journal entry posted. Posted entries are locked against editing.")
+            return redirect("finance:journals")
+        except ValidationError as exc:
+            form.add_error(None, exc.message)
+    return render(request, "finance/journal_form.html", {
+        "form": form, "formset": formset, "school": school,
+    })
 
 
 @login_required
