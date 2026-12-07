@@ -39,7 +39,11 @@ class TermListView(SchoolRoleMixin, ListView):
         ).select_related('academic_year', 'academic_year__campus')
         requested_campus = self.request.GET.get('campus')
         if requested_campus:
-            queryset = queryset.filter(academic_year__campus_id=requested_campus)
+            selected = next(
+                (campus for campus in campuses if str(campus.pk) == str(requested_campus)),
+                None,
+            )
+            queryset = queryset.filter(academic_year__campus=selected) if selected else queryset.none()
         return queryset
 
     def get_context_data(self, **kwargs):
