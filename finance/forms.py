@@ -94,3 +94,29 @@ class JournalLineForm(forms.Form):
         if (debit or credit) and not account:
             self.add_error("account", "Choose an account for this amount.")
         return cleaned
+
+
+class BankReconciliationForm(forms.Form):
+    account = forms.ModelChoiceField(queryset=Account.objects.none(), label="Bank or cash account")
+    period_start = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
+    period_end = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
+    currency = forms.ChoiceField(choices=[("USD", "USD"), ("ZWG", "ZWG"), ("ZAR", "ZAR"), ("BWP", "BWP")])
+    opening_balance = forms.DecimalField(max_digits=16, decimal_places=2)
+    statement_balance = forms.DecimalField(max_digits=16, decimal_places=2)
+    notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
+
+    def __init__(self, school, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["account"].queryset = Account.objects.filter(
+            school=school, is_active=True, is_cash_account=True, allow_reconciliation=True,
+        )
+        for field in self.fields.values():
+            field.widget.attrs.update({"class": "form-control"})
+        self.fields["account"].widget.attrs["class"] = "form-select"
+        self.fields["currency"].widget.attrs["class"] = "form-select"
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("period_start") and cleaned.get("period_end") and cleaned["period_start"] > cleaned["period_end"]:
+            raise forms.ValidationError("The period start must be on or before the period end.")
+        return cleaned
