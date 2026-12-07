@@ -197,4 +197,11 @@ class TeacherAssignmentForm(forms.ModelForm):
             )
             self.fields['subject'].queryset = Subject.objects.filter(school=school)
             self.fields['class_section'].queryset = ClassSection.objects.filter(school=school)
-            self.fields['academic_year'].queryset = AcademicYear.objects.filter(school=school)
+            class_id = self.data.get('class_section') if self.is_bound else getattr(self.instance, 'class_section_id', None)
+            if class_id:
+                class_section = ClassSection.objects.filter(pk=class_id, school=school).first()
+                self.fields['academic_year'].queryset = AcademicYear.objects.filter(
+                    school=school, campus_id=class_section.campus_id
+                ) if class_section else AcademicYear.objects.none()
+            else:
+                self.fields['academic_year'].queryset = AcademicYear.objects.filter(school=school)
