@@ -122,6 +122,7 @@ class StudentCampusTransferForm(forms.Form):
     def __init__(self, *, school, student, **kwargs):
         super().__init__(**kwargs)
         self.school = school
+        self.fields["destination_class"].required = bool(student.current_class_id)
         current = student.campus_enrollments.filter(is_current=True).first()
         campuses = Campus.objects.filter(school=school, is_active=True)
         if current:
