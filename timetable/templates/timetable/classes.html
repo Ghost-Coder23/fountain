@@ -162,7 +162,7 @@ document.getElementById('btn-edit-class').addEventListener('click', async functi
   };
   setLoading(this, true);
   try {
-    await api(`/api/classes/${id}/update/`, { method: 'PUT', body: JSON.stringify(body) });
+    await api(`/timetable/api/classes/${id}/update/`, { method: 'PUT', body: JSON.stringify(body) });
     toast('Class updated', 'success'); closeModal('modal-edit-class'); location.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
@@ -172,7 +172,7 @@ async function deleteClass(id, btn) {
   if (!confirmDelete('Delete this class? All its timetables will also be deleted.')) return;
   setLoading(btn, true);
   try {
-    await api(`/api/classes/${id}/delete/`, { method: 'DELETE' });
+    await api(`/timetable/api/classes/${id}/delete/`, { method: 'DELETE' });
     document.querySelector(`tr[data-id="${id}"]`)?.remove();
     toast('Class deleted', 'success');
   } catch(e) { toast(e.message, 'error'); }
