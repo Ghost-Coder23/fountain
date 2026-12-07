@@ -20,8 +20,8 @@ def get_accessible_campuses(user, school):
         return campuses
 
     if membership.role == "student":
-        from academics.models import StudentCampusEnrollment
-        student = getattr(membership, "student_details", None)
+        from academics.models import Student, StudentCampusEnrollment
+        student = Student.objects.filter(school_user=membership).first()
         if student is None:
             return campuses.none()
         campus_ids = StudentCampusEnrollment.objects.filter(
