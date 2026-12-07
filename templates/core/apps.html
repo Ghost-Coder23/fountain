@@ -46,7 +46,7 @@
 </div>
 <div class="app-grid" id="app-grid">
 {% for item in modules %}
-  <article class="app-card" draggable="true" data-module-key="{{ item.module.key }}">
+  <article class="app-card" data-module-key="{{ item.module.key }}">
     <div class="app-top">
       <div class="app-icon"><i class="bi bi-{{ item.module.icon }}"></i></div>
       <div class="d-flex align-items-center gap-1">
