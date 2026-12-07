@@ -7,9 +7,11 @@ from django.views.generic import TemplateView
 from django.views.generic.base import RedirectView
 from schools import views as school_views
 from core import platform_views as academialink_views
+from core.health import health_check
 from django.conf.urls import handler404, handler500, handler403, handler400
 
 urlpatterns = [
+    path('health/', health_check, name='health_check'),
     path('admin/', admin.site.urls),
     # Public site
     path('', school_views.HomeView.as_view(), name='home'),
