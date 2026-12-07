@@ -16,6 +16,7 @@ from django.db.models import Sum
 from django.http import HttpResponse
 from django.utils.decorators import method_decorator
 from django.core.mail import send_mail
+from django.core.exceptions import PermissionDenied
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_GET
 from django.conf import settings
@@ -238,18 +239,21 @@ class SchoolSettingsView(UpdateView):
     model = School
     form_class = SchoolBrandingForm
     template_name = 'schools/school_settings.html'
-    success_url = reverse_lazy('dashboard')
+    success_url = reverse_lazy('school_settings')
 
     def get_object(self):
         return get_default_school()
 
     def dispatch(self, request, *args, **kwargs):
         school = get_default_school()
-        if school:
-            membership = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
-            if membership and membership.role not in ['headmaster', 'admin']:
-                messages.error(request, "You don't have permission to access this page.")
-                return redirect('dashboard')
+        if not school:
+            raise PermissionDenied("No school workspace is configured.")
+        if not request.user.is_superuser:
+            membership = SchoolUser.objects.filter(
+                user=request.user, school=school, is_active=True
+            ).first()
+            if not membership or membership.role not in ["headmaster", "admin"]:
+                raise PermissionDenied("Only school administrators can manage settings.")
         return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
