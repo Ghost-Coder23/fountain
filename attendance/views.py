@@ -238,6 +238,10 @@ def attendance_report(request):
         matrix.setdefault(record.student_id, {})[record.session_id] = record.status
     sessions_list = list(sessions)
     students_list = list(students)
+    report_totals = {"present": 0, "absent": 0, "late": 0, "excused": 0}
+    for record in records:
+        if record.status in report_totals:
+            report_totals[record.status] += 1
     student_percentages = {}
     for student in students_list:
         relevant = [item for item in sessions_list if item.class_section_id == student.current_class_id]
@@ -251,7 +255,8 @@ def attendance_report(request):
         "matrix": matrix, "student_percentages": student_percentages,
         "selected_class": selected_class.id if selected_class else None,
         "report_scope": str(selected_class) if selected_class else "All Classes",
-        "month": month, "year": year,
+        "month": month, "year": year, "report_totals": report_totals,
+        "total_sessions": len(sessions_list), "total_students": len(students_list),
     })
 
 
