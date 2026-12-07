@@ -1,0 +1,52 @@
+{% extends "base_academialink.html" %}
+{% block title %}Audit Trail | AcademiaLink{% endblock %}
+{% block page_title %}Audit Trail{% endblock %}
+{% block extra_css %}
+<style>
+.audit-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:22px}.audit-head h1{font-size:1.65rem;font-weight:850;letter-spacing:-.04em;margin:0}.audit-head p{color:#718096;margin:6px 0 0}
+.audit-shell{background:#fff;border:1px solid #e5eaf1;border-radius:18px;overflow:hidden}.audit-filters{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr 1fr auto;gap:10px;padding:16px;border-bottom:1px solid #edf0f4}.audit-filters input,.audit-filters select{width:100%;min-width:0;border:1px solid #dce3ec;border-radius:9px;padding:9px 10px;font-size:.82rem;background:#fff}
+.audit-table{width:100%;border-collapse:collapse}.audit-table th{font-size:.68rem;text-transform:uppercase;letter-spacing:.08em;color:#8492a6;background:#f8fafc;text-align:left;padding:12px 16px}.audit-table td{padding:14px 16px;border-top:1px solid #edf0f4;vertical-align:top;font-size:.83rem}.audit-table tr:hover td{background:#fbfdff}
+.audit-action{display:inline-flex;border-radius:30px;padding:5px 9px;font-size:.68rem;font-weight:800;background:#eef3f8;color:#475569}.audit-action.create,.audit-action.activate{background:#e8f7ef;color:#167344}.audit-action.update{background:#edf4ff;color:#285c9b}.audit-action.delete,.audit-action.deactivate{background:#fff0ee;color:#b42318}
+.audit-muted{color:#8492a6;font-size:.74rem}.audit-summary{font-weight:700;color:#26364a}.audit-changes{font-size:.73rem;color:#718096;margin-top:4px;max-width:460px;overflow-wrap:anywhere}.audit-empty{padding:48px 20px;text-align:center;color:#718096}
+.audit-pagination{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-top:1px solid #edf0f4;font-size:.8rem}
+@media(max-width:900px){.audit-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.audit-table thead{display:none}.audit-table,.audit-table tbody,.audit-table tr,.audit-table td{display:block;width:100%}.audit-table tr{padding:12px 16px;border-top:1px solid #edf0f4}.audit-table td{border:0;padding:4px 0}.audit-table td:before{content:attr(data-label) " · ";font-size:.68rem;font-weight:800;text-transform:uppercase;color:#8492a6}}
+@media(max-width:560px){.audit-filters{grid-template-columns:1fr}.audit-head{display:block}}
+</style>
+{% endblock %}
+{% block content %}
+<div class="audit-head">
+  <div><h1>Audit Trail</h1><p>A searchable history of important activity across {{ school.name }}.</p></div>
+  <div class="badge rounded-pill text-bg-light border px-3 py-2">{{ page_obj.paginator.count }} events</div>
+</div>
+<div class="audit-shell">
+  <form method="get" class="audit-filters">
+    <input type="search" name="q" value="{{ filters.q }}" placeholder="Search activity, user or record">
+    <select name="module"><option value="">All modules</option>{% for value in modules %}<option value="{{ value }}" {% if filters.module == value %}selected{% endif %}>{{ value|title }}</option>{% endfor %}</select>
+    <select name="action"><option value="">All actions</option>{% for value,label in action_choices %}<option value="{{ value }}" {% if filters.action == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <input type="date" name="from" value="{{ filters.from }}" aria-label="From date">
+    <input type="date" name="to" value="{{ filters.to }}" aria-label="To date">
+    <button class="btn btn-primary btn-sm px-3" type="submit">Filter</button>
+  </form>
+  {% if events %}
+  <div class="table-responsive">
+    <table class="audit-table">
+      <thead><tr><th>Activity</th><th>Module / record</th><th>Performed by</th><th>Campus</th><th>Date & time</th></tr></thead>
+      <tbody>
+      {% for event in events %}
+        <tr>
+          <td data-label="Activity"><span class="audit-action {{ event.action }}">{{ event.get_action_display }}</span><div class="audit-summary mt-2">{{ event.summary }}</div>{% if event.reason %}<div class="audit-muted mt-1">Reason: {{ event.reason }}</div>{% endif %}</td>
+          <td data-label="Module / record"><strong>{{ event.module|title }}</strong><div class="audit-muted">{{ event.object_type }}{% if event.object_id %} · #{{ event.object_id }}{% endif %}</div>{% if event.changes %}<div class="audit-changes">{{ event.changes }}</div>{% endif %}</td>
+          <td data-label="Performed by">{{ event.actor.get_full_name|default:event.actor.username|default:"System" }}</td>
+          <td data-label="Campus">{{ event.campus.name|default:"School-wide" }}</td>
+          <td data-label="Date & time"><span class="text-nowrap">{{ event.created_at|date:"d M Y" }}</span><div class="audit-muted">{{ event.created_at|time:"H:i:s" }}</div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <div class="audit-empty"><i class="bi bi-shield-check fs-1 d-block mb-2"></i><strong>No matching audit events</strong><div class="small mt-1">Try changing your filters, or activity will appear here as audited actions are performed.</div></div>
+  {% endif %}
+  <div class="audit-pagination"><span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span><div class="d-flex gap-2">{% if page_obj.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?page={{ page_obj.previous_page_number }}&q={{ filters.q|urlencode }}&module={{ filters.module|urlencode }}&action={{ filters.action|urlencode }}&from={{ filters.from }}&to={{ filters.to }}">Previous</a>{% endif %}{% if page_obj.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?page={{ page_obj.next_page_number }}&q={{ filters.q|urlencode }}&module={{ filters.module|urlencode }}&action={{ filters.action|urlencode }}&from={{ filters.from }}&to={{ filters.to }}">Next</a>{% endif %}</div></div>
+</div>
+{% endblock %}
