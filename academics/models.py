@@ -18,6 +18,7 @@ from core.models import TenantManager, SyncBaseModel
 class AcademicYear(SyncBaseModel):
     """Academic year for a school"""
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name='academic_years')
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name='academic_years')
     name = models.CharField(max_length=50)  # e.g., "2024-2025"
     start_date = models.DateField()
     end_date = models.DateField()
@@ -28,9 +29,27 @@ class AcademicYear(SyncBaseModel):
 
     class Meta:
         ordering = ['-start_date']
+        constraints = [
+            models.UniqueConstraint(fields=['campus', 'name'], name='unique_campus_academic_year_name'),
+            models.UniqueConstraint(
+                fields=['campus'], condition=Q(is_current=True),
+                name='one_current_academic_year_per_campus',
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
+            raise ValidationError("The academic year campus must belong to this school.")
+        if self.start_date and self.end_date and self.start_date >= self.end_date:
+            raise ValidationError("The academic year end date must be after its start date.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.name} - {self.school.name}"
+        return f"{self.name} - {self.campus.name}"
 
 
 class ClassLevel(SyncBaseModel):
@@ -97,6 +116,8 @@ class ClassSection(SyncBaseModel):
             raise ValidationError("The class level must belong to this school.")
         if self.academic_year_id and self.school_id and self.academic_year.school_id != self.school_id:
             raise ValidationError("The academic year must belong to this school.")
+        if self.academic_year_id and self.campus_id and self.academic_year.campus_id != self.campus_id:
+            raise ValidationError("The academic year must belong to the selected campus.")
         if self.class_teacher_id and self.school_id and self.class_teacher.school_id != self.school_id:
             raise ValidationError("The class teacher must belong to this school.")
 
@@ -216,6 +237,8 @@ class TeacherSubjectAssignment(SyncBaseModel):
                 raise ValidationError("The teacher must belong to this school.")
             if self.academic_year_id and self.academic_year.school_id != class_school_id:
                 raise ValidationError("The academic year must belong to this school.")
+            if self.academic_year_id and self.academic_year.campus_id != self.class_section.campus_id:
+                raise ValidationError("The assignment academic year must belong to the class campus.")
             if self.academic_year_id and self.class_section.academic_year_id != self.academic_year_id:
                 raise ValidationError("The assignment academic year must match the class section.")
 
