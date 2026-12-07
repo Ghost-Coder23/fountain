@@ -12,6 +12,14 @@ class TermForm(forms.ModelForm):
             'end_date': forms.DateInput(attrs={'type': 'date'}),
         }
 
+    def __init__(self, school=None, campuses=None, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if school:
+            years = self.fields['academic_year'].queryset.filter(school=school)
+            if campuses is not None:
+                years = years.filter(campus__in=campuses)
+            self.fields['academic_year'].queryset = years
+
     def clean(self):
         cleaned_data = super().clean()
         start_date = cleaned_data.get('start_date')
@@ -21,6 +29,10 @@ class TermForm(forms.ModelForm):
 
         if start_date and end_date and start_date >= end_date:
             raise forms.ValidationError("Start date must be before end date.")
+        if academic_year and start_date and start_date < academic_year.start_date:
+            raise forms.ValidationError("The term cannot start before its academic year.")
+        if academic_year and end_date and end_date > academic_year.end_date:
+            raise forms.ValidationError("The term cannot end after its academic year.")
 
         # Check for term_number uniqueness within the same academic year
         if academic_year and term_number:
