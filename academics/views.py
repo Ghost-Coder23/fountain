@@ -374,8 +374,12 @@ class StudentDetailView(DetailView):
     context_object_name = 'student'
 
     def get_queryset(self):
-        return Student.objects.filter(school=get_default_school())
-    
+        campuses = get_accessible_campuses(self.request.user, get_default_school())
+        return Student.objects.filter(school=get_default_school()).filter(
+            Q(campus_enrollments__is_current=True, campus_enrollments__campus__in=campuses)
+            | Q(campus_enrollments__isnull=True, current_class__campus__in=campuses)
+        ).distinct()
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         # Add student invoices and payments
@@ -766,8 +770,12 @@ class TeacherDeleteView(DeleteView):
 @login_required
 def export_students(request, format='excel'):
     """Export students to Excel or CSV"""
-    queryset = Student.objects.filter(school=get_default_school()).select_related('user', 'current_class')
-    
+    campuses, _selected = _request_campus_scope(request)
+    queryset = Student.objects.filter(school=get_default_school()).filter(
+        Q(campus_enrollments__is_current=True, campus_enrollments__campus__in=campuses)
+        | Q(campus_enrollments__isnull=True, current_class__campus__in=campuses)
+    ).select_related('user', 'current_class').distinct()
+
     # Apply same filters as student list
     class_id = request.GET.get('class')
     if class_id:
