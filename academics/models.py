@@ -126,7 +126,7 @@ class ClassSection(SyncBaseModel):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.class_level.name} {this.section_name} - {this.academic_year.name}"
+        return f"{self.class_level.name} {self.section_name} - {self.academic_year.name}"
 
 
 class Student(SyncBaseModel):
