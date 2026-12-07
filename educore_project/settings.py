@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "superadmin",
     "inventory.apps.InventoryConfig",
     "core",
+    "audittrail",
     "messaging",
     "rest_framework",
     "api",
