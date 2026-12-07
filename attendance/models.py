@@ -33,7 +33,7 @@ class AttendanceSession(SyncBaseModel):
         absent = records.filter(status='absent').count()
         late = records.filter(status='late').count()
         excused = records.filter(status='excused').count()
-        pct = round((present / total) * 100, 1) if total > 0 else 0
+        pct = round(((present + late) / total) * 100, 1) if total > 0 else 0
         return {
             'total': total, 'present': present, 'absent': absent,
             'late': late, 'excused': excused, 'percentage': pct,
