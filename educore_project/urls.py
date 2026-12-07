@@ -30,6 +30,7 @@ urlpatterns = [
     path('workspace/', academialink_views.workspace_dashboard, name='workspace'),
     path('apps/', include('core.urls')),
     path('audit/', include('audittrail.urls')),
+    path('settings/', include('configcenter.urls')),
     # School management
     path('school/', include('schools.urls')),
     # Academic modules
