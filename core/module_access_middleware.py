@@ -11,6 +11,8 @@ MODULE_ROUTE_PREFIXES = (
     ("/attendance/", "attendance"),
     ("/results/", "examinations"),
     ("/fees/", "fees"),
+    ("/finance/basic/", "basic-finance"),
+    ("/finance/accounting/", "accounting"),
     ("/reports/", "reports"),
     ("/analytics/dashboard/", "reports"),
     ("/analytics/docs/usage/", "reports"),
