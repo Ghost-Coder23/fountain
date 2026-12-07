@@ -13,6 +13,9 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from schools.models import School, SchoolUser
 from core.utils import get_default_school
 from .models import ModuleDefinition, SchoolModule, SchoolAppPreference
+from audittrail.services import record_event
+from django.db import transaction
+
 from .services import (
     activate_module, deactivate_module, ensure_core_modules, install_module,
 )
@@ -233,7 +236,8 @@ def install_school_module(request, module_key):
 
     module = get_object_or_404(ModuleDefinition, key=module_key, is_listed=True)
     try:
-        install_module(school=school, module_key=module.key, actor=request.user)
+        installation = install_module(school=school, module_key=module.key, actor=request.user)
+        record_event(school=school, actor=request.user, action="install", module=module.key, summary=f"Installed {module.name}", obj=installation, request=request)
         messages.success(request, f"{module.name} has been installed. Activate it when its dependencies are ready.")
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
@@ -249,7 +253,8 @@ def activate_school_module(request, module_key):
 
     module = get_object_or_404(ModuleDefinition, key=module_key, is_listed=True)
     try:
-        activate_module(school=school, module_key=module.key, actor=request.user)
+        installation = activate_module(school=school, module_key=module.key, actor=request.user)
+        record_event(school=school, actor=request.user, action="activate", module=module.key, summary=f"Activated {module.name}", obj=installation, request=request)
         messages.success(request, f"{module.name} is now active.")
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
@@ -265,7 +270,8 @@ def deactivate_school_module(request, module_key):
 
     module = get_object_or_404(ModuleDefinition, key=module_key, is_listed=True)
     try:
-        deactivate_module(school=school, module_key=module.key)
+        installation = deactivate_module(school=school, module_key=module.key)
+        record_event(school=school, actor=request.user, action="deactivate", module=module.key, summary=f"Deactivated {module.name}; existing data retained", obj=installation, request=request)
         messages.success(request, f"{module.name} has been deactivated. Its data has been preserved.")
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
@@ -285,6 +291,7 @@ def update_module_roles(request, module_key):
         SchoolModule, school=school, module=module, is_installed=True
     )
 
+    previous_roles = list(installation.allowed_roles)
     if request.POST.get("allow_all_roles") == "on":
         installation.allowed_roles = []
     else:
@@ -296,6 +303,7 @@ def update_module_roles(request, module_key):
         installation.allowed_roles = selected_roles
 
     installation.save(update_fields=("allowed_roles", "updated_at"))
+    record_event(school=school, actor=request.user, action="access", module=module.key, summary=f"Updated role access for {module.name}", obj=installation, changes={"allowed_roles": {"before": previous_roles, "after": list(installation.allowed_roles)}}, request=request)
     messages.success(request, f"Access rules for {module.name} have been updated.")
     return redirect("core:apps")
 
@@ -320,23 +328,39 @@ def app_detail(request, module_key):
 @login_required
 @require_POST
 def save_app_order(request):
-    """Persist a user's drag-and-drop order for visible catalogue/workspace tiles."""
+    """Persist only the current user's visible app ordering."""
     school, membership = _school_and_membership(request)
     try:
         payload = json.loads(request.body.decode("utf-8"))
         keys = payload.get("module_keys", [])
-        if not isinstance(keys, list) or len(keys) > 200 or any(not isinstance(key, str) for key in keys):
+        scope = payload.get("scope", "catalogue")
+        if (not isinstance(keys, list) or len(keys) > 200
+                or any(not isinstance(key, str) for key in keys)
+                or len(keys) != len(set(keys))
+                or scope not in {"workspace", "catalogue"}):
             raise ValueError("Invalid app order.")
-    except (ValueError, UnicodeDecodeError, AttributeError):
+    except (ValueError, UnicodeDecodeError, AttributeError, TypeError):
         return JsonResponse({"ok": False, "error": "Invalid app order."}, status=400)
 
-    allowed = set(ModuleDefinition.objects.filter(is_listed=True, key__in=keys).values_list("key", flat=True))
-    if len(allowed) != len(set(keys)):
-        return JsonResponse({"ok": False, "error": "One or more applications are unavailable."}, status=400)
-    modules = {m.key: m for m in ModuleDefinition.objects.filter(key__in=allowed)}
-    for index, key in enumerate(keys, start=1):
-        SchoolAppPreference.objects.update_or_create(
-            school=school, user=request.user, module=modules[key],
-            defaults={"sort_order": index * 10},
-        )
+    if scope == "workspace" or not _can_manage_modules(request, membership):
+        installed = SchoolModule.objects.filter(
+            school=school, is_installed=True, is_enabled=True
+        ).select_related("module")
+        visible = [
+            item.module.key for item in installed
+            if item.module.is_listed and item.has_valid_entitlement
+            and _user_can_access_module(request, membership, item)
+        ]
+    else:
+        visible = list(ModuleDefinition.objects.filter(is_listed=True).values_list("key", flat=True))
+
+    if set(keys) != set(visible):
+        return JsonResponse({"ok": False, "error": "The app list has changed. Refresh and try again."}, status=400)
+    modules = {m.key: m for m in ModuleDefinition.objects.filter(key__in=keys)}
+    with transaction.atomic():
+        for index, key in enumerate(keys, start=1):
+            SchoolAppPreference.objects.update_or_create(
+                school=school, user=request.user, module=modules[key],
+                defaults={"sort_order": index * 10},
+            )
     return JsonResponse({"ok": True, "saved": len(keys)})
