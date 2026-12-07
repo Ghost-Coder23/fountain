@@ -55,6 +55,7 @@ def offline_sync_page(request):
 
 from core.utils import SchoolRoleMixin, send_welcome_email, get_default_school
 from .models import School, SchoolUser, GalleryItem
+from audittrail.services import record_event
 from .forms import SchoolRegistrationForm, SchoolBrandingForm, AddSchoolUserForm, ParentRegistrationForm, SchoolUserEditForm, SchoolUserSignatureForm
 
 class HomeView(TemplateView):
@@ -257,8 +258,22 @@ class SchoolSettingsView(UpdateView):
         return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
+        old_values = {
+            field: getattr(self.object, field, None)
+            for field in form.changed_data
+        }
+        response = super().form_valid(form)
+        changes = {
+            field: {"before": old_values.get(field), "after": form.cleaned_data.get(field)}
+            for field in form.changed_data
+        }
+        record_event(
+            school=self.object, actor=self.request.user, action="update",
+            module="settings", summary="Updated school and academic settings",
+            obj=self.object, changes=changes, request=self.request,
+        )
         messages.success(self.request, 'School settings updated successfully!')
-        return super().form_valid(form)
+        return response
 
 
 @method_decorator(login_required, name='dispatch')
