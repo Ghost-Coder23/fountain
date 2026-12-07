@@ -130,7 +130,7 @@ function openAddModal() {
 async function editTeacher(id) {
   teacherMode = 'edit';
   try {
-    const teachers = await api('/api/teachers/');
+    const teachers = await api('/timetable/api/teachers/');
     const t = teachers.find(x => x.id === id);
     if (!t) return;
     document.getElementById('modal-teacher-title').textContent = 'Edit Teacher';
@@ -163,7 +163,7 @@ document.getElementById('btn-save-teacher').addEventListener('click', async func
       toast('Teacher added', 'success');
     } else {
       const id = document.getElementById('teacher-id').value;
-      await api(`/api/teachers/${id}/update/`, { method: 'PUT', body });
+      await api(`/timetable/api/teachers/${id}/update/`, { method: 'PUT', body });
       toast('Teacher updated', 'success');
     }
     closeModal('modal-teacher');
@@ -176,7 +176,7 @@ async function deleteTeacher(id, btn) {
   if (!confirmDelete('Delete this teacher?')) return;
   setLoading(btn, true);
   try {
-    await api(`/api/teachers/${id}/delete/`, { method: 'DELETE' });
+    await api(`/timetable/api/teachers/${id}/delete/`, { method: 'DELETE' });
     document.querySelector(`tr[data-id="${id}"]`)?.remove();
     toast('Teacher deleted', 'success');
   } catch(e) { toast(e.message, 'error'); }
