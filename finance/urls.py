@@ -11,6 +11,13 @@ urlpatterns = [
     path("accounting/trial-balance/", views.trial_balance, name="trial_balance"),
     path("accounting/reports/", views.financial_reports, name="financial_reports"),
     path("accounting/bank-reconciliation/", views.bank_reconciliation, name="bank_reconciliation"),
+    path("accounting/suppliers/", views.supplier_list, name="suppliers"),
+    path("accounting/supplier-bills/", views.supplier_bills, name="supplier_bills"),
+    path("accounting/supplier-bills/new/", views.supplier_bill_create, name="supplier_bill_create"),
+    path("accounting/supplier-bills/<int:bill_id>/", views.supplier_bill_detail, name="supplier_bill_detail"),
+    path("accounting/supplier-bills/<int:bill_id>/payments/", views.supplier_payment_create, name="supplier_payment_create"),
+    path("accounting/supplier-bills/<int:bill_id>/reverse/", views.supplier_bill_reverse, name="supplier_bill_reverse"),
+    path("accounting/supplier-payments/<int:payment_id>/reverse/", views.supplier_payment_reverse, name="supplier_payment_reverse"),
     path("accounting/ledger/<int:account_id>/", views.ledger, name="ledger"),
     path("accounting/journals/<int:entry_id>/reverse/", views.reverse, name="reverse"),
 ]
