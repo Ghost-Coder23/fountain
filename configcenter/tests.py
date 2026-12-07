@@ -64,3 +64,24 @@ class ConfigurationCentreTests(TestCase):
                 key=self.definition.key, raw_value="true", school=self.school,
                 actor=self.teacher, scope="school",
             )
+
+
+    def test_configuration_page_and_personal_setting_save(self):
+        from django.urls import reverse
+
+        self.client.force_login(self.teacher)
+        url = reverse("configcenter:dashboard")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Show AI insights")
+        response = self.client.post(url, {
+            "key": "workspace.show_ai_insights",
+            "scope": "user",
+            "value": "false",
+            "reason": "Prefer a simpler dashboard",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(SettingValue.objects.filter(
+            school=self.school, user=self.teacher,
+            definition__key="workspace.show_ai_insights", value=False,
+        ).exists())
