@@ -105,7 +105,7 @@
     const target=document.elementFromPoint(x,y)?.closest("[data-module-key]");
     if(!target||target===dragged||!grid.contains(target))return;
     const r=target.getBoundingClientRect();
-    grid.insertBefore(dragged,(y<r.top+r.height/2)?target:target.nextSibling);
+    const beforeY=y<r.top+r.height/2; const beforeX=Math.abs(y-(r.top+r.height/2))<r.height*.35 && x<r.left+r.width/2;\n    grid.insertBefore(dragged,(beforeY||beforeX)?target:target.nextSibling);
     cards().forEach(c=>c.classList.toggle("drag-over",c===target)); moved=true;
   }
   grid.querySelectorAll(".app-drag").forEach(handle=>{
