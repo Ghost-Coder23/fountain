@@ -89,3 +89,65 @@ class CampusFoundationTests(TestCase):
         self.assertEqual(
             get_accessible_campuses(central_bursar, self.school).count(), 2
         )
+
+
+class CampusManagementViewTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Campus Admin Test", subdomain="campus-admin-test",
+            email="admin@example.test", status="active",
+        )
+        User = get_user_model()
+        self.admin = User.objects.create_user(username="campus-manager", password="test")
+        self.admin_membership = SchoolUser.objects.create(
+            user=self.admin, school=self.school, role="admin"
+        )
+        self.teacher = User.objects.create_user(username="campus-staff", password="test")
+        self.teacher_membership = SchoolUser.objects.create(
+            user=self.teacher, school=self.school, role="teacher"
+        )
+
+    def test_admin_can_open_campus_management(self):
+        self.client.force_login(self.admin)
+        response = self.client.get("/school/campuses/")
+        self.assertEqual(response.status_code, 200)
+
+    def test_non_admin_cannot_manage_campuses(self):
+        self.client.force_login(self.teacher)
+        response = self.client.get("/school/campuses/")
+        self.assertEqual(response.status_code, 403)
+
+    def test_admin_can_create_additional_campus(self):
+        self.client.force_login(self.admin)
+        response = self.client.post("/school/campuses/add/", {
+            "name": "North Campus",
+            "code": "north",
+            "address": "North district",
+            "phone": "",
+            "email": "",
+            "is_active": "on",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Campus.objects.filter(
+            school=self.school, code="NORTH", name="North Campus"
+        ).exists())
+
+    def test_admin_can_assign_staff_to_campus(self):
+        campus = Campus.objects.create(
+            school=self.school, name="North Campus", code="NORTH"
+        )
+        self.client.force_login(self.admin)
+        response = self.client.post(f"/school/campuses/{campus.pk}/assign/", {
+            "school_user": str(self.teacher_membership.pk),
+            "role": "teacher",
+            "is_primary": "on",
+            "is_active": "on",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(CampusUserAssignment.objects.filter(
+            school_user=self.teacher_membership,
+            campus=campus,
+            role="teacher",
+            is_active=True,
+            is_primary=True,
+        ).exists())
