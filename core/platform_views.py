@@ -3,6 +3,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse, NoReverseMatch
 from django.views.decorators.http import require_POST
 
 from schools.models import SchoolUser
@@ -27,6 +28,19 @@ def _school_and_membership(request):
     return school, membership
 
 
+MODULE_NAVIGATION = {
+    "students": [("Student directory", "academics:student_list"), ("Enrol student", "academics:student_add")],
+    "academics": [("Academic years", "academics:academic_year_list"), ("Classes", "academics:class_level_list"), ("Subjects", "academics:subject_list"), ("Teachers", "academics:teacher_list")],
+    "attendance": [("Attendance overview", "attendance:home"), ("Attendance reports", "attendance:report")],
+    "examinations": [("Enter results", "results:result_entry"), ("Pending approvals", "results:pending_approvals"), ("Terms", "results:term_list"), ("Grade scales", "results:grade_scale_list")],
+    "fees": [("Fees overview", "fees:home"), ("Invoices", "fees:invoice_list"), ("Fee structures", "fees:structure_list"), ("Expenses", "fees:expense_list")],
+    "timetable": [("Timetable overview", "timetable:dashboard"), ("Subjects", "timetable:subjects"), ("Teachers", "timetable:teachers"), ("Classes", "timetable:classes"), ("Timetables", "timetable:timetables")],
+    "inventory": [("Inventory overview", "inventory:dashboard")],
+    "communication": [("Messages", "messaging:list")],
+    "notifications": [("Notifications", "notifications:list")],
+}
+
+
 def _can_manage_modules(request, membership):
     return request.user.is_superuser or (
         membership is not None and membership.role in {"admin", "headmaster"}
@@ -44,6 +58,7 @@ def apps_catalogue(request):
     }
 
     modules = []
+    sidebar_modules = []
     for module in ModuleDefinition.objects.filter(is_listed=True):
         installation = installations.get(module.pk)
         if installation is None:
@@ -57,23 +72,37 @@ def apps_catalogue(request):
         else:
             status = "Active"
 
+        is_active = bool(
+            installation
+            and installation.is_installed
+            and installation.is_enabled
+            and installation.has_valid_entitlement
+        )
         modules.append({
             "module": module,
             "installation": installation,
             "status": status,
-            "is_active": bool(
-                installation
-                and installation.is_installed
-                and installation.is_enabled
-                and installation.has_valid_entitlement
-            ),
+            "is_active": is_active,
         })
+        if is_active:
+            children = []
+            for label, route_name in MODULE_NAVIGATION.get(module.key, []):
+                try:
+                    children.append({"label": label, "url": reverse(route_name)})
+                except NoReverseMatch:
+                    continue
+            sidebar_modules.append({
+                "module": module,
+                "children": children,
+                "url": children[0]["url"] if children else "/apps/",
+            })
 
     return render(request, "core/apps.html", {
         "school": school,
         "modules": modules,
         "can_manage_modules": _can_manage_modules(request, membership),
         "active_module_count": sum(item["is_active"] for item in modules),
+        "sidebar_modules": sidebar_modules,
     })
 
 
