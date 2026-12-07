@@ -255,7 +255,7 @@ def attendance_report(request):
         "matrix": matrix, "student_percentages": student_percentages,
         "selected_class": selected_class.id if selected_class else None,
         "report_scope": str(selected_class) if selected_class else "All Classes",
-        "month": month, "year": year, "report_totals": report_totals,
+        "month": month, "year": year, "month_choices": [(1, "January"), (2, "February"), (3, "March"), (4, "April"), (5, "May"), (6, "June"), (7, "July"), (8, "August"), (9, "September"), (10, "October"), (11, "November"), (12, "December")], "report_totals": report_totals,
         "total_sessions": len(sessions_list), "total_students": len(students_list),
     })
 
