@@ -113,7 +113,8 @@ class AcademicYearUpdateView(SchoolRoleMixin, UpdateView):
     required_roles = ['headmaster']
 
     def get_queryset(self):
-        return AcademicYear.objects.filter(school=get_default_school())
+        campuses = get_accessible_campuses(self.request.user, get_default_school())
+        return AcademicYear.objects.filter(school=get_default_school(), campus__in=campuses)
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -138,7 +139,8 @@ class AcademicYearDeleteView(SchoolRoleMixin, DeleteView):
     required_roles = ['headmaster']
 
     def get_queryset(self):
-        return AcademicYear.objects.filter(school=get_default_school())
+        campuses = get_accessible_campuses(self.request.user, get_default_school())
+        return AcademicYear.objects.filter(school=get_default_school(), campus__in=campuses)
 
     def delete(self, request, *args, **kwargs):
         year = self.get_object()
