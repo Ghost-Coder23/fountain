@@ -12,6 +12,7 @@ from schools.models import SchoolUser
 from .models import Account, Journal, JournalEntry, JournalLine
 from .forms import SimpleTransactionForm, AccountForm, JournalEntryForm
 from .services import ensure_finance_setup, post_entry, reverse_entry
+from fees.models import FeeInvoice
 
 
 def _context(request):
@@ -32,7 +33,11 @@ def _can_manage(membership, user):
 def basic_dashboard(request):
     school, membership = _context(request)
     ensure_finance_setup(school)
-    entries = JournalEntry.objects.filter(school=school, status__in=("posted", "reversed"))
+    currency = request.GET.get("currency", "USD").upper()
+    currencies = ["USD", "ZWG", "ZAR", "BWP"]
+    if currency not in currencies:
+        currency = "USD"
+    entries = JournalEntry.objects.filter(school=school, currency=currency, status__in=("posted", "reversed"))
     year_start = date(timezone.localdate().year, 1, 1)
     year_entries = entries.filter(entry_date__gte=year_start)
     lines = JournalLine.objects.filter(entry__in=year_entries)
@@ -40,10 +45,14 @@ def basic_dashboard(request):
     expenses = lines.filter(account__account_type="expense").aggregate(v=Sum("debit"))["v"] or Decimal("0")
     cash = lines.filter(account__is_cash_account=True).aggregate(v=Sum("debit")-Sum("credit"))["v"] or Decimal("0")
     recent = entries.select_related("journal", "campus").prefetch_related("lines__account")[:8]
+    fee_invoices = FeeInvoice.objects.filter(school=school, currency=currency, is_void=False)
+    fees_outstanding = fee_invoices.aggregate(v=Sum("balance"))["v"] or Decimal("0")
+    unpaid_invoices = fee_invoices.filter(status__in=("unpaid", "partial", "overdue")).count()
     return render(request, "finance/basic_dashboard.html", {
         "school": school, "income": income, "expenses": expenses, "net": income-expenses,
         "cash_movement": cash, "recent_entries": recent, "can_manage": _can_manage(membership, request.user),
-        "year": timezone.localdate().year,
+        "year": timezone.localdate().year, "currency": currency, "currencies": currencies,
+        "fees_outstanding": fees_outstanding, "unpaid_invoices": unpaid_invoices,
     })
 
 
@@ -68,8 +77,7 @@ def simple_transaction(request):
                      if kind == "income" else [{"account": category, "debit": amount}, {"account": payment, "credit": amount}])
             try:
                 entry = post_entry(school=school, journal=journal, description=data["description"], currency=data["currency"],
-                                   lines=lines, actor=membership, reference=data["reference"], source=f"basic_{kind}")
-                JournalEntry.objects.filter(pk=entry.pk).update(entry_date=data["date"])
+                                   lines=lines, actor=membership, reference=data["reference"], source=f"basic_{kind}", entry_date=data["date"])
                 messages.success(request, "Transaction recorded and posted successfully.")
                 return redirect("finance:basic_dashboard")
             except ValidationError as exc:
