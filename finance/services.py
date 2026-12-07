@@ -8,8 +8,10 @@ from .models import Account, Journal, JournalEntry, JournalLine
 DEFAULT_ACCOUNTS = [
     ("1000", "Cash on Hand", "asset", True),
     ("1010", "Bank Account", "asset", True),
+    ("1020", "Mobile Money and Gateway Clearing", "asset", True),
     ("1100", "Accounts Receivable", "asset", False),
     ("2000", "Accounts Payable", "liability", False),
+    ("2100", "Student Credits and Advances", "liability", False),
     ("3000", "Opening Balances and Equity", "equity", False),
     ("4000", "School Fees and Tuition Income", "income", False),
     ("4100", "Other Income", "income", False),
