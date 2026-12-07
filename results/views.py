@@ -33,10 +33,22 @@ class TermListView(SchoolRoleMixin, ListView):
 
     def get_queryset(self):
         campuses = get_accessible_campuses(self.request.user, get_default_school())
-        return Term.objects.filter(
+        queryset = Term.objects.filter(
             academic_year__school=get_default_school(),
             academic_year__campus__in=campuses,
         ).select_related('academic_year', 'academic_year__campus')
+        requested_campus = self.request.GET.get('campus')
+        if requested_campus:
+            queryset = queryset.filter(academic_year__campus_id=requested_campus)
+        return queryset
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['campuses'] = get_accessible_campuses(
+            self.request.user, get_default_school()
+        )
+        context['selected_campus'] = self.request.GET.get('campus', '')
+        return context
 
 
 @method_decorator(login_required, name='dispatch')
