@@ -172,7 +172,7 @@ document.getElementById('btn-edit-subject').addEventListener('click', async func
   };
   setLoading(this, true);
   try {
-    await api(`/api/subjects/${id}/update/`, { method: 'PUT', body: JSON.stringify(body) });
+    await api(`/timetable/api/subjects/${id}/update/`, { method: 'PUT', body: JSON.stringify(body) });
     toast('Subject updated', 'success');
     closeModal('modal-edit-subject');
     location.reload();
@@ -184,7 +184,7 @@ async function deleteSubject(id, btn) {
   if (!confirmDelete('Delete this subject? This cannot be undone.')) return;
   setLoading(btn, true);
   try {
-    await api(`/api/subjects/${id}/delete/`, { method: 'DELETE' });
+    await api(`/timetable/api/subjects/${id}/delete/`, { method: 'DELETE' });
     document.querySelector(`tr[data-id="${id}"]`)?.remove();
     toast('Subject deleted', 'success');
   } catch(e) { toast(e.message, 'error'); }
