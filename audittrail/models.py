@@ -4,6 +4,14 @@ from django.conf import settings
 from django.db import models
 
 
+class ImmutableAuditQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValueError("Audit events are immutable and cannot be updated.")
+
+    def delete(self):
+        raise ValueError("Audit events are immutable and cannot be deleted.")
+
+
 class AuditEvent(models.Model):
     """Append-only record of a meaningful action inside a school's workspace."""
 
@@ -19,6 +27,8 @@ class AuditEvent(models.Model):
         ("export", "Exported"),
         ("other", "Other"),
     ]
+
+    objects = ImmutableAuditQuerySet.as_manager()
 
     event_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     school = models.ForeignKey(
