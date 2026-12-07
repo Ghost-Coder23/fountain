@@ -76,3 +76,16 @@ class CampusFoundationTests(TestCase):
         )
         with self.assertRaises(ValidationError):
             assignment.save()
+
+
+    def test_central_bursar_can_see_all_campuses(self):
+        Campus.objects.create(school=self.school, name="East Campus", code="EAST")
+        central_bursar = get_user_model().objects.create_user(
+            username="central-bursar", password="test"
+        )
+        SchoolUser.objects.create(
+            user=central_bursar, school=self.school, role="central_bursar"
+        )
+        self.assertEqual(
+            get_accessible_campuses(central_bursar, self.school).count(), 2
+        )
