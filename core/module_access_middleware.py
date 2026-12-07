@@ -2,8 +2,7 @@
 from django.core.exceptions import PermissionDenied
 
 from core.utils import get_default_school
-from schools.models import SchoolUser
-from core.models import ModuleDefinition, SchoolModule
+from core.services import user_can_access_module
 
 
 MODULE_ROUTE_PREFIXES = (
@@ -45,32 +44,10 @@ class ModuleAccessMiddleware:
             return None
 
         school = get_default_school()
-        if school is None:
-            raise PermissionDenied("No school workspace is configured.")
-
-        membership = SchoolUser.objects.filter(
-            user=request.user, school=school, is_active=True
-        ).first()
-        if membership is None:
-            raise PermissionDenied("You are not an active member of this school.")
-
-        installation = SchoolModule.objects.select_related("module").filter(
-            school=school,
-            module__key=module_key,
-            is_installed=True,
-            is_enabled=True,
-        ).first()
-        if installation is None:
-            raise PermissionDenied("This application is not enabled for this school.")
-
-        if not installation.has_valid_entitlement:
-            raise PermissionDenied("The subscription for this application is not active.")
-
-        if (
-            installation.allowed_roles
-            and membership.role not in installation.allowed_roles
-            and membership.role not in {"admin", "headmaster"}
+        if school is None or not user_can_access_module(
+            user=request.user, school=school, module_key=module_key
         ):
-            raise PermissionDenied("You do not have access to this application.")
-
+            raise PermissionDenied(
+                "You do not have access to this application, or its subscription is inactive."
+            )
         return None
