@@ -113,6 +113,7 @@ class SchoolUser(SyncBaseModel):
         ('student', 'Student'),
         ('parent', 'Parent'),
         ('senior', 'Senior'),
+        ('central_bursar', 'Central Bursar'),
     ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='school_memberships')
