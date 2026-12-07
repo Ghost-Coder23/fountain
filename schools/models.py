@@ -77,9 +77,16 @@ class School(models.Model):
         return self.name
 
     def save(self, *args, **kwargs):
+        is_new = self.pk is None
         if not self.registration_token:
             self.registration_token = str(uuid.uuid4())
         super().save(*args, **kwargs)
+        if is_new:
+            Campus.objects.get_or_create(
+                school=self,
+                code="MAIN",
+                defaults={"name": "Main Campus", "is_default": True},
+            )
 
     def regenerate_registration_token(self):
         self.registration_token = str(uuid.uuid4())
@@ -146,3 +153,81 @@ class GalleryItem(SyncBaseModel):
     def __str__(self):
         school_name = self.school.name if self.school else "Global Showcase"
         return f"{self.title} ({self.media_type}) - {school_name}"
+
+
+
+class Campus(models.Model):
+    """A physical/operational campus within one school's installation."""
+    school = models.ForeignKey(
+        School, on_delete=models.CASCADE, related_name="campuses"
+    )
+    name = models.CharField(max_length=160)
+    code = models.CharField(max_length=24)
+    address = models.TextField(blank=True)
+    phone = models.CharField(max_length=30, blank=True)
+    email = models.EmailField(blank=True)
+    is_active = models.BooleanField(default=True)
+    is_default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("school__name", "name")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("school", "code"), name="unique_campus_code_per_school"
+            ),
+            models.UniqueConstraint(
+                fields=("school",), condition=models.Q(is_default=True),
+                name="unique_default_campus_per_school",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.school.name})"
+
+
+class CampusUserAssignment(models.Model):
+    """A user's role at one campus; one user may have assignments at many campuses."""
+    ROLE_CHOICES = [
+        ("campus_head", "Campus Headteacher"),
+        ("bursar", "Campus Bursar"),
+        ("teacher", "Teacher"),
+        ("secretary", "Secretary"),
+        ("student", "Student"),
+        ("parent", "Parent"),
+    ]
+
+    school_user = models.ForeignKey(
+        SchoolUser, on_delete=models.CASCADE, related_name="campus_assignments"
+    )
+    campus = models.ForeignKey(
+        Campus, on_delete=models.CASCADE, related_name="user_assignments"
+    )
+    role = models.CharField(max_length=24, choices=ROLE_CHOICES)
+    is_active = models.BooleanField(default=True)
+    is_primary = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("campus__name", "school_user__user__username")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("school_user", "campus"),
+                name="unique_user_assignment_per_campus",
+            ),
+        ]
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.school_user_id and self.campus_id:
+            if self.school_user.school_id != self.campus.school_id:
+                raise ValidationError("The user and campus must belong to the same school.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.school_user.user} — {self.campus.name} ({self.get_role_display()})"
