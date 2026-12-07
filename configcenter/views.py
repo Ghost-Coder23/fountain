@@ -22,6 +22,8 @@ def configuration_dashboard(request):
         raise PermissionDenied("You are not an active member of this school.")
 
     scope = request.GET.get("scope", "school")
+    if membership and membership.role not in {"admin", "headmaster"} and scope == "school" and "scope" not in request.GET:
+        scope = "user"
     if scope not in {"school", "campus", "user"}:
         scope = "school"
     campus = None
