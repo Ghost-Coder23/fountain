@@ -179,7 +179,7 @@ document.getElementById('btn-edit-period').addEventListener('click', async funct
   };
   setLoading(this, true);
   try {
-    await api(`/api/periods/${id}/update/`, { method: 'PUT', body: JSON.stringify(body) });
+    await api(`/timetable/api/periods/${id}/update/`, { method: 'PUT', body: JSON.stringify(body) });
     toast('Period updated', 'success'); closeModal('modal-edit-period'); location.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
@@ -189,7 +189,7 @@ async function deletePeriod(id, btn) {
   if (!confirmDelete('Delete this period? Timetable entries using it will also be removed.')) return;
   setLoading(btn, true);
   try {
-    await api(`/api/periods/${id}/delete/`, { method: 'DELETE' });
+    await api(`/timetable/api/periods/${id}/delete/`, { method: 'DELETE' });
     document.querySelector(`tr[data-id="${id}"]`)?.remove();
     toast('Period deleted', 'success');
   } catch(e) { toast(e.message, 'error'); }
