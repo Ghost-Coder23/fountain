@@ -18,7 +18,7 @@ class ModuleLifecycleTests(TestCase):
         )
         self.students = ModuleDefinition.objects.create(
             key="test-students", name="Students", app_label="students",
-            is_core=True, category="academic",
+            is_core=False, category="academic",
         )
         self.library = ModuleDefinition.objects.create(
             key="library", name="Library", app_label="library",
@@ -61,3 +61,14 @@ class ModuleLifecycleTests(TestCase):
         self.assertTrue(students.is_installed)
         self.assertFalse(students.is_enabled)
         self.assertEqual(SchoolModule.objects.count(), 2)
+
+
+    def test_core_modules_cannot_be_deactivated(self):
+        core_module = ModuleDefinition.objects.create(
+            key="test-core", name="Core", app_label="core",
+            is_core=True, category="platform",
+        )
+        install_module(school=self.school, module_key=core_module.key)
+        activate_module(school=self.school, module_key=core_module.key)
+        with self.assertRaises(ValidationError):
+            deactivate_module(school=self.school, module_key=core_module.key)
