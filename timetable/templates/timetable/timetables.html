@@ -85,7 +85,7 @@
       <div class="form-row">
         <div class="form-group">
           <label class="form-label">Academic Year *</label>
-          <input type="text" id="new-year" class="form-control" placeholder="e.g. 2024/2025" value="2024/2025">
+          <input type="text" id="new-year" class="form-control" placeholder="e.g. 2024/2025" {% now "Y" as current_year %}value="{{ current_year }}/{{ current_year|add:'1' }}">
         </div>
         <div class="form-group">
           <label class="form-label">Term *</label>
