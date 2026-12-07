@@ -68,10 +68,6 @@ class ModuleDependency(models.Model):
             models.UniqueConstraint(
                 fields=("module", "dependency"), name="unique_module_dependency"
             ),
-            models.CheckConstraint(
-                condition=~models.Q(module=models.F("dependency")),
-                name="module_cannot_depend_on_itself",
-            ),
         ]
 
     def __str__(self):
