@@ -1,0 +1,35 @@
+name: AcademiaLink checks
+
+on:
+  push:
+    branches:
+      - academialink
+  pull_request:
+    branches:
+      - academialink
+
+jobs:
+  django-checks:
+    runs-on: ubuntu-latest
+    env:
+      DJANGO_DEBUG: "True"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Django system checks
+        run: python manage.py check
+      - name: Verify migration state
+        run: python manage.py makemigrations --check --dry-run
+      - name: Apply migrations
+        run: python manage.py migrate --noinput
+      - name: Run test suite
+        run: python manage.py test --verbosity 2
+      - name: Collect static files
+        run: python manage.py collectstatic --noinput
