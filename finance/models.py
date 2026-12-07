@@ -115,3 +115,50 @@ class JournalLine(models.Model):
         if self.entry.status in ("posted", "reversed"):
             raise ValidationError("Lines on posted entries cannot be deleted.")
         return super().delete(*args, **kwargs)
+
+
+class BankReconciliation(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="bank_reconciliations")
+    account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="reconciliations")
+    period_start = models.DateField()
+    period_end = models.DateField()
+    currency = models.CharField(max_length=3, default="USD")
+    opening_balance = models.DecimalField(max_digits=16, decimal_places=2)
+    statement_balance = models.DecimalField(max_digits=16, decimal_places=2)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(SchoolUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="created_bank_reconciliations")
+    reconciled_by = models.ForeignKey(SchoolUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="completed_bank_reconciliations")
+    reconciled_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-period_end", "-id")
+
+    def clean(self):
+        if self.account_id and self.school_id and self.account.school_id != self.school_id:
+            raise ValidationError("The bank account must belong to this school.")
+        if self.period_start and self.period_end and self.period_start > self.period_end:
+            raise ValidationError("The reconciliation start date must be on or before the end date.")
+        if self.account_id and not self.account.allow_reconciliation:
+            raise ValidationError("This account is not configured for reconciliation.")
+
+    @property
+    def matched_movement(self):
+        return self.items.aggregate(v=models.Sum("journal_line__debit") - models.Sum("journal_line__credit"))["v"] or Decimal("0.00")
+
+    @property
+    def calculated_closing_balance(self):
+        return self.opening_balance + self.matched_movement
+
+    @property
+    def difference(self):
+        return self.statement_balance - self.calculated_closing_balance
+
+
+class BankReconciliationItem(models.Model):
+    reconciliation = models.ForeignKey(BankReconciliation, on_delete=models.CASCADE, related_name="items")
+    journal_line = models.OneToOneField(JournalLine, on_delete=models.PROTECT, related_name="bank_reconciliation")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("journal_line__entry__entry_date", "id")
