@@ -117,6 +117,10 @@ class TermDeleteView(SchoolRoleMixin, DeleteView):
         )
 
     def delete(self, request, *args, **kwargs):
+        term = self.get_object()
+        if term.student_results.exists() or term.summaries.exists():
+            messages.error(request, "This term already contains marks or report summaries. Keep it to preserve academic history.")
+            return redirect(self.success_url)
         messages.success(request, 'Term deleted successfully!')
         return super().delete(request, *args, **kwargs)
 
