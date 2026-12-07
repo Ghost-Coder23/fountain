@@ -12,6 +12,7 @@ SETTINGS = [
         "allowed_scopes": ["school", "campus"],
         "allowed_roles": ["admin", "headmaster"],
         "sort_order": 10,
+        "is_active": False,
     },
     {
         "key": "attendance.lock_after_submission",
@@ -23,6 +24,7 @@ SETTINGS = [
         "allowed_scopes": ["school", "campus"],
         "allowed_roles": ["admin", "headmaster"],
         "sort_order": 20,
+        "is_active": False,
     },
     {
         "key": "results.require_result_approval",
@@ -89,6 +91,7 @@ SETTINGS = [
         "allowed_scopes": ["school", "user"],
         "allowed_roles": ["admin", "headmaster", "teacher", "central_bursar"],
         "sort_order": 10,
+        "is_active": True,
     },
     {
         "key": "workspace.default_landing",
