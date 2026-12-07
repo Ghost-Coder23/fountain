@@ -103,3 +103,20 @@ class StagingWorkspaceAccessTests(TestCase):
         self.assertTrue(SchoolUser.objects.filter(
             user=user, school=school, role="admin", is_active=True
         ).exists())
+
+    def test_staging_admin_gets_demo_school_when_sqlite_starts_empty(self):
+        user = get_user_model().objects.create_user(
+            username="admin", email="admin@academialink.local", password="test",
+            is_staff=True, is_superuser=False,
+        )
+        request = SimpleNamespace(user=user)
+        with patch.dict("os.environ", {
+            "ACADEMIALINK_STAGING_BOOTSTRAP_ADMIN": "1",
+            "ACADEMIALINK_TEST_ADMIN_EMAIL": "admin@academialink.local",
+        }):
+            school, membership = _school_and_membership(request)
+
+        self.assertEqual(school.name, "AcademiaLink Demo School")
+        self.assertTrue(school.is_demo)
+        self.assertEqual(membership.role, "admin")
+        self.assertTrue(school.campuses.filter(code="MAIN", is_default=True).exists())
