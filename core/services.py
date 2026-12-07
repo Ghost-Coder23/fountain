@@ -137,8 +137,6 @@ def user_can_access_module(*, user, school, module_key):
     ).first()
     if membership is None:
         return False
-    if membership.role in {"admin", "headmaster"}:
-        return True
 
     installation = SchoolModule.objects.select_related("module").filter(
         school=school,
@@ -148,4 +146,6 @@ def user_can_access_module(*, user, school, module_key):
     ).first()
     if installation is None or not installation.has_valid_entitlement:
         return False
+    if membership.role in {"admin", "headmaster"}:
+        return True
     return not installation.allowed_roles or membership.role in installation.allowed_roles
