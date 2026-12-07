@@ -92,6 +92,30 @@
 #toast-container{position:fixed;right:22px;bottom:22px;z-index:1500;display:flex;flex-direction:column;gap:8px}
 .toast{display:flex;align-items:center;gap:10px;min-width:250px;max-width:min(420px,calc(100vw - 36px));padding:12px 15px;background:#fff;border:1px solid #e5eaf1;border-radius:11px;box-shadow:0 12px 32px rgba(20,40,68,.14);font-size:.84rem;color:#334155}
 .toast.success{border-left:3px solid #16a36a}.toast.error{border-left:3px solid #dc3545}.toast.warning{border-left:3px solid #f59e0b}.toast.info{border-left:3px solid #3978c5}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:13px;margin-bottom:20px}
+.stat-card{background:#fff;border:1px solid #e5eaf1;border-radius:14px;padding:16px;box-shadow:0 4px 14px rgba(20,40,68,.035)}
+.stat-label{font-size:.68rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#718096;margin-bottom:8px}
+.stat-value{font-size:1.65rem;font-weight:850;line-height:1.15;color:#172b4d}
+.stat-card.accent .stat-value{color:#3978c5}.stat-card.info .stat-value{color:#2876a8}.stat-card.warning .stat-value{color:#b7791f}.stat-card.success .stat-value{color:#18804b}
+.card{border:1px solid #e5eaf1;border-radius:14px;box-shadow:0 5px 18px rgba(20,40,68,.035);overflow:hidden;background:#fff}
+.card-header{background:#fff;border-bottom:1px solid #edf1f5;padding:15px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.card-title{font-size:.92rem;font-weight:800;color:#172b4d}
+.card-body{padding:18px}
+.table-wrap table{width:100%;border-collapse:collapse;min-width:680px;font-size:.84rem}
+.table-wrap thead th{background:#f6f8fb;color:#64748b;font-size:.68rem;font-weight:800;letter-spacing:.055em;text-transform:uppercase;padding:12px 14px;border-bottom:1px solid #e5eaf1;white-space:nowrap}
+.table-wrap tbody td{padding:12px 14px;border-bottom:1px solid #edf1f5;vertical-align:middle;color:#40516a}
+.table-wrap tbody tr:hover{background:#f8fafd}
+.flex{display:flex}.items-center{align-items:center}.justify-between{justify-content:space-between}.font-semibold{font-weight:750}.text-sm{font-size:.8rem}.text-muted{color:#718096!important}
+.search-bar{position:relative}.search-bar svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#8492a6;pointer-events:none}.search-bar input{padding-left:34px}
+.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:38px 20px;text-align:center;color:#718096}
+.empty-state svg{color:#8ca2bb;margin-bottom:12px}.empty-state h3{font-size:1rem;font-weight:800;color:#172b4d;margin-bottom:5px}.empty-state p{font-size:.84rem;margin-bottom:14px}
+.conflict-item{background:#fff4f3;border:1px solid #f7d0cc;border-radius:10px;padding:12px 14px;margin-bottom:9px}
+.conflict-type{font-size:.7rem;font-weight:800;text-transform:uppercase;color:#b42318;margin-bottom:4px}.conflict-desc{font-size:.83rem;color:#475569}
+.color-dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex-shrink:0}
+.subject-pill{display:inline-flex;align-items:center;gap:5px;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:20px;padding:4px 9px;font-size:.74rem;margin:2px;color:#475569}
+.days-picker{display:flex;gap:6px;flex-wrap:wrap}.day-btn{padding:6px 12px;border-radius:8px;border:1px solid #dbe4ef;background:#fff;color:#64748b;cursor:pointer;font-size:.8rem;font-weight:700}.day-btn.selected{background:#285b91;color:#fff;border-color:#285b91}
+@media(max-width:560px){.stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card-header{align-items:flex-start;flex-wrap:wrap}.card-body{padding:14px}.modal-backdrop .form-row{grid-template-columns:1fr}}
+
 
 @media(max-width:900px){.tt-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tt-setup-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.tt-kpi-grid{gap:9px}.tt-kpi{padding:13px}.tt-kpi-value{font-size:1.5rem}.tt-setup-grid{grid-template-columns:1fr}.tt-app-nav{align-items:stretch}.tt-app-actions{width:100%}.tt-page-heading h1{font-size:1.35rem}.tt-hero{padding:20px}}
