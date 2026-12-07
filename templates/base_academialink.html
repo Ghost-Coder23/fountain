@@ -86,6 +86,7 @@
   </nav>
   <div class="al-sidebar-bottom">
     <a href="{% url 'core:apps' %}"><i class="bi bi-grid-3x3-gap"></i><span>Apps</span></a>
+    {% if can_manage_modules %}<a href="{% url 'audittrail:dashboard' %}"><i class="bi bi-shield-check"></i><span>Audit Trail</span></a>{% endif %}
     {% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}
     <a href="/school/campuses/"><i class="bi bi-buildings"></i><span>Campuses</span></a>
     {% endif %}
