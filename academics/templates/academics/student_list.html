@@ -28,6 +28,12 @@
     <div class="d-flex gap-2 align-items-center">
         <form id="student-search-form" method="get" class="d-flex gap-2">
             <input type="text" name="search" id="student-search-input" value="{{ request.GET.search }}" class="form-control form-control-sm" placeholder="Search students..." style="width:220px;">
+            <select name="campus" class="form-select form-select-sm" style="width:180px;" onchange="this.form.submit()">
+                <option value="">All Accessible Campuses</option>
+                {% for campus in campuses %}
+                <option value="{{ campus.pk }}" {% if selected_campus and selected_campus.pk == campus.pk %}selected{% endif %}>{{ campus.name }}</option>
+                {% endfor %}
+            </select>
             <select name="class" id="student-class-filter" class="form-select form-select-sm" style="width:180px;">
                 <option value="">All Classes</option>
                 {% for c in class_sections %}
@@ -43,7 +49,7 @@
                 <i class="bi bi-download me-1"></i>Export
             </button>
             <ul class="dropdown-menu">
-                <li><a class="dropdown-item" href="{% url 'academics:export_students' 'excel' %}?{% if request.GET.search %}search={{ request.GET.search }}&{% endif %}{% if request.GET.class %}class={{ request.GET.class }}{% endif %}">
+                <li><a class="dropdown-item" href="{% url 'academics:export_students' 'excel' %}?{% if request.GET.search %}search={{ request.GET.search }}&{% endif %}{% if request.GET.class %}class={{ request.GET.class }}&{% endif %}{% if request.GET.campus %}campus={{ request.GET.campus }}{% endif %}">
                     <i class="bi bi-file-earmark-excel me-2"></i>Export to Excel
                 </a></li>
                 <li><a class="dropdown-item" href="{% url 'academics:export_students' 'csv' %}?{% if request.GET.search %}search={{ request.GET.search }}&{% endif %}{% if request.GET.class %}class={{ request.GET.class }}{% endif %}">
