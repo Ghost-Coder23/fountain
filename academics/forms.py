@@ -21,6 +21,10 @@ class AcademicYearForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if school:
             self.fields['campus'].queryset = campuses if campuses is not None else Campus.objects.filter(school=school, is_active=True)
+        if self.instance.pk and (
+            self.instance.sections.exists() or self.instance.terms.exists()
+        ):
+            self.fields['campus'].disabled = True
 
 
 class ClassLevelForm(forms.ModelForm):
