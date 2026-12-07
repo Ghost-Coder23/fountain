@@ -157,7 +157,7 @@ document.getElementById('btn-edit-classroom').addEventListener('click', async fu
   };
   setLoading(this, true);
   try {
-    await api(`/api/classrooms/${id}/update/`, { method: 'PUT', body: JSON.stringify(body) });
+    await api(`/timetable/api/classrooms/${id}/update/`, { method: 'PUT', body: JSON.stringify(body) });
     toast('Classroom updated', 'success'); closeModal('modal-edit-classroom'); location.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
@@ -167,7 +167,7 @@ async function deleteClassroom(id, btn) {
   if (!confirmDelete('Delete this classroom?')) return;
   setLoading(btn, true);
   try {
-    await api(`/api/classrooms/${id}/delete/`, { method: 'DELETE' });
+    await api(`/timetable/api/classrooms/${id}/delete/`, { method: 'DELETE' });
     document.querySelector(`tr[data-id="${id}"]`)?.remove();
     toast('Classroom deleted', 'success');
   } catch(e) { toast(e.message, 'error'); }
