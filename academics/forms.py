@@ -1,5 +1,6 @@
 """Academics forms"""
 from django import forms
+from django.core.exceptions import ValidationError
 from .models import (
     AcademicYear, ClassLevel, Subject, ClassSection, 
     Student, TeacherSubjectAssignment
@@ -44,6 +45,20 @@ class ClassSectionForm(forms.ModelForm):
             self.fields['class_level'].queryset = ClassLevel.objects.filter(school=school)
             self.fields['academic_year'].queryset = AcademicYear.objects.filter(school=school)
 
+    def clean(self):
+        cleaned = super().clean()
+        campus = cleaned.get('campus')
+        level = cleaned.get('class_level')
+        year = cleaned.get('academic_year')
+        teacher = cleaned.get('class_teacher')
+        if level and campus and level.school_id != campus.school_id:
+            self.add_error('class_level', "The class level belongs to another school.")
+        if year and campus and year.school_id != campus.school_id:
+            self.add_error('academic_year', "The academic year belongs to another school.")
+        if teacher and campus and teacher.school_id != campus.school_id:
+            self.add_error('class_teacher', "The teacher belongs to another school.")
+        return cleaned
+
 
 class StudentForm(forms.ModelForm):
     first_name = forms.CharField(max_length=100)
@@ -76,6 +91,53 @@ class StudentForm(forms.ModelForm):
         self.fields['date_of_birth'].required = False
         if school:
             self.fields['current_class'].queryset = ClassSection.objects.filter(school=school)
+
+    def clean_current_class(self):
+        class_section = self.cleaned_data.get('current_class')
+        if not class_section:
+            return class_section
+        if self.instance and self.instance.pk:
+            current = self.instance.campus_enrollments.filter(is_current=True).first()
+            if current and current.campus_id != class_section.campus_id:
+                raise ValidationError(
+                    "A student's campus cannot be changed by editing their class. Use the campus transfer action."
+                )
+        return class_section
+
+
+class StudentCampusTransferForm(forms.Form):
+    campus = forms.ModelChoiceField(queryset=Campus.objects.none(), label="Destination campus")
+    destination_class = forms.ModelChoiceField(
+        queryset=ClassSection.objects.none(), required=False, label="New class"
+    )
+    transfer_date = forms.DateField(
+        required=False, widget=forms.DateInput(attrs={"type": "date"}),
+        help_text="Defaults to today if left blank.",
+    )
+    reason = forms.CharField(
+        required=False, widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Record the reason for the transfer.",
+    )
+
+    def __init__(self, *, school, student, **kwargs):
+        super().__init__(**kwargs)
+        self.school = school
+        current = student.campus_enrollments.filter(is_current=True).first()
+        campuses = Campus.objects.filter(school=school, is_active=True)
+        if current:
+            campuses = campuses.exclude(pk=current.campus_id)
+        self.fields["campus"].queryset = campuses
+        self.fields["destination_class"].queryset = ClassSection.objects.filter(
+            school=school, campus__is_active=True
+        ).select_related("campus", "class_level", "academic_year")
+
+    def clean(self):
+        cleaned = super().clean()
+        campus = cleaned.get("campus")
+        destination_class = cleaned.get("destination_class")
+        if destination_class and campus and destination_class.campus_id != campus.pk:
+            self.add_error("destination_class", "The selected class must belong to the destination campus.")
+        return cleaned
 
 
 class TeacherForm(forms.ModelForm):
