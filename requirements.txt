@@ -1,4 +1,4 @@
-Django
+Django>=4.2,<5.3
 reportlab
 Pillow
 python-dotenv
@@ -8,3 +8,6 @@ psycopg2-binary
 pytz
 qrcode[pil]
 djangorestframework
+dj-database-url>=2.2,<3
+gunicorn>=22,<24
+whitenoise>=6.7,<7
