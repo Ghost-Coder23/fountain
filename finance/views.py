@@ -4,14 +4,15 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError, PermissionDenied
 from django.db.models import Sum, Q
+from django.db import transaction
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.forms import formset_factory
 from core.utils import get_default_school
 from schools.models import SchoolUser, CampusUserAssignment
-from .models import Account, Journal, JournalEntry, JournalLine
-from .forms import SimpleTransactionForm, AccountForm, JournalEntryForm, JournalLineForm
+from .models import Account, Journal, JournalEntry, JournalLine, BankReconciliation, BankReconciliationItem
+from .forms import SimpleTransactionForm, AccountForm, JournalEntryForm, JournalLineForm, BankReconciliationForm
 from .services import ensure_finance_setup, post_entry, reverse_entry
 from fees.models import FeeInvoice
 
@@ -252,6 +253,78 @@ def financial_reports(request):
         "total_assets": sum((r["amount"] for r in balance_sheet if r["account"].account_type == "asset"), Decimal("0")),
         "total_liabilities": sum((r["amount"] for r in balance_sheet if r["account"].account_type == "liability"), Decimal("0")),
         "total_equity": sum((r["amount"] for r in balance_sheet if r["account"].account_type == "equity"), Decimal("0")) + net_profit,
+    })
+
+
+@login_required
+def bank_reconciliation(request):
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can reconcile bank and cash accounts.")
+    today = timezone.localdate()
+    first_day = today.replace(day=1)
+    initial = {"period_start": first_day, "period_end": today, "currency": "USD"}
+    form_data = request.POST if request.method == "POST" else request.GET if request.GET else None
+    form = BankReconciliationForm(school, form_data, initial=initial)
+    candidate_lines = JournalLine.objects.none()
+    selected_ids = request.POST.getlist("line_ids") if request.method == "POST" else []
+    reconciliations = BankReconciliation.objects.filter(school=school).select_related(
+        "account", "reconciled_by__user"
+    ).prefetch_related("items")[:15]
+
+    if form.is_valid():
+        data = form.cleaned_data
+        account = data["account"]
+        candidate_lines = JournalLine.objects.filter(
+            account=account, entry__school=school, entry__currency=data["currency"],
+            entry__status="posted", entry__entry_date__gte=data["period_start"],
+            entry__entry_date__lte=data["period_end"],
+        ).exclude(pk__in=BankReconciliationItem.objects.values_list("journal_line_id", flat=True)).select_related(
+            "entry", "entry__journal"
+        ).order_by("entry__entry_date", "id")
+
+        if request.method == "POST":
+            ids = list(dict.fromkeys(selected_ids))
+            selected = list(candidate_lines.filter(pk__in=ids))
+            if len(selected) != len(ids):
+                form.add_error(None, "One or more selected transactions are no longer available for reconciliation. Reload and try again.")
+            else:
+                movement = sum((line.debit - line.credit for line in selected), Decimal("0.00"))
+                calculated = data["opening_balance"] + movement
+                difference = data["statement_balance"] - calculated
+                if difference != Decimal("0.00"):
+                    form.add_error(None, f"The selected transactions do not balance to the bank statement. Difference remaining: {data['currency']} {difference:.2f}.")
+                else:
+                    with transaction.atomic():
+                        reconciliation = BankReconciliation(
+                            school=school, account=account, period_start=data["period_start"],
+                            period_end=data["period_end"], currency=data["currency"],
+                            opening_balance=data["opening_balance"], statement_balance=data["statement_balance"],
+                            notes=data["notes"], created_by=membership, reconciled_by=membership,
+                        )
+                        reconciliation.full_clean()
+                        reconciliation.save()
+                        BankReconciliationItem.objects.bulk_create([
+                            BankReconciliationItem(reconciliation=reconciliation, journal_line=line)
+                            for line in selected
+                        ])
+                        from audittrail.services import record_event
+                        record_event(
+                            school=school, actor=request.user, module="accounting",
+                            action="create", obj=reconciliation,
+                            summary=f"Reconciled {account.name} for {data['period_start']} to {data['period_end']}",
+                            changes={"currency": data["currency"], "opening_balance": str(data["opening_balance"]),
+                                     "statement_balance": str(data["statement_balance"]),
+                                     "matched_transactions": len(selected), "movement": str(movement)},
+                            request=request,
+                        )
+                    messages.success(request, "Bank reconciliation completed. The selected ledger transactions are now locked as reconciled.")
+                    return redirect("finance:bank_reconciliation")
+
+    return render(request, "finance/bank_reconciliation.html", {
+        "school": school, "form": form, "candidate_lines": candidate_lines,
+        "selected_ids": [str(value) for value in selected_ids],
+        "reconciliations": reconciliations,
     })
 
 
