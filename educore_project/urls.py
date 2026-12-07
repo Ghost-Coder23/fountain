@@ -6,6 +6,7 @@ from django.conf.urls.static import static
 from django.views.generic import TemplateView
 from django.views.generic.base import RedirectView
 from schools import views as school_views
+from core import platform_views as academialink_views
 from django.conf.urls import handler404, handler500, handler403, handler400
 
 urlpatterns = [
@@ -22,7 +23,8 @@ urlpatterns = [
     # path('registration-pending/', TemplateView.as_view(template_name='schools/registration_pending.html'), name='registration_pending'),
     # Auth
     path('accounts/', include('accounts.urls')),
-    # AcademiaLink application catalogue and module management
+    # AcademiaLink workspace and application catalogue
+    path('workspace/', academialink_views.workspace_dashboard, name='workspace'),
     path('apps/', include('core.urls')),
     # School management
     path('school/', include('schools.urls')),
