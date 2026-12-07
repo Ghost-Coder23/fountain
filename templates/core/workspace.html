@@ -1,5 +1,18 @@
 {% extends "base_academialink.html" %}
-{% block title %}Dashboard | AcademiaLink{% endblock %}
+{% block title %}Dashboard | AcademiaLink
+<style>.workspace-app-tile{cursor:grab}.workspace-app-tile.dragging{opacity:.4}.workspace-app-tile.drag-over>a>div{outline:2px dashed #3978c5;background:#f4f8fd}</style>
+<script>
+(function(){
+ const grid=document.getElementById("workspace-app-grid");if(!grid)return;
+ let dragged=null;const tiles=()=>Array.from(grid.querySelectorAll("[data-module-key]"));
+ const csrf=(document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)||[])[1];
+ grid.addEventListener("dragstart",e=>{const t=e.target.closest("[data-module-key]");if(!t)return;dragged=t;t.classList.add("dragging");e.dataTransfer.effectAllowed="move";});
+ grid.addEventListener("dragover",e=>{if(!dragged)return;e.preventDefault();const t=e.target.closest("[data-module-key]");if(!t||t===dragged)return;const r=t.getBoundingClientRect();grid.insertBefore(dragged,e.clientY<r.top+r.height/2?t:t.nextSibling);tiles().forEach(x=>x.classList.toggle("drag-over",x===t));});
+ grid.addEventListener("drop",e=>{if(!dragged)return;e.preventDefault();fetch('{% url "core:save_app_order" %}',{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":csrf||""},body:JSON.stringify({module_keys:tiles().map(t=>t.dataset.moduleKey)})}).catch(()=>console.warn("Could not save workspace app order."));});
+ grid.addEventListener("dragend",()=>{if(dragged)dragged.classList.remove("dragging");tiles().forEach(t=>t.classList.remove("drag-over"));dragged=null;});
+})();
+</script>
+\n{% endblock %}
 {% block page_title %}School overview{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
