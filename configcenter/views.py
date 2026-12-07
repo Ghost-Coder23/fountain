@@ -62,6 +62,8 @@ def configuration_dashboard(request):
         return redirect(reverse("configcenter:dashboard") + query)
 
     definitions = SettingDefinition.objects.filter(is_active=True)
+    if scope == "campus" and campus is None:
+        definitions = definitions.none()
     if scope not in {"school", "campus", "user"}:
         definitions = definitions.none()
     rows = []
