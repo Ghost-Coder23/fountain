@@ -186,7 +186,7 @@ document.getElementById('btn-create-timetable').addEventListener('click', async 
 async function generateTimetable(id, btn) {
   setLoading(btn, true);
   try {
-    const result = await api(`/api/timetables/${id}/generate/`, { method: 'POST' });
+    const result = await api(`/timetable/api/timetables/${id}/generate/`, { method: 'POST' });
     // Show result modal
     const body = document.getElementById('result-body');
     const viewBtn = document.getElementById('btn-view-result');
@@ -221,7 +221,7 @@ async function generateTimetable(id, btn) {
 async function publishTimetable(id, btn) {
   setLoading(btn, true);
   try {
-    await api(`/api/timetables/${id}/publish/`, { method: 'POST' });
+    await api(`/timetable/api/timetables/${id}/publish/`, { method: 'POST' });
     toast('Timetable published', 'success'); location.reload();
   } catch(e) { toast(e.message, 'error'); setLoading(btn, false); }
 }
@@ -229,7 +229,7 @@ async function publishTimetable(id, btn) {
 async function unpublishTimetable(id, btn) {
   setLoading(btn, true);
   try {
-    await api(`/api/timetables/${id}/unpublish/`, { method: 'POST' });
+    await api(`/timetable/api/timetables/${id}/unpublish/`, { method: 'POST' });
     toast('Timetable unpublished', 'success'); location.reload();
   } catch(e) { toast(e.message, 'error'); setLoading(btn, false); }
 }
@@ -250,7 +250,7 @@ document.getElementById('btn-clone-timetable').addEventListener('click', async f
   if (!body.academic_year) { toast('Academic year is required', 'error'); return; }
   setLoading(this, true);
   try {
-    await api(`/api/timetables/${id}/clone/`, { method: 'POST', body: JSON.stringify(body) });
+    await api(`/timetable/api/timetables/${id}/clone/`, { method: 'POST', body: JSON.stringify(body) });
     toast('Timetable cloned', 'success'); closeModal('modal-clone'); location.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
@@ -260,7 +260,7 @@ async function deleteTimetable(id, btn) {
   if (!confirmDelete('Delete this timetable and all its entries?')) return;
   setLoading(btn, true);
   try {
-    await api(`/api/timetables/${id}/delete/`, { method: 'DELETE' });
+    await api(`/timetable/api/timetables/${id}/delete/`, { method: 'DELETE' });
     document.querySelector(`tr[data-id="${id}"]`)?.remove();
     toast('Timetable deleted', 'success');
   } catch(e) { toast(e.message, 'error'); }
