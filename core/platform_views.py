@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, NoReverseMatch
 from django.views.decorators.http import require_POST
 
-from schools.models import SchoolUser
+from schools.models import School, SchoolUser
 from core.utils import get_default_school
 from .models import ModuleDefinition, SchoolModule
 from .services import (
@@ -17,23 +17,31 @@ from .services import (
 
 def _school_and_membership(request):
     school = get_default_school()
+    staging_enabled = os.environ.get("ACADEMIALINK_STAGING_BOOTSTRAP_ADMIN") == "1"
+    staging_admin_email = os.environ.get("ACADEMIALINK_TEST_ADMIN_EMAIL", "").strip().lower()
+    is_staging_admin = staging_enabled and (
+        request.user.username == "admin"
+        or (
+            staging_admin_email
+            and request.user.email.strip().lower() == staging_admin_email
+        )
+    )
+    if school is None and is_staging_admin:
+        school = School.objects.create(
+            name="AcademiaLink Demo School",
+            subdomain="academialink-demo",
+            email=request.user.email or staging_admin_email,
+            status="active",
+            is_demo=True,
+            subscription_active=True,
+        )
     if school is None:
         raise PermissionDenied("No school workspace is configured.")
 
     # Repair the disposable Render test administrator on each request. This
     # also covers accidental edits made through Django admin during staging.
     # The repair is strictly gated by the explicit staging environment flag.
-    staging_admin_email = os.environ.get("ACADEMIALINK_TEST_ADMIN_EMAIL", "").strip().lower()
-    if (
-        os.environ.get("ACADEMIALINK_STAGING_BOOTSTRAP_ADMIN") == "1"
-        and (
-            request.user.username == "admin"
-            or (
-                staging_admin_email
-                and request.user.email.strip().lower() == staging_admin_email
-            )
-        )
-    ):
+    if is_staging_admin:
         changed_fields = []
         if not request.user.is_active:
             request.user.is_active = True
