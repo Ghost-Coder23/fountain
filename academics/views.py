@@ -475,6 +475,8 @@ def student_campus_transfer(request, pk):
             school=school, student=student, data=request.POST
         )
         if form.is_valid():
+            previous_enrollment = student.campus_enrollments.filter(is_current=True).select_related("campus").first()
+            previous_class = student.current_class
             try:
                 enrollment = transfer_student(
                     student=student,
@@ -487,6 +489,16 @@ def student_campus_transfer(request, pk):
             except ValidationError as exc:
                 form.add_error(None, exc.messages if hasattr(exc, 'messages') else str(exc))
             else:
+                record_event(
+                    school=school, actor=request.user, action="update", module="students",
+                    summary=f"Transferred {student.user.get_full_name()} to {enrollment.campus.name}",
+                    campus=enrollment.campus, obj=student,
+                    reason=form.cleaned_data.get("reason", ""), request=request,
+                    changes={
+                        "campus": {"before": previous_enrollment.campus.name if previous_enrollment else None, "after": enrollment.campus.name},
+                        "class": {"before": str(previous_class) if previous_class else None, "after": str(student.current_class) if student.current_class else None},
+                    },
+                )
                 log_activity(
                     school, request.user, 'transferred student campus',
                     'Student', student.pk,
