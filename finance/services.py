@@ -26,8 +26,12 @@ def ensure_finance_setup(school):
     for code, name, kind, cash in DEFAULT_ACCOUNTS:
         account, _ = Account.objects.get_or_create(
             school=school, code=code,
-            defaults={"name": name, "account_type": kind, "is_cash_account": cash, "allow_reconciliation": cash},
+            defaults={"name": name, "account_type": kind, "is_cash_account": cash, "allow_reconciliation": cash,
+                      "is_control_account": code in {"1100", "2000", "2100"}},
         )
+        if account.is_control_account != (code in {"1100", "2000", "2100"}):
+            account.is_control_account = code in {"1100", "2000", "2100"}
+            account.save(update_fields=["is_control_account"])
         accounts[code] = account
     for code, name, kind in [("GEN", "General Journal", "general"), ("CSH", "Cash Journal", "cash"), ("BNK", "Bank Journal", "bank")]:
         Journal.objects.get_or_create(
