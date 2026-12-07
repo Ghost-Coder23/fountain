@@ -129,13 +129,6 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="academicyear",
             constraint=models.UniqueConstraint(
-                fields=("campus", "name"),
-                name="unique_campus_academic_year_name",
-            ),
-        ),
-        migrations.AddConstraint(
-            model_name="academicyear",
-            constraint=models.UniqueConstraint(
                 fields=("campus",),
                 condition=Q(("is_current", True)),
                 name="one_current_academic_year_per_campus",
