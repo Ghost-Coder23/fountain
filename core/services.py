@@ -32,6 +32,7 @@ def ensure_core_modules(school):
                 "is_installed": True,
                 "is_enabled": True,
                 "entitlement_status": "not_required",
+                "allowed_roles": ["admin", "headmaster", "central_bursar"] if module.key == "audit" else [],
                 "installed_at": now,
                 "enabled_at": now,
             },
