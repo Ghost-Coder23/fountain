@@ -8,7 +8,9 @@ from django.views.decorators.http import require_POST
 from schools.models import SchoolUser
 from core.utils import get_default_school
 from .models import ModuleDefinition, SchoolModule
-from .services import activate_module, deactivate_module, install_module
+from .services import (
+    activate_module, deactivate_module, ensure_core_modules, install_module,
+)
 
 
 def _school_and_membership(request):
@@ -35,6 +37,7 @@ def _can_manage_modules(request, membership):
 def apps_catalogue(request):
     """Show the school module catalogue and each module's lifecycle state."""
     school, membership = _school_and_membership(request)
+    ensure_core_modules(school)
     installations = {
         item.module_id: item
         for item in SchoolModule.objects.filter(school=school).select_related("module")
