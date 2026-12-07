@@ -19,7 +19,7 @@ class SettingDefinition(models.Model):
     default_value = models.JSONField(default=dict, blank=True)
     choices = models.JSONField(default=list, blank=True)
     allowed_scopes = models.JSONField(default=list)
-    allowed_roles = models.JSONField(default=list)
+    allowed_roles = models.JSONField(default=list, blank=True)
     is_sensitive = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     sort_order = models.PositiveIntegerField(default=100)
