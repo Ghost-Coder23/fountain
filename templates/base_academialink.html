@@ -31,6 +31,16 @@
     .al-menu-toggle:hover{background:#f1f5f9;border-color:#cbd5e1}
     .al-sidebar-overlay{display:none}
     body.al-sidebar-collapsed{--al-sidebar:76px}
+    /* App workspaces open in focus mode: the navigation is fully hidden, not merely shrunk. */
+    body.al-app-view:not(.al-app-nav-open) .al-sidebar{transform:translateX(-100%)}
+    body.al-app-view:not(.al-app-nav-open) .al-main{margin-left:0}
+    body.al-app-view.al-app-nav-open .al-sidebar{transform:translateX(0);box-shadow:18px 0 48px rgba(15,23,42,.2)}
+    body.al-app-view .al-sidebar-overlay{display:block;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:90;opacity:0;visibility:hidden;transition:all .2s}
+    body.al-app-view.al-app-nav-open .al-sidebar-overlay{opacity:1;visibility:visible}
+    body.al-app-view .al-menu-toggle{background:#f8fafc}
+    .al-back-button{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--al-border);background:#fff;color:var(--al-navy);border-radius:9px;padding:8px 11px;font-size:.8rem;font-weight:700;text-decoration:none;white-space:nowrap}
+    .al-back-button:hover{background:#f1f5f9;color:var(--al-navy);border-color:#cbd5e1}
+    .al-topbar-leading{display:flex;align-items:center;gap:10px;min-width:0}
     body.al-sidebar-collapsed .al-brand{padding:18px 16px;justify-content:center}
     body.al-sidebar-collapsed .al-brand>span:last-child,
     body.al-sidebar-collapsed .al-nav-label,
@@ -81,8 +91,8 @@
     {% block extra_css %}{% endblock %}
   </style>
 </head>
-<body>
-<aside class="al-sidebar">
+<body class="{% if request.resolver_match.namespace and request.resolver_match.namespace != 'core' %}al-app-view{% endif %}">
+<aside class="al-sidebar" id="al-sidebar">
   <a class="al-brand" href="/workspace/">
     <span class="al-mark">AL</span>
     <span><strong>AcademiaLink</strong><small>School ERP · BC Labs</small></span>
@@ -116,8 +126,9 @@
 <div class="al-sidebar-overlay" id="al-sidebar-overlay"></div>
 <main class="al-main">
   <header class="al-topbar">
-    <div class="d-flex align-items-center gap-2">
+    <div class="al-topbar-leading">
       <button class="al-menu-toggle" id="al-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="true" title="Collapse navigation"><i class="bi bi-layout-sidebar-inset fs-5"></i></button>
+      <a class="al-back-button" id="al-standard-back" href="/workspace/" aria-label="Go back"><i class="bi bi-arrow-left"></i><span>Back</span></a>
       <div><div class="al-topbar-title">{% block page_title %}Workspace{% endblock %}</div><div class="al-topbar-meta">{{ school.name|default:"School workspace" }}</div></div>
     </div>
     <div class="d-flex align-items-center gap-3">
@@ -146,6 +157,7 @@
     if(!toggle||!overlay)return;
     const mobile=window.matchMedia("(max-width: 560px)");
     const storageKey="academialink.sidebar.collapsed";
+    const appView=body.classList.contains("al-app-view");
     const setButtonState=(expanded,label)=>{
       toggle.setAttribute("aria-expanded",String(expanded));
       toggle.setAttribute("aria-label",label);
@@ -159,8 +171,9 @@
         body.classList.remove("al-nav-open");
         let collapsed=false;
         try{collapsed=localStorage.getItem(storageKey)==="true"}catch(error){}
-        body.classList.toggle("al-sidebar-collapsed",collapsed);
-        setButtonState(!collapsed,collapsed?"Expand navigation":"Collapse navigation");
+        body.classList.toggle("al-sidebar-collapsed",appView?false:collapsed);
+        if(appView)body.classList.remove("al-sidebar-collapsed");
+        setButtonState(appView?body.classList.contains("al-app-nav-open"):!collapsed,appView?"Toggle app navigation":(collapsed?"Expand navigation":"Collapse navigation"));
       }
     };
     syncMode();
@@ -168,18 +181,29 @@
       if(mobile.matches){
         body.classList.toggle("al-nav-open");
         setButtonState(body.classList.contains("al-nav-open"),"Toggle navigation");
+      }else if(appView){
+        body.classList.toggle("al-app-nav-open");
+        setButtonState(body.classList.contains("al-app-nav-open"),"Toggle app navigation");
       }else{
         const collapsed=body.classList.toggle("al-sidebar-collapsed");
         try{localStorage.setItem(storageKey,String(collapsed))}catch(error){}
         setButtonState(!collapsed,collapsed?"Expand navigation":"Collapse navigation");
       }
     });
-    overlay.addEventListener("click",()=>body.classList.remove("al-nav-open"));
+    overlay.addEventListener("click",()=>{body.classList.remove("al-nav-open","al-app-nav-open");});
     document.querySelectorAll(".al-sidebar a").forEach(link=>link.addEventListener("click",()=>{
       if(mobile.matches)body.classList.remove("al-nav-open");
+      if(appView)body.classList.remove("al-app-nav-open");
     }));
     if(mobile.addEventListener)mobile.addEventListener("change",syncMode);
     else mobile.addListener(syncMode);
+  })();
+  (function(){
+    const back=document.getElementById("al-standard-back");if(!back)return;
+    back.addEventListener("click",function(event){
+      const ref=document.referrer;
+      if(ref){try{const previous=new URL(ref);if(previous.origin===window.location.origin&&previous.href!==window.location.href){event.preventDefault();window.history.back();}}catch(error){}}
+    });
   })();
 </script>
 {% block extra_js %}{% endblock %}
