@@ -90,7 +90,7 @@
     {% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}
     <a href="/school/campuses/"><i class="bi bi-buildings"></i><span>Campuses</span></a>
     {% endif %}
-    <a href="/school/settings/"><i class="bi bi-gear"></i><span>Settings</span></a>
+    <a href="{% url 'configcenter:dashboard' %}"><i class="bi bi-gear"></i><span>Settings</span></a>
   </div>
 </aside>
 <div class="al-sidebar-overlay" id="al-sidebar-overlay"></div>
