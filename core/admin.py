@@ -24,7 +24,7 @@ class ModuleDefinitionAdmin(admin.ModelAdmin):
 @admin.register(SchoolModule)
 class SchoolModuleAdmin(admin.ModelAdmin):
     list_display = (
-        "school", "module", "is_installed", "is_enabled", "entitlement_status",
+        "school", "module", "is_installed", "is_enabled", "allowed_roles", "entitlement_status",
         "subscription_expires_at", "last_verified_at",
     )
     list_filter = ("is_installed", "is_enabled", "entitlement_status", "module")
