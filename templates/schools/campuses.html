@@ -1,0 +1,115 @@
+{% extends "base_academialink.html" %}
+{% block title %}Campus management | AcademiaLink{% endblock %}
+{% block page_title %}Campus management{% endblock %}
+{% block content %}
+<section class="mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+    <div>
+      <h1 class="h3 fw-bold mb-1">Campuses</h1>
+      <p class="text-secondary mb-0">Manage your school's locations, campus leaders and staff assignments.</p>
+    </div>
+    <div class="rounded-3 bg-white border px-3 py-2">
+      <div class="h4 fw-bold mb-0">{{ active_campus_count }}</div>
+      <div class="small text-secondary">Active campuses</div>
+    </div>
+  </div>
+</section>
+
+<div class="row g-4">
+  <div class="col-12 col-xl-4">
+    <div class="card border-0 shadow-sm rounded-4">
+      <div class="card-body p-4">
+        <h2 class="h5 fw-bold mb-3">Add a campus</h2>
+        <form method="post" action="{% url 'schools:campus_create' %}">
+          {% csrf_token %}
+          {% for field in create_form %}
+            {% if field.name != "is_active" %}
+              <div class="mb-3">
+                <label class="form-label small fw-semibold">{{ field.label }}</label>
+                {{ field }}
+                {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+              </div>
+            {% endif %}
+          {% endfor %}
+          <button class="btn btn-primary w-100" type="submit">Add campus</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-xl-8">
+    <div class="d-flex flex-column gap-3">
+      {% for card in campus_cards %}
+        <article class="card border-0 shadow-sm rounded-4">
+          <div class="card-body p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div>
+                <h2 class="h5 fw-bold mb-1">{{ card.campus.name }}</h2>
+                <div class="small text-secondary">{{ card.campus.code }} · {% if card.campus.is_default %}Default campus{% else %}Additional campus{% endif %}</div>
+              </div>
+              <span class="badge {% if card.campus.is_active %}text-bg-success{% else %}text-bg-secondary{% endif %}">{% if card.campus.is_active %}Active{% else %}Inactive{% endif %}</span>
+            </div>
+
+            <details class="mb-3">
+              <summary class="small fw-semibold text-primary" style="cursor:pointer">Edit campus details</summary>
+              <form method="post" action="{% url 'schools:campus_update' card.campus.pk %}" class="row g-3 mt-1">
+                {% csrf_token %}
+                {% for field in card.form %}
+                  <div class="col-12 {% if field.name == 'address' %}col-lg-12{% else %}col-md-6{% endif %}">
+                    <label class="form-label small fw-semibold">{{ field.label }}</label>
+                    {% if field.name == "is_active" %}
+                      <div class="form-check">{{ field }} <label class="form-check-label">{{ field.label }}</label></div>
+                    {% else %}
+                      {{ field }}
+                    {% endif %}
+                    {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                  </div>
+                {% endfor %}
+                <div class="col-12"><button class="btn btn-sm btn-outline-primary" type="submit">Save changes</button></div>
+              </form>
+            </details>
+
+            <div class="border-top pt-3">
+              <h3 class="small fw-bold mb-2">Assigned users</h3>
+              {% for assignment in card.assignments %}
+                <div class="d-flex justify-content-between align-items-center gap-2 py-2 border-bottom">
+                  <div>
+                    <div class="small fw-semibold">{{ assignment.school_user.user.get_full_name|default:assignment.school_user.user.username }}</div>
+                    <div class="small text-secondary">{{ assignment.get_role_display }}{% if assignment.is_primary %} · Primary campus{% endif %}</div>
+                  </div>
+                  <form method="post" action="{% url 'schools:campus_assignment_deactivate' assignment.pk %}">
+                    {% csrf_token %}<button class="btn btn-sm btn-link text-danger" type="submit">Remove</button>
+                  </form>
+                </div>
+              {% empty %}
+                <p class="small text-secondary mb-2">No users have been assigned to this campus yet.</p>
+              {% endfor %}
+            </div>
+
+            <details class="mt-3">
+              <summary class="small fw-semibold text-primary" style="cursor:pointer">Assign a user to this campus</summary>
+              <form method="post" action="{% url 'schools:campus_assign_user' card.campus.pk %}" class="row g-3 mt-1">
+                {% csrf_token %}
+                {% for field in card.assignment_form %}
+                  <div class="col-12 {% if field.name == 'school_user' %}col-lg-6{% else %}col-lg-3{% endif %}">
+                    {% if field.name == "is_primary" or field.name == "is_active" %}
+                      <div class="form-check mt-4">{{ field }} <label class="form-check-label small">{{ field.label }}</label></div>
+                    {% else %}
+                      <label class="form-label small fw-semibold">{{ field.label }}</label>{{ field }}
+                    {% endif %}
+                    {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                  </div>
+                {% endfor %}
+                <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Save assignment</button></div>
+              </form>
+            </details>
+          </div>
+        </article>
+      {% empty %}
+        <div class="card border-0 shadow-sm rounded-4"><div class="card-body p-4 text-secondary">No campuses have been configured yet.</div></div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
