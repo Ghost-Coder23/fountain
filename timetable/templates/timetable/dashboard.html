@@ -1,121 +1,62 @@
-{% extends 'timetable/base.html' %}
-{% block title %}Dashboard – Timetable Manager{% endblock %}
-{% block page_title %}Dashboard{% endblock %}
-
+{% extends "timetable/base.html" %}
+{% block title %}Timetable | AcademiaLink{% endblock %}
+{% block page_title %}Timetable overview{% endblock %}
+{% block topbar_actions %}
+<button id="import-btn" class="btn btn-outline-primary btn-sm" onclick="importFromAcademics()"><i class="bi bi-arrow-repeat me-1"></i>Sync academic data</button>
+<a href="{% url 'timetable:timetables' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>New timetable</a>
+{% endblock %}
 {% block app_content %}
-<div class="stats-grid">
-  <div class="stat-card accent">
-    <div class="stat-label">Subjects</div>
-    <div class="stat-value">{{ stats.subjects }}</div>
+<section class="tt-hero">
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-3">
+    <div><div class="small text-white-50 fw-bold text-uppercase mb-2" style="letter-spacing:.12em">Academic operations · Timetable</div>
+      <h1 class="h3 fw-bold mb-2 text-white">Build a better school week.</h1>
+      <p class="mb-0 text-white-50">Plan teaching time, balance workloads and keep every class in sync.</p></div>
+    <a href="{% url 'timetable:timetables' %}" class="btn btn-light fw-semibold"><i class="bi bi-calendar-plus me-2"></i>Manage schedules</a>
   </div>
-  <div class="stat-card info">
-    <div class="stat-label">Teachers</div>
-    <div class="stat-value">{{ stats.teachers }}</div>
-  </div>
-  <div class="stat-card warning">
-    <div class="stat-label">Classrooms</div>
-    <div class="stat-value">{{ stats.classrooms }}</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-label">Classes</div>
-    <div class="stat-value">{{ stats.classes }}</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-label">Periods / Day</div>
-    <div class="stat-value">{{ stats.periods }}</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-label">Timetables</div>
-    <div class="stat-value">{{ stats.timetables }}</div>
-  </div>
-  <div class="stat-card success">
-    <div class="stat-label">Published</div>
-    <div class="stat-value">{{ stats.published }}</div>
-  </div>
+</section>
+<div class="tt-kpi-grid">
+  <div class="tt-kpi"><div class="tt-kpi-label">Class groups</div><div class="tt-kpi-value">{{ stats.classes }}</div><div class="tt-kpi-note">Configured school classes</div></div>
+  <div class="tt-kpi"><div class="tt-kpi-label">Subjects</div><div class="tt-kpi-value">{{ stats.subjects }}</div><div class="tt-kpi-note">Available for scheduling</div></div>
+  <div class="tt-kpi"><div class="tt-kpi-label">Teachers</div><div class="tt-kpi-value">{{ stats.teachers }}</div><div class="tt-kpi-note">Teaching staff profiles</div></div>
+  <div class="tt-kpi"><div class="tt-kpi-label">Teaching periods</div><div class="tt-kpi-value">{{ stats.periods }}</div><div class="tt-kpi-note">Daily lesson slots</div></div>
+  <div class="tt-kpi"><div class="tt-kpi-label">Schedules</div><div class="tt-kpi-value">{{ stats.timetables }}</div><div class="tt-kpi-note">Across academic terms</div></div>
+  <div class="tt-kpi"><div class="tt-kpi-label">Published</div><div class="tt-kpi-value text-success">{{ stats.published }}</div><div class="tt-kpi-note">Available to the school</div></div>
+  <div class="tt-kpi"><div class="tt-kpi-label">Classrooms</div><div class="tt-kpi-value">{{ stats.classrooms }}</div><div class="tt-kpi-note">Rooms and specialist spaces</div></div>
+  <div class="tt-kpi"><div class="tt-kpi-label">Setup readiness</div><div class="tt-kpi-value">{% if stats.subjects and stats.teachers and stats.classrooms and stats.classes and stats.periods %}Ready{% else %}Setup{% endif %}</div><div class="tt-kpi-note">Resources required to generate</div></div>
 </div>
-
-<div class="card">
-  <div class="card-header">
-    <span class="card-title">Recent Timetables</span>
-    <div style="display: flex; gap: 8px;">
-      <button id="import-btn" class="btn btn-primary btn-sm" onclick="importFromAcademics()">
-        ↻ Import from AcademiaLink
-      </button>
-      <a href="{% url 'timetable:timetables' %}" class="btn btn-secondary btn-sm">View All</a>
-    </div>
+<section class="tt-panel">
+  <div class="tt-panel-head"><div><h2>Recent schedules</h2><div class="small text-secondary mt-1">Your latest class timetables and publication status</div></div><a class="btn btn-sm btn-outline-primary" href="{% url 'timetable:timetables' %}">View all <i class="bi bi-arrow-right ms-1"></i></a></div>
+  <div class="tt-table-wrap">
+    <table class="tt-data-table"><thead><tr><th>Class</th><th>Academic year</th><th>Term</th><th>Lessons</th><th>Status</th><th>Created</th><th></th></tr></thead><tbody>
+    {% for t in recent_timetables %}
+      <tr><td class="fw-bold text-dark">{{ t.school_class.class_name }}</td><td>{{ t.academic_year }}</td><td>{{ t.get_term_display }}</td><td>{{ t.entry_count }}</td><td>{% if t.published %}<span class="tt-status published"><i class="bi bi-check-circle-fill"></i>Published</span>{% else %}<span class="tt-status draft">Draft</span>{% endif %}</td><td class="text-secondary">{{ t.created_at|date:"d M Y" }}</td><td><a class="btn btn-sm btn-light" href="{% url 'timetable:timetable-view' t.id %}">Open <i class="bi bi-arrow-up-right ms-1"></i></a></td></tr>
+    {% empty %}
+      <tr><td colspan="7"><div class="tt-empty"><div class="tt-empty-icon"><i class="bi bi-calendar-week"></i></div><h3>No schedules created yet</h3><p>Create a timetable for a class to start planning its week.</p><a class="btn btn-primary btn-sm" href="{% url 'timetable:timetables' %}"><i class="bi bi-plus-lg me-1"></i>Create timetable</a></div></td></tr>
+    {% endfor %}
+    </tbody></table>
   </div>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Class</th><th>Academic Year</th><th>Term</th><th>Entries</th><th>Status</th><th>Created</th><th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for t in recent_timetables %}
-        <tr>
-          <td class="font-semibold">{{ t.school_class.class_name }}</td>
-          <td>{{ t.academic_year }}</td>
-          <td>{{ t.get_term_display }}</td>
-          <td>{{ t.entry_count }}</td>
-          <td>
-            {% if t.published %}
-              <span class="badge badge-success">Published</span>
-            {% else %}
-              <span class="badge badge-muted">Draft</span>
-            {% endif %}
-          </td>
-          <td class="text-muted text-sm">{{ t.created_at|date:"M d, Y" }}</td>
-          <td><a href="{% url 'timetable:timetable-view' t.id %}" class="btn btn-outline btn-sm">View</a></td>
-        </tr>
-        {% empty %}
-        <tr><td colspan="7"><div class="empty-state"><p>No timetables yet. <a href="{% url 'timetable:timetables' %}">Create one →</a></p></div></td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
-
-{% if stats.subjects == 0 or stats.teachers == 0 or stats.periods == 0 %}
-<div style="margin-top:20px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.25);border-radius:10px;padding:16px 20px;">
-  <div style="font-weight:600;margin-bottom:8px;color:#fbbf24;">⚠ Setup Required</div>
-  <div class="text-sm text-muted">Before generating timetables, make sure you have:
-    <ul style="margin:8px 0 0 18px;line-height:1.8;">
-      {% if stats.subjects == 0 %}<li><a href="{% url 'timetable:subjects' %}">Add subjects</a> with periods per week</li>{% endif %}
-      {% if stats.teachers == 0 %}<li><a href="{% url 'timetable:teachers' %}">Add teachers</a> and assign subjects</li>{% endif %}
-      {% if stats.classrooms == 0 %}<li><a href="{% url 'timetable:classrooms' %}">Add classrooms</a></li>{% endif %}
-      {% if stats.classes == 0 %}<li><a href="{% url 'timetable:classes' %}">Add school classes</a></li>{% endif %}
-      {% if stats.periods == 0 %}<li><a href="{% url 'timetable:periods' %}">Add periods</a> (lesson slots)</li>{% endif %}
-    </ul>
-  </div>
-</div>
+</section>
+<section class="tt-panel">
+  <div class="tt-panel-head"><div><h2>Timetable setup</h2><div class="small text-secondary mt-1">Keep your scheduling resources organised</div></div></div>
+  <div class="tt-panel-body"><div class="tt-setup-grid">
+    <a class="tt-setup-link" href="{% url 'timetable:subjects' %}"><i class="bi bi-journal-bookmark"></i><span>Manage subjects</span><i class="bi bi-arrow-up-right ms-auto"></i></a>
+    <a class="tt-setup-link" href="{% url 'timetable:teachers' %}"><i class="bi bi-person-workspace"></i><span>Manage teachers</span><i class="bi bi-arrow-up-right ms-auto"></i></a>
+    <a class="tt-setup-link" href="{% url 'timetable:classes' %}"><i class="bi bi-people"></i><span>Manage classes</span><i class="bi bi-arrow-up-right ms-auto"></i></a>
+    <a class="tt-setup-link" href="{% url 'timetable:classrooms' %}"><i class="bi bi-door-open"></i><span>Manage rooms</span><i class="bi bi-arrow-up-right ms-auto"></i></a>
+    <a class="tt-setup-link" href="{% url 'timetable:periods' %}"><i class="bi bi-clock"></i><span>Set periods & breaks</span><i class="bi bi-arrow-up-right ms-auto"></i></a>
+  </div></div>
+</section>
+{% if not stats.subjects or not stats.teachers or not stats.classrooms or not stats.classes or not stats.periods %}
+<div class="alert alert-info border-0 rounded-3"><div class="fw-bold mb-1"><i class="bi bi-info-circle me-2"></i>Complete your timetable setup</div><div class="small">Add your subjects, teachers, classes, rooms and teaching periods before generating a full schedule. You can sync subjects, teachers and classes from the AcademiaLink academic records using the button above.</div></div>
 {% endif %}
 {% endblock %}
-
 {% block extra_js %}
 <script>
-async function importFromAcademics() {
-  const btn = document.getElementById('import-btn');
-  const originalText = btn.innerHTML;
-  
-  try {
-    btn.innerHTML = '<span class="spinner"></span> Importing...';
-    btn.disabled = true;
-    
-    const data = await api('{% url "timetable:import-from-academics" %}', { method: 'POST' });
-    
-    if (data.success) {
-      toast(data.message, 'success');
-      setTimeout(() => window.location.reload(), 1500);
-    } else {
-      toast(data.error || 'Import failed', 'error');
-    }
-  } catch (err) {
-    toast(err.message || 'Import failed', 'error');
-  } finally {
-    btn.innerHTML = originalText;
-    btn.disabled = false;
-  }
+async function importFromAcademics(){
+ const btn=document.getElementById("import-btn"),original=btn.innerHTML;btn.disabled=true;btn.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>Syncing…';
+ try{const data=await api('{% url "timetable:import-from-academics" %}',{method:"POST"});if(data.success){toast(data.message,"success");setTimeout(()=>location.reload(),900)}else toast(data.error||"Sync failed","error")}
+ catch(error){toast(error.message||"Could not sync academic data","error")}
+ finally{btn.disabled=false;btn.innerHTML=original}
 }
 </script>
 {% endblock %}
