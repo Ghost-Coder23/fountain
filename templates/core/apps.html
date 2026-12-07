@@ -4,13 +4,14 @@
 {% block extra_css %}
 <style>
   .apps-hero{background:radial-gradient(circle at 85% 10%,rgba(94,151,218,.32),transparent 30%),linear-gradient(120deg,#142844,#294d78);color:#fff;border-radius:22px;padding:clamp(22px,4vw,36px);position:relative;overflow:hidden}
+  .apps-hero:before{content:"BC.Labs";position:absolute;right:4%;bottom:-34px;font-size:clamp(4rem,12vw,10rem);font-weight:950;letter-spacing:-.09em;line-height:1;color:rgba(255,255,255,.09);pointer-events:none;white-space:nowrap;z-index:0}
   .apps-hero:after{content:"";position:absolute;width:230px;height:230px;border:1px solid rgba(255,255,255,.12);border-radius:50%;right:7%;top:-95px;box-shadow:0 0 0 24px rgba(255,255,255,.035),0 0 0 50px rgba(255,255,255,.025)}
   .apps-hero>*{position:relative;z-index:1}
   .market-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:26px 0 16px}
   .app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:16px}
   .app-card{height:100%;background:#fff;border:1px solid #e5eaf1;border-radius:18px;padding:18px;display:flex;flex-direction:column;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
   .app-card:hover{transform:translateY(-3px);border-color:#b8cbe1;box-shadow:0 14px 32px rgba(15,35,60,.09)}
-  .app-card.dragging{opacity:.45;transform:scale(.98)}.app-card.drag-over{border:2px dashed #3978c5;background:#f4f8fd}
+  .app-card{position:relative;user-select:none}.app-card.dragging{opacity:.45;transform:scale(.98)}.app-card.drag-over{border:2px dashed #3978c5;background:#f4f8fd}
   .app-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:15px}
   .app-icon{height:52px;width:52px;border-radius:15px;background:linear-gradient(145deg,#edf4fc,#e4edf8);color:#23466f;display:grid;place-items:center;font-size:1.45rem}
   .app-status{font-size:.7rem;font-weight:750;border-radius:99px;padding:6px 9px;background:#f1f5f9;color:#475569;white-space:nowrap}
@@ -29,7 +30,7 @@
 <section class="apps-hero mb-4">
   <div class="d-flex flex-wrap align-items-end justify-content-between gap-4">
     <div style="max-width:650px">
-      <div class="small text-white-50 fw-bold text-uppercase mb-2" style="letter-spacing:.14em">AcademiaLink · Apps Marketplace</div>
+      <div class="small text-white-50 fw-bold text-uppercase mb-2" style="letter-spacing:.14em">AcademiaLink · Apps Marketplace</div><div class="small text-white-50 fw-bold text-uppercase mb-2" style="font-size:.68rem;letter-spacing:.16em">BC.Labs · Technology that works for business</div>
       <h1 class="display-6 fw-bold mb-2">Build the workspace your school needs.</h1>
       <p class="mb-0 text-white-50">Explore applications, understand what each one does, then install and activate only the tools that fit your school's operations.</p>
     </div>
@@ -96,16 +97,37 @@
 {% block extra_js %}
 <script>
 (function(){
-  const grid=document.getElementById("app-grid");
-  if(!grid)return;
-  let dragged=null;
+  const grid=document.getElementById("app-grid"); if(!grid)return;
+  let dragged=null, moved=false;
   const cards=()=>Array.from(grid.querySelectorAll("[data-module-key]"));
   const csrf=(document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)||[])[1];
-  grid.addEventListener("dragstart",e=>{const card=e.target.closest("[data-module-key]");if(!card)return;dragged=card;card.classList.add("dragging");e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",card.dataset.moduleKey);});
-  grid.addEventListener("dragover",e=>{if(!dragged)return;e.preventDefault();const target=e.target.closest("[data-module-key]");if(!target||target===dragged)return;const box=target.getBoundingClientRect();grid.insertBefore(dragged,e.clientY<box.top+box.height/2?target:target.nextSibling);cards().forEach(c=>c.classList.toggle("drag-over",c===target));});
-  grid.addEventListener("drop",e=>{if(!dragged)return;e.preventDefault();save();});
-  grid.addEventListener("dragend",()=>{if(dragged)dragged.classList.remove("dragging");cards().forEach(c=>c.classList.remove("drag-over"));dragged=null;});
-  function save(){fetch("{% url 'core:save_app_order' %}",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":csrf||""},body:JSON.stringify({module_keys:cards().map(c=>c.dataset.moduleKey)})}).then(r=>{if(!r.ok)throw new Error("save failed");}).catch(()=>{console.warn("AcademiaLink could not save this app order.");});}
+  function placeAt(x,y){
+    const target=document.elementFromPoint(x,y)?.closest("[data-module-key]");
+    if(!target||target===dragged||!grid.contains(target))return;
+    const r=target.getBoundingClientRect();
+    grid.insertBefore(dragged,(y<r.top+r.height/2)?target:target.nextSibling);
+    cards().forEach(c=>c.classList.toggle("drag-over",c===target)); moved=true;
+  }
+  grid.querySelectorAll(".app-drag").forEach(handle=>{
+    handle.addEventListener("pointerdown",e=>{
+      dragged=handle.closest("[data-module-key]"); if(!dragged)return;
+      moved=false; dragged.classList.add("dragging");
+      handle.setPointerCapture?.(e.pointerId); e.preventDefault();
+    });
+    handle.addEventListener("pointermove",e=>{if(dragged)placeAt(e.clientX,e.clientY);});
+    const finish=()=>{
+      if(!dragged)return;
+      const changed=moved; dragged.classList.remove("dragging");
+      cards().forEach(c=>c.classList.remove("drag-over")); dragged=null;
+      if(changed)save();
+    };
+    handle.addEventListener("pointerup",finish); handle.addEventListener("pointercancel",finish);
+  });
+  function save(){
+    fetch("{% url 'core:save_app_order' %}",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":csrf||""},body:JSON.stringify({scope:"catalogue",module_keys:cards().map(c=>c.dataset.moduleKey)})})
+      .then(r=>{if(!r.ok)throw new Error("save failed");})
+      .catch(()=>console.warn("AcademiaLink could not save this app order."));
+  }
 })();
 </script>
 {% endblock %}
