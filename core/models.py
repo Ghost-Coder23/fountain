@@ -34,7 +34,7 @@ class ModuleDefinition(models.Model):
     key = models.SlugField(max_length=80, unique=True)
     name = models.CharField(max_length=120)
     description = models.TextField(blank=True)
-    app_label = models.CharField(max_length=100, unique=True)
+    app_label = models.CharField(max_length=100)
     category = models.CharField(max_length=24, choices=CATEGORY_CHOICES, default="academic")
     icon = models.CharField(max_length=60, default="grid")
     version = models.CharField(max_length=30, default="1.0.0")
