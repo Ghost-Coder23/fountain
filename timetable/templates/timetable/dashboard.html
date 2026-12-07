@@ -50,7 +50,7 @@
 <div class="alert alert-info border-0 rounded-3"><div class="fw-bold mb-1"><i class="bi bi-info-circle me-2"></i>Complete your timetable setup</div><div class="small">Add your subjects, teachers, classes, rooms and teaching periods before generating a full schedule. You can sync subjects, teachers and classes from the AcademiaLink academic records using the button above.</div></div>
 {% endif %}
 {% endblock %}
-{% block extra_js %}
+{% block timetable_extra_js %}
 <script>
 async function importFromAcademics(){
  const btn=document.getElementById("import-btn"),original=btn.innerHTML;btn.disabled=true;btn.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>Syncing…';
