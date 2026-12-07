@@ -1,0 +1,85 @@
+{% extends "base_academialink.html" %}
+{% block title %}{{ module.name }} | AcademiaLink Apps{% endblock %}
+{% block page_title %}Application details{% endblock %}
+{% block extra_css %}
+<style>
+.app-detail-hero{background:linear-gradient(125deg,#172b4d,#2b527d);color:white;border-radius:22px;padding:clamp(24px,4vw,42px)}
+.app-detail-icon{width:70px;height:70px;border-radius:20px;background:rgba(255,255,255,.14);display:grid;place-items:center;font-size:2rem}
+.detail-panel{background:#fff;border:1px solid #e6ebf2;border-radius:18px;padding:22px;height:100%}
+.feature-row{display:flex;gap:12px;padding:13px 0;border-bottom:1px solid #edf1f5}.feature-row:last-child{border:0}
+.publisher-mark{width:42px;height:42px;border-radius:13px;background:#edf3fb;color:#23466f;display:grid;place-items:center;font-weight:850}
+</style>
+{% endblock %}
+{% block content %}
+<div class="mb-3"><a href="{% url 'core:apps' %}" class="text-decoration-none small text-secondary"><i class="bi bi-arrow-left me-1"></i>Back to Apps Marketplace</a></div>
+<section class="app-detail-hero mb-4">
+  <div class="d-flex flex-wrap align-items-start justify-content-between gap-4">
+    <div class="d-flex gap-3 align-items-start">
+      <div class="app-detail-icon"><i class="bi bi-{{ module.icon }}"></i></div>
+      <div>
+        <div class="small text-white-50 text-uppercase fw-bold mb-2">{{ module.get_category_display }} application · Version {{ module.version }}</div>
+        <h1 class="display-6 fw-bold mb-2">{{ module.name }}</h1>
+        {% if module.tagline %}<p class="fs-6 text-white-50 mb-2">{{ module.tagline }}</p>{% endif %}
+        <p class="mb-0 text-white-50" style="max-width:680px">{{ module.description }}</p>
+      </div>
+    </div>
+    <div class="d-flex flex-column gap-2">
+      {% if can_manage_modules %}
+        {% if module.requires_subscription and not installation.has_valid_entitlement %}
+          <button class="btn btn-light" disabled>Subscription required</button>
+        {% elif not installation or not installation.is_installed %}
+          <form method="post" action="{% url 'core:install_module' module.key %}">{% csrf_token %}<button class="btn btn-light fw-bold px-4" type="submit"><i class="bi bi-download me-2"></i>Install application</button></form>
+        {% elif not is_active %}
+          <form method="post" action="{% url 'core:activate_module' module.key %}">{% csrf_token %}<button class="btn btn-light fw-bold px-4" type="submit"><i class="bi bi-power me-2"></i>Activate application</button></form>
+        {% else %}
+          <span class="badge text-bg-success p-2">Active in your school</span>
+        {% endif %}
+      {% elif is_active %}
+        <span class="badge text-bg-success p-2">Available to your account</span>
+      {% endif %}
+      {% if module.is_core %}<span class="small text-white-50">Core application</span>{% endif %}
+    </div>
+  </div>
+</section>
+<div class="row g-4">
+  <div class="col-12 col-lg-8">
+    <section class="detail-panel">
+      <h2 class="h5 fw-bold mb-1">What this application does</h2>
+      <p class="small text-secondary mb-3">A closer look at the tools and workflows included.</p>
+      {% if module.features %}
+        {% for feature in module.features %}
+          <div class="feature-row"><i class="bi bi-check-circle-fill text-success mt-1"></i><div class="small">{{ feature }}</div></div>
+        {% endfor %}
+      {% else %}
+        <div class="feature-row"><i class="bi bi-check-circle-fill text-success mt-1"></i><div><strong class="d-block">Purpose-built workflows</strong><span class="small text-secondary">Tools and screens for {{ module.name|lower }} operations.</span></div></div>
+        <div class="feature-row"><i class="bi bi-check-circle-fill text-success mt-1"></i><div><strong class="d-block">School workspace integration</strong><span class="small text-secondary">Works within your AcademiaLink school workspace and access controls.</span></div></div>
+        <div class="feature-row"><i class="bi bi-check-circle-fill text-success mt-1"></i><div><strong class="d-block">Controlled activation</strong><span class="small text-secondary">Administrators can activate or deactivate the application without deleting its records.</span></div></div>
+      {% endif %}
+      <div class="mt-4 pt-3 border-top">
+        <h3 class="h6 fw-bold">Installation and data</h3>
+        <p class="small text-secondary mb-0">Installing makes the application available to your school. Activation enables its workspace navigation. Deactivation preserves existing application data.</p>
+      </div>
+    </section>
+  </div>
+  <div class="col-12 col-lg-4">
+    <section class="detail-panel mb-3">
+      <h2 class="h6 fw-bold mb-3">Published by</h2>
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="publisher-mark">BC</div>
+        <div><div class="fw-bold">{{ module.publisher|default:"BC Labs" }}</div><div class="small text-secondary">Application publisher</div></div>
+      </div>
+      {% if module.publisher_url %}<a href="{{ module.publisher_url }}" target="_blank" rel="noopener" class="small text-decoration-none">Publisher website <i class="bi bi-box-arrow-up-right ms-1"></i></a>{% else %}<div class="small text-secondary">Part of the AcademiaLink application ecosystem.</div>{% endif %}
+      {% if module.documentation_url %}<div class="mt-3"><a href="{{ module.documentation_url }}" target="_blank" rel="noopener" class="small text-decoration-none">Documentation <i class="bi bi-box-arrow-up-right ms-1"></i></a></div>{% endif %}
+      {% if module.support_url %}<div class="mt-2"><a href="{{ module.support_url }}" target="_blank" rel="noopener" class="small text-decoration-none">Support <i class="bi bi-box-arrow-up-right ms-1"></i></a></div>{% endif %}
+    </section>
+    <section class="detail-panel">
+      <h2 class="h6 fw-bold mb-3">Application information</h2>
+      <div class="d-flex justify-content-between py-2 border-bottom small"><span class="text-secondary">Category</span><strong>{{ module.get_category_display }}</strong></div>
+      <div class="d-flex justify-content-between py-2 border-bottom small"><span class="text-secondary">Version</span><strong>{{ module.version }}</strong></div>
+      <div class="d-flex justify-content-between py-2 border-bottom small"><span class="text-secondary">Pricing</span><strong>{% if module.is_paid %}Paid{% else %}Included{% endif %}</strong></div>
+      <div class="d-flex justify-content-between py-2 small"><span class="text-secondary">School status</span><strong>{% if is_active %}Active{% elif installation.is_installed %}Installed{% else %}Not installed{% endif %}</strong></div>
+      {% if module.requires_subscription %}<div class="alert alert-warning small mt-3 mb-0">An active subscription entitlement is required.</div>{% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
