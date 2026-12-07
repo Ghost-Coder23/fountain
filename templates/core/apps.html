@@ -1,101 +1,111 @@
 {% extends "base_academialink.html" %}
-{% block title %}Apps | AcademiaLink{% endblock %}
-{% block page_title %}Apps{% endblock %}
+{% block title %}Apps Marketplace | AcademiaLink{% endblock %}
+{% block page_title %}Apps Marketplace{% endblock %}
 {% block extra_css %}
 <style>
-  .apps-intro{background:linear-gradient(120deg,#172b4d,#263f63);color:#fff;border-radius:18px;padding:1.5rem}
-  .app-card{height:100%;background:#fff;border:1px solid #e5eaf1;border-radius:16px;padding:1.15rem;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
-  .app-card:hover{transform:translateY(-2px);border-color:#b9c9df;box-shadow:0 12px 28px rgba(15,35,60,.08)}
-  .app-icon{height:46px;width:46px;border-radius:13px;background:#edf3fb;color:#23466f;display:grid;place-items:center;font-size:1.35rem}
-  .app-description{min-height:42px;color:#64748b;font-size:.84rem}
-  .app-status{font-size:.72rem;font-weight:700;border-radius:99px;padding:.35rem .65rem;background:#f1f5f9;color:#475569}
-  .app-status.active{background:#e8f7ef;color:#167344}
-  .app-status.locked{background:#fff4df;color:#946200}
-  .app-actions form{display:inline}
-  .role-access{border-top:1px solid #edf0f4;margin-top:14px;padding-top:12px}
-  .role-access summary{font-size:.78rem;font-weight:700;color:#31577f;cursor:pointer}
-  .role-access label{font-size:.78rem;color:#475569;display:flex;align-items:center;gap:7px;margin:.35rem 0}
+  .apps-hero{background:radial-gradient(circle at 85% 10%,rgba(94,151,218,.32),transparent 30%),linear-gradient(120deg,#142844,#294d78);color:#fff;border-radius:22px;padding:clamp(22px,4vw,36px);position:relative;overflow:hidden}
+  .apps-hero:after{content:"";position:absolute;width:230px;height:230px;border:1px solid rgba(255,255,255,.12);border-radius:50%;right:7%;top:-95px;box-shadow:0 0 0 24px rgba(255,255,255,.035),0 0 0 50px rgba(255,255,255,.025)}
+  .apps-hero>*{position:relative;z-index:1}
+  .market-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:26px 0 16px}
+  .app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:16px}
+  .app-card{height:100%;background:#fff;border:1px solid #e5eaf1;border-radius:18px;padding:18px;display:flex;flex-direction:column;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+  .app-card:hover{transform:translateY(-3px);border-color:#b8cbe1;box-shadow:0 14px 32px rgba(15,35,60,.09)}
+  .app-card.dragging{opacity:.45;transform:scale(.98)}.app-card.drag-over{border:2px dashed #3978c5;background:#f4f8fd}
+  .app-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:15px}
+  .app-icon{height:52px;width:52px;border-radius:15px;background:linear-gradient(145deg,#edf4fc,#e4edf8);color:#23466f;display:grid;place-items:center;font-size:1.45rem}
+  .app-status{font-size:.7rem;font-weight:750;border-radius:99px;padding:6px 9px;background:#f1f5f9;color:#475569;white-space:nowrap}
+  .app-status.active{background:#e8f7ef;color:#167344}.app-status.locked{background:#fff4df;color:#946200}
+  .app-title{font-size:1rem;font-weight:800;color:#172033;margin:0 0 5px}
+  .app-description{color:#718096;font-size:.82rem;line-height:1.55;min-height:50px;margin:0 0 15px}
+  .app-publisher{font-size:.74rem;color:#64748b}.app-publisher strong{color:#334155}
+  .app-footer{margin-top:auto;padding-top:15px;border-top:1px solid #edf0f4;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .app-category{font-size:.72rem;color:#718096;font-weight:650}
+  .app-actions form{display:inline}.app-drag{border:0;background:transparent;color:#9aa8b8;cursor:grab;padding:3px 6px;border-radius:7px}.app-drag:hover{background:#f1f5f9;color:#334155}
+  .role-access{border-top:1px solid #edf0f4;margin-top:13px;padding-top:12px}.role-access summary{font-size:.78rem;font-weight:700;color:#31577f;cursor:pointer}.role-access label{font-size:.78rem;color:#475569;display:flex;align-items:center;gap:7px;margin:.35rem 0}
+  .drag-hint{font-size:.75rem;color:#8492a6}
 </style>
 {% endblock %}
 {% block content %}
-<section class="apps-intro mb-4">
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-    <div>
-      <div class="small text-white-50 fw-semibold text-uppercase mb-2">AcademiaLink workspace</div>
-      <h2 class="h3 fw-bold mb-1">Applications for {{ school.name }}</h2>
-      <p class="mb-0 text-white-50">Install the tools your school needs. Your data stays in place when an application is deactivated.</p>
+<section class="apps-hero mb-4">
+  <div class="d-flex flex-wrap align-items-end justify-content-between gap-4">
+    <div style="max-width:650px">
+      <div class="small text-white-50 fw-bold text-uppercase mb-2" style="letter-spacing:.14em">AcademiaLink · Apps Marketplace</div>
+      <h1 class="display-6 fw-bold mb-2">Build the workspace your school needs.</h1>
+      <p class="mb-0 text-white-50">Explore applications, understand what each one does, then install and activate only the tools that fit your school's operations.</p>
     </div>
-    <div class="text-end">
-      <div class="display-6 fw-bold">{{ active_module_count }}</div>
-      <div class="small text-white-50">Active applications</div>
+    <div class="d-flex gap-4">
+      <div><div class="fs-2 fw-bold">{{ active_module_count }}</div><div class="small text-white-50">Active apps</div></div>
+      <div><div class="fs-2 fw-bold">{{ modules|length }}</div><div class="small text-white-50">Available to you</div></div>
     </div>
   </div>
 </section>
-
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <div>
-    <h3 class="h5 fw-bold mb-1">Application catalogue</h3>
-    <p class="text-secondary small mb-0">Only authorised school administrators can install or manage applications.</p>
-  </div>
-  <span class="badge rounded-pill text-bg-light">{{ modules|length }} applications</span>
+<div class="market-toolbar">
+  <div><h2 class="h5 fw-bold mb-1">Explore applications</h2><p class="text-secondary small mb-0">Open an app to read its features and publisher information before installing.</p></div>
+  <div class="d-flex align-items-center gap-2"><span class="drag-hint"><i class="bi bi-grip-vertical me-1"></i>Drag cards to arrange your view</span></div>
 </div>
-
-<div class="row g-3">
-  {% for item in modules %}
-    <div class="col-12 col-md-6 col-xl-4">
-      <article class="app-card">
-        <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
-          <div class="app-icon"><i class="bi bi-{{ item.module.icon }}"></i></div>
-          <span class="app-status {% if item.can_access %}active{% elif item.module.requires_subscription and not item.can_access %}locked{% endif %}">{{ item.status }}</span>
-        </div>
-        <h4 class="h6 fw-bold mb-1">{{ item.module.name }}</h4>
-        <p class="app-description mb-3">{{ item.module.description }}</p>
-        <div class="d-flex align-items-center justify-content-between gap-2">
-          <span class="small text-secondary">{{ item.module.get_category_display }}</span>
-          {% if can_manage_modules %}
-            <div class="app-actions">
-              {% if item.module.is_core %}
-                <span class="small fw-semibold text-secondary">Core app</span>
-              {% elif item.module.requires_subscription and not item.installation.has_valid_entitlement %}
-                <button class="btn btn-sm btn-outline-secondary" type="button" disabled>Subscription required</button>
-              {% elif not item.installation or not item.installation.is_installed %}
-                <form method="post" action="{% url 'core:install_module' item.module.key %}">
-                  {% csrf_token %}<button class="btn btn-sm btn-outline-primary" type="submit">Install</button>
-                </form>
-              {% elif not item.is_active %}
-                <form method="post" action="{% url 'core:activate_module' item.module.key %}">
-                  {% csrf_token %}<button class="btn btn-sm btn-primary" type="submit">Activate</button>
-                </form>
-              {% else %}
-                <form method="post" action="{% url 'core:deactivate_module' item.module.key %}" onsubmit="return confirm('Deactivate this application? Existing data will be preserved.');">
-                  {% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit">Deactivate</button>
-                </form>
-              {% endif %}
-            </div>
-          {% endif %}
-        </div>
-        {% if can_manage_modules and item.installation and item.installation.is_installed %}
-          <details class="role-access">
-            <summary>Manage role access</summary>
-            <form method="post" action="{% url 'core:update_module_roles' item.module.key %}" class="mt-2">
-              {% csrf_token %}
-              <label><input type="checkbox" name="allow_all_roles" {% if not item.installation.allowed_roles %}checked{% endif %}> All active school members</label>
-              {% for role_value, role_label in role_choices %}
-                <label><input type="checkbox" name="allowed_roles" value="{{ role_value }}" {% if role_value in item.installation.allowed_roles %}checked{% endif %}> {{ role_label }}</label>
-              {% endfor %}
-              <button class="btn btn-sm btn-outline-primary mt-2" type="submit">Save access</button>
-            </form>
-          </details>
-        {% endif %}
-        {% if item.module.requires_subscription %}
-          <div class="small text-secondary mt-3"><i class="bi bi-shield-lock me-1"></i>Subscription entitlement required</div>
-        {% elif item.module.is_paid %}
-          <div class="small text-secondary mt-3"><i class="bi bi-credit-card me-1"></i>Paid application</div>
-        {% endif %}
-      </article>
+<div class="app-grid" id="app-grid">
+{% for item in modules %}
+  <article class="app-card" draggable="true" data-module-key="{{ item.module.key }}">
+    <div class="app-top">
+      <div class="app-icon"><i class="bi bi-{{ item.module.icon }}"></i></div>
+      <div class="d-flex align-items-center gap-1">
+        <span class="app-status {% if item.can_access %}active{% elif item.module.requires_subscription and not item.can_access %}locked{% endif %}">{{ item.status }}</span>
+        <button type="button" class="app-drag" aria-label="Drag to reorder {{ item.module.name }}" title="Drag to reorder"><i class="bi bi-grip-vertical fs-5"></i></button>
+      </div>
     </div>
-  {% empty %}
-    <div class="col-12"><div class="alert alert-info">No applications are currently available. Contact BC Labs.</div></div>
-  {% endfor %}
+    <h3 class="app-title">{{ item.module.name }}</h3>
+    {% if item.module.tagline %}<div class="small fw-semibold text-primary mb-2">{{ item.module.tagline }}</div>{% endif %}
+    <p class="app-description">{{ item.module.description|default:"Explore this application to learn more about its capabilities." }}</p>
+    <div class="app-publisher">Published by <strong>{{ item.module.publisher|default:"BC Labs" }}</strong></div>
+    <div class="app-footer">
+      <span class="app-category">{{ item.module.get_category_display }}{% if item.module.version %} · v{{ item.module.version }}{% endif %}</span>
+      <div class="app-actions d-flex align-items-center gap-2">
+        <a class="btn btn-sm btn-light border" href="{% url 'core:app_detail' item.module.key %}">Details</a>
+        {% if can_manage_modules %}
+          {% if item.module.is_core %}
+            <span class="small fw-semibold text-secondary">Core</span>
+          {% elif item.module.requires_subscription and not item.installation.has_valid_entitlement %}
+            <button class="btn btn-sm btn-outline-secondary" type="button" disabled>Subscription</button>
+          {% elif not item.installation or not item.installation.is_installed %}
+            <form method="post" action="{% url 'core:install_module' item.module.key %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" type="submit">Install</button></form>
+          {% elif not item.is_active %}
+            <form method="post" action="{% url 'core:activate_module' item.module.key %}">{% csrf_token %}<button class="btn btn-sm btn-primary" type="submit">Activate</button></form>
+          {% else %}
+            <form method="post" action="{% url 'core:deactivate_module' item.module.key %}" onsubmit="return confirm('Deactivate this application? Existing data will be preserved.');">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit">Deactivate</button></form>
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+    {% if can_manage_modules and item.installation and item.installation.is_installed %}
+      <details class="role-access"><summary>Manage role access</summary>
+        <form method="post" action="{% url 'core:update_module_roles' item.module.key %}" class="mt-2">
+          {% csrf_token %}
+          <label><input type="checkbox" name="allow_all_roles" {% if not item.installation.allowed_roles %}checked{% endif %}> All active school members</label>
+          {% for role_value, role_label in role_choices %}<label><input type="checkbox" name="allowed_roles" value="{{ role_value }}" {% if role_value in item.installation.allowed_roles %}checked{% endif %}> {{ role_label }}</label>{% endfor %}
+          <button class="btn btn-sm btn-outline-primary mt-2" type="submit">Save access</button>
+        </form>
+      </details>
+    {% endif %}
+    {% if item.module.requires_subscription %}<div class="small text-secondary mt-3"><i class="bi bi-shield-lock me-1"></i>Subscription entitlement required</div>{% elif item.module.is_paid %}<div class="small text-secondary mt-3"><i class="bi bi-credit-card me-1"></i>Paid application</div>{% endif %}
+  </article>
+{% empty %}
+  <div class="bg-white border rounded-4 p-4 text-center"><i class="bi bi-grid fs-2 text-secondary"></i><h3 class="h6 fw-bold mt-2">No applications are currently available</h3><p class="small text-secondary mb-0">Contact BC Labs if you think an application should be listed.</p></div>
+{% endfor %}
 </div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function(){
+  const grid=document.getElementById("app-grid");
+  if(!grid)return;
+  let dragged=null;
+  const cards=()=>Array.from(grid.querySelectorAll("[data-module-key]"));
+  const csrf=(document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)||[])[1];
+  grid.addEventListener("dragstart",e=>{const card=e.target.closest("[data-module-key]");if(!card)return;dragged=card;card.classList.add("dragging");e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",card.dataset.moduleKey);});
+  grid.addEventListener("dragover",e=>{if(!dragged)return;e.preventDefault();const target=e.target.closest("[data-module-key]");if(!target||target===dragged)return;const box=target.getBoundingClientRect();grid.insertBefore(dragged,e.clientY<box.top+box.height/2?target:target.nextSibling);cards().forEach(c=>c.classList.toggle("drag-over",c===target));});
+  grid.addEventListener("drop",e=>{if(!dragged)return;e.preventDefault();save();});
+  grid.addEventListener("dragend",()=>{if(dragged)dragged.classList.remove("dragging");cards().forEach(c=>c.classList.remove("drag-over"));dragged=null;});
+  function save(){fetch("{% url 'core:save_app_order' %}",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":csrf||""},body:JSON.stringify({module_keys:cards().map(c=>c.dataset.moduleKey)})}).then(r=>{if(!r.ok)throw new Error("save failed");}).catch(()=>{console.warn("AcademiaLink could not save this app order.");});}
+})();
+</script>
 {% endblock %}
