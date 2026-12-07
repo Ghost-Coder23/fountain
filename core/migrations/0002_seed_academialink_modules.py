@@ -101,8 +101,9 @@ MODULES = [
 
 def seed_modules(apps, schema_editor):
     ModuleDefinition = apps.get_model("core", "ModuleDefinition")
+    created = {}
     for item in MODULES:
-        ModuleDefinition.objects.update_or_create(
+        module, _ = ModuleDefinition.objects.update_or_create(
             key=item["key"],
             defaults={
                 **item,
@@ -112,6 +113,20 @@ def seed_modules(apps, schema_editor):
                 "requires_subscription": False,
                 "navigation": [],
             },
+        )
+        created[item["key"]] = module
+
+    ModuleDependency = apps.get_model("core", "ModuleDependency")
+    for module_key, dependency_key in [
+        ("academics", "students"),
+        ("attendance", "students"),
+        ("examinations", "students"),
+        ("examinations", "academics"),
+        ("fees", "students"),
+        ("timetable", "academics"),
+    ]:
+        ModuleDependency.objects.get_or_create(
+            module=created[module_key], dependency=created[dependency_key]
         )
 
 
