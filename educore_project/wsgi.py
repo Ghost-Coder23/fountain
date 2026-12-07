@@ -46,6 +46,18 @@ def _bootstrap_staging_test_admin():
         user.save()
 
         school = School.objects.order_by('id').first()
+        if school is None:
+            # Render's temporary SQLite filesystem can start empty after a deploy.
+            # Provision a disposable staging school so the test administrator has
+            # a real school workspace and default Main Campus to enter.
+            school = School.objects.create(
+                name="AcademiaLink Demo School",
+                subdomain="academialink-demo",
+                email=email,
+                status="active",
+                is_demo=True,
+                subscription_active=True,
+            )
         if school is not None:
             SchoolUser.objects.update_or_create(
                 user=user,
