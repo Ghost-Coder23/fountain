@@ -6,27 +6,37 @@ from .models import UserProfile
 
 
 class CustomAuthenticationForm(AuthenticationForm):
-    """Custom login form with Bootstrap styling"""
+    """Authenticate using the account email address."""
+
     username = forms.EmailField(
+        label="Email address",
         widget=forms.EmailInput(attrs={
-            'class': 'form-control',
-            'placeholder': 'Email address'
-        })
+            "class": "form-control",
+            "placeholder": "Email address",
+            "autocomplete": "username",
+        }),
     )
     password = forms.CharField(
         widget=forms.PasswordInput(attrs={
-            'class': 'form-control',
-            'placeholder': 'Password'
+            "class": "form-control",
+            "placeholder": "Password",
+            "autocomplete": "current-password",
         })
     )
 
-    def clean(self):
-        email = self.cleaned_data.get('username')
-        if email:
-            user = User.objects.filter(email__iexact=email).first()
-            if user:
-                self.cleaned_data['username'] = user.get_username()
-        return super().clean()
+    def clean_username(self):
+        email = self.cleaned_data["username"].strip()
+        matches = User.objects.filter(email__iexact=email)
+        if matches.count() > 1:
+            raise forms.ValidationError(
+                "This email is linked to more than one account. Contact your administrator."
+            )
+        user = matches.first()
+        if user is None:
+            # Returning the email makes authentication fail normally without
+            # revealing whether an account exists.
+            return email
+        return user.get_username()
 
 
 class UserProfileForm(forms.ModelForm):
@@ -36,27 +46,27 @@ class UserProfileForm(forms.ModelForm):
 
     class Meta:
         model = UserProfile
-        fields = ['phone', 'address', 'bio', 'date_of_birth']
+        fields = ["phone", "address", "bio", "date_of_birth"]
         widgets = {
-            'address': forms.Textarea(attrs={'rows': 3}),
-            'date_of_birth': forms.DateInput(attrs={'type': 'date'}),
-            'bio': forms.Textarea(attrs={'rows': 4}),
+            "address": forms.Textarea(attrs={"rows": 3}),
+            "date_of_birth": forms.DateInput(attrs={"type": "date"}),
+            "bio": forms.Textarea(attrs={"rows": 4}),
         }
 
 
 class PasswordChangeForm(forms.Form):
     """Custom password change form"""
     current_password = forms.CharField(
-        widget=forms.PasswordInput(attrs={'class': 'form-control'}),
+        widget=forms.PasswordInput(attrs={"class": "form-control"}),
         label="Current Password"
     )
     new_password = forms.CharField(
-        widget=forms.PasswordInput(attrs={'class': 'form-control'}),
+        widget=forms.PasswordInput(attrs={"class": "form-control"}),
         label="New Password",
         min_length=8
     )
     confirm_password = forms.CharField(
-        widget=forms.PasswordInput(attrs={'class': 'form-control'}),
+        widget=forms.PasswordInput(attrs={"class": "form-control"}),
         label="Confirm New Password"
     )
 
@@ -65,15 +75,15 @@ class PasswordChangeForm(forms.Form):
         super().__init__(*args, **kwargs)
 
     def clean_current_password(self):
-        current = self.cleaned_data.get('current_password')
+        current = self.cleaned_data.get("current_password")
         if not self.user.check_password(current):
             raise forms.ValidationError("Current password is incorrect.")
         return current
 
     def clean(self):
         cleaned_data = super().clean()
-        new = cleaned_data.get('new_password')
-        confirm = cleaned_data.get('confirm_password')
+        new = cleaned_data.get("new_password")
+        confirm = cleaned_data.get("confirm_password")
 
         if new and confirm and new != confirm:
             raise forms.ValidationError("New passwords do not match.")
