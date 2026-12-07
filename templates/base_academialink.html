@@ -28,7 +28,21 @@
     .al-page{padding:30px;max-width:1600px;margin:0 auto}.al-page-heading{margin-bottom:22px}.al-page-heading h1{font-size:1.65rem;font-weight:750;letter-spacing:-.04em;margin:0}.al-page-heading p{color:var(--al-muted);margin:6px 0 0;font-size:.9rem}
     .al-user{height:36px;width:36px;border-radius:50%;background:#e8eef7;color:#23466f;display:grid;place-items:center;font-weight:800}
     @media(max-width:900px){:root{--al-sidebar:76px}.al-brand{padding:18px 16px;justify-content:center}.al-brand>span:last-child,.al-nav-label,.al-nav a span,.al-nav summary span,.al-nav summary .chevron,.al-subnav,.al-sidebar-bottom a span{display:none}.al-nav a,.al-nav summary,.al-sidebar-bottom a{justify-content:center;padding:13px 8px}.al-nav details[open] .al-subnav{display:none}.al-main{margin-left:76px}.al-topbar{padding:0 18px}.al-page{padding:20px}}
-    @media(max-width:560px){:root{--al-sidebar:0px}.al-sidebar{width:0;overflow:hidden}.al-main{margin-left:0}.al-topbar{height:60px}.al-search{display:none}.al-page{padding:16px}}
+    .al-menu-toggle{display:none;border:1px solid var(--al-border);background:#fff;border-radius:9px;width:36px;height:36px;color:var(--al-navy)}
+    .al-sidebar-overlay{display:none}
+    @media(max-width:560px){
+      :root{--al-sidebar:0px}
+      .al-sidebar{width:264px;transform:translateX(-100%);transition:transform .2s ease}
+      body.al-nav-open .al-sidebar{transform:translateX(0)}
+      .al-sidebar .al-brand{justify-content:flex-start;padding:22px 20px}
+      .al-sidebar .al-brand>span:last-child,.al-sidebar .al-nav-label,.al-sidebar .al-nav a span,.al-sidebar .al-nav summary span,.al-sidebar .al-nav summary .chevron,.al-sidebar .al-subnav,.al-sidebar .al-sidebar-bottom a span{display:initial}
+      .al-sidebar .al-nav a,.al-sidebar .al-nav summary,.al-sidebar .al-sidebar-bottom a{justify-content:flex-start;padding:10px 12px}
+      .al-sidebar .al-nav details[open] .al-subnav{display:block}
+      .al-sidebar-overlay{display:block;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:90;opacity:0;visibility:hidden;transition:all .2s}
+      body.al-nav-open .al-sidebar-overlay{opacity:1;visibility:visible}
+      .al-main{margin-left:0}.al-topbar{height:60px;padding:0 14px}.al-search{display:none}.al-page{padding:16px}
+      .al-menu-toggle{display:grid;place-items:center}
+    }
     {% block extra_css %}{% endblock %}
   </style>
 </head>
@@ -60,11 +74,14 @@
     <a href="/school/settings/"><i class="bi bi-gear"></i><span>Settings</span></a>
   </div>
 </aside>
+<div class="al-sidebar-overlay" id="al-sidebar-overlay"></div>
 <main class="al-main">
   <header class="al-topbar">
-    <div><div class="al-topbar-title">{% block page_title %}Workspace{% endblock %}</div><div class="al-topbar-meta">{{ school.name|default:"School workspace" }}</div></div>
+    <div class="d-flex align-items-center gap-2">
+      <button class="al-menu-toggle" id="al-menu-toggle" type="button" aria-label="Open navigation"><i class="bi bi-list fs-5"></i></button>
+      <div><div class="al-topbar-title">{% block page_title %}Workspace{% endblock %}</div><div class="al-topbar-meta">{{ school.name|default:"School workspace" }}</div></div>
+    </div>
     <div class="d-flex align-items-center gap-3">
-      <input class="al-search" type="search" placeholder="Search students, payments, reports..." aria-label="Search">
       <a href="/notifications/" class="text-secondary fs-5" aria-label="Notifications"><i class="bi bi-bell"></i></a>
       <div class="al-user" title="{{ request.user.get_full_name|default:request.user.username }}">{{ request.user.username|slice:":1"|upper }}</div>
     </div>
@@ -81,6 +98,17 @@
   </section>
 </main>
 <script src="{% static 'bootstrap/js/bootstrap.bundle.min.js' %}"></script>
+<script>
+  (function(){
+    const toggle=document.getElementById("al-menu-toggle");
+    const overlay=document.getElementById("al-sidebar-overlay");
+    if(!toggle||!overlay)return;
+    const close=()=>document.body.classList.remove("al-nav-open");
+    toggle.addEventListener("click",()=>document.body.classList.toggle("al-nav-open"));
+    overlay.addEventListener("click",close);
+    document.querySelectorAll(".al-sidebar a").forEach(link=>link.addEventListener("click",close));
+  })();
+</script>
 {% block extra_js %}{% endblock %}
 </body>
 </html>
