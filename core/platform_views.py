@@ -86,6 +86,7 @@ MODULE_NAVIGATION = {
     "inventory": [("Inventory overview", "inventory:dashboard")],
     "communication": [("Messages", "messaging:list")],
     "notifications": [("Notifications", "notifications:list")],
+    "audit": [("Audit Trail", "audittrail:dashboard")],
 }
 
 
