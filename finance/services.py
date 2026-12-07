@@ -38,7 +38,7 @@ def ensure_finance_setup(school):
 
 
 @transaction.atomic
-def post_entry(*, school, journal, description, currency, lines, actor=None, campus=None, reference="", source="manual", reverse_of=None):
+def post_entry(*, school, journal, description, currency, lines, actor=None, campus=None, reference="", source="manual", source_object_id="", reverse_of=None, entry_date=None):
     if journal.school_id != school.pk:
         raise ValidationError("Journal does not belong to this school.")
     if len(lines) < 2:
@@ -60,7 +60,8 @@ def post_entry(*, school, journal, description, currency, lines, actor=None, cam
     entry = JournalEntry.objects.create(
         school=school, campus=campus, journal=journal, description=description[:240],
         currency=currency.upper(), reference=reference[:80], source=source,
-        created_by=actor, reversed_entry=reverse_of,
+        created_by=actor, reversed_entry=reverse_of, source_object_id=source_object_id,
+        entry_date=entry_date or timezone.localdate(),
     )
     for line in lines:
         JournalLine.objects.create(
