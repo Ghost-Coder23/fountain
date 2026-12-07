@@ -55,6 +55,7 @@ class JournalEntry(models.Model):
     description = models.CharField(max_length=240)
     currency = models.CharField(max_length=3, default="USD")
     source = models.CharField(max_length=40, default="manual", db_index=True)
+    source_object_id = models.CharField(max_length=80, blank=True, db_index=True)
     status = models.CharField(max_length=12, choices=STATUSES, default="draft", db_index=True)
     created_by = models.ForeignKey(SchoolUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="finance_entries")
     posted_at = models.DateTimeField(null=True, blank=True)
@@ -63,6 +64,7 @@ class JournalEntry(models.Model):
 
     class Meta:
         ordering = ("-entry_date", "-id")
+        constraints = [models.UniqueConstraint(fields=("school", "source", "source_object_id"), condition=~models.Q(source_object_id=""), name="finance_unique_source_entry")]
 
     def __str__(self):
         return self.reference or f"Entry #{self.pk}"
