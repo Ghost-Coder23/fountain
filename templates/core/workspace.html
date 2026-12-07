@@ -1,76 +1,67 @@
 {% extends "base_academialink.html" %}
-{% block title %}Dashboard | AcademiaLink
-<style>.workspace-app-tile{cursor:grab}.workspace-app-tile.dragging{opacity:.4}.workspace-app-tile.drag-over>a>div{outline:2px dashed #3978c5;background:#f4f8fd}</style>
+{% block title %}Dashboard | AcademiaLink{% endblock %}
+{% block page_title %}School overview{% endblock %}
+{% block extra_css %}
+<style>
+.workspace-hero{background:radial-gradient(circle at 90% 10%,rgba(90,145,210,.24),transparent 32%),linear-gradient(120deg,#fff,#f4f8fd);border:1px solid #e3eaf3;border-radius:20px;padding:clamp(20px,3vw,30px);position:relative;overflow:hidden}
+.workspace-hero:after{content:"BC.Labs";position:absolute;right:18px;bottom:-28px;font-size:clamp(3.8rem,10vw,8rem);font-weight:950;letter-spacing:-.09em;color:rgba(34,72,116,.055);pointer-events:none}
+.workspace-hero>*{position:relative;z-index:1}
+.workspace-stat{background:#fff;border:1px solid #e5eaf1;border-radius:16px;padding:16px;height:100%;transition:transform .18s ease,box-shadow .18s ease}.workspace-stat:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(15,35,60,.07)}
+.workspace-app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:15px}
+.workspace-app-tile{position:relative;background:#fff;border:1px solid #e5eaf1;border-radius:17px;padding:18px;min-height:145px;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.workspace-app-tile:hover{transform:translateY(-4px);border-color:#b9cbe0;box-shadow:0 14px 30px rgba(15,35,60,.09)}
+.workspace-app-tile.dragging{opacity:.45}.workspace-app-tile.drag-over{outline:2px dashed #3978c5;background:#f4f8fd}
+.workspace-app-tile>a{display:block;color:inherit;text-decoration:none;padding-right:25px}
+.workspace-app-icon{width:48px;height:48px;border-radius:14px;background:linear-gradient(145deg,#edf4fc,#e4edf8);color:#23466f;display:grid;place-items:center;font-size:1.35rem}
+.workspace-drag{position:absolute;right:12px;top:12px;border:0;background:transparent;color:#a0adbd;padding:5px;cursor:grab;touch-action:none}
+.workspace-search{max-width:310px;border:1px solid #dce3ec;border-radius:10px;padding:9px 12px;font-size:.84rem;background:#fff}
+@media(max-width:600px){.workspace-search{max-width:100%;width:100%}}
+</style>
+{% endblock %}
+{% block content %}
+<section class="workspace-hero mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div><div class="small fw-bold text-uppercase text-primary mb-2" style="letter-spacing:.13em">Your school workspace</div><h1 class="h2 fw-bold mb-2">Good day, {{ request.user.first_name|default:request.user.username }}.</h1><p class="text-secondary mb-0">Welcome to {{ school.name }}. Your school's tools, organised in one place.</p></div>
+    <a href="{% url 'core:apps' %}" class="btn btn-primary rounded-3 px-3 py-2"><i class="bi bi-grid-3x3-gap me-2"></i>Explore Apps</a>
+  </div>
+</section>
+<div class="row g-3 mb-4">
+  <div class="col-12 col-md-4"><div class="workspace-stat"><div class="d-flex justify-content-between mb-3"><span class="small text-secondary fw-semibold">ACTIVE APPLICATIONS</span><i class="bi bi-grid text-primary fs-5"></i></div><div class="fs-2 fw-bold">{{ active_modules|length }}</div><div class="small text-secondary">Ready for your team to use</div></div></div>
+  <div class="col-12 col-md-4"><div class="workspace-stat"><div class="d-flex justify-content-between mb-3"><span class="small text-secondary fw-semibold">SCHOOL</span><i class="bi bi-building text-primary fs-5"></i></div><div class="fs-5 fw-bold">{{ school.name }}</div><div class="small text-secondary">Your private school workspace</div></div></div>
+  <div class="col-12 col-md-4"><div class="workspace-stat"><div class="d-flex justify-content-between mb-3"><span class="small text-secondary fw-semibold">PLATFORM</span><i class="bi bi-shield-check text-primary fs-5"></i></div><div class="fs-5 fw-bold">AcademiaLink</div><div class="small text-secondary">Powered by BC Labs</div></div></div>
+</div>
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+  <div><h2 class="h5 fw-bold mb-1">Your applications</h2><p class="small text-secondary mb-0">Select an app to get started. Drag using the grip to arrange your workspace.</p></div>
+  <input id="workspace-app-search" class="workspace-search" type="search" placeholder="Find an application…" aria-label="Find an application">
+</div>
+<div class="workspace-app-grid" id="workspace-app-grid">
+{% for item in active_modules %}
+  <article class="workspace-app-tile" data-module-key="{{ item.module.key }}">
+    <button type="button" class="workspace-drag" aria-label="Reorder {{ item.module.name }}" title="Drag to reorder"><i class="bi bi-grip-vertical fs-5"></i></button>
+    <a href="{{ item.url }}"><div class="d-flex align-items-center gap-3 mb-3"><div class="workspace-app-icon"><i class="bi bi-{{ item.module.icon }}"></i></div><div><div class="fw-bold">{{ item.module.name }}</div><div class="small text-success">Active</div></div><i class="bi bi-arrow-up-right ms-auto text-secondary"></i></div><p class="small text-secondary mb-0">{{ item.description|default:"Open this application to manage its workspace." }}</p></a>
+  </article>
+{% empty %}
+  <div class="bg-white border rounded-4 p-4 text-center"><i class="bi bi-grid fs-2 text-secondary"></i><h3 class="h6 fw-bold mt-2">No applications activated yet</h3><p class="small text-secondary">Install the tools your school needs from the Apps Marketplace.</p><a class="btn btn-primary btn-sm" href="{% url 'core:apps' %}">Explore Apps</a></div>
+{% endfor %}
+</div>
+<section class="bg-white border rounded-4 p-4 mt-4"><div class="d-flex align-items-center gap-2 mb-2"><i class="bi bi-stars text-primary"></i><h2 class="h6 fw-bold mb-0">School insights</h2></div><p class="small text-secondary mb-0">Verified operational insights and recommended actions will appear here as reporting and analytics are connected to your school's live data.</p></section>
+{% endblock %}
+{% block extra_js %}
 <script>
 (function(){
  const grid=document.getElementById("workspace-app-grid");if(!grid)return;
- let dragged=null;const tiles=()=>Array.from(grid.querySelectorAll("[data-module-key]"));
+ let dragged=null,moved=false;
+ const tiles=()=>Array.from(grid.querySelectorAll("[data-module-key]"));
  const csrf=(document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)||[])[1];
- grid.addEventListener("dragstart",e=>{const t=e.target.closest("[data-module-key]");if(!t)return;dragged=t;t.classList.add("dragging");e.dataTransfer.effectAllowed="move";});
- grid.addEventListener("dragover",e=>{if(!dragged)return;e.preventDefault();const t=e.target.closest("[data-module-key]");if(!t||t===dragged)return;const r=t.getBoundingClientRect();grid.insertBefore(dragged,e.clientY<r.top+r.height/2?t:t.nextSibling);tiles().forEach(x=>x.classList.toggle("drag-over",x===t));});
- grid.addEventListener("drop",e=>{if(!dragged)return;e.preventDefault();fetch('{% url "core:save_app_order" %}',{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":csrf||""},body:JSON.stringify({module_keys:tiles().map(t=>t.dataset.moduleKey)})}).catch(()=>console.warn("Could not save workspace app order."));});
- grid.addEventListener("dragend",()=>{if(dragged)dragged.classList.remove("dragging");tiles().forEach(t=>t.classList.remove("drag-over"));dragged=null;});
+ function place(x,y){const target=document.elementFromPoint(x,y)?.closest("[data-module-key]");if(!target||target===dragged||!grid.contains(target))return;const r=target.getBoundingClientRect();grid.insertBefore(dragged,y<r.top+r.height/2?target:target.nextSibling);tiles().forEach(t=>t.classList.toggle("drag-over",t===target));moved=true;}
+ grid.querySelectorAll(".workspace-drag").forEach(handle=>{
+  handle.addEventListener("pointerdown",e=>{dragged=handle.closest("[data-module-key]");moved=false;dragged?.classList.add("dragging");handle.setPointerCapture?.(e.pointerId);e.preventDefault();});
+  handle.addEventListener("pointermove",e=>{if(dragged)place(e.clientX,e.clientY);});
+  const finish=()=>{if(!dragged)return;const shouldSave=moved;dragged.classList.remove("dragging");tiles().forEach(t=>t.classList.remove("drag-over"));dragged=null;if(shouldSave)save();};
+  handle.addEventListener("pointerup",finish);handle.addEventListener("pointercancel",finish);
+ });
+ function save(){fetch("{% url 'core:save_app_order' %}",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":csrf||""},body:JSON.stringify({scope:"workspace",module_keys:tiles().map(t=>t.dataset.moduleKey)})}).then(r=>{if(!r.ok)throw new Error("save failed");}).catch(()=>console.warn("Could not save workspace app order."));}
+ const search=document.getElementById("workspace-app-search");search?.addEventListener("input",()=>{const q=search.value.toLowerCase().trim();tiles().forEach(tile=>{tile.hidden=!tile.innerText.toLowerCase().includes(q);});});
 })();
 </script>
-\n{% endblock %}
-{% block page_title %}School overview{% endblock %}
-{% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
-  <div class="al-page-heading mb-0">
-    <h1>Good day, {{ request.user.first_name|default:request.user.username }}</h1>
-    <p>Here is your AcademiaLink workspace for {{ school.name }}.</p>
-  </div>
-  <a href="{% url 'core:apps' %}" class="btn btn-primary rounded-3 px-3"><i class="bi bi-grid-3x3-gap me-2"></i>Explore Apps</a>
-</div>
-
-<div class="row g-3 mb-4">
-  <div class="col-12 col-md-4">
-    <div class="bg-white border rounded-4 p-3 h-100">
-      <div class="d-flex justify-content-between align-items-center mb-3"><span class="small text-secondary fw-semibold">ACTIVE APPLICATIONS</span><i class="bi bi-grid text-primary fs-5"></i></div>
-      <div class="fs-2 fw-bold">{{ active_modules|length }}</div>
-      <div class="small text-secondary">Applications enabled in this school</div>
-    </div>
-  </div>
-  <div class="col-12 col-md-4">
-    <div class="bg-white border rounded-4 p-3 h-100">
-      <div class="d-flex justify-content-between align-items-center mb-3"><span class="small text-secondary fw-semibold">WORKSPACE</span><i class="bi bi-building text-primary fs-5"></i></div>
-      <div class="fs-5 fw-bold">{{ school.name }}</div>
-      <div class="small text-secondary">School installation</div>
-    </div>
-  </div>
-  <div class="col-12 col-md-4">
-    <div class="bg-white border rounded-4 p-3 h-100">
-      <div class="d-flex justify-content-between align-items-center mb-3"><span class="small text-secondary fw-semibold">PLATFORM</span><i class="bi bi-shield-check text-primary fs-5"></i></div>
-      <div class="fs-5 fw-bold">AcademiaLink</div>
-      <div class="small text-secondary">Powered by BC Labs</div>
-    </div>
-  </div>
-</div>
-
-<div class="d-flex align-items-center justify-content-between mb-3">
-  <div><h2 class="h5 fw-bold mb-1">Your applications</h2><p class="small text-secondary mb-0">Open an application to continue working.</p></div>
-</div>
-<div class="row g-3">
-  {% for item in active_modules %}
-    <div class="col-12 col-sm-6 col-xl-4">
-      <a href="{{ item.url }}" class="text-decoration-none text-reset">
-        <div class="bg-white border rounded-4 p-3 h-100" style="transition:transform .18s ease,box-shadow .18s ease">
-          <div class="d-flex align-items-center gap-3 mb-3">
-            <div class="rounded-3 p-3" style="display:grid;place-items:center;background:#edf3fb;color:#23466f"><i class="bi bi-{{ item.module.icon }} fs-4"></i></div>
-            <div><div class="fw-bold">{{ item.module.name }}</div><div class="small text-success">Active</div></div>
-            <i class="bi bi-arrow-up-right ms-auto text-secondary"></i>
-          </div>
-          <p class="small text-secondary mb-0">{{ item.description }}</p>
-        </div>
-      </a>
-    </div>
-  {% empty %}
-    <div class="col-12"><div class="bg-white border rounded-4 p-4 text-center"><i class="bi bi-grid fs-2 text-secondary"></i><h3 class="h6 fw-bold mt-2">No applications activated yet</h3><p class="small text-secondary">Visit Apps to install the applications your school needs.</p><a class="btn btn-primary btn-sm" href="{% url 'core:apps' %}">Open Apps</a></div></div>
-  {% endfor %}
-</div>
-
-<div class="bg-white border rounded-4 p-4 mt-4">
-  <div class="d-flex align-items-center gap-2 mb-2"><i class="bi bi-stars text-primary"></i><h2 class="h6 fw-bold mb-0">Your school at a glance</h2></div>
-  <p class="small text-secondary mb-0">Operational insights, AI-generated summaries and recommended actions will appear here as the reporting and AI services are connected to verified school data.</p>
-</div>
 {% endblock %}
