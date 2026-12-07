@@ -1,151 +1,97 @@
-{% extends 'base_dashboard.html' %}
-{% block title %}School Settings{% endblock %}
-{% block page_title %}School Settings{% endblock %}
+{% extends "base_academialink.html" %}
+{% block title %}Settings Centre | AcademiaLink{% endblock %}
+{% block page_title %}Settings Centre{% endblock %}
+{% block extra_css %}
+<style>
+.settings-heading{margin-bottom:24px}.settings-heading h1{font-size:1.7rem;font-weight:800;letter-spacing:-.04em}.settings-heading p{color:#718096;margin:6px 0 0}
+.settings-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:22px;align-items:start}
+.settings-nav,.settings-panel,.settings-card{background:#fff;border:1px solid #e5eaf1;border-radius:17px}
+.settings-nav{padding:12px;position:sticky;top:88px}.settings-nav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;color:#526176;text-decoration:none;font-size:.84rem;font-weight:650}.settings-nav a:hover,.settings-nav a.active{background:#edf3fb;color:#244d7a}
+.settings-panel{padding:24px;margin-bottom:18px}.settings-panel h2{font-size:1.05rem;font-weight:800;margin:0 0 5px}.settings-panel>p{font-size:.82rem;color:#718096;margin:0 0 20px}
+.settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.settings-field label{display:block;font-size:.78rem;font-weight:750;color:#344256;margin-bottom:6px}.settings-field input,.settings-field select,.settings-field textarea{width:100%;border:1px solid #dce3ec;border-radius:9px;padding:10px 11px;font-size:.86rem;background:#fff}.settings-field input[type=color]{height:42px;padding:4px}.settings-field .helptext{font-size:.72rem;color:#8492a6}.settings-field .errorlist{font-size:.75rem;color:#b42318;padding-left:18px}
+.settings-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.settings-card{padding:18px;display:flex;gap:13px;align-items:flex-start;color:inherit;text-decoration:none;transition:transform .15s,border-color .15s}.settings-card:hover{transform:translateY(-2px);border-color:#b9cbe0;color:inherit}.settings-card .icon{width:42px;height:42px;flex:0 0 auto;border-radius:12px;background:#edf3fb;color:#2b5684;display:grid;place-items:center;font-size:1.15rem}.settings-card h3{font-size:.9rem;font-weight:800;margin:1px 0 5px}.settings-card p{font-size:.76rem;color:#718096;margin:0;line-height:1.5}
+@media(max-width:900px){.settings-layout{grid-template-columns:1fr}.settings-nav{position:static;display:flex;overflow-x:auto;gap:4px}.settings-nav a{white-space:nowrap}.settings-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.settings-panel{padding:17px}.settings-shortcuts{grid-template-columns:1fr}}
+</style>
+{% endblock %}
 {% block content %}
-<div class="row justify-content-center">
-<div class="col-md-7">
-<div class="card">
-<div class="card-header">Branding & Settings</div>
-<div class="card-body">
-<form method="post">
-{% csrf_token %}
-<div class="mb-3">
-<label class="form-label fw-bold">Theme Color</label>
-<input type="color" name="theme_color" value="{{ object.theme_color|default:'#4F46E5' }}" class="form-control form-control-color">
-</div>
-<div class="mb-3">
-<label class="form-label fw-bold">School Motto</label>
-<input type="text" name="motto" value="{{ object.motto|default:'' }}" class="form-control" placeholder="e.g. Excellence in Education">
-</div>
-
-<!-- Contact details (added): Address, Phone, Email, Website -->
-<div class="mb-3">
-  <label class="form-label fw-bold">Address</label>
-  <textarea name="address" class="form-control" rows="3" placeholder="School address (appears on PDFs)">{{ object.address|default:'' }}</textarea>
-</div>
-<div class="row g-3">
-  <div class="col-md-6">
-    <label class="form-label fw-bold">Phone</label>
-    <input type="text" name="phone" value="{{ object.phone|default:'' }}" class="form-control" placeholder="e.g. +263 77 123 4567">
-  </div>
-  <div class="col-md-6">
-    <label class="form-label fw-bold">Email</label>
-    <input type="email" name="email" value="{{ object.email|default:'' }}" class="form-control" placeholder="contact@school.example">
-  </div>
-</div>
-<div class="mb-3 mt-3">
-  <label class="form-label fw-bold">Website</label>
-  <input type="url" name="website" value="{{ object.website|default:'' }}" class="form-control" placeholder="https://www.school.example">
-</div>
-
-<hr class="my-4">
-<h5 class="fw-bold mb-3">Grading Configuration</h5>
-<div class="mb-3">
-<label class="form-label fw-bold">Grading System</label>
-<select name="grading_system" class="form-select">
-{% for key, label in object.GRADING_SYSTEM_CHOICES %}
-<option value="{{ key }}" {% if object.grading_system == key %}selected{% endif %}>{{ label }}</option>
-{% endfor %}
-</select>
-</div>
-<div class="row g-3" id="custom-weights-section">
-<div class="col-md-6">
-<label class="form-label fw-bold">Continuous Assessment (CA) Weight (%)</label>
-<input type="number" name="ca_weight" value="{{ object.ca_weight }}" class="form-control" min="0" max="100" step="0.5" placeholder="30">
-</div>
-<div class="col-md-6">
-<label class="form-label fw-bold">Exam Weight (%)</label>
-<input type="number" name="exam_weight" value="{{ object.exam_weight }}" class="form-control" min="0" max="100" step="0.5" placeholder="70">
-</div>
-</div>
-<p class="text-muted small mt-2">Total weight must equal 100%</p>
-<button type="submit" class="btn btn-primary mt-3">Save Settings</button>
-</form>
-<div class="mb-3">
-<a href="{% url 'upload_signature' %}" class="btn btn-outline-secondary">Upload Your Signature</a>
-</div>
-</div>
-</div>
-
-<div class="card mt-4">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <span>Parent Registration Portal</span>
-        {% if object.parent_registration_enabled %}
-            <span class="badge bg-success">Active</span>
-        {% else %}
-            <span class="badge bg-danger">Disabled</span>
-        {% endif %}
-    </div>
-    <div class="card-body text-center">
-        <p class="text-muted small mb-4">
-            Share this QR code with parents to allow them to self-register and link to their children.
-        </p>
-
-        {% if object.parent_registration_enabled %}
-            <div class="mb-4">
-                <img src="{% url 'registration_qr_code' %}" alt="Registration QR Code" class="img-fluid border p-2 rounded" style="max-width: 200px;">
-            </div>
-            <div class="d-grid gap-2 d-md-block">
-                <a href="{% url 'registration_qr_code' %}" download="registration_qr.png" class="btn btn-outline-primary">
-                    <i class="bi bi-download me-1"></i>Download QR
-                </a>
-                <button type="button" class="btn btn-outline-secondary" onclick="copyRegistrationLink()">
-                    <i class="bi bi-link-45deg me-1"></i>Copy Link
-                </button>
-            </div>
-        {% else %}
-            <div class="py-4 bg-light rounded mb-4">
-                <i class="bi bi-qr-code-scan display-4 text-muted d-block mb-2"></i>
-                <p class="text-muted">Registration is currently disabled.</p>
-            </div>
-        {% endif %}
-
-        <hr class="my-4">
-
-        <div class="d-flex justify-content-between align-items-center">
-            <div>
-                <a href="{% url 'toggle_registration' %}" class="btn {% if object.parent_registration_enabled %}btn-danger{% else %}btn-success{% endif %}">
-                    {% if object.parent_registration_enabled %}
-                        <i class="bi bi-x-circle me-1"></i>Disable Registration
-                    {% else %}
-                        <i class="bi bi-check-circle me-1"></i>Enable Registration
-                    {% endif %}
-                </a>
-            </div>
-            {% if object.parent_registration_enabled %}
-            <div>
-                <a href="{% url 'regenerate_registration_token' %}" class="btn btn-warning" onclick="return confirm('Warning: This will invalidate all existing QR codes and links. Continue?')">
-                    <i class="bi bi-arrow-clockwise me-1"></i>Regenerate QR
-                </a>
-            </div>
-            {% endif %}
+<div class="settings-heading"><h1>Settings Centre</h1><p>Configure how {{ object.name }} operates across its campuses, people and applications.</p></div>
+<div class="settings-layout">
+  <nav class="settings-nav">
+    <a class="active" href="#school-profile"><i class="bi bi-building"></i>School profile</a>
+    <a href="#academic-rules"><i class="bi bi-mortarboard"></i>Academic rules</a>
+    <a href="#school-structure"><i class="bi bi-diagram-3"></i>School structure</a>
+    <a href="#people-access"><i class="bi bi-people"></i>People & access</a>
+    <a href="#applications"><i class="bi bi-grid"></i>Applications</a>
+    <a href="#parent-portal"><i class="bi bi-person-hearts"></i>Parent portal</a>
+    <a href="#data-security"><i class="bi bi-shield-lock"></i>Data & security</a>
+  </nav>
+  <div>
+    <section class="settings-panel" id="school-profile">
+      <h2>School profile and identity</h2><p>These details identify your school across the workspace, reports and communications.</p>
+      <form method="post">
+        {% csrf_token %}
+        <div class="settings-grid">
+          <div class="settings-field"><label for="{{ form.theme_color.id_for_label }}">Workspace theme colour</label>{{ form.theme_color }}{{ form.theme_color.errors }}</div>
+          <div class="settings-field"><label for="{{ form.motto.id_for_label }}">School motto</label>{{ form.motto }}{{ form.motto.errors }}</div>
+          <div class="settings-field"><label for="{{ form.phone.id_for_label }}">Contact phone</label>{{ form.phone }}{{ form.phone.errors }}</div>
+          <div class="settings-field"><label for="{{ form.email.id_for_label }}">Contact email</label>{{ form.email }}{{ form.email.errors }}</div>
+          <div class="settings-field"><label for="{{ form.website.id_for_label }}">Website</label>{{ form.website }}{{ form.website.errors }}</div>
+          <div class="settings-field"><label for="{{ form.address.id_for_label }}">School address</label>{{ form.address }}{{ form.address.errors }}</div>
         </div>
-    </div>
-</div>
-
-<script>
-function copyRegistrationLink() {
-    const url = window.location.origin + "{% url 'parent_register' %}?token={{ object.registration_token }}";
-    navigator.clipboard.writeText(url).then(() => {
-        alert("Registration link copied to clipboard!");
-    });
-}
-
-function toggleCustomWeights() {
-    const gradingSystem = document.querySelector('select[name="grading_system"]').value;
-    const customWeightsSection = document.getElementById('custom-weights-section');
-    
-    if (gradingSystem === 'custom_weights') {
-        customWeightsSection.style.display = 'flex';
-    } else {
-        customWeightsSection.style.display = 'none';
-    }
-}
-
-document.addEventListener('DOMContentLoaded', function() {
-    toggleCustomWeights();
-    document.querySelector('select[name="grading_system"]').addEventListener('change', toggleCustomWeights);
-});
-</script>
+        <div class="d-flex justify-content-end mt-3"><button class="btn btn-primary px-4" type="submit"><i class="bi bi-check2 me-1"></i>Save school profile</button></div>
+      </form>
+    </section>
+    <section class="settings-panel" id="academic-rules">
+      <h2>Academic and assessment rules</h2><p>Set the school's default grading approach. Campus-specific calendars and assessment rules will be managed in the academic configuration tools.</p>
+      <form method="post">
+        {% csrf_token %}
+        <div class="settings-grid">
+          <div class="settings-field"><label for="{{ form.grading_system.id_for_label }}">Grading system</label>{{ form.grading_system }}{{ form.grading_system.errors }}</div>
+          <div class="settings-field"><label for="{{ form.ca_weight.id_for_label }}">Continuous assessment weight (%)</label>{{ form.ca_weight }}{{ form.ca_weight.errors }}</div>
+          <div class="settings-field"><label for="{{ form.exam_weight.id_for_label }}">Examination weight (%)</label>{{ form.exam_weight }}{{ form.exam_weight.errors }}</div>
+        </div>
+        <div class="small text-secondary mt-2">For custom weights, CA and examination weights must total 100%.</div>
+        <div class="d-flex justify-content-end mt-3"><button class="btn btn-primary px-4" type="submit">Save academic rules</button></div>
+      </form>
+    </section>
+    <section class="settings-panel" id="school-structure">
+      <h2>School structure</h2><p>Manage the campuses and school-wide structure that academic and operational modules use.</p>
+      <div class="settings-shortcuts">
+        <a class="settings-card" href="{% url 'campuses' %}"><span class="icon"><i class="bi bi-buildings"></i></span><span><h3>Campuses</h3><p>Create campuses, assign campus leaders and manage access.</p></span></a>
+        <a class="settings-card" href="{% url 'academics:academic_year_list' %}"><span class="icon"><i class="bi bi-calendar3"></i></span><span><h3>Academic years</h3><p>Configure academic years, terms and school calendars.</p></span></a>
+      </div>
+    </section>
+    <section class="settings-panel" id="people-access">
+      <h2>People, roles and access</h2><p>Control who belongs to your school and the responsibilities assigned to each account.</p>
+      <div class="settings-shortcuts">
+        <a class="settings-card" href="{% url 'user_management' %}"><span class="icon"><i class="bi bi-person-gear"></i></span><span><h3>Users and roles</h3><p>Add staff, manage school memberships and update roles.</p></span></a>
+        <a class="settings-card" href="{% url 'upload_signature' %}"><span class="icon"><i class="bi bi-pen"></i></span><span><h3>Signature</h3><p>Upload your authorised signature for school documents.</p></span></a>
+      </div>
+    </section>
+    <section class="settings-panel" id="applications">
+      <h2>Applications and subscriptions</h2><p>Choose the applications available to your school and manage their activation and role access.</p>
+      <div class="settings-shortcuts">
+        <a class="settings-card" href="{% url 'core:apps' %}"><span class="icon"><i class="bi bi-grid-3x3-gap"></i></span><span><h3>Apps Marketplace</h3><p>Explore app descriptions, publishers, installation and access settings.</p></span></a>
+      </div>
+    </section>
+    <section class="settings-panel" id="parent-portal">
+      <h2>Parent registration portal</h2><p>Manage parent self-registration and the invitation QR code.</p>
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div><div class="fw-bold mb-1">{% if object.parent_registration_enabled %}<span class="text-success">Registration enabled</span>{% else %}<span class="text-secondary">Registration disabled</span>{% endif %}</div><div class="small text-secondary">Parents can use the registration link to connect their accounts to students.</div></div>
+        <a href="{% url 'toggle_registration' %}" class="btn btn-sm {% if object.parent_registration_enabled %}btn-outline-danger{% else %}btn-outline-success{% endif %}">{% if object.parent_registration_enabled %}Disable registration{% else %}Enable registration{% endif %}</a>
+      </div>
+      {% if object.parent_registration_enabled %}
+        <div class="mt-3 d-flex flex-wrap align-items-center gap-3"><img src="{% url 'registration_qr_code' %}" alt="Parent registration QR code" class="border rounded-3 p-2" style="width:112px;height:112px"><div><a href="{% url 'registration_qr_code' %}" download="parent-registration.png" class="btn btn-sm btn-outline-primary">Download QR code</a><div class="mt-2"><a href="{% url 'regenerate_registration_token' %}" class="small text-danger" onclick="return confirm('This invalidates existing registration links. Continue?')">Regenerate registration link</a></div></div></div>
+      {% endif %}
+    </section>
+    <section class="settings-panel" id="data-security">
+      <h2>Data, backups and security</h2><p>Access operational data tools and maintain a reliable school data management process.</p>
+      <div class="settings-shortcuts">
+        <a class="settings-card" href="{% url 'data_backup' %}"><span class="icon"><i class="bi bi-database-down"></i></span><span><h3>Database backup</h3><p>Create a downloadable backup of the current school database.</p></span></a>
+        <a class="settings-card" href="{% url 'offline_sync' %}"><span class="icon"><i class="bi bi-arrow-repeat"></i></span><span><h3>Offline synchronisation</h3><p>Review the offline sync workspace and pending operations.</p></span></a>
+      </div>
+    </section>
+  </div>
 </div>
 {% endblock %}
