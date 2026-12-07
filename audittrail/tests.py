@@ -51,3 +51,27 @@ class AuditTrailTests(TestCase):
         with self.assertRaises(ValueError):
             AuditEvent.objects.filter(pk=event.pk).delete()
         self.assertEqual(AuditEvent.objects.get(pk=event.pk).summary, "Created a student record")
+
+
+    def test_audit_dashboard_renders_for_school_admin(self):
+        from django.urls import reverse
+        from schools.models import SchoolUser
+
+        SchoolUser.objects.create(user=self.user, school=self.school, role="admin")
+        record_event(
+            school=self.school, actor=self.user, action="create",
+            module="students", summary="Created a student record",
+        )
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("audittrail:dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Created a student record")
+
+    def test_audit_dashboard_rejects_teacher(self):
+        from django.urls import reverse
+        from schools.models import SchoolUser
+
+        SchoolUser.objects.create(user=self.user, school=self.school, role="teacher")
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("audittrail:dashboard"))
+        self.assertEqual(response.status_code, 403)
