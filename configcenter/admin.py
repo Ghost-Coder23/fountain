@@ -15,4 +15,13 @@ class SettingValueAdmin(admin.ModelAdmin):
     list_display = ("school", "definition", "campus", "user", "updated_by", "updated_at")
     list_filter = ("school", "definition__category")
     search_fields = ("school__name", "definition__label", "reason")
-    readonly_fields = ("created_at", "updated_at")
+    readonly_fields = tuple(field.name for field in SettingValue._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
