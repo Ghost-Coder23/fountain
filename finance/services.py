@@ -99,3 +99,93 @@ def reverse_entry(*, entry, actor=None, reason=""):
                           source="reversal", reverse_of=entry)
     JournalEntry.objects.filter(pk=entry.pk).update(status="reversed")
     return reversal
+
+
+@transaction.atomic
+def post_supplier_bill(*, bill, actor=None, campus=None):
+    from .models import SupplierBill
+    if bill.status != "draft":
+        raise ValidationError("Only draft supplier bills can be posted.")
+    if bill.expense_account.account_type != "expense":
+        raise ValidationError("Choose an expense account for this supplier bill.")
+    accounts = ensure_finance_setup(bill.school)
+    journal = bill.school.finance_journals.get(code="GEN")
+    entry = post_entry(
+        school=bill.school, journal=journal,
+        description=f"Supplier bill {bill.bill_number}: {bill.supplier.name}",
+        currency=bill.currency, reference=bill.bill_number,
+        source="supplier_bill", source_object_id=str(bill.pk),
+        entry_date=bill.issue_date, actor=actor, campus=campus,
+        lines=[
+            {"account": bill.expense_account, "debit": bill.amount},
+            {"account": accounts["2000"], "credit": bill.amount},
+        ],
+    )
+    SupplierBill.objects.filter(pk=bill.pk).update(
+        status="posted", journal_entry=entry, posted_at=timezone.now(),
+    )
+    bill.refresh_from_db()
+    return bill
+
+
+@transaction.atomic
+def pay_supplier_bill(*, bill, amount, payment_account, payment_date, actor=None, reference=""):
+    from .models import SupplierBill, SupplierPayment
+    amount = Decimal(str(amount)).quantize(Decimal("0.01"))
+    if bill.status not in ("posted", "partial") or amount <= 0 or amount > bill.balance:
+        raise ValidationError("Payment must be positive and cannot exceed the outstanding bill balance.")
+    if payment_account.school_id != bill.school_id or not payment_account.is_cash_account or not payment_account.is_active:
+        raise ValidationError("Choose an active cash, bank or mobile-money account belonging to this school.")
+    accounts = ensure_finance_setup(bill.school)
+    payment = SupplierPayment(
+        school=bill.school, bill=bill, payment_account=payment_account,
+        amount=amount, payment_date=payment_date, reference=reference,
+        created_by=actor,
+    )
+    payment.full_clean()
+    payment.save()
+    journal_code = "CSH" if payment_account.code == "1000" else "BNK" if payment_account.code == "1010" else "GEN"
+    journal = bill.school.finance_journals.get(code=journal_code)
+    entry = post_entry(
+        school=bill.school, journal=journal,
+        description=f"Payment to {bill.supplier.name} for bill {bill.bill_number}",
+        currency=bill.currency, reference=reference or f"SUP-PAY-{payment.pk}",
+        source="supplier_payment", source_object_id=str(payment.pk),
+        entry_date=payment_date, actor=actor,
+        lines=[
+            {"account": accounts["2000"], "debit": amount},
+            {"account": payment_account, "credit": amount},
+        ],
+    )
+    SupplierPayment.objects.filter(pk=payment.pk).update(journal_entry=entry)
+    new_paid = bill.paid_amount + amount
+    new_status = "paid" if new_paid >= bill.amount else "partial"
+    SupplierBill.objects.filter(pk=bill.pk).update(paid_amount=new_paid, status=new_status)
+    bill.refresh_from_db()
+    return payment
+
+
+@transaction.atomic
+def reverse_supplier_payment(*, payment, actor=None, reason=""):
+    from .models import SupplierBill, SupplierPayment
+    if payment.status != "confirmed" or payment.journal_entry_id is None:
+        raise ValidationError("Only confirmed supplier payments can be reversed.")
+    reversal = reverse_entry(entry=payment.journal_entry, actor=actor, reason=reason)
+    SupplierPayment.objects.filter(pk=payment.pk).update(status="reversed")
+    bill = payment.bill
+    new_paid = max(bill.paid_amount - payment.amount, Decimal("0.00"))
+    new_status = "posted" if new_paid == 0 else "partial"
+    SupplierBill.objects.filter(pk=bill.pk).update(paid_amount=new_paid, status=new_status)
+    return reversal
+
+
+@transaction.atomic
+def reverse_supplier_bill(*, bill, actor=None, reason=""):
+    from .models import SupplierBill
+    if bill.status not in ("posted",) or bill.payments.filter(status="confirmed").exists():
+        raise ValidationError("Only unpaid posted bills can be reversed. Reverse supplier payments first.")
+    if bill.journal_entry_id is None:
+        raise ValidationError("This bill has no accounting posting to reverse.")
+    reversal = reverse_entry(entry=bill.journal_entry, actor=actor, reason=reason)
+    SupplierBill.objects.filter(pk=bill.pk).update(status="reversed")
+    return reversal
