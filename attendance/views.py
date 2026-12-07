@@ -49,7 +49,7 @@ def classes_for_attendance(school, school_user, user=None):
     )
     if school_user and school_user.role == "teacher":
         classes = classes.filter(teacher_subjects__teacher=school_user).distinct()
-    if user is not None and not user.is_superuser and school_user:
+    if user is not None and not user.is_superuser and school_user and school_user.role not in {"admin", "headmaster", "teacher"}:
         campus_ids = get_accessible_campuses(user, school).values_list("id", flat=True)
         classes = classes.filter(campus_id__in=campus_ids)
     return classes
@@ -136,18 +136,20 @@ def mark_attendance(request, class_id):
         if locked and not can_correct:
             raise PermissionDenied("This attendance register is locked after submission.")
         reason = request.POST.get("reason", "").strip()
+        submitted = []
+        for student in students:
+            status = request.POST.get(f"status_{student.id}", "").strip()
+            if status not in VALID_STATUSES:
+                messages.error(request, f"Select a valid attendance status for {student.user.get_full_name()}.")
+                return redirect(request.get_full_path())
+            submitted.append((student, status, request.POST.get(f"notes_{student.id}", "").strip()[:200]))
         if correction_mode and len(reason) < 5:
             messages.error(request, "Please provide a reason (at least 5 characters) for correcting a submitted register.")
         else:
             absent_students = []
             changes = {}
             with transaction.atomic():
-                for student in students:
-                    status = request.POST.get(f"status_{student.id}", "").strip()
-                    notes = request.POST.get(f"notes_{student.id}", "").strip()[:200]
-                    if status not in VALID_STATUSES:
-                        messages.error(request, f"Select a valid attendance status for {student.user.get_full_name()}.")
-                        return redirect(request.get_full_path())
+                for student, status, notes in submitted:
                     old = existing.get(student.id)
                     if old and (old.status != status or old.notes != notes):
                         changes[str(student.id)] = {
@@ -195,6 +197,7 @@ def mark_attendance(request, class_id):
         "class_section": class_section, "session": session, "student_records": student_records,
         "selected_date": selected_date, "is_finalized": session.is_finalized,
         "locked": locked and not can_correct, "correction_mode": correction_mode,
+        "statuses": AttendanceRecord.STATUS_CHOICES,
     }
     return render(request, "attendance/mark_attendance.html", context)
 
@@ -266,6 +269,7 @@ def session_detail(request, session_id):
     return render(request, "attendance/session_detail.html", {
         "session": session, "records": records, "summary": session.get_summary(),
         "can_correct": _can_correct_finalized(request.user, membership),
+        "summary_cards": [("Present", session.get_summary()["present"], "success"), ("Absent", session.get_summary()["absent"], "danger"), ("Late", session.get_summary()["late"], "warning")],
     })
 
 
