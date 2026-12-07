@@ -48,6 +48,49 @@ def _can_manage_modules(request, membership):
 
 
 @login_required
+def workspace_dashboard(request):
+    """Hybrid AcademiaLink landing dashboard with application shortcuts."""
+    school, membership = _school_and_membership(request)
+    ensure_core_modules(school)
+    installations = {
+        item.module_id: item
+        for item in SchoolModule.objects.filter(
+            school=school, is_installed=True, is_enabled=True
+        ).select_related("module")
+    }
+
+    active_modules = []
+    sidebar_modules = []
+    for module in ModuleDefinition.objects.filter(is_listed=True):
+        installation = installations.get(module.pk)
+        if not installation or not installation.has_valid_entitlement:
+            continue
+
+        children = []
+        for label, route_name in MODULE_NAVIGATION.get(module.key, []):
+            try:
+                children.append({"label": label, "url": reverse(route_name)})
+            except NoReverseMatch:
+                continue
+
+        url = children[0]["url"] if children else "/apps/"
+        sidebar_modules.append({
+            "module": module, "children": children, "url": url,
+        })
+        active_modules.append({
+            "module": module, "url": url,
+            "description": module.description,
+        })
+
+    return render(request, "core/workspace.html", {
+        "school": school,
+        "sidebar_modules": sidebar_modules,
+        "active_modules": active_modules,
+        "can_manage_modules": _can_manage_modules(request, membership),
+    })
+
+
+@login_required
 def apps_catalogue(request):
     """Show the school module catalogue and each module's lifecycle state."""
     school, membership = _school_and_membership(request)
