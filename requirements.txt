@@ -1,5 +1,6 @@
 Django>=4.2,<5.3
 reportlab
+openpyxl
 Pillow
 python-dotenv
 django-crispy-forms
