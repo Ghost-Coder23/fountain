@@ -1,9 +1,10 @@
 import uuid
+from django.conf import settings
 from django.db import models
 
+
 class SyncBaseModel(models.Model):
-    """Base model for all objects that need to be synced offline"""
-    # We use uuid as the primary key for all models to support offline creation without collisions
+    """Base model for records that need offline synchronisation."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -12,7 +13,124 @@ class SyncBaseModel(models.Model):
     class Meta:
         abstract = True
 
+
 class TenantManager(models.Manager):
-    """Manager for single-tenancy (just returns all objects)"""
+    """Default manager retained for compatibility with existing single-school deployments."""
     def get_queryset(self):
         return super().get_queryset()
+
+
+class ModuleDefinition(models.Model):
+    """BC Labs-controlled catalogue entry for a module shipped with AcademiaLink."""
+    CATEGORY_CHOICES = [
+        ("academic", "Academic"),
+        ("finance", "Finance"),
+        ("administration", "Administration"),
+        ("engagement", "Engagement"),
+        ("operations", "Operations"),
+        ("platform", "Platform"),
+    ]
+
+    key = models.SlugField(max_length=80, unique=True)
+    name = models.CharField(max_length=120)
+    description = models.TextField(blank=True)
+    app_label = models.CharField(max_length=100, unique=True)
+    category = models.CharField(max_length=24, choices=CATEGORY_CHOICES, default="academic")
+    icon = models.CharField(max_length=60, default="grid")
+    version = models.CharField(max_length=30, default="1.0.0")
+    is_core = models.BooleanField(default=False)
+    is_listed = models.BooleanField(default=True)
+    is_paid = models.BooleanField(default=False)
+    requires_subscription = models.BooleanField(default=False)
+    sort_order = models.PositiveIntegerField(default=100)
+    navigation = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("sort_order", "name")
+
+    def __str__(self):
+        return self.name
+
+
+class ModuleDependency(models.Model):
+    """A required module dependency; optional integrations are deliberately not implicit."""
+    module = models.ForeignKey(
+        ModuleDefinition, on_delete=models.CASCADE, related_name="dependency_links"
+    )
+    dependency = models.ForeignKey(
+        ModuleDefinition, on_delete=models.PROTECT, related_name="required_by"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("module", "dependency"), name="unique_module_dependency"
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(module=models.F("dependency")),
+                name="module_cannot_depend_on_itself",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.module.key} requires {self.dependency.key}"
+
+
+class SchoolModule(models.Model):
+    """Per-school installation, activation and cached commercial entitlement."""
+    ENTITLEMENT_CHOICES = [
+        ("not_required", "Not required"),
+        ("pending", "Pending verification"),
+        ("active", "Active"),
+        ("grace", "Grace period"),
+        ("expired", "Expired"),
+        ("suspended", "Suspended"),
+    ]
+
+    school = models.ForeignKey(
+        "schools.School", on_delete=models.CASCADE, related_name="module_installations"
+    )
+    module = models.ForeignKey(
+        ModuleDefinition, on_delete=models.PROTECT, related_name="school_installations"
+    )
+    is_installed = models.BooleanField(default=False)
+    is_enabled = models.BooleanField(default=False)
+    entitlement_status = models.CharField(
+        max_length=20, choices=ENTITLEMENT_CHOICES, default="not_required"
+    )
+    subscription_reference = models.CharField(max_length=120, blank=True)
+    subscription_expires_at = models.DateTimeField(null=True, blank=True)
+    grace_until = models.DateTimeField(null=True, blank=True)
+    last_verified_at = models.DateTimeField(null=True, blank=True)
+    entitlement_payload = models.JSONField(default=dict, blank=True)
+    installed_at = models.DateTimeField(null=True, blank=True)
+    enabled_at = models.DateTimeField(null=True, blank=True)
+    installed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="installed_school_modules",
+    )
+    enabled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="enabled_school_modules",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("module__sort_order", "module__name")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("school", "module"), name="unique_school_module_installation"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.school} — {self.module.name}"
+
+    @property
+    def has_valid_entitlement(self):
+        if not self.module.requires_subscription:
+            return True
+        return self.entitlement_status in {"active", "grace"}
