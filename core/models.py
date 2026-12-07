@@ -93,6 +93,11 @@ class SchoolModule(models.Model):
     )
     is_installed = models.BooleanField(default=False)
     is_enabled = models.BooleanField(default=False)
+    allowed_roles = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="School roles allowed to open this module. Empty means all active school members.",
+    )
     entitlement_status = models.CharField(
         max_length=20, choices=ENTITLEMENT_CHOICES, default="not_required"
     )
