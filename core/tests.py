@@ -1,10 +1,13 @@
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from schools.models import School
+from schools.models import School, SchoolUser
 from .models import ModuleDefinition, ModuleDependency, SchoolModule
 from .services import activate_module, deactivate_module, install_module
+from .platform_views import _school_and_membership
 
 
 class ModuleLifecycleTests(TestCase):
@@ -72,3 +75,31 @@ class ModuleLifecycleTests(TestCase):
         activate_module(school=self.school, module_key=core_module.key)
         with self.assertRaises(ValidationError):
             deactivate_module(school=self.school, module_key=core_module.key)
+
+
+class StagingWorkspaceAccessTests(TestCase):
+    def test_reserved_staging_admin_is_repaired_and_granted_school_membership(self):
+        school = School.objects.create(
+            name="Workspace Access Test", subdomain="workspace-access-test",
+            email="workspace@example.test", status="active",
+        )
+        user = get_user_model().objects.create_user(
+            username="admin", email="admin@academialink.local", password="test",
+            is_staff=True, is_superuser=False,
+        )
+        request = SimpleNamespace(user=user)
+        with patch.dict("os.environ", {
+            "ACADEMIALINK_STAGING_BOOTSTRAP_ADMIN": "1",
+            "ACADEMIALINK_TEST_ADMIN_EMAIL": "admin@academialink.local",
+        }):
+            resolved_school, membership = _school_and_membership(request)
+
+        user.refresh_from_db()
+        self.assertEqual(resolved_school, school)
+        self.assertTrue(user.is_superuser)
+        self.assertIsNotNone(membership)
+        self.assertEqual(membership.role, "admin")
+        self.assertTrue(membership.is_active)
+        self.assertTrue(SchoolUser.objects.filter(
+            user=user, school=school, role="admin", is_active=True
+        ).exists())
