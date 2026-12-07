@@ -254,5 +254,10 @@ class SupplierPayment(models.Model):
         if self.amount is not None and self.amount <= 0:
             raise ValidationError("Payment amount must be greater than zero.")
 
+    def save(self, *args, **kwargs):
+        if self.pk and SupplierPayment.objects.filter(pk=self.pk).exists():
+            raise ValidationError("Supplier payments are immutable. Reverse the payment and record a corrected one.")
+        return super().save(*args, **kwargs)
+
     def delete(self, *args, **kwargs):
         raise ValidationError("Supplier payments cannot be deleted. Reverse the payment instead.")
