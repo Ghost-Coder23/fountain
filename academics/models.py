@@ -2,13 +2,16 @@
 Academic models - Classes, Subjects, Students
 """
 from django.db import models
+from django.core.exceptions import ValidationError
+from django.db.models import Q
+from django.utils import timezone
 
 
 
 
 
 from django.contrib.auth.models import User
-from schools.models import School, SchoolUser
+from schools.models import Campus, School, SchoolUser
 from core.models import TenantManager, SyncBaseModel
 
 
@@ -77,12 +80,13 @@ class ClassSection(SyncBaseModel):
         related_name='homeroom_classes'
     )
     academic_year = models.ForeignKey(AcademicYear, on_delete=models.CASCADE, related_name='sections')
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name='class_sections')
 
     objects = TenantManager()
     all_objects = models.Manager()
 
     class Meta:
-        unique_together = ['class_level', 'section_name', 'academic_year']
+        unique_together = ['class_level', 'section_name', 'academic_year', 'campus']
         ordering = ['class_level__order', 'section_name']
 
     def __str__(self):
@@ -192,3 +196,36 @@ class TeacherSubjectAssignment(SyncBaseModel):
         if self.class_section_id and not self.school_id:
             self.school = self.class_section.school
         super().save(*args, **kwargs)
+
+class StudentCampusEnrollment(SyncBaseModel):
+    """Historical record of the campus where a student is enrolled."""
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name='student_campus_enrollments')
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='campus_enrollments')
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name='student_enrollments')
+    start_date = models.DateField(default=timezone.localdate)
+    end_date = models.DateField(null=True, blank=True)
+    is_current = models.BooleanField(default=True)
+    transfer_reason = models.TextField(blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='created_student_campus_enrollments')
+    objects = TenantManager()
+    all_objects = models.Manager()
+    class Meta:
+        ordering = ['-start_date', '-created_at']
+        constraints = [models.UniqueConstraint(fields=['student'], condition=Q(is_current=True), name='one_current_campus_per_student')]
+    def clean(self):
+        super().clean()
+        if self.student_id and self.school_id and self.student.school_id != self.school_id:
+            raise ValidationError('The student and enrollment must belong to the same school.')
+        if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
+            raise ValidationError('The campus and enrollment must belong to the same school.')
+        if self.is_current and self.end_date:
+            raise ValidationError('A current campus enrollment cannot have an end date.')
+        if not self.is_current and not self.end_date:
+            raise ValidationError('A closed campus enrollment must have an end date.')
+    def save(self, *args, **kwargs):
+        if self.student_id and not self.school_id:
+            self.school_id = self.student.school_id
+        self.full_clean()
+        super().save(*args, **kwargs)
+    def __str__(self):
+        return '{} · {}'.format(self.student, self.campus.name)
