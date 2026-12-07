@@ -8,13 +8,13 @@
 </div>
 {% if 'list' in 'class_section_list' %}
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
-<thead class="table-light"><tr><th>Class Section</th><th>Level</th><th>Room</th><th>Actions</th></tr></thead>
+<thead class="table-light"><tr><th>Class Section</th><th>Level</th><th>Campus</th><th>Academic Year</th><th>Actions</th></tr></thead>
 <tbody>
 {% for obj in class_sections %}
 <tr>
-  <td>{{ obj.name }}</td>
+  <td>{{ obj.class_level.name }} {{ obj.section_name }}</td>
   <td>{{ obj.class_level.name }}</td>
-  <td>{{ obj.room_number|default:"-" }}</td>
+  <td>{{ obj.campus.name }}</td><td>{{ obj.academic_year.name }}</td>
   <td>
     <div class="btn-group btn-group-sm">
         <a href="{% url 'academics:class_section_edit' obj.pk %}" class="btn btn-outline-primary" title="Edit">
@@ -26,7 +26,7 @@
     </div>
   </td>
 </tr>
-{% empty %}<tr><td colspan="4" class="text-center py-4 text-muted">No class sections yet.</td></tr>
+{% empty %}<tr><td colspan="5" class="text-center py-4 text-muted">No class sections yet.</td></tr>
 {% endfor %}
 </tbody>
 </table></div></div>
