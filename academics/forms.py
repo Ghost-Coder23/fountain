@@ -130,6 +130,11 @@ class StudentCampusTransferForm(forms.Form):
         self.fields["destination_class"].queryset = ClassSection.objects.filter(
             school=school, campus__is_active=True
         ).select_related("campus", "class_level", "academic_year")
+        for field in self.fields.values():
+            if isinstance(field.widget, (forms.Select, forms.DateInput)):
+                field.widget.attrs.update({"class": "form-select" if isinstance(field.widget, forms.Select) else "form-control"})
+            elif isinstance(field.widget, forms.Textarea):
+                field.widget.attrs.update({"class": "form-control"})
 
     def clean(self):
         cleaned = super().clean()
