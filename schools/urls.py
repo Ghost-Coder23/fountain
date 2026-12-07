@@ -1,5 +1,6 @@
 """Schools URL configuration"""
 from django.urls import path
+from django.views.generic.base import RedirectView
 from . import views
 from . import campus_views
 
@@ -9,7 +10,7 @@ urlpatterns = [
     path('campuses/<int:campus_id>/update/', campus_views.campus_update, name='campus_update'),
     path('campuses/<int:campus_id>/assign/', campus_views.campus_assign_user, name='campus_assign_user'),
     path('campus-assignments/<int:assignment_id>/deactivate/', campus_views.campus_assignment_deactivate, name='campus_assignment_deactivate'),
-    path('dashboard/', views.DashboardView.as_view(), name='dashboard'),
+    path('dashboard/', RedirectView.as_view(url='/workspace/', permanent=False), name='dashboard'),
     path('settings/', views.SchoolSettingsView.as_view(), name='school_settings'),
     path('users/', views.UserManagementView.as_view(), name='user_management'),
     path('users/add/', views.add_school_user, name='add_school_user'),
