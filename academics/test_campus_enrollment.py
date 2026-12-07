@@ -54,7 +54,7 @@ class StudentCampusEnrollmentTests(TestCase):
         )
         first.refresh_from_db()
         self.assertFalse(first.is_current)
-        self.assertEqual(first.end_date, date(2026, 12, 1))
+        self.assertEqual(first.end_date, timezone.localdate())
         self.assertEqual(first.transfer_reason, "Family relocation")
         self.assertEqual(second.campus, self.north)
         self.assertTrue(second.is_current)
