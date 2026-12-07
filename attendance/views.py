@@ -1,302 +1,319 @@
-"""
-Attendance views - Mark and view attendance
-FIXED:
-  - notify_absences moved outside transaction.atomic() so a notification
-    failure can no longer roll back saved attendance records.
-"""
+"""Attendance operations for AcademiaLink."""
+import logging
 from datetime import date, timedelta
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import login_required
+
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
-from .models import AttendanceSession, AttendanceRecord
-from .forms import AttendanceSessionForm
 from academics.models import ClassSection, Student
-from schools.models import SchoolUser
-from core.utils import export_to_excel, export_to_csv, get_default_school
+from audittrail.services import record_event
+from configcenter.services import get_effective_setting
+from core.utils import export_to_csv, export_to_excel, get_default_school
 from notifications.utils import log_activity
+from schools.campus_services import get_accessible_campuses
+from schools.models import SchoolUser
+from .models import AttendanceRecord, AttendanceSession
+
+logger = logging.getLogger(__name__)
+SCHOOL_WIDE_ATTENDANCE_ROLES = ["headmaster", "admin", "secretary", "senior"]
+ATTENDANCE_ROLES = SCHOOL_WIDE_ATTENDANCE_ROLES + ["teacher"]
+VALID_STATUSES = {value for value, _label in AttendanceRecord.STATUS_CHOICES}
 
 
-
-SCHOOL_WIDE_ATTENDANCE_ROLES = ['headmaster', 'admin', 'secretary', 'senior']
-ATTENDANCE_ROLES = SCHOOL_WIDE_ATTENDANCE_ROLES + ['teacher']
+def _setting(key, school, campus=None, default=False):
+    try:
+        return get_effective_setting(key=key, school=school, campus=campus)[0]
+    except Exception:
+        # Keep attendance operational on older databases before settings are seeded.
+        return default
 
 
 def get_attendance_membership(request, school):
-    school_user = SchoolUser.objects.filter(
+    membership = SchoolUser.objects.filter(
         user=request.user, school=school, is_active=True
     ).first()
-    if not school_user or school_user.role not in ATTENDANCE_ROLES:
+    if not request.user.is_superuser and (
+        not membership or membership.role not in ATTENDANCE_ROLES
+    ):
         raise PermissionDenied("You do not have permission to access attendance.")
-    return school_user
+    return membership
 
 
-def classes_for_attendance(school, school_user):
-    if school_user.role == 'teacher':
-        return ClassSection.objects.filter(
-            school=school,
-            teacher_subjects__teacher=school_user
-        ).distinct()
-    return ClassSection.objects.filter(school=school)
+def classes_for_attendance(school, school_user, user=None):
+    classes = ClassSection.objects.filter(school=school).select_related(
+        "campus", "class_level", "academic_year"
+    )
+    if school_user and school_user.role == "teacher":
+        classes = classes.filter(teacher_subjects__teacher=school_user).distinct()
+    if user is not None and not user.is_superuser and school_user:
+        campus_ids = get_accessible_campuses(user, school).values_list("id", flat=True)
+        classes = classes.filter(campus_id__in=campus_ids)
+    return classes
+
+
+def _can_correct_finalized(user, membership):
+    return bool(user.is_superuser or (membership and membership.role in {"admin", "headmaster"}))
 
 
 @login_required
 def attendance_home(request):
     school = get_default_school()
-    school_user = get_attendance_membership(request, school)
-    today = date.today()
-
-    classes = classes_for_attendance(school, school_user)
-
-    today_sessions = AttendanceSession.objects.filter(
-        school=school, date=today
-    ).select_related('class_section', 'marked_by__user')
-
+    membership = get_attendance_membership(request, school)
+    today = timezone.localdate()
+    classes = classes_for_attendance(school, membership, request.user)
+    sessions = AttendanceSession.objects.filter(
+        school=school, date=today, class_section__in=classes
+    ).select_related("class_section", "class_section__campus", "marked_by__user")
+    session_by_class = {str(item.class_section_id): item for item in sessions}
+    class_cards = []
+    marked_count = finalized_count = 0
+    for class_section in classes:
+        session = session_by_class.get(str(class_section.id))
+        summary = session.get_summary() if session else {
+            "total": 0, "present": 0, "absent": 0, "late": 0, "excused": 0, "percentage": 0
+        }
+        if session:
+            marked_count += 1
+            finalized_count += int(session.is_finalized)
+        class_cards.append({
+            "class_section": class_section, "session": session, "summary": summary,
+            "student_count": Student.objects.filter(
+                school=school, current_class=class_section, is_active=True
+            ).count(),
+        })
     recent_sessions = AttendanceSession.objects.filter(
-        school=school,
-        date__gte=today - timedelta(days=7)
-    ).select_related('class_section').order_by('-date')[:20]
-
+        school=school, class_section__in=classes, date__gte=today - timedelta(days=7)
+    ).select_related("class_section", "class_section__campus", "marked_by__user").order_by("-date", "-updated_at")[:12]
     context = {
-        'classes': classes,
-        'today_sessions': today_sessions,
-        'recent_sessions': recent_sessions,
-        'today': today,
+        "today": today, "class_cards": class_cards, "recent_sessions": recent_sessions,
+        "class_count": len(class_cards), "marked_count": marked_count,
+        "finalized_count": finalized_count, "pending_count": max(len(class_cards) - finalized_count, 0),
+        "total_students": Student.objects.filter(
+            school=school, current_class__in=classes, is_active=True
+        ).count(),
     }
-    return render(request, 'attendance/attendance_home.html', context)
+    return render(request, "attendance/attendance_home.html", context)
 
 
 @login_required
 def mark_attendance(request, class_id):
     school = get_default_school()
-    school_user = get_attendance_membership(request, school)
-    class_section = get_object_or_404(ClassSection, id=class_id, school=school)
-    allowed_classes = classes_for_attendance(school, school_user)
-    if not allowed_classes.filter(id=class_section.id).exists():
-        raise PermissionDenied("You do not have permission to mark this class.")
-
-    selected_date = request.GET.get('date', str(date.today()))
+    membership = get_attendance_membership(request, school)
+    classes = classes_for_attendance(school, membership, request.user)
+    class_section = get_object_or_404(classes, id=class_id)
+    today = timezone.localdate()
     try:
-        selected_date = date.fromisoformat(selected_date)
-    except ValueError:
-        selected_date = date.today()
+        selected_date = date.fromisoformat(request.GET.get("date", str(today)))
+    except (TypeError, ValueError):
+        selected_date = today
+    allow_backdated = bool(_setting("attendance.allow_backdated_entry", school, class_section.campus, False))
+    if selected_date < today and not allow_backdated:
+        messages.error(request, "Backdated attendance is disabled. Ask a school administrator to enable it in Settings.")
+        return redirect("attendance:home")
 
-    session, created = AttendanceSession.objects.get_or_create(
-        class_section=class_section,
-        date=selected_date,
-        defaults={'school': school, 'marked_by': school_user}
+    session, _created = AttendanceSession.objects.get_or_create(
+        class_section=class_section, date=selected_date,
+        defaults={"school": school, "marked_by": membership},
     )
+    if session.school_id != school.pk:
+        raise PermissionDenied("This register does not belong to this school.")
 
     students = Student.objects.filter(
         current_class=class_section, school=school, is_active=True
-    ).select_related('user').order_by('user__last_name', 'user__first_name')
+    ).select_related("user").order_by("user__last_name", "user__first_name")
+    existing = {record.student_id: record for record in session.records.all()}
+    locked = bool(session.is_finalized and _setting(
+        "attendance.lock_after_submission", school, class_section.campus, True
+    ))
+    can_correct = _can_correct_finalized(request.user, membership)
+    correction_mode = bool(session.is_finalized and locked and can_correct)
 
-    existing = {r.student_id: r for r in session.records.all()}
-
-    if request.method == 'POST':
-        # FIX: keep the atomic block only for DB writes.
-        # notify_absences is outside so a notification error never
-        # rolls back attendance that was already saved.
-        absent_students = []
-        with transaction.atomic():
-            for student in students:
-                status = request.POST.get(f'status_{student.id}', '')
-                notes = request.POST.get(f'notes_{student.id}', '')
-                if status:
+    if request.method == "POST":
+        if locked and not can_correct:
+            raise PermissionDenied("This attendance register is locked after submission.")
+        reason = request.POST.get("reason", "").strip()
+        if correction_mode and len(reason) < 5:
+            messages.error(request, "Please provide a reason (at least 5 characters) for correcting a submitted register.")
+        else:
+            absent_students = []
+            changes = {}
+            with transaction.atomic():
+                for student in students:
+                    status = request.POST.get(f"status_{student.id}", "").strip()
+                    notes = request.POST.get(f"notes_{student.id}", "").strip()[:200]
+                    if status not in VALID_STATUSES:
+                        messages.error(request, f"Select a valid attendance status for {student.user.get_full_name()}.")
+                        return redirect(request.get_full_path())
+                    old = existing.get(student.id)
+                    if old and (old.status != status or old.notes != notes):
+                        changes[str(student.id)] = {
+                            "student": student.user.get_full_name(),
+                            "before": {"status": old.status, "notes": old.notes},
+                            "after": {"status": status, "notes": notes},
+                        }
+                    elif not old:
+                        changes[str(student.id)] = {
+                            "student": student.user.get_full_name(),
+                            "before": None, "after": {"status": status, "notes": notes},
+                        }
                     AttendanceRecord.objects.update_or_create(
-                        session=session,
-                        student=student,
-                        defaults={'status': status, 'notes': notes}
+                        session=session, student=student,
+                        defaults={"status": status, "notes": notes},
                     )
-                    if status == 'absent':
+                    if status == "absent":
                         absent_students.append(student)
+                session.is_finalized = True
+                session.marked_by = membership
+                session.save(update_fields=["is_finalized", "marked_by", "updated_at"])
 
-            session.is_finalized = True
-            session.marked_by = school_user
-            session.save()
-
-        # FIX: notifications run after commit, failure is non-fatal
-        try:
-            from notifications.utils import notify_absences
-            notify_absences(school, session, absent_students)
-        except Exception as e:
-            # Log but don't surface to user — attendance is already saved
-            import logging
-            logging.getLogger(__name__).warning(
-                f'notify_absences failed for session {session.id}: {e}'
+            record_event(
+                school=school, campus=class_section.campus, actor=request.user,
+                action="update" if correction_mode else "create", module="attendance",
+                summary=("Corrected submitted attendance" if correction_mode else "Submitted attendance")
+                    + f" · {class_section} · {selected_date}",
+                obj=session, reason=reason, request=request, changes=changes,
             )
+            try:
+                from notifications.utils import notify_absences
+                notify_absences(school, session, absent_students)
+            except Exception:
+                logger.exception("Attendance absence notifications failed for session %s", session.pk)
+            try:
+                log_activity(school, request.user, "corrected attendance" if correction_mode else "marked attendance",
+                             "AttendanceSession", session.pk, f"{class_section} · {selected_date}")
+            except Exception:
+                logger.exception("Attendance activity logging failed for session %s", session.pk)
+            messages.success(request, f"Attendance {'corrected' if correction_mode else 'submitted'} for {class_section}.")
+            return redirect("attendance:session_detail", session_id=session.pk)
 
-        messages.success(request, f'Attendance saved for {class_section} on {selected_date}.')
-        log_activity(school, request.user, 'marked attendance', 'AttendanceSession', session.pk, f"Marked attendance for {class_section} on {selected_date}")
-        return redirect('attendance:home')
-
-    student_records = []
-    for s in students:
-        student_records.append({
-            'student': s,
-            'record': existing.get(s.id),
-        })
-
+    student_records = [{"student": student, "record": existing.get(student.pk)} for student in students]
     context = {
-        'class_section': class_section,
-        'session': session,
-        'student_records': student_records,
-        'selected_date': selected_date,
-        'is_finalized': session.is_finalized,
+        "class_section": class_section, "session": session, "student_records": student_records,
+        "selected_date": selected_date, "is_finalized": session.is_finalized,
+        "locked": locked and not can_correct, "correction_mode": correction_mode,
     }
-    return render(request, 'attendance/mark_attendance.html', context)
+    return render(request, "attendance/mark_attendance.html", context)
 
 
 @login_required
 def attendance_report(request):
     school = get_default_school()
-    school_user = get_attendance_membership(request, school)
-    class_id = request.GET.get('class')
+    membership = get_attendance_membership(request, school)
+    classes = classes_for_attendance(school, membership, request.user)
+    class_id = request.GET.get("class")
+    today = timezone.localdate()
     try:
-        month = int(request.GET.get('month', date.today().month))
-        year = int(request.GET.get('year', date.today().year))
+        month = int(request.GET.get("month", today.month))
+        year = int(request.GET.get("year", today.year))
+        if month not in range(1, 13) or year not in range(2000, 2101):
+            raise ValueError
     except (TypeError, ValueError):
-        month = date.today().month
-        year = date.today().year
-
-    classes = classes_for_attendance(school, school_user)
+        month, year = today.month, today.year
     sessions = AttendanceSession.objects.filter(
-        school=school,
-        date__month=month,
-        date__year=year,
-        class_section__in=classes,
-    ).select_related('class_section').order_by('class_section__class_level__order', 'class_section__section_name', 'date')
+        school=school, date__month=month, date__year=year, class_section__in=classes
+    ).select_related("class_section").order_by("class_section__class_level__order", "class_section__section_name", "date")
     students = Student.objects.filter(
         school=school, is_active=True, current_class__in=classes
-    ).select_related('user', 'current_class').order_by('current_class__class_level__order', 'current_class__section_name', 'user__last_name')
-    matrix = {}
+    ).select_related("user", "current_class").order_by(
+        "current_class__class_level__order", "current_class__section_name", "user__last_name"
+    )
     selected_class = None
-
     if class_id:
         selected_class = get_object_or_404(classes, id=class_id)
-        sessions = sessions.filter(class_section=selected_class).order_by('date')
-        students = students.filter(current_class=selected_class).order_by('user__last_name', 'user__first_name')
-
+        sessions = sessions.filter(class_section=selected_class).order_by("date")
+        students = students.filter(current_class=selected_class)
+    matrix = {}
     records = AttendanceRecord.objects.filter(
-        session__in=sessions,
-        student__in=students,
-    ).select_related('student', 'session')
-    for rec in records:
-        matrix.setdefault(rec.student_id, {})[rec.session_id] = rec.status
-
-    student_percentages = {}
+        session__in=sessions, student__in=students
+    ).select_related("student", "session")
+    for record in records:
+        matrix.setdefault(record.student_id, {})[record.session_id] = record.status
     sessions_list = list(sessions)
-    for student in students:
-        relevant_sessions = [
-            session for session in sessions_list
-            if selected_class or session.class_section_id == student.current_class_id
-        ]
-        statuses = [
-            matrix.get(student.id, {}).get(session.id)
-            for session in relevant_sessions
-        ]
+    students_list = list(students)
+    student_percentages = {}
+    for student in students_list:
+        relevant = [item for item in sessions_list if item.class_section_id == student.current_class_id]
+        statuses = [matrix.get(student.pk, {}).get(item.pk) for item in relevant]
         marked = [status for status in statuses if status]
-        present = [status for status in marked if status == 'present']
-        student_percentages[student.id] = round((len(present) / len(marked)) * 100, 1) if marked else None
-
-    context = {
-        'classes': classes,
-        'sessions': sessions,
-        'students': students,
-        'matrix': matrix,
-        'student_percentages': student_percentages,
-        'selected_class': selected_class.id if selected_class else None,
-        'report_scope': str(selected_class) if selected_class else 'All Classes',
-        'month': month,
-        'year': year,
-    }
-    return render(request, 'attendance/attendance_report.html', context)
+        student_percentages[student.pk] = round(
+            sum(status in {"present", "late"} for status in marked) / len(marked) * 100, 1
+        ) if marked else None
+    return render(request, "attendance/attendance_report.html", {
+        "classes": classes, "sessions": sessions_list, "students": students_list,
+        "matrix": matrix, "student_percentages": student_percentages,
+        "selected_class": selected_class.id if selected_class else None,
+        "report_scope": str(selected_class) if selected_class else "All Classes",
+        "month": month, "year": year,
+    })
 
 
 @login_required
 def session_detail(request, session_id):
     school = get_default_school()
-    get_attendance_membership(request, school)
-    session = get_object_or_404(AttendanceSession, id=session_id, school=school)
-    records = session.records.select_related('student__user').order_by('student__user__last_name')
-    context = {'session': session, 'records': records, 'summary': session.get_summary()}
-    return render(request, 'attendance/session_detail.html', context)
+    membership = get_attendance_membership(request, school)
+    classes = classes_for_attendance(school, membership, request.user)
+    session = get_object_or_404(
+        AttendanceSession.objects.select_related("class_section", "class_section__campus", "marked_by__user"),
+        id=session_id, school=school, class_section__in=classes,
+    )
+    records = session.records.select_related("student__user").order_by(
+        "student__user__last_name", "student__user__first_name"
+    )
+    return render(request, "attendance/session_detail.html", {
+        "session": session, "records": records, "summary": session.get_summary(),
+        "can_correct": _can_correct_finalized(request.user, membership),
+    })
 
 
 @login_required
-def export_attendance(request, format='excel'):
-    """Export attendance report to Excel or CSV"""
+def export_attendance(request, format="excel"):
     school = get_default_school()
-    school_user = get_attendance_membership(request, school)
-    class_id = request.GET.get('class')
+    membership = get_attendance_membership(request, school)
+    classes = classes_for_attendance(school, membership, request.user)
+    today = timezone.localdate()
     try:
-        month = int(request.GET.get('month', date.today().month))
-        year = int(request.GET.get('year', date.today().year))
+        month, year = int(request.GET.get("month", today.month)), int(request.GET.get("year", today.year))
+        if month not in range(1, 13) or year not in range(2000, 2101):
+            raise ValueError
     except (TypeError, ValueError):
-        month = date.today().month
-        year = date.today().year
-
-    classes = classes_for_attendance(school, school_user)
-    sessions = AttendanceSession.objects.filter(
-        school=school,
-        date__month=month,
-        date__year=year,
-        class_section__in=classes,
-    ).select_related('class_section').order_by('class_section__class_level__order', 'class_section__section_name', 'date')
+        month, year = today.month, today.year
+    sessions = list(AttendanceSession.objects.filter(
+        school=school, date__month=month, date__year=year, class_section__in=classes
+    ).select_related("class_section").order_by("date"))
     students = Student.objects.filter(
         current_class__in=classes, school=school, is_active=True
-    ).select_related('user', 'current_class').order_by('current_class__class_level__order', 'current_class__section_name', 'user__last_name')
-
+    ).select_related("user", "current_class").order_by(
+        "current_class__class_level__order", "current_class__section_name", "user__last_name"
+    )
+    class_id = request.GET.get("class")
     if class_id:
-        class_section = get_object_or_404(classes, id=class_id)
-        sessions = sessions.filter(class_section=class_section).order_by('date')
-        students = students.filter(current_class=class_section).order_by('user__last_name', 'user__first_name')
-        report_name = str(class_section).replace(' ', '_')
+        selected = get_object_or_404(classes, id=class_id)
+        sessions = [item for item in sessions if item.class_section_id == selected.pk]
+        students = students.filter(current_class=selected)
+        report_name = str(selected).replace(" ", "_")
     else:
-        report_name = 'all_classes'
-
+        report_name = "all_classes"
     records = AttendanceRecord.objects.filter(session__in=sessions, student__in=students)
     matrix = {}
-    for rec in records:
-        matrix.setdefault(rec.student_id, {})[rec.session_id] = rec.status
-    
-    # Prepare headers
-    headers = ['Class', 'Student', 'Admission No.']
-    for session in sessions:
-        header = session.date.strftime('%Y-%m-%d')
-        if not class_id:
-            header = f'{session.class_section} {header}'
-        headers.append(header)
-    headers.append('Attendance %')
-    
-    # Prepare data
+    for record in records:
+        matrix.setdefault(record.student_id, {})[record.session_id] = record.status
+    headers = ["Class", "Student", "Admission No."] + [
+        (f"{item.class_section} {item.date:%Y-%m-%d}" if not class_id else item.date.strftime("%Y-%m-%d"))
+        for item in sessions
+    ] + ["Attendance %"]
     data = []
     for student in students:
-        row = [
-            str(student.current_class) if student.current_class else '-',
-            student.user.get_full_name(),
-            student.admission_number
-        ]
-        for session in sessions:
-            row.append(matrix.get(student.id, {}).get(session.id, '-').upper())
-        relevant_sessions = [
-            session for session in sessions
-            if class_id or session.class_section_id == student.current_class_id
-        ]
-        statuses = [
-            matrix.get(student.id, {}).get(session.id)
-            for session in relevant_sessions
-        ]
+        relevant = [item for item in sessions if item.class_section_id == student.current_class_id]
+        statuses = [matrix.get(student.pk, {}).get(item.pk) for item in relevant]
         marked = [status for status in statuses if status]
-        present = [status for status in marked if status == 'present']
-        row.append(round((len(present) / len(marked)) * 100, 1) if marked else '-')
-        data.append(row)
-    
-    filename = f"attendance_{report_name}_{year}_{month}.xlsx" if format == 'excel' else f"attendance_{report_name}_{year}_{month}.csv"
-    
-    if format == 'excel':
-        return export_to_excel(data, headers, filename)
-    else:
-        return export_to_csv(data, headers, filename)
+        pct = round(sum(status in {"present", "late"} for status in marked) / len(marked) * 100, 1) if marked else "-"
+        data.append([
+            str(student.current_class or "-"), student.user.get_full_name(), student.admission_number,
+            *[matrix.get(student.pk, {}).get(item.pk, "-").upper() for item in sessions], pct,
+        ])
+    filename = f"attendance_{report_name}_{year}_{month}.xlsx" if format == "excel" else f"attendance_{report_name}_{year}_{month}.csv"
+    return export_to_excel(data, headers, filename) if format == "excel" else export_to_csv(data, headers, filename)
