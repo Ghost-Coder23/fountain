@@ -252,9 +252,15 @@ class ResultEntryView(TemplateView):
         term_id = self.request.GET.get('term')
 
         if class_section_id and subject_id and term_id:
-            class_section = get_object_or_404(ClassSection, id=class_section_id, school=school)
+            campuses = get_accessible_campuses(self.request.user, school)
+            class_section = get_object_or_404(
+                ClassSection, id=class_section_id, school=school, campus__in=campuses
+            )
             subject = get_object_or_404(Subject, id=subject_id, school=school)
-            term = get_object_or_404(Term, id=term_id, academic_year__school=school)
+            term = get_object_or_404(
+                Term, id=term_id, academic_year__school=school,
+                academic_year__campus=class_section.campus,
+            )
 
             students = Student.objects.filter(
                 current_class=class_section,
@@ -292,9 +298,12 @@ class ResultEntryView(TemplateView):
             # Keep 'results' for any existing template references
             context['results'] = [row['result'] for row in result_rows if row['result']]
 
-        context['classes'] = ClassSection.objects.filter(school=school)
+        campuses = get_accessible_campuses(self.request.user, school)
+        context['classes'] = ClassSection.objects.filter(school=school, campus__in=campuses)
         context['subjects'] = Subject.objects.filter(school=school)
-        context['terms'] = Term.objects.filter(academic_year__school=school)
+        context['terms'] = Term.objects.filter(
+            academic_year__school=school, academic_year__campus__in=campuses
+        )
         return context
 
     def post(self, request, *args, **kwargs):
@@ -306,9 +315,15 @@ class ResultEntryView(TemplateView):
         term_id = request.POST.get('term')
 
         # Resolve objects once upfront so get_or_create has all defaults
-        class_section = get_object_or_404(ClassSection, id=class_id, school=school) if class_id else None
+        campuses = get_accessible_campuses(request.user, school)
+        class_section = get_object_or_404(
+            ClassSection, id=class_id, school=school, campus__in=campuses
+        ) if class_id else None
         subject = get_object_or_404(Subject, id=subject_id, school=school) if subject_id else None
-        term = get_object_or_404(Term, id=term_id, academic_year__school=school) if term_id else None
+        term = get_object_or_404(
+            Term, id=term_id, academic_year__school=school,
+            academic_year__campus=class_section.campus,
+        ) if term_id and class_section else None
 
         with transaction.atomic():
             for key, value in request.POST.items():
@@ -477,8 +492,13 @@ class StudentProceedView(TemplateView):
             context['source_class'] = source_class
             context['students'] = students
 
-        context['classes'] = ClassSection.objects.filter(school=school).select_related('class_level', 'academic_year')
-        context['academic_years'] = AcademicYear.objects.filter(school=school)
+        campuses = get_accessible_campuses(self.request.user, school)
+        context['classes'] = ClassSection.objects.filter(
+            school=school, campus__in=campuses
+        ).select_related('class_level', 'academic_year', 'campus')
+        context['academic_years'] = AcademicYear.objects.filter(
+            school=school, campus__in=campuses
+        )
         return context
 
     def post(self, request, *args, **kwargs):
@@ -491,17 +511,38 @@ class StudentProceedView(TemplateView):
             messages.error(request, "Please select students and a target class.")
             return redirect('results:student_promotion')
 
-        target_class = get_object_or_404(ClassSection, id=target_class_id, school=school)
+        campuses = get_accessible_campuses(request.user, school)
+        target_class = get_object_or_404(
+            ClassSection, id=target_class_id, school=school, campus__in=campuses
+        )
 
         with transaction.atomic():
-            students = Student.objects.filter(id__in=student_ids, school=school)
+            students = Student.objects.filter(
+                id__in=student_ids, school=school
+            ).select_related('current_class')
+            moved = 0
+            skipped = 0
 
-            if action == 'proceed':
-                count = students.update(current_class=target_class)
-                messages.success(request, f"Successfully proceeded {count} students to {target_class}.")
-            elif action == 'repeat':
-                count = students.update(current_class=target_class)
-                messages.success(request, f"Successfully set {count} students to repeat in {target_class}.")
+            if action in {'proceed', 'repeat'}:
+                for student in students:
+                    current_enrollment = student.campus_enrollments.filter(is_current=True).first()
+                    current_campus_id = (
+                        current_enrollment.campus_id if current_enrollment
+                        else student.current_class.campus_id if student.current_class_id
+                        else target_class.campus_id
+                    )
+                    if current_campus_id != target_class.campus_id:
+                        skipped += 1
+                        continue
+                    student.current_class = target_class
+                    student.save(update_fields=['current_class', 'updated_at'])
+                    moved += 1
+                if action == 'proceed':
+                    messages.success(request, f"Successfully proceeded {moved} students to {target_class}.")
+                else:
+                    messages.success(request, f"Successfully set {moved} students to repeat in {target_class}.")
+                if skipped:
+                    messages.warning(request, f"{skipped} student(s) were not moved because their current campus differs. Use the campus transfer process for cross-campus moves.")
             elif action == 'withdraw':
                 count = students.update(is_active=False)
                 messages.success(request, f"Successfully withdrew {count} students from the school.")
