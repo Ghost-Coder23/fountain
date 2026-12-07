@@ -202,7 +202,7 @@ let subjectsData = [], teachersData = [], classroomsData = [];
 // Load data
 async function loadData() {
   [subjectsData, teachersData, classroomsData] = await Promise.all([
-    api('/api/subjects/'), api('/api/teachers/'), api('/api/classrooms/')
+    api('/timetable/api/subjects/'), api('/timetable/api/teachers/'), api('/timetable/api/classrooms/')
   ]);
   populateSelect('entry-subject', subjectsData, 'name', '— Select subject —');
   populateSelect('entry-teacher', teachersData, 'name', '— Select teacher —');
@@ -256,7 +256,7 @@ document.getElementById('btn-save-entry').addEventListener('click', async functi
 async function openEditEntry(id) {
   if (IS_PUBLISHED) return;
   try {
-    const entries = await api(`/api/timetables/${TIMETABLE_ID}/entries/`);
+    const entries = await api(`/timetable/api/timetables/${TIMETABLE_ID}/entries/`);
     const entry = entries.entries.find(e => e.id === id);
     if (!entry) return;
     document.getElementById('edit-entry-id').value = id;
@@ -277,7 +277,7 @@ document.getElementById('btn-update-entry').addEventListener('click', async func
   };
   setLoading(this, true);
   try {
-    await api(`/api/entries/${id}/update/`, { method: 'PUT', body: JSON.stringify(body) });
+    await api(`/timetable/api/entries/${id}/update/`, { method: 'PUT', body: JSON.stringify(body) });
     toast('Entry updated', 'success'); closeModal('modal-edit-entry'); location.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
@@ -288,7 +288,7 @@ document.getElementById('btn-delete-entry').addEventListener('click', async func
   const id = document.getElementById('edit-entry-id').value;
   setLoading(this, true);
   try {
-    await api(`/api/entries/${id}/delete/`, { method: 'DELETE' });
+    await api(`/timetable/api/entries/${id}/delete/`, { method: 'DELETE' });
     toast('Entry deleted', 'success'); closeModal('modal-edit-entry'); location.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
@@ -299,7 +299,7 @@ async function generateTimetable() {
   const btn = document.querySelector('[onclick="generateTimetable()"]');
   setLoading(btn, true);
   try {
-    const result = await api(`/api/timetables/${TIMETABLE_ID}/generate/`, { method: 'POST' });
+    const result = await api(`/timetable/api/timetables/${TIMETABLE_ID}/generate/`, { method: 'POST' });
     toast(result.message || 'Generated!', result.success ? 'success' : 'warning');
     setTimeout(() => location.reload(), 1000);
   } catch(e) { toast(e.message, 'error'); setLoading(btn, false); }
@@ -307,14 +307,14 @@ async function generateTimetable() {
 
 async function publishTimetable() {
   try {
-    await api(`/api/timetables/${TIMETABLE_ID}/publish/`, { method: 'POST' });
+    await api(`/timetable/api/timetables/${TIMETABLE_ID}/publish/`, { method: 'POST' });
     toast('Timetable published!', 'success'); location.reload();
   } catch(e) { toast(e.message, 'error'); }
 }
 
 async function unpublishTimetable() {
   try {
-    await api(`/api/timetables/${TIMETABLE_ID}/unpublish/`, { method: 'POST' });
+    await api(`/timetable/api/timetables/${TIMETABLE_ID}/unpublish/`, { method: 'POST' });
     toast('Timetable unpublished', 'success'); location.reload();
   } catch(e) { toast(e.message, 'error'); }
 }
@@ -326,7 +326,7 @@ async function checkConflicts() {
   body.innerHTML = '<div class="spinner" style="margin:auto"></div>';
   panel.style.display = 'block';
   try {
-    const data = await api(`/api/timetables/${TIMETABLE_ID}/conflicts/`);
+    const data = await api(`/timetable/api/timetables/${TIMETABLE_ID}/conflicts/`);
     if (data.conflicts.length === 0) {
       body.innerHTML = '<div style="color:var(--success);text-align:center;padding:12px">✓ No conflicts detected!</div>';
     } else {
