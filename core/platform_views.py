@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, NoReverseMatch
 from django.views.decorators.http import require_POST
+from django.views.decorators.csrf import ensure_csrf_cookie
 
 from schools.models import School, SchoolUser
 from core.utils import get_default_school
@@ -103,6 +104,7 @@ def _can_manage_modules(request, membership):
 
 
 @login_required
+@ensure_csrf_cookie
 def workspace_dashboard(request):
     """Hybrid AcademiaLink landing dashboard with application shortcuts."""
     school, membership = _school_and_membership(request)
@@ -151,6 +153,7 @@ def workspace_dashboard(request):
 
 
 @login_required
+@ensure_csrf_cookie
 def apps_catalogue(request):
     """Show the school module catalogue and each module's lifecycle state."""
     school, membership = _school_and_membership(request)
