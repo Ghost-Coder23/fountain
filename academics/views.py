@@ -68,7 +68,7 @@ class AcademicYearListView(SchoolRoleMixin, ListView):
     model = AcademicYear
     template_name = 'academics/academic_year_list.html'
     context_object_name = 'academic_years'
-    required_roles = ['headmaster']
+    required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
         campuses, _selected = _request_campus_scope(self.request)
@@ -86,7 +86,7 @@ class AcademicYearCreateView(SchoolRoleMixin, CreateView):
     form_class = AcademicYearForm
     template_name = 'academics/academic_year_form.html'
     success_url = reverse_lazy('academics:academic_year_list')
-    required_roles = ['headmaster']
+    required_roles = ['headmaster', 'admin']
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -110,7 +110,7 @@ class AcademicYearUpdateView(SchoolRoleMixin, UpdateView):
     form_class = AcademicYearForm
     template_name = 'academics/academic_year_form.html'
     success_url = reverse_lazy('academics:academic_year_list')
-    required_roles = ['headmaster']
+    required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
         campuses = get_accessible_campuses(self.request.user, get_default_school())
@@ -136,7 +136,7 @@ class AcademicYearDeleteView(SchoolRoleMixin, DeleteView):
     model = AcademicYear
     template_name = 'academics/academic_year_confirm_delete.html'
     success_url = reverse_lazy('academics:academic_year_list')
-    required_roles = ['headmaster']
+    required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
         campuses = get_accessible_campuses(self.request.user, get_default_school())
