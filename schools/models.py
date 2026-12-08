@@ -70,6 +70,13 @@ class School(models.Model):
         validators=[MinValueValidator(0), MaxValueValidator(100)]
     )
 
+    # A school may offer primary education, secondary education, or both.
+    education_types = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Select primary, secondary, or both education types offered by this school.",
+    )
+
     class Meta:
         ordering = ['-created_at']
 
