@@ -1,9 +1,12 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from unittest.mock import patch
+import base64
+import json
 from django.urls import reverse
 
 from schools.models import School, SchoolUser
-from .models import ModuleDefinition
+from .models import ExtensionSubmission, ModuleDefinition
 from .manifests import validate_module_manifest
 
 
@@ -76,3 +79,157 @@ class DeveloperStudioAccessTests(TestCase):
         self.client.login(username="studio-teacher", password="studio-password")
         response = self.client.get(reverse("core:developer_studio"))
         self.assertEqual(response.status_code, 403)
+
+
+
+class GitHubRepositoryInspectionTests(TestCase):
+    def test_only_canonical_public_github_repository_urls_are_accepted(self):
+        from .github_extensions import GitHubInspectionError, parse_public_repository_url
+
+        self.assertEqual(
+            parse_public_repository_url("https://github.com/acme/library-tools.git"),
+            ("acme", "library-tools"),
+        )
+        for url in (
+            "http://github.com/acme/library-tools",
+            "https://evil.example/acme/library-tools",
+            "https://github.com/acme/library-tools/tree/main",
+            "https://user:pass@github.com/acme/library-tools",
+        ):
+            with self.subTest(url=url), self.assertRaises(GitHubInspectionError):
+                parse_public_repository_url(url)
+
+    @patch("core.github_extensions._github_get")
+    def test_repository_inspection_reads_manifest_and_commit_ci(self, github_get):
+        from .github_extensions import inspect_public_repository
+
+        manifest = {
+            "schema_version": "1.0",
+            "key": "library-tools",
+            "name": "Library Tools",
+            "version": "1.0.0",
+            "description": "Library extension.",
+            "category": "operations",
+            "package": "library_tools",
+        }
+        encoded = base64.b64encode(json.dumps(manifest).encode()).decode()
+        github_get.side_effect = [
+            {"private": False, "archived": False, "default_branch": "main"},
+            {"sha": "a" * 40},
+            {"type": "file", "encoding": "base64", "content": encoded},
+            {"workflow_runs": [{
+                "head_sha": "a" * 40,
+                "status": "completed",
+                "conclusion": "success",
+            }]},
+        ]
+        result = inspect_public_repository("https://github.com/acme/library-tools")
+        self.assertEqual(result["commit_sha"], "a" * 40)
+        self.assertEqual(result["manifest"]["key"], "library-tools")
+        self.assertEqual(result["ci_status"], "completed")
+        self.assertEqual(result["ci_conclusion"], "success")
+        self.assertEqual(github_get.call_count, 4)
+
+
+class ExtensionSubmissionWorkflowTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Extension Review School",
+            subdomain="extension-review-school",
+            email="extension-review@example.test",
+            status="active",
+        )
+        self.admin = get_user_model().objects.create_user(
+            username="extension-admin", password="extension-password"
+        )
+        SchoolUser.objects.create(
+            user=self.admin, school=self.school, role="admin", is_active=True
+        )
+        self.manifest = {
+            "schema_version": "1.0",
+            "key": "library-tools",
+            "name": "Library Tools",
+            "version": "1.0.0",
+            "description": "Library extension.",
+            "category": "operations",
+            "package": "library_tools",
+            "dependencies": [],
+        }
+
+    @patch("core.github_extensions.inspect_public_repository")
+    def test_school_admin_can_connect_repository_as_draft(self, inspect):
+        inspect.return_value = {
+            "owner": "acme",
+            "repository": "library-tools",
+            "repository_url": "https://github.com/acme/library-tools",
+            "branch": "main",
+            "commit_sha": "a" * 40,
+            "manifest": self.manifest,
+            "ci_status": "completed",
+            "ci_conclusion": "success",
+        }
+        self.client.login(username="extension-admin", password="extension-password")
+        response = self.client.post(
+            reverse("core:developer_studio"),
+            {"action": "connect_repository", "repository_url": "https://github.com/acme/library-tools"},
+        )
+        self.assertEqual(response.status_code, 302)
+        submission = ExtensionSubmission.objects.get(school=self.school)
+        self.assertEqual(submission.status, "draft")
+        self.assertTrue(submission.validation_results["ok"])
+
+    def test_school_admin_cannot_approve_platform_submissions(self):
+        submission = ExtensionSubmission.objects.create(
+            school=self.school,
+            repository_url="https://github.com/acme/library-tools",
+            repository_owner="acme",
+            repository_name="library-tools",
+            branch="main",
+            commit_sha="a" * 40,
+            manifest=self.manifest,
+            validation_results={"ok": True, "errors": [], "warnings": []},
+            ci_status="completed",
+            ci_conclusion="success",
+            status="submitted",
+        )
+        self.client.login(username="extension-admin", password="extension-password")
+        response = self.client.post(
+            reverse("core:developer_studio"),
+            {"action": "approve_extension", "submission_id": submission.pk},
+        )
+        self.assertEqual(response.status_code, 403)
+        submission.refresh_from_db()
+        self.assertEqual(submission.status, "submitted")
+
+    def test_platform_approval_requires_successful_ci_for_inspected_commit(self):
+        submission = ExtensionSubmission.objects.create(
+            school=self.school,
+            repository_url="https://github.com/acme/library-tools",
+            repository_owner="acme",
+            repository_name="library-tools",
+            branch="main",
+            commit_sha="a" * 40,
+            manifest=self.manifest,
+            validation_results={"ok": True, "errors": [], "warnings": []},
+            ci_status="stale",
+            ci_conclusion="",
+            status="submitted",
+        )
+        reviewer = get_user_model().objects.create_superuser(
+            username="platform-reviewer",
+            email="reviewer@example.test",
+            password="review-password",
+        )
+        self.client.force_login(reviewer)
+        url = reverse("core:developer_studio")
+        self.client.post(url, {"action": "approve_extension", "submission_id": submission.pk})
+        submission.refresh_from_db()
+        self.assertEqual(submission.status, "submitted")
+
+        submission.ci_status = "completed"
+        submission.ci_conclusion = "success"
+        submission.save()
+        self.client.post(url, {"action": "approve_extension", "submission_id": submission.pk})
+        submission.refresh_from_db()
+        self.assertEqual(submission.status, "approved")
+        self.assertEqual(submission.reviewed_by, reviewer)
