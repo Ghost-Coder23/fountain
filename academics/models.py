@@ -19,6 +19,11 @@ class AcademicYear(SyncBaseModel):
     """Academic year for a school"""
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name='academic_years')
     campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name='academic_years')
+    EDUCATION_STAGE_CHOICES = [
+        ("early_years", "Early Years"), ("primary", "Primary"),
+        ("secondary", "Secondary"), ("other", "Other"),
+    ]
+    education_stage = models.CharField(max_length=20, choices=EDUCATION_STAGE_CHOICES, default="other")
     name = models.CharField(max_length=50)  # e.g., "2024-2025"
     start_date = models.DateField()
     end_date = models.DateField()
@@ -31,8 +36,8 @@ class AcademicYear(SyncBaseModel):
         ordering = ['-start_date']
         constraints = [
             models.UniqueConstraint(
-                fields=['campus'], condition=Q(is_current=True),
-                name='one_current_academic_year_per_campus',
+                fields=['campus', 'education_stage'], condition=Q(is_current=True),
+                name='one_current_academic_year_per_campus_stage',
             ),
         ]
 
@@ -44,7 +49,7 @@ class AcademicYear(SyncBaseModel):
             raise ValidationError("The academic year end date must be after its start date.")
         if self.campus_id and self.name:
             duplicates = AcademicYear.objects.filter(
-                campus_id=self.campus_id, name__iexact=self.name
+                campus_id=self.campus_id, education_stage=self.education_stage, name__iexact=self.name
             )
             if self.pk:
                 duplicates = duplicates.exclude(pk=self.pk)
@@ -130,6 +135,11 @@ class ClassSection(SyncBaseModel):
             raise ValidationError("The class level must belong to this school.")
         if self.academic_year_id and self.school_id and self.academic_year.school_id != self.school_id:
             raise ValidationError("The academic year must belong to this school.")
+        if self.class_level_id and self.academic_year_id:
+            level_stage = self.class_level.education_stage
+            year_stage = self.academic_year.education_stage
+            if level_stage != "other" and year_stage != "other" and level_stage != year_stage:
+                raise ValidationError("The class level and academic year must use the same education stage.")
         if self.academic_year_id and self.campus_id and self.academic_year.campus_id != self.campus_id:
             raise ValidationError("The academic year must belong to the selected campus.")
         if self.class_teacher_id and self.school_id and self.class_teacher.school_id != self.school_id:
