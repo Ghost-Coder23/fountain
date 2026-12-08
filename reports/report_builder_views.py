@@ -1,0 +1,248 @@
+import io
+from datetime import date
+
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.dateparse import parse_date
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from academics.models import Student
+from attendance.models import AttendanceRecord
+from core.utils import get_default_school
+from fees.models import FeeInvoice
+from schools.models import SchoolUser
+from .models import ReportDefinition
+
+
+REPORTS = {
+    'students': {
+        'label': 'Student Register',
+        'fields': {
+            'admission_number': ('Admission No.', lambda x: x.admission_number),
+            'student_name': ('Student Name', lambda x: x.user.get_full_name()),
+            'class': ('Class', lambda x: str(x.current_class or '')),
+            'gender': ('Gender', lambda x: x.get_gender_display()),
+            'phone': ('Student Phone', lambda x: x.phone),
+            'parent_name': ('Parent/Guardian', lambda x: x.parent_name),
+            'parent_phone': ('Parent Phone', lambda x: x.parent_phone),
+            'date_joined': ('Date Joined', lambda x: x.date_joined),
+            'status': ('Status', lambda x: 'Active' if x.is_active else 'Inactive'),
+        },
+    },
+    'attendance': {
+        'label': 'Attendance Register',
+        'fields': {
+            'date': ('Date', lambda x: x.session.date),
+            'admission_number': ('Admission No.', lambda x: x.student.admission_number),
+            'student_name': ('Student Name', lambda x: x.student.user.get_full_name()),
+            'class': ('Class', lambda x: str(x.session.class_section)),
+            'status': ('Attendance', lambda x: x.get_status_display()),
+            'notes': ('Notes', lambda x: x.notes),
+            'marked_by': ('Marked By', lambda x: x.session.marked_by.user.get_full_name() if x.session.marked_by else ''),
+        },
+    },
+    'fee_invoices': {
+        'label': 'Fee Invoice Register',
+        'fields': {
+            'invoice_number': ('Invoice No.', lambda x: x.invoice_number),
+            'student_name': ('Student Name', lambda x: x.student.user.get_full_name()),
+            'admission_number': ('Admission No.', lambda x: x.student.admission_number),
+            'issued_date': ('Issued Date', lambda x: x.issued_date),
+            'due_date': ('Due Date', lambda x: x.due_date),
+            'amount': ('Amount', lambda x: x.amount),
+            'amount_paid': ('Paid', lambda x: x.amount_paid),
+            'balance': ('Balance', lambda x: x.balance),
+            'currency': ('Currency', lambda x: x.currency),
+            'status': ('Status', lambda x: x.get_status_display()),
+        },
+    },
+}
+
+
+def _school_for_user(request):
+    school = get_default_school()
+    if not request.user.is_superuser and not SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).exists():
+        raise PermissionDenied("You do not have access to this school's reports.")
+    return school
+
+
+def _queryset(report_type, school, filters):
+    date_from = parse_date(filters.get('date_from', '') or '')
+    date_to = parse_date(filters.get('date_to', '') or '')
+    if report_type == 'students':
+        qs = Student.objects.filter(school=school).select_related('user', 'current_class')
+        if date_from:
+            qs = qs.filter(date_joined__gte=date_from)
+        if date_to:
+            qs = qs.filter(date_joined__lte=date_to)
+        return qs.order_by('admission_number')
+    if report_type == 'attendance':
+        qs = AttendanceRecord.objects.filter(session__school=school).select_related(
+            'student__user', 'session__class_section', 'session__marked_by__user'
+        )
+        if date_from:
+            qs = qs.filter(session__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(session__date__lte=date_to)
+        return qs.order_by('session__date', 'student__user__last_name')
+    if report_type == 'fee_invoices':
+        qs = FeeInvoice.objects.filter(school=school, is_void=False).select_related(
+            'student__user'
+        )
+        if date_from:
+            qs = qs.filter(issued_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(issued_date__lte=date_to)
+        return qs.order_by('-issued_date', 'invoice_number')
+    raise PermissionDenied("Unsupported report type.")
+
+
+def _rows(definition, school):
+    spec = REPORTS.get(definition.report_type)
+    if not spec:
+        raise PermissionDenied("Unsupported report type.")
+    selected = [key for key in definition.columns if key in spec['fields']]
+    if not selected:
+        selected = list(spec['fields'])
+    labels = [spec['fields'][key][0] for key in selected]
+    rows = []
+    for obj in _queryset(definition.report_type, school, definition.filters)[:10000]:
+        rows.append([spec['fields'][key][1](obj) for key in selected])
+    return labels, rows
+
+
+@login_required
+def report_builder(request):
+    school = _school_for_user(request)
+    saved = ReportDefinition.objects.filter(school=school).order_by('name')
+    selected_definition = None
+    if request.method == 'POST':
+        report_type = request.POST.get('report_type', 'students')
+        spec = REPORTS.get(report_type)
+        if not spec:
+            raise PermissionDenied("Unsupported report type.")
+        columns = [key for key in request.POST.getlist('columns') if key in spec['fields']]
+        if not columns:
+            columns = list(spec['fields'])
+        name = (request.POST.get('name') or '').strip()
+        filters = {
+            'date_from': request.POST.get('date_from', ''),
+            'date_to': request.POST.get('date_to', ''),
+        }
+        if request.POST.get('save_report') == '1':
+            if not name:
+                name = f"{spec['label']} {date.today().isoformat()}"
+            selected_definition, created = ReportDefinition.objects.update_or_create(
+                school=school, name=name,
+                defaults={
+                    'report_type': report_type, 'columns': columns,
+                    'filters': filters, 'created_by': request.user,
+                },
+            )
+            return redirect('reports:builder',)
+        selected_definition = ReportDefinition(
+            school=school, name=name or spec['label'],
+            report_type=report_type, columns=columns, filters=filters,
+        )
+    else:
+        report_id = request.GET.get('report')
+        if report_id:
+            selected_definition = get_object_or_404(ReportDefinition, pk=report_id, school=school)
+        elif saved.exists():
+            selected_definition = saved.first()
+        else:
+            selected_definition = ReportDefinition(
+                school=school, name='Student Register', report_type='students',
+                columns=list(REPORTS['students']['fields']), filters={},
+            )
+
+    if not selected_definition:
+        selected_definition = ReportDefinition(
+            school=school, name='Student Register', report_type='students',
+            columns=list(REPORTS['students']['fields']), filters={},
+        )
+    labels, rows = _rows(selected_definition, school)
+    spec = REPORTS[selected_definition.report_type]
+    field_choices = [
+        {'key': key, 'label': value[0], 'checked': key in selected_definition.columns}
+        for key, value in spec['fields'].items()
+    ]
+    return render(request, 'reports/builder.html', {
+        'saved_reports': saved, 'definition': selected_definition,
+        'report_types': [{'key': key, 'label': value['label']} for key, value in REPORTS.items()],
+        'field_choices': field_choices, 'headers': labels, 'rows': rows[:100],
+        'total_rows': len(rows), 'filters': selected_definition.filters,
+    })
+
+
+def _get_saved_report(request, pk):
+    school = _school_for_user(request)
+    definition = get_object_or_404(ReportDefinition, pk=pk, school=school)
+    headers, rows = _rows(definition, school)
+    return school, definition, headers, rows
+
+
+@login_required
+def report_builder_excel(request, pk):
+    school, definition, headers, rows = _get_saved_report(request, pk)
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = definition.name[:31]
+    sheet.append([school.name])
+    sheet.append([definition.name])
+    sheet.append(headers)
+    color = (school.theme_color or '#2563EB').lstrip('#')
+    for cell in sheet[3]:
+        cell.font = Font(bold=True, color='FFFFFF')
+        cell.fill = PatternFill('solid', fgColor=color)
+        cell.alignment = Alignment(horizontal='center')
+    for row in rows:
+        sheet.append([str(value) if value is not None else '' for value in row])
+    for column in sheet.columns:
+        letter = get_column_letter(column[0].column)
+        width = min(max(max(len(str(cell.value or '')) for cell in column) + 2, 12), 42)
+        sheet.column_dimensions[letter].width = width
+    sheet.freeze_panes = 'A4'
+    sheet.auto_filter.ref = f'A3:{get_column_letter(len(headers))}{sheet.max_row}'
+    output = io.BytesIO()
+    workbook.save(output)
+    output.seek(0)
+    response = HttpResponse(output.read(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    response['Content-Disposition'] = f'attachment; filename="{definition.name.replace(" ", "_")}.xlsx"'
+    return response
+
+
+@login_required
+def report_builder_pdf(request, pk):
+    school, definition, headers, rows = _get_saved_report(request, pk)
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=landscape(A4), rightMargin=24, leftMargin=24, topMargin=28, bottomMargin=28)
+    styles = getSampleStyleSheet()
+    story = [Paragraph(school.name, styles['Title']), Paragraph(definition.name, styles['Heading2']), Spacer(1, 12)]
+    table_data = [[Paragraph(str(value), styles['BodyText']) for value in headers]]
+    table_data.extend([[Paragraph(str(value if value is not None else ''), styles['BodyText']) for value in row] for row in rows])
+    table = Table(table_data, repeatRows=1)
+    table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor(school.theme_color or '#2563EB')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('GRID', (0, 0), (-1, -1), 0.25, colors.HexColor('#D1D5DB')),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('FONTSIZE', (0, 0), (-1, -1), 7),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F8FAFC')]),
+    ]))
+    story.append(table)
+    doc.build(story)
+    buffer.seek(0)
+    response = HttpResponse(buffer.read(), content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="{definition.name.replace(" ", "_")}.pdf"'
+    return response
