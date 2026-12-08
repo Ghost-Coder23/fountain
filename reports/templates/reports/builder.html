@@ -7,7 +7,7 @@
 .report-builder .field-option{display:flex;gap:9px;align-items:center;padding:9px 11px;border:1px solid #e5e7eb;border-radius:9px;margin-bottom:8px}
 .report-builder .preview-wrap{overflow:auto;max-height:560px}
 .report-builder table{min-width:760px}
-@media print{.no-print,.sidebar,.topbar,nav{display:none!important}.report-builder .report-panel{border:0;padding:0}.report-builder .preview-wrap{max-height:none;overflow:visible}}
+@page{size:{{ definition.page_size|default:'A4' }} {{ definition.orientation|default:'landscape' }};margin:12mm}@media print{.no-print,.sidebar,.topbar,nav{display:none!important}.report-builder .report-panel{border:0;padding:0}.report-builder .preview-wrap{max-height:none;overflow:visible}}
 </style>
 <div class="report-builder">
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 no-print">
@@ -32,6 +32,9 @@
     <div class="col-md-6"><label class="form-label fw-semibold">Report name</label><input class="form-control" name="name" value="{{ definition.name }}" placeholder="e.g. Term 1 attendance"></div>
     <div class="col-md-6"><label class="form-label fw-semibold">From date</label><input type="date" class="form-control" name="date_from" value="{{ filters.date_from|default:'' }}"></div>
     <div class="col-md-6"><label class="form-label fw-semibold">To date</label><input type="date" class="form-control" name="date_to" value="{{ filters.date_to|default:'' }}"></div>
+    <div class="col-md-4"><label class="form-label fw-semibold">Paper size</label><select class="form-select" name="page_size"><option value="A4" {% if definition.page_size == 'A4' %}selected{% endif %}>A4</option><option value="LETTER" {% if definition.page_size == 'LETTER' %}selected{% endif %}>Letter</option><option value="LEGAL" {% if definition.page_size == 'LEGAL' %}selected{% endif %}>Legal</option></select></div>
+    <div class="col-md-4"><label class="form-label fw-semibold">Orientation</label><select class="form-select" name="orientation"><option value="portrait" {% if definition.orientation == 'portrait' %}selected{% endif %}>Portrait</option><option value="landscape" {% if definition.orientation == 'landscape' %}selected{% endif %}>Landscape</option></select></div>
+    <div class="col-md-4"><label class="form-label fw-semibold">Accent colour</label><input type="color" class="form-control form-control-color w-100" name="accent_color" value="{{ definition.accent_color|default:'#2563EB' }}"></div>
    </div>
    <hr class="my-4">
    <div class="d-flex justify-content-between align-items-center mb-3"><div><h6 class="fw-bold mb-1">Choose columns</h6><p class="small text-muted mb-0">Select exactly what should appear in this report.</p></div><button type="button" class="btn btn-sm btn-light" onclick="document.querySelectorAll('.report-column').forEach(x=>x.checked=true)">Select all</button></div>
