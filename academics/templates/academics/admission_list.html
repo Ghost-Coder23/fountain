@@ -1,0 +1,35 @@
+{% extends 'base_academialink.html' %}
+{% block title %}Admissions | AcademiaLink{% endblock %}
+{% block page_title %}Admissions{% endblock %}
+{% block extra_css %}
+<style>
+.adm-wrap{display:grid;gap:14px}.adm-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.adm-head h2{margin:3px 0;font-size:1.35rem;font-weight:800;letter-spacing:-.04em;color:#172b4d}.adm-head p{margin:0;color:#718096;font-size:.82rem}.adm-kicker{font-size:.65rem;font-weight:850;letter-spacing:.14em;color:#3978c5}.adm-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.adm-stat{background:#fff;border:1px solid #e7ebf1;border-radius:12px;padding:13px 15px}.adm-stat span{font-size:.7rem;color:#718096;font-weight:650}.adm-stat strong{display:block;margin-top:5px;font-size:1.35rem;color:#172b4d}.adm-filters{display:flex;gap:8px;flex-wrap:wrap;padding:11px;background:#fff;border:1px solid #e7ebf1;border-radius:12px}.adm-filters input{flex:1 1 240px;min-width:180px}.adm-filters select{width:auto;min-width:150px}.adm-table{overflow:hidden}.adm-table .table{min-width:760px}.adm-table code{font-size:.72rem;color:#385f90}.adm-status{display:inline-flex;padding:4px 8px;border-radius:999px;font-size:.67rem;font-weight:750;background:#f0f3f8;color:#52647b}.adm-status.submitted{background:#edf4ff;color:#356aa6}.adm-status.under_review{background:#fff5e7;color:#a76b19}.adm-status.accepted{background:#e9f8f1;color:#17805c}.adm-status.rejected{background:#fff0f0;color:#b34d4d}.adm-status.enrolled{background:#eeebff;color:#5b49b4}@media(max-width:700px){.adm-head{align-items:flex-start;flex-direction:column}.adm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+{% endblock %}
+{% block content %}
+<div class="adm-wrap" data-al-reveal>
+  <div class="adm-head"><div><div class="adm-kicker">PEOPLE · ENROLMENT PIPELINE</div><h2>Admissions</h2><p>Receive applications, review candidates and enrol accepted applicants.</p></div><a href="{% url 'academics:admission_add' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>New application</a></div>
+  <div class="adm-stats">
+    <div class="adm-stat"><span>Submitted</span><strong>{{ submitted_count }}</strong></div>
+    <div class="adm-stat"><span>Under review</span><strong>{{ review_count }}</strong></div>
+    <div class="adm-stat"><span>Accepted</span><strong>{{ accepted_count }}</strong></div>
+    <div class="adm-stat"><span>Enrolled</span><strong>{{ enrolled_count }}</strong></div>
+  </div>
+  <form method="get" class="adm-filters">
+    <input class="form-control form-control-sm" type="search" name="search" value="{{ search_term }}" placeholder="Search applicant, application number or guardian…">
+    <select class="form-select form-select-sm" name="status"><option value="">All statuses</option>{% for value,label in view.model.STATUS_CHOICES %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <button class="btn btn-outline-secondary btn-sm" type="submit">Filter</button><a class="btn btn-light btn-sm" href="{% url 'academics:admission_list' %}">Reset</a>
+  </form>
+  <div class="card adm-table">
+    <div class="table-responsive"><table class="table table-hover mb-0">
+      <thead><tr><th>Application</th><th>Applicant</th><th>Campus / Year</th><th>Requested level</th><th>Guardian</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for item in applications %}
+        <tr><td><code>{{ item.application_number }}</code><div class="small text-muted">{{ item.application_date }}</div></td><td><strong>{{ item.first_name }} {{ item.last_name }}</strong><div class="small text-muted">{{ item.email|default:"No email" }}</div></td><td>{{ item.campus.name }}<div class="small text-muted">{{ item.academic_year.name }}</div></td><td>{{ item.class_level|default:"To be assessed" }}</td><td>{{ item.guardian_name }}<div class="small text-muted">{{ item.guardian_phone }}</div></td><td><span class="adm-status {{ item.status }}">{{ item.get_status_display }}</span></td><td><a href="{% url 'academics:admission_detail' item.pk %}" class="btn btn-sm btn-outline-primary">Open</a></td></tr>
+      {% empty %}<tr><td colspan="7" class="text-center py-5 text-muted"><i class="bi bi-inbox fs-3 d-block mb-2"></i>No admission applications yet. Start by creating the first application.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+    {% if is_paginated %}<div class="card-footer d-flex justify-content-between align-items-center"><span class="small text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span><div class="d-flex gap-2">{% if page_obj.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?search={{ search_term|urlencode }}&status={{ selected_status|urlencode }}&page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}{% if page_obj.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?search={{ search_term|urlencode }}&status={{ selected_status|urlencode }}&page={{ page_obj.next_page_number }}">Next</a>{% endif %}</div></div>{% endif %}
+  </div>
+</div>
+{% endblock %}
