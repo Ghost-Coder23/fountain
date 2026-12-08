@@ -57,6 +57,12 @@ def basic_transactions(request):
     entries = JournalEntry.objects.filter(
         school=school, currency=currency, status__in=("posted", "reversed")
     ).select_related("journal", "campus").prefetch_related("lines__account")
+    if membership and membership.role not in {"admin", "headmaster", "central_bursar"}:
+        assigned_campuses = CampusUserAssignment.objects.filter(
+            school_user=membership, is_active=True, role="bursar"
+        ).values_list("campus_id", flat=True)
+        if assigned_campuses:
+            entries = entries.filter(Q(campus_id__in=assigned_campuses) | Q(campus__isnull=True))
 
     kind = request.GET.get("kind", "all")
     if kind == "money_in":
