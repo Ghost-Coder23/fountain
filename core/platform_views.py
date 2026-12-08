@@ -19,7 +19,7 @@ from configcenter.services import get_effective_setting
 from django.db import transaction
 
 from .services import (
-    activate_module, deactivate_module, ensure_core_modules, install_module,
+    activate_module, deactivate_module, ensure_core_modules, install_module, uninstall_module,
 )
 
 
@@ -382,3 +382,29 @@ def save_app_order(request):
                 defaults={"sort_order": index * 10},
             )
     return JsonResponse({"ok": True, "saved": len(keys)})
+
+
+
+@login_required
+@require_POST
+def uninstall_school_module(request, module_key):
+    school, membership = _school_and_membership(request)
+    if not _can_manage_modules(request, membership):
+        raise PermissionDenied("Only authorised school administrators can uninstall applications.")
+
+    module = get_object_or_404(ModuleDefinition, key=module_key, is_listed=True)
+    try:
+        installation = uninstall_module(school=school, module_key=module.key)
+        record_event(
+            school=school, actor=request.user, action="uninstall",
+            module=module.key,
+            summary=f"Uninstalled {module.name}; school data retained",
+            obj=installation, request=request,
+        )
+        messages.success(
+            request,
+            f"{module.name} has been removed from the installed apps list. Existing records have been retained.",
+        )
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+    return redirect("core:apps")
