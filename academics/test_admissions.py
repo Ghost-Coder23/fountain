@@ -13,13 +13,13 @@ from schools.models import Campus, School, SchoolUser
 class AdmissionsWorkflowTests(TestCase):
     def setUp(self):
         User = get_user_model()
-        self.school = School.objects.create(
-            name="Admissions Test School", subdomain="admissions-test",
-            email="admissions@example.test", status="active",
-        )
         self.other_school = School.objects.create(
             name="Other Admissions School", subdomain="other-admissions",
             email="other-admissions@example.test", status="active",
+        )
+        self.school = School.objects.create(
+            name="Admissions Test School", subdomain="admissions-test",
+            email="admissions@example.test", status="active",
         )
         self.campus = Campus.objects.get(school=self.school, code="MAIN")
         self.other_campus = Campus.objects.get(school=self.other_school, code="MAIN")
