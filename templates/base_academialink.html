@@ -136,6 +136,24 @@
     @media(max-width:560px){.al-topbar{height:58px;padding:0 13px}.al-page{padding:15px}.al-page .card-body{padding:14px}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
+
+    /* AcademiaLink interaction language: quiet motion, clear feedback, never distracting. */
+    .al-page-ready .al-page{animation:al-page-enter .28s cubic-bezier(.2,.7,.2,1) both}
+    @keyframes al-page-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+    [data-al-reveal]{opacity:0;transform:translateY(10px);transition:opacity .42s ease,transform .42s cubic-bezier(.2,.7,.2,1)}
+    [data-al-reveal].al-visible{opacity:1;transform:translateY(0)}
+    .al-page a,.al-page button,.al-page summary{ -webkit-tap-highlight-color:transparent }
+    .al-page .btn:active,.al-menu-toggle:active,.workspace-drag:active{transform:scale(.975)}
+    .al-page .btn:focus-visible,.al-menu-toggle:focus-visible,.workspace-drag:focus-visible{outline:3px solid rgba(57,120,197,.28);outline-offset:2px}
+    .al-page .dropdown-menu{transform-origin:top right;animation:al-pop-in .16s ease both}
+    @keyframes al-pop-in{from{opacity:0;transform:translateY(-4px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+    .al-feedback{position:fixed;right:22px;bottom:22px;z-index:1200;display:flex;align-items:center;gap:10px;max-width:min(390px,calc(100vw - 32px));padding:12px 15px;border:1px solid #dce6f1;border-radius:12px;background:#fff;color:#1c3049;box-shadow:0 14px 38px rgba(20,40,68,.16);font-size:.84rem;font-weight:650;opacity:0;transform:translateY(9px);pointer-events:none;transition:opacity .2s ease,transform .2s ease}
+    .al-feedback.is-visible{opacity:1;transform:translateY(0)}
+    .al-feedback[data-kind="success"] .al-feedback-icon{color:#15956b}
+    .al-feedback[data-kind="error"] .al-feedback-icon{color:#c24141}
+    .al-feedback-icon{font-size:1rem}
+    @media(prefers-reduced-motion:reduce){.al-page-ready .al-page{animation:none}[data-al-reveal]{opacity:1;transform:none;transition:none}.al-page .dropdown-menu{animation:none}.al-feedback{transition:none}}
+
     {% block extra_css %}{% endblock %}
   </style>
 </head>
@@ -174,6 +192,7 @@
   </div>
 </aside>
 <div class="al-sidebar-overlay" id="al-sidebar-overlay"></div>
+<div class="al-feedback" id="al-feedback" role="status" aria-live="polite" aria-atomic="true"><i class="bi bi-check-circle al-feedback-icon" aria-hidden="true"></i><span id="al-feedback-message"></span></div>
 <main class="al-main">
   <header class="al-topbar">
     <div class="al-topbar-leading">
@@ -254,6 +273,35 @@
       const ref=document.referrer;
       if(ref){try{const previous=new URL(ref);if(previous.origin===window.location.origin&&previous.href!==window.location.href){event.preventDefault();window.history.back();}}catch(error){}}
     });
+  })();
+
+  (function(){
+    const body=document.body;
+    const reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    body.classList.add("al-page-ready");
+    const reveal=document.querySelectorAll("[data-al-reveal]");
+    if(reduced||!("IntersectionObserver" in window)){reveal.forEach(el=>el.classList.add("al-visible"));return;}
+    const observer=new IntersectionObserver(entries=>{
+      entries.forEach(entry=>{
+        if(entry.isIntersecting){entry.target.classList.add("al-visible");observer.unobserve(entry.target);}
+      });
+    },{threshold:.08,rootMargin:"0px 0px -20px 0px"});
+    reveal.forEach((el,index)=>{el.style.transitionDelay=Math.min(index%6,5)*55+"ms";observer.observe(el);});
+  })();
+  (function(){
+    const toast=document.getElementById("al-feedback");
+    const message=document.getElementById("al-feedback-message");
+    if(!toast||!message)return;
+    let hideTimer;
+    window.academiaLinkToast=function(text,kind){
+      message.textContent=text;
+      toast.dataset.kind=kind||"success";
+      const icon=toast.querySelector(".al-feedback-icon");
+      if(icon)icon.className="bi "+(kind==="error"?"bi-exclamation-circle":"bi-check-circle")+" al-feedback-icon";
+      toast.classList.add("is-visible");
+      window.clearTimeout(hideTimer);
+      hideTimer=window.setTimeout(()=>toast.classList.remove("is-visible"),3200);
+    };
   })();
 </script>
 {% block extra_js %}{% endblock %}
