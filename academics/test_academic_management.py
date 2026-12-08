@@ -144,11 +144,16 @@ class AcademicManagementTests(TestCase):
         )
 
     def test_class_cannot_use_academic_year_from_another_stage(self):
+        secondary_year = AcademicYear.objects.create(
+            school=self.school, campus=self.campus, name="2027 Secondary",
+            education_stage="secondary",
+            start_date=date(2027, 1, 1), end_date=date(2027, 12, 31),
+        )
         with self.assertRaises(ValidationError):
             ClassSection.objects.create(
                 school=self.school, campus=self.campus,
                 class_level=self.primary, section_name="B",
-                academic_year=self.new_year,
+                academic_year=secondary_year,
             )
 
     def test_grading_scales_can_be_configured_per_stage(self):
