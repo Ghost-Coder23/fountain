@@ -162,7 +162,7 @@ def user_can_access_module(*, user, school, module_key):
             "notifications": "communication",
             "audit": "users",
         }.get(module_key, module_key)
-        return bool(role.permissions.get(permission_module, {}).get("read", False))
+        return any(bool(value) for value in role.permissions.get(permission_module, {}).values())
     if module_key == "basic-finance":
         from schools.models import CampusUserAssignment
         if CampusUserAssignment.objects.filter(
