@@ -49,11 +49,10 @@ class SchoolRolePermissionTests(TestCase):
         self.assertFalse(has_school_permission(self.user, "students", "read", self.school))
 
     def test_custom_role_limits_module_navigation_access(self):
-        module = ModuleDefinition.objects.create(
-            key="fees", name="Fees", app_label="fees", category="finance",
-        )
-        SchoolModule.objects.create(
-            school=self.school, module=module, is_installed=True, is_enabled=True,
+        module = ModuleDefinition.objects.get(key="fees")
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=module,
+            defaults={"is_installed": True, "is_enabled": True},
         )
         role = SchoolRole.objects.create(
             school=self.school, name="No fees access",
@@ -64,11 +63,10 @@ class SchoolRolePermissionTests(TestCase):
         self.assertFalse(user_can_access_module(user=self.user, school=self.school, module_key="fees"))
 
     def test_custom_role_enforces_action_at_route_boundary(self):
-        module = ModuleDefinition.objects.create(
-            key="fees", name="Fees", app_label="fees", category="finance",
-        )
-        SchoolModule.objects.create(
-            school=self.school, module=module, is_installed=True, is_enabled=True,
+        module = ModuleDefinition.objects.get(key="fees")
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=module,
+            defaults={"is_installed": True, "is_enabled": True},
         )
         role = SchoolRole.objects.create(
             school=self.school, name="Read-only fees",
