@@ -184,7 +184,7 @@ def workspace_dashboard(request):
     stats = {
         "students": None, "teachers": None, "attendance_pct": None,
         "attendance_present": None, "attendance_total": None,
-        "fees_collected": None, "fees_outstanding": None,
+        "fees_collected": [], "fees_outstanding": [], "fees_progress": None,
         "classes": None, "academic_year": None,
     }
     if "students" in active_keys or "academics" in active_keys:
@@ -218,11 +218,23 @@ def workspace_dashboard(request):
         year = stats["academic_year"]
         if year:
             invoices = invoices.filter(academic_year=year)
-        totals = invoices.aggregate(
-            collected=Sum("amount_paid"), outstanding=Sum("balance")
+        currency_totals = list(
+            invoices.values("currency").annotate(
+                collected=Sum("amount_paid"), outstanding=Sum("balance")
+            ).order_by("currency")
         )
-        stats["fees_collected"] = totals["collected"] or 0
-        stats["fees_outstanding"] = totals["outstanding"] or 0
+        stats["fees_collected"] = [
+            {"currency": row["currency"], "amount": row["collected"] or 0}
+            for row in currency_totals
+        ]
+        stats["fees_outstanding"] = [
+            {"currency": row["currency"], "amount": row["outstanding"] or 0}
+            for row in currency_totals
+        ]
+        total_collected = sum((row["collected"] or 0) for row in currency_totals)
+        total_balance = sum((row["outstanding"] or 0) for row in currency_totals)
+        denominator = total_collected + total_balance
+        stats["fees_progress"] = round((total_collected / denominator) * 100) if denominator else None
 
     return render(request, "core/workspace.html", {
         "school": school,
