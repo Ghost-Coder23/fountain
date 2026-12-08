@@ -1,0 +1,125 @@
+from datetime import date
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+from django.urls import reverse
+
+from academics.forms import StudentForm
+from academics.models import AcademicYear, ClassLevel, ClassSection, Student
+from schools.models import Campus, School, SchoolUser
+
+
+class StudentLifecycleTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.school = School.objects.create(
+            name="Student Lifecycle School",
+            subdomain="student-lifecycle",
+            email="students@example.test",
+            status="active",
+        )
+        self.other_school = School.objects.create(
+            name="Other Student School",
+            subdomain="other-student-school",
+            email="other-students@example.test",
+            status="active",
+        )
+        self.campus = Campus.objects.get(school=self.school, code="MAIN")
+        self.other_campus = Campus.objects.get(school=self.other_school, code="MAIN")
+        self.admin = User.objects.create_superuser(
+            username="student-lifecycle-admin",
+            email="student-admin@example.test",
+            password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=self.admin, school=self.school, role="admin", is_active=True,
+        )
+        self.student_user = User.objects.create_user(
+            username="lifecycle-student",
+            email="learner@example.test",
+            password="test-password",
+            first_name="Test",
+            last_name="Learner",
+        )
+        self.membership = SchoolUser.objects.create(
+            user=self.student_user, school=self.school, role="student", is_active=True,
+        )
+        self.student = Student.objects.create(
+            user=self.student_user, school=self.school,
+            school_user=self.membership, admission_number="STU-LIFE-001",
+            gender="M", address="Harare",
+        )
+
+    def test_student_form_rejects_a_class_from_another_school(self):
+        level = ClassLevel.objects.create(
+            school=self.other_school, name="Grade 1", education_stage="primary",
+        )
+        year = AcademicYear.objects.create(
+            school=self.other_school, campus=self.other_campus, name="2026",
+            education_stage="primary", start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+        )
+        section = ClassSection.objects.create(
+            school=self.other_school, campus=self.other_campus,
+            class_level=level, academic_year=year, section_name="A",
+        )
+        form = StudentForm(
+            school=self.school,
+            data={
+                "first_name": "New", "last_name": "Learner",
+                "gender": "F", "address": "Harare",
+                "current_class": str(section.pk),
+            },
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("current_class", form.errors)
+
+    def test_archiving_preserves_student_and_disables_school_membership(self):
+        self.client.force_login(self.admin)
+        with patch("academics.views.get_default_school", return_value=self.school), patch(
+            "academics.views.get_accessible_campuses",
+            return_value=Campus.objects.filter(school=self.school),
+        ):
+            response = self.client.post(
+                reverse("academics:student_delete", args=[self.student.pk])
+            )
+        self.assertEqual(response.status_code, 302)
+        self.student.refresh_from_db()
+        self.membership.refresh_from_db()
+        self.assertFalse(self.student.is_active)
+        self.assertFalse(self.membership.is_active)
+        self.assertTrue(Student.all_objects.filter(pk=self.student.pk).exists())
+
+    def test_restoring_archived_student_reenables_school_membership(self):
+        self.student.is_active = False
+        self.student.save(update_fields=["is_active", "updated_at"])
+        self.membership.is_active = False
+        self.membership.save(update_fields=["is_active", "updated_at"])
+        self.client.force_login(self.admin)
+        with patch("academics.views.get_default_school", return_value=self.school):
+            response = self.client.post(
+                reverse("academics:student_restore", args=[self.student.pk])
+            )
+        self.assertEqual(response.status_code, 302)
+        self.student.refresh_from_db()
+        self.membership.refresh_from_db()
+        self.assertTrue(self.student.is_active)
+        self.assertTrue(self.membership.is_active)
+
+    def test_non_admin_cannot_restore_archived_student(self):
+        teacher = get_user_model().objects.create_user(
+            username="student-lifecycle-teacher", password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=teacher, school=self.school, role="teacher", is_active=True,
+        )
+        self.student.is_active = False
+        self.student.save(update_fields=["is_active", "updated_at"])
+        self.client.force_login(teacher)
+        with patch("academics.views.get_default_school", return_value=self.school):
+            response = self.client.post(
+                reverse("academics:student_restore", args=[self.student.pk])
+            )
+        self.assertEqual(response.status_code, 403)
