@@ -10,7 +10,7 @@ from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
 from django.contrib.auth.models import User
 from django.http import JsonResponse, HttpResponseForbidden
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 from django.utils.html import escape
 from django.db.models import Q, Count
 from django.db import transaction
@@ -769,6 +769,34 @@ class StudentDeleteView(SchoolRoleMixin, DeleteView):
             student.pk, f"Archived student {student.user.get_full_name()}"
         )
         return redirect(self.success_url)
+
+
+@login_required
+@require_POST
+def student_restore(request, pk):
+    school = get_default_school()
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if not request.user.is_superuser and (
+        membership is None or membership.role not in ("admin", "headmaster")
+    ):
+        return HttpResponseForbidden("Only school administrators can restore archived students.")
+    student = get_object_or_404(
+        Student.objects.select_related("school_user", "user"),
+        pk=pk, school=school, is_deleted=False,
+    )
+    with transaction.atomic():
+        student.is_active = True
+        student.save(update_fields=["is_active", "updated_at"])
+        student.school_user.is_active = True
+        student.school_user.save(update_fields=["is_active", "updated_at"])
+    log_activity(
+        school, request.user, "restored student", "Student", student.pk,
+        f"Restored student {student.user.get_full_name()}",
+    )
+    messages.success(request, "Student account restored. Their previous records remain intact.")
+    return redirect("academics:student_list")
 
 
 # Subject Edit/Delete Views
