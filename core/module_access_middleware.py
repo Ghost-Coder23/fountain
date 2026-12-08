@@ -6,6 +6,8 @@ from core.services import user_can_access_module
 from core.permissions import has_school_permission
 
 
+# Keep these prefixes aligned with the application's URL configuration. More
+# specific prefixes must appear before their broader parent prefixes.
 MODULE_ROUTE_PREFIXES = (
     ("/academics/students/", "students"),
     ("/academics/", "academics"),
@@ -22,8 +24,36 @@ MODULE_ROUTE_PREFIXES = (
     ("/timetable/", "timetable"),
     ("/inventory/", "inventory"),
     ("/messages/", "communication"),
-    ("/notifications/", "notifications"),
+    ("/notifications/", "communication"),
+    ("/audit/", "users"),
+    ("/settings/", "settings"),
 )
+
+
+def permission_action_for_request(request):
+    """Resolve the granular action represented by a named route and HTTP method."""
+    route_name = (getattr(getattr(request, "resolver_match", None), "url_name", "") or "").lower()
+    route_name = route_name.replace("-", "_")
+
+    if any(token in route_name for token in ("export", "download", "print", "pdf", "excel", "csv")):
+        return "export"
+    if any(token in route_name for token in ("approve", "verify", "authorize", "review", "finalize", "finalise", "publish", "unpublish", "reverse", "void", "proceed")):
+        return "approve"
+    if any(token in route_name for token in ("delete", "remove", "deactivate")):
+        return "delete"
+    if any(token in route_name for token in ("edit", "update", "change", "toggle", "save", "config")):
+        return "edit"
+    if any(token in route_name for token in ("add", "create", "new", "record", "pay", "payment", "generate", "bulk", "import", "start", "send", "mark", "entry")):
+        return "create"
+
+    method = request.method.upper()
+    if method in {"PUT", "PATCH"}:
+        return "edit"
+    if method == "DELETE":
+        return "delete"
+    if method == "POST":
+        return "edit"
+    return "read"
 
 
 class ModuleAccessMiddleware:
@@ -57,7 +87,8 @@ class ModuleAccessMiddleware:
                 "You do not have access to this application, or its subscription is inactive."
             )
 
-        # Custom profiles are enforced at the route boundary as well as in navigation.
+        # Built-in role presets continue to be checked by their existing module
+        # access rules. Custom roles additionally receive action-level checks.
         from schools.models import SchoolUser
         membership = SchoolUser.objects.select_related("custom_role").filter(
             user=request.user, school=school, is_active=True
@@ -68,22 +99,7 @@ class ModuleAccessMiddleware:
                 "notifications": "communication",
                 "audit": "users",
             }.get(module_key, module_key)
-            route_name = getattr(request.resolver_match, "url_name", "") or ""
-            route_token = route_name.lower()
-            if any(token in route_token for token in ("export", "download", "print", "pdf", "excel")):
-                action = "export"
-            elif any(token in route_token for token in ("approve", "verify", "authorize", "review", "finalize", "finalise")):
-                action = "approve"
-            elif any(token in route_token for token in ("delete", "remove", "deactivate")):
-                action = "delete"
-            elif any(token in route_token for token in ("edit", "update", "change")):
-                action = "edit"
-            elif any(token in route_token for token in ("add", "create", "new")):
-                action = "create"
-            elif request.method in {"POST", "PUT", "PATCH"}:
-                action = "edit"
-            else:
-                action = "read"
+            action = permission_action_for_request(request)
             if not has_school_permission(request.user, permission_module, action, school):
                 raise PermissionDenied("Your assigned role does not permit this action.")
         return None
