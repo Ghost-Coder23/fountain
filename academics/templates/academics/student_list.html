@@ -1,6 +1,11 @@
-{% extends 'base_dashboard.html' %}
+{% extends 'base_academialink.html' %}
 {% block title %}Students — {{ current_school.name }}{% endblock %}
 {% block page_title %}Students{% endblock %}
+{% block extra_css %}
+<style>
+.student-page{display:grid;gap:15px}.student-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}.student-eyebrow{font-size:.65rem;font-weight:850;letter-spacing:.14em;color:#3978c5}.student-heading h2{margin:4px 0;font-size:1.35rem;font-weight:800;letter-spacing:-.04em;color:#172b4d}.student-heading p{margin:0;color:#718096;font-size:.82rem}.student-heading-actions{display:flex;gap:8px;align-items:center}.student-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.student-stat{padding:13px 15px;background:#fff;border:1px solid #e7ebf1;border-radius:12px}.student-stat span{display:block;font-size:.72rem;color:#718096;font-weight:650}.student-stat strong{display:block;margin-top:5px;font-size:1.35rem;letter-spacing:-.04em;color:#172b4d}.student-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;background:#fff;border:1px solid #e7ebf1;border-radius:12px}.student-filters .form-select{width:auto;min-width:145px}.student-search{display:flex;align-items:center;gap:8px;flex:1 1 270px;min-width:220px;padding:0 10px;border:1px solid #dce4ee;border-radius:9px;background:#fff;color:#718096}.student-search:focus-within{border-color:#7da6d4;box-shadow:0 0 0 3px rgba(57,120,197,.1)}.student-search input{width:100%;min-height:36px;border:0;outline:0;font-size:.8rem;background:transparent}.student-reset{font-size:.77rem;font-weight:700;color:#64748b;text-decoration:none;padding:7px}.student-table-card{overflow:hidden}.student-table-card .table{min-width:850px}.student-table-card .btn{font-size:.7rem;padding:4px 8px}.student-table-card code{font-size:.74rem;color:#385f90}@media(max-width:760px){.student-heading{align-items:flex-start;flex-direction:column}.student-heading-actions{width:100%}.student-filters .form-select{flex:1 1 130px}.student-stats{gap:7px}.student-stat{padding:11px}.student-stat strong{font-size:1.15rem}}@media(prefers-reduced-motion:reduce){.student-table-card *{transition:none!important}}
+</style>
+{% endblock %}
 {% block content %}
 {% if request.session.last_student_password %}
 <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm mb-4" role="alert" style="background: #ecfdf5; border-left: 4px solid #10b981 !important;">
@@ -24,46 +29,23 @@
 </div>
 {% endif %}
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <div class="d-flex gap-2 align-items-center">
-        <form id="student-search-form" method="get" class="d-flex gap-2">
-            <input type="text" name="search" id="student-search-input" value="{{ request.GET.search }}" class="form-control form-control-sm" placeholder="Search students..." style="width:220px;">
-            <select name="campus" class="form-select form-select-sm" style="width:180px;" onchange="this.form.submit()">
-                <option value="">All Accessible Campuses</option>
-                {% for campus in campuses %}
-                <option value="{{ campus.pk }}" {% if selected_campus and selected_campus.pk == campus.pk %}selected{% endif %}>{{ campus.name }}</option>
-                {% endfor %}
-            </select>
-            <select name="class" id="student-class-filter" class="form-select form-select-sm" style="width:180px;">
-                <option value="">All Classes</option>
-                {% for c in class_sections %}
-                <option value="{{ c.id }}" {% if request.GET.class == c.id|stringformat:'s' %}selected{% endif %}>{{ c }}</option>
-                {% endfor %}
-            </select>
-            <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-search"></i></button>
-        </form>
-    </div>
-    <div class="d-flex gap-2">
-        <div class="dropdown">
-            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                <i class="bi bi-download me-1"></i>Export
-            </button>
-            <ul class="dropdown-menu">
-                <li><a class="dropdown-item" href="{% url 'academics:export_students' 'excel' %}?{% if request.GET.search %}search={{ request.GET.search }}&{% endif %}{% if request.GET.class %}class={{ request.GET.class }}&{% endif %}{% if request.GET.campus %}campus={{ request.GET.campus }}{% endif %}">
-                    <i class="bi bi-file-earmark-excel me-2"></i>Export to Excel
-                </a></li>
-                <li><a class="dropdown-item" href="{% url 'academics:export_students' 'csv' %}?{% if request.GET.search %}search={{ request.GET.search }}&{% endif %}{% if request.GET.class %}class={{ request.GET.class }}{% endif %}">
-                    <i class="bi bi-file-earmark-spreadsheet me-2"></i>Export to CSV
-                </a></li>
-            </ul>
-        </div>
-        <a href="{% url 'academics:student_add' %}" class="btn btn-primary btn-sm">
-            <i class="bi bi-person-plus me-1"></i>Add Student
-        </a>
-    </div>
-</div>
-
-<div class="card">
+<section class="student-page" data-al-reveal>
+  <div class="student-heading"><div><div class="student-eyebrow">PEOPLE · STUDENT RECORDS</div><h2>Students</h2><p>Manage enrolments, student profiles and guardian contacts.</p></div>
+    <div class="student-heading-actions"><div class="dropdown"><button class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" type="button"><i class="bi bi-download me-1"></i>Export</button><ul class="dropdown-menu dropdown-menu-end">
+      <li><a class="dropdown-item" href="{% url 'academics:export_students' 'excel' %}?{{ request.GET.urlencode }}">Excel workbook</a></li>
+      <li><a class="dropdown-item" href="{% url 'academics:export_students' 'csv' %}?{{ request.GET.urlencode }}">CSV file</a></li>
+    </ul></div><a href="{% url 'academics:student_add' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Register student</a></div>
+  </div>
+  <div class="student-stats"><div class="student-stat"><span>Total records</span><strong>{{ student_total }}</strong></div><div class="student-stat"><span>Active students</span><strong>{{ active_student_total }}</strong></div><div class="student-stat"><span>Archived</span><strong>{{ inactive_student_total }}</strong></div></div>
+  <form id="student-search-form" method="get" class="student-filters">
+    <div class="student-search"><i class="bi bi-search"></i><input type="search" name="search" id="student-search-input" value="{{ search_term }}" placeholder="Search name, admission number, email or guardian…" aria-label="Search students"></div>
+    <select name="campus" class="form-select form-select-sm" aria-label="Filter by campus" onchange="this.form.submit()"><option value="">All accessible campuses</option>{% for campus in campuses %}<option value="{{ campus.pk }}" {% if selected_campus and selected_campus.pk == campus.pk %}selected{% endif %}>{{ campus.name }}</option>{% endfor %}</select>
+    <select name="class" id="student-class-filter" class="form-select form-select-sm" aria-label="Filter by class" onchange="this.form.submit()"><option value="">All classes</option>{% for c in class_sections %}<option value="{{ c.pk }}" {% if request.GET.class == c.pk|stringformat:'s' %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+    <select name="status" class="form-select form-select-sm" aria-label="Filter by student status" onchange="this.form.submit()"><option value="active" {% if selected_status == 'active' %}selected{% endif %}>Active students</option><option value="inactive" {% if selected_status == 'inactive' %}selected{% endif %}>Archived students</option><option value="all" {% if selected_status == 'all' %}selected{% endif %}>All statuses</option></select>
+    <button type="submit" class="btn btn-outline-secondary btn-sm">Apply filters</button><a href="{% url 'academics:student_list' %}" class="student-reset">Reset</a>
+  </form>
+</section>
+<div class="card student-table-card" data-al-reveal>
     <div class="table-responsive">
         <table class="table table-hover mb-0 table-mobile-cards">
             <thead class="table-light">
@@ -72,7 +54,7 @@
                     <th>Admission No.</th>
                     <th>Class</th>
                     <th>Gender</th>
-                    <th>Parent Contact</th>
+                    <th>Guardian contact</th>
                     <th>Actions</th>
                 </tr>
             </thead>
@@ -90,15 +72,15 @@
                             </div>
                         </div>
                     </td>
-                    <td data-label="Admission"><code>{{ student.admission_number }}</code></td>
+                    <td data-label="Admission"><code>{{ student.admission_number }}</code><div class="mt-1">{% if student.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Archived</span>{% endif %}</div></td>
                     <td data-label="Class">{{ student.current_class|default:'—' }}</td>
                     <td data-label="Gender">{{ student.get_gender_display }}</td>
-                    <td data-label="Parent Contact" class="small text-muted">{{ student.parent_name }}<br>{{ student.parent_phone }}</td>
+                    <td data-label="Guardian contact" class="small text-muted">{% if student.parent_name %}<strong class="text-dark">{{ student.parent_name }}</strong><br>{% endif %}{{ student.parent_phone|default:student.parent_email|default:"Not provided" }}</td>
                     <td data-label="Actions">
                         <div class="btn-group-mobile">
                             <a href="{% url 'academics:student_detail' student.pk %}" class="btn btn-xs btn-sm btn-outline-primary">View</a>
                             <a href="{% url 'academics:student_edit' student.pk %}" class="btn btn-xs btn-sm btn-outline-warning">Edit</a>
-                            {% if school_role != 'secretary' %}<a href="{% url 'academics:student_delete' student.pk %}" class="btn btn-xs btn-sm btn-outline-danger">Delete</a>{% endif %}
+                            {% if school_role != 'secretary' %}<a href="{% url 'academics:student_delete' student.pk %}" class="btn btn-xs btn-sm btn-outline-danger">Archive</a>{% endif %}
                             <a href="{% url 'results:student_results' student.pk %}" class="btn btn-xs btn-sm btn-outline-secondary">Results</a>
                         </div>
                     </td>
