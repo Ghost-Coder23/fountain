@@ -756,19 +756,22 @@ class StudentDeleteView(SchoolRoleMixin, DeleteView):
             school=get_default_school(), is_deleted=False
         )
 
-    def delete(self, request, *args, **kwargs):
-        student = self.get_object()
-        # Preserve academic, attendance and financial history. Archive the
-        # learner and disable their school login instead of cascading deletion.
+    def form_valid(self, form):
+        student = self.object
+        # DeleteView's POST handler calls form_valid directly. Archive here so
+        # it never cascades into attendance, results or financial records.
         with transaction.atomic():
             student.is_active = False
             student.save(update_fields=['is_active', 'updated_at'])
             student.school_user.is_active = False
             student.school_user.save(update_fields=['is_active', 'updated_at'])
-        messages.success(request, 'Student archived. Their academic and financial history has been preserved.')
+        messages.success(
+            self.request,
+            'Student archived. Their academic and financial history has been preserved.',
+        )
         log_activity(
-            get_default_school(), request.user, 'archived student', 'Student',
-            student.pk, f"Archived student {student.user.get_full_name()}"
+            get_default_school(), self.request.user, 'archived student', 'Student',
+            student.pk, f"Archived student {student.user.get_full_name()}",
         )
         return redirect(self.success_url)
 
