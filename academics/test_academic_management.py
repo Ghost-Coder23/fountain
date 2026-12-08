@@ -10,7 +10,7 @@ from academics.models import (
     Student, StudentAcademicHistory, Subject, SubjectCombination,
 )
 from academics.management_views import StudentPromotionForm
-from results.models import GradeScale
+from results.models import AssessmentComponent, GradeScale, StudentResult, Term
 from schools.models import Campus, School, SchoolUser
 
 
@@ -231,3 +231,55 @@ class AcademicManagementTests(TestCase):
         )
         with self.assertRaises(ValidationError):
             overlapping.full_clean()
+
+
+    def test_component_scheme_requires_weights_to_total_one_hundred(self):
+        self.school.grading_system = "multiple_components"
+        self.school.save()
+        AssessmentComponent.objects.create(
+            school=self.school, name="Coursework", weight=30, order=1,
+        )
+        AssessmentComponent.objects.create(
+            school=self.school, name="Final examination", weight=60, order=2,
+        )
+        term = Term.objects.create(
+            academic_year=self.old_year, term_number=1, name="Term 1",
+            start_date=date(2025, 1, 1), end_date=date(2025, 4, 30),
+        )
+        result = StudentResult.objects.create(
+            student=self.student, subject=self.subject, term=term,
+            class_section=self.old_class,
+        )
+        with self.assertRaisesMessage(ValidationError, "must total 100%"):
+            result.calculate_total()
+
+    def test_subject_assessment_component_cannot_belong_to_another_school(self):
+        other_school = School.objects.create(
+            name="Other Assessment School", subdomain="other-assessment",
+            email="other@example.test", status="active",
+        )
+        other_subject = Subject.objects.create(
+            school=other_school, name="Physics", code="PHY",
+        )
+        component = AssessmentComponent(
+            school=self.school, subject=other_subject,
+            name="Practical", weight=100,
+        )
+        with self.assertRaises(ValidationError):
+            component.full_clean()
+
+    def test_custom_ca_exam_weights_must_total_one_hundred(self):
+        self.school.grading_system = "custom_weights"
+        self.school.ca_weight = 40
+        self.school.exam_weight = 40
+        self.school.save()
+        term = Term.objects.create(
+            academic_year=self.old_year, term_number=1, name="Term 1",
+            start_date=date(2025, 1, 1), end_date=date(2025, 4, 30),
+        )
+        result = StudentResult.objects.create(
+            student=self.student, subject=self.subject, term=term,
+            class_section=self.old_class, continuous_assessment=80, exam_score=90,
+        )
+        with self.assertRaisesMessage(ValidationError, "must total 100%"):
+            result.calculate_total()
