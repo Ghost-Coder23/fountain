@@ -7,7 +7,7 @@
 </style>
 {% endblock %}
 {% block content %}
-{% if request.session.last_student_password %}
+{% if temporary_credentials %}
 <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm mb-4" role="alert" style="background: #ecfdf5; border-left: 4px solid #10b981 !important;">
     <div class="d-flex align-items-center">
         <div class="me-3">
@@ -16,9 +16,9 @@
         <div>
             <h6 class="alert-heading fw-bold text-success mb-1">Temporary Login Credentials</h6>
             <p class="mb-0 text-dark small">
-                Student: <strong>{{ request.session.last_student_password.name }}</strong> | 
-                Email: <strong>{{ request.session.last_student_password.email }}</strong> | 
-                Password: <strong class="text-danger bg-light px-2 py-1 rounded border">{{ request.session.last_student_password.password }}</strong>
+                Student: <strong>{{ temporary_credentials.name }}</strong> | 
+                Email: <strong>{{ temporary_credentials.email }}</strong> | 
+                Password: <strong class="text-danger bg-light px-2 py-1 rounded border">{{ temporary_credentials.password }}</strong>
             </p>
             <div class="mt-2 text-muted x-small" style="font-size: 0.75rem;">
                 <i class="bi bi-info-circle me-1"></i>Please share these credentials with the student. This message will disappear once you refresh the page.
@@ -80,7 +80,7 @@
                         <div class="btn-group-mobile">
                             <a href="{% url 'academics:student_detail' student.pk %}" class="btn btn-xs btn-sm btn-outline-primary">View</a>
                             <a href="{% url 'academics:student_edit' student.pk %}" class="btn btn-xs btn-sm btn-outline-warning">Edit</a>
-                            {% if school_role != 'secretary' %}<a href="{% url 'academics:student_delete' student.pk %}" class="btn btn-xs btn-sm btn-outline-danger">Archive</a>{% endif %}
+                            {% if student.is_active and school_role != 'secretary' %}<a href="{% url 'academics:student_delete' student.pk %}" class="btn btn-xs btn-sm btn-outline-danger">Archive</a>{% elif not student.is_active and school_role == 'admin' or not student.is_active and school_role == 'headmaster' %}<form method="post" action="{% url 'academics:student_restore' student.pk %}" class="d-inline">{% csrf_token %}<button type="submit" class="btn btn-xs btn-sm btn-outline-success">Restore</button></form>{% endif %}
                             <a href="{% url 'results:student_results' student.pk %}" class="btn btn-xs btn-sm btn-outline-secondary">Results</a>
                         </div>
                     </td>
