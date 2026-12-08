@@ -33,6 +33,7 @@ urlpatterns = [
     path('students/<uuid:pk>/edit/', views.StudentUpdateView.as_view(), name='student_edit'),
     path('students/<uuid:pk>/transfer-campus/', views.student_campus_transfer, name='student_campus_transfer'),
     path('students/<uuid:pk>/delete/', views.StudentDeleteView.as_view(), name='student_delete'),
+    path('students/<uuid:pk>/restore/', views.student_restore, name='student_restore'),
     path('teachers/', views.TeacherListView.as_view(), name='teacher_list'),
     path('teachers/add/', views.TeacherCreateView.as_view(), name='teacher_add'),
     path('teachers/<uuid:pk>/edit/', views.TeacherUpdateView.as_view(), name='teacher_edit'),
