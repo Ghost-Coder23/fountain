@@ -1,10 +1,16 @@
 """Academics URL configuration"""
 from django.urls import path
-from . import views
+from . import views, management_views
 
 app_name = 'academics'
 
 urlpatterns = [
+    path('management/', management_views.academic_management_dashboard, name='management_dashboard'),
+    path('management/subject-offerings/', management_views.class_subject_offerings, name='class_subject_offerings'),
+    path('management/subject-combinations/', management_views.subject_combinations, name='subject_combinations'),
+    path('management/calendar/', management_views.academic_calendar, name='academic_calendar'),
+    path('management/progression/', management_views.student_progression, name='student_progression'),
+    path('students/<uuid:pk>/academic-history/', management_views.student_academic_history, name='student_academic_history'),
     path('years/', views.AcademicYearListView.as_view(), name='academic_year_list'),
     path('years/add/', views.AcademicYearCreateView.as_view(), name='academic_year_add'),
     path('years/<uuid:pk>/edit/', views.AcademicYearUpdateView.as_view(), name='academic_year_edit'),
