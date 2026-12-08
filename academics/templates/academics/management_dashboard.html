@@ -1,0 +1,29 @@
+{% extends 'base_dashboard.html' %}
+{% block title %}Academic Management — AcademiaLink{% endblock %}
+{% block page_title %}Academic Management{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div><h3 class="fw-bold mb-1">Academic Management</h3><p class="text-muted mb-0">Plan the school year, curriculum, classes and student progression.</p></div>
+  <a class="btn btn-primary" href="{% url 'academics:academic_year_add' %}"><i class="bi bi-plus-lg me-1"></i>New academic year</a>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Class levels</div><div class="fs-3 fw-bold">{{ class_levels }}</div><div class="small text-muted">Early years, primary and secondary</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Classes & streams</div><div class="fs-3 fw-bold">{{ classes }}</div><div class="small text-muted">Across accessible campuses</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Subjects</div><div class="fs-3 fw-bold">{{ subjects }}</div><div class="small text-muted">School subject catalogue</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Class offerings</div><div class="fs-3 fw-bold">{{ offerings }}</div><div class="small text-muted">{{ combinations }} subject combinations</div></div></div></div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-8"><div class="card h-100"><div class="card-header bg-white fw-semibold">Academic setup</div><div class="card-body"><div class="row g-3">
+    <div class="col-md-6"><a class="text-decoration-none" href="{% url 'academics:academic_year_list' %}"><div class="border rounded p-3 h-100"><i class="bi bi-calendar3 fs-4 text-primary"></i><h6 class="mt-2 mb-1">Academic years & terms</h6><p class="small text-muted mb-0">Set year dates and manage terms and calendars.</p></div></a></div>
+    <div class="col-md-6"><a class="text-decoration-none" href="{% url 'academics:class_level_list' %}"><div class="border rounded p-3 h-100"><i class="bi bi-layers fs-4 text-primary"></i><h6 class="mt-2 mb-1">Class levels</h6><p class="small text-muted mb-0">Configure early years, primary and secondary levels.</p></div></a></div>
+    <div class="col-md-6"><a class="text-decoration-none" href="{% url 'academics:class_section_list' %}"><div class="border rounded p-3 h-100"><i class="bi bi-people fs-4 text-primary"></i><h6 class="mt-2 mb-1">Classes & streams</h6><p class="small text-muted mb-0">Organise streams, campuses and class teachers.</p></div></a></div>
+    <div class="col-md-6"><a class="text-decoration-none" href="{% url 'academics:subject_list' %}"><div class="border rounded p-3 h-100"><i class="bi bi-journal-bookmark fs-4 text-primary"></i><h6 class="mt-2 mb-1">Subject catalogue</h6><p class="small text-muted mb-0">Maintain the school's reusable subject list.</p></div></a></div>
+    <div class="col-md-6"><a class="text-decoration-none" href="{% url 'academics:class_subject_offerings' %}"><div class="border rounded p-3 h-100"><i class="bi bi-journal-check fs-4 text-primary"></i><h6 class="mt-2 mb-1">Class subject offerings</h6><p class="small text-muted mb-0">Choose which subjects each class studies each year.</p></div></a></div>
+    <div class="col-md-6"><a class="text-decoration-none" href="{% url 'academics:subject_combinations' %}"><div class="border rounded p-3 h-100"><i class="bi bi-diagram-3 fs-4 text-primary"></i><h6 class="mt-2 mb-1">Subject combinations</h6><p class="small text-muted mb-0">Create primary and secondary subject pathways.</p></div></a></div>
+    <div class="col-md-6"><a class="text-decoration-none" href="{% url 'academics:academic_calendar' %}"><div class="border rounded p-3 h-100"><i class="bi bi-calendar-event fs-4 text-primary"></i><h6 class="mt-2 mb-1">School calendar</h6><p class="small text-muted mb-0">Record holidays, exams, events and deadlines.</p></div></a></div>
+    <div class="col-md-6"><a class="text-decoration-none" href="{% url 'academics:student_progression' %}"><div class="border rounded p-3 h-100"><i class="bi bi-arrow-up-circle fs-4 text-primary"></i><h6 class="mt-2 mb-1">Student progression</h6><p class="small text-muted mb-0">Promote or repeat students and retain history.</p></div></a></div>
+  </div></div></div></div>
+  <div class="col-lg-4"><div class="card mb-3"><div class="card-header bg-white fw-semibold">Current academic years</div><div class="list-group list-group-flush">{% for year in current_years %}<div class="list-group-item"><div class="fw-semibold">{{ year.name }}</div><div class="small text-muted">{{ year.campus.name }} · {{ year.start_date }} – {{ year.end_date }}</div></div>{% empty %}<div class="p-3 text-muted small">No current academic year is configured.</div>{% endfor %}</div></div>
+  <div class="card"><div class="card-header bg-white fw-semibold">Upcoming events</div><div class="list-group list-group-flush">{% for event in upcoming_events %}<div class="list-group-item"><div class="fw-semibold">{{ event.title }}</div><div class="small text-muted">{{ event.start_date }} · {{ event.get_event_type_display }}</div></div>{% empty %}<div class="p-3 text-muted small">No upcoming calendar events.</div>{% endfor %}</div></div></div>
+</div>
+{% endblock %}
