@@ -85,9 +85,9 @@ def generate_report_card(request, student_id, term_id):
     # Header
     if not template or template.show_school_name:
         story.append(Paragraph(school.name.upper(), title_style))
-    if school.motto:
+    if (not template or template.show_motto) and school.motto:
         story.append(Paragraph(f'"{school.motto}"', subtitle_style))
-    if school.address:
+    if (not template or template.show_address) and school.address:
         story.append(Paragraph(school.address, subtitle_style))
     story.append(HRFlowable(width="100%", thickness=2, color=theme_color))
     story.append(Spacer(1, 0.3*cm))
@@ -176,7 +176,7 @@ def generate_report_card(request, student_id, term_id):
              Paragraph('<b>Average:</b>', normal_style), Paragraph(f'{summary.average:.1f}%', normal_style),
              Paragraph('<b>Overall Grade:</b>', normal_style), Paragraph(summary.overall_grade or '-', normal_style)],
         ]
-        if summary.attendance_days:
+        if (not template or template.show_attendance) and summary.attendance_days:
             summary_data.append([
                 Paragraph('<b>Attendance:</b>', normal_style), Paragraph(f'{summary.attendance_days} days', normal_style),
                 Paragraph('', normal_style), Paragraph('', normal_style),
@@ -192,13 +192,14 @@ def generate_report_card(request, student_id, term_id):
         story.append(sum_table)
         story.append(Spacer(1, 0.3*cm))
 
-        if summary.headmaster_comment:
+        if (not template or template.show_headmaster_comment) and summary.headmaster_comment:
             story.append(Paragraph('<b>Headmaster\'s Comment:</b>', heading_style))
             story.append(Paragraph(summary.headmaster_comment, normal_style))
             story.append(Spacer(1, 0.3*cm))
 
     # Signature section
-    story.append(Spacer(1, 0.5*cm))
+    if not template or template.show_signatures:
+        story.append(Spacer(1, 0.5*cm))
 
     # Try to find class teacher and headmaster signatures
     class_teacher_sig = None
@@ -243,14 +244,16 @@ def generate_report_card(request, student_id, term_id):
         ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
     ]))
-    story.append(sig_table)
+    if not template or template.show_signatures:
+        story.append(sig_table)
 
     # Footer
     story.append(Spacer(1, 0.3*cm))
     story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor('#e5e7eb')))
     footer_style = ParagraphStyle('Footer', parent=styles['Normal'], fontSize=7,
         textColor=colors.HexColor('#9ca3af'), alignment=TA_CENTER)
-    story.append(Paragraph(f'Generated on {datetime.now().strftime("%d %B %Y")} | {school.name} | Powered by AcademiaLink', footer_style))
+    footer_text = template.footer_text if template else 'Powered by AcademiaLink'
+    story.append(Paragraph(f'Generated on {datetime.now().strftime("%d %B %Y")} | {school.name} | {footer_text}', footer_style))
 
     doc.build(story)
     buffer.seek(0)
