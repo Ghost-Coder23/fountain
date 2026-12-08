@@ -102,13 +102,14 @@ class StudentPromotionForm(forms.Form):
 
     def __init__(self, *, school, campuses, **kwargs):
         super().__init__(**kwargs)
+        self.campuses = campuses
         classes = ClassSection.objects.filter(school=school, campus__in=campuses).select_related("class_level", "academic_year", "campus")
         self.fields["source_class"].queryset = classes
         self.fields["destination_class"].queryset = classes
         source_id = self.data.get("source_class") if self.is_bound else self.initial.get("source_class")
         if source_id:
             self.fields["students"].queryset = Student.objects.filter(
-                school=school, current_class_id=source_id, is_active=True
+                school=school, current_class_id=source_id, current_class__campus__in=campuses, is_active=True
             ).select_related("user").order_by("user__last_name", "user__first_name")
 
     def clean(self):
