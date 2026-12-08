@@ -9,7 +9,7 @@ from .models import (
     ParentStudentLink,
     TeacherSubjectAssignment,
     AcademicCalendarEvent, ClassSubjectOffering, StudentAcademicHistory,
-    SubjectCombination, SubjectCombinationSubject,
+    SubjectCombination, SubjectCombinationSubject, AdmissionApplication,
 )
 
 admin.site.register(AcademicYear)
@@ -26,8 +26,7 @@ class StudentAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         if not obj.admission_number:
             current_year = timezone.now().year
-            last_student = Student.objects.filter(
-                school=obj.school,
+            last_student = Student.all_objects.filter(
                 admission_number__startswith=str(current_year)
             ).order_by('-admission_number').first()
             if last_student and last_student.admission_number[4:].isdigit():
@@ -46,3 +45,19 @@ admin.site.register(ClassSubjectOffering)
 admin.site.register(StudentAcademicHistory)
 admin.site.register(SubjectCombination)
 admin.site.register(SubjectCombinationSubject)
+
+
+@admin.register(AdmissionApplication)
+class AdmissionApplicationAdmin(admin.ModelAdmin):
+    list_display = (
+        "application_number", "first_name", "last_name", "school",
+        "campus", "academic_year", "status", "application_date",
+    )
+    list_filter = ("school", "campus", "academic_year", "status")
+    search_fields = (
+        "application_number", "first_name", "last_name",
+        "guardian_name", "guardian_phone", "guardian_email",
+    )
+    readonly_fields = (
+        "application_number", "application_date", "created_at", "updated_at",
+    )
