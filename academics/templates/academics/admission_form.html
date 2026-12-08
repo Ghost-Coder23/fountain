@@ -1,0 +1,39 @@
+{% extends 'base_academialink.html' %}
+{% block title %}New admission application | AcademiaLink{% endblock %}
+{% block page_title %}New admission application{% endblock %}
+{% block extra_css %}
+<style>
+.adm-form-wrap{max-width:980px;margin:0 auto;display:grid;gap:14px}.adm-form-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.adm-form-head h2{font-size:1.3rem;font-weight:820;color:#172b4d;margin:0}.adm-form-head p{font-size:.8rem;color:#718096;margin:5px 0 0}.adm-form-card{border:1px solid #e7ebf1;border-radius:13px;background:#fff;overflow:hidden}.adm-form-card-head{padding:14px 17px;border-bottom:1px solid #edf1f5;display:flex;align-items:center;gap:9px;font-size:.85rem;font-weight:800;color:#2a4260}.adm-form-card-head i{color:#3978c5}.adm-form-card-body{padding:17px}.adm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.adm-field label{display:block;font-size:.75rem;font-weight:750;color:#40516a;margin-bottom:5px}.adm-field .errorlist{list-style:none;padding:0;margin:5px 0;color:#b34d4d;font-size:.7rem}.adm-field.full{grid-column:1/-1}.adm-help{font-size:.68rem;color:#8794a5;margin-top:4px}.adm-form-actions{display:flex;justify-content:flex-end;gap:8px}@media(max-width:620px){.adm-grid{grid-template-columns:1fr}.adm-field.full{grid-column:auto}.adm-form-head{flex-direction:column}}
+</style>
+{% endblock %}
+{% block content %}
+<div class="adm-form-wrap" data-al-reveal>
+  <div class="adm-form-head"><div><h2>Capture a new application</h2><p>Record applicant details, preferred placement and parent or guardian contacts.</p></div><a href="{% url 'academics:admission_list' %}" class="btn btn-light btn-sm"><i class="bi bi-arrow-left me-1"></i>Back to admissions</a></div>
+  {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <section class="adm-form-card"><div class="adm-form-card-head"><i class="bi bi-mortarboard"></i>Application and placement</div><div class="adm-form-card-body"><div class="adm-grid">
+      {% for field in form %}
+        {% if field.name == "campus" or field.name == "academic_year" or field.name == "class_level" %}
+        <div class="adm-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}{% if field.help_text %}<div class="adm-help">{{ field.help_text }}</div>{% endif %}</div>
+        {% endif %}
+      {% endfor %}
+    </div></div></section>
+    <section class="adm-form-card"><div class="adm-form-card-head"><i class="bi bi-person-vcard"></i>Applicant details</div><div class="adm-form-card-body"><div class="adm-grid">
+      {% for field in form %}
+        {% if field.name == "first_name" or field.name == "last_name" or field.name == "date_of_birth" or field.name == "gender" or field.name == "phone" or field.name == "email" or field.name == "previous_school" or field.name == "address" %}
+        <div class="adm-field {% if field.name == 'address' %}full{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}{% if field.help_text %}<div class="adm-help">{{ field.help_text }}</div>{% endif %}</div>
+        {% endif %}
+      {% endfor %}
+    </div></div></section>
+    <section class="adm-form-card"><div class="adm-form-card-head"><i class="bi bi-people"></i>Parent / guardian details</div><div class="adm-form-card-body"><div class="adm-grid">
+      {% for field in form %}
+        {% if field.name == "guardian_name" or field.name == "guardian_phone" or field.name == "guardian_email" %}
+        <div class="adm-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}{% if field.help_text %}<div class="adm-help">{{ field.help_text }}</div>{% endif %}</div>
+        {% endif %}
+      {% endfor %}
+    </div></div></section>
+    <div class="adm-form-actions"><a href="{% url 'academics:admission_list' %}" class="btn btn-outline-secondary">Cancel</a><button class="btn btn-primary" type="submit"><i class="bi bi-send me-1"></i>Submit application</button></div>
+  </form>
+</div>
+{% endblock %}
