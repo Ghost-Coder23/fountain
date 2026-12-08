@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
-from academics.models import AcademicYear, AdmissionApplication, ClassLevel, Student, StudentCampusEnrollment
+from academics.models import AcademicYear, AdmissionApplication, ClassLevel, Student, StudentCampusEnrollment, ParentStudentLink
 from schools.models import Campus, School, SchoolUser
 
 
@@ -102,6 +102,30 @@ class AdmissionsWorkflowTests(TestCase):
         self.assertEqual(student.parent_name, "Tendai Moyo")
         self.assertTrue(StudentCampusEnrollment.objects.filter(
             student=student, campus=self.campus, is_current=True,
+        ).exists())
+
+    def test_enrolment_links_an_existing_parent_account_to_the_student(self):
+        parent_user = get_user_model().objects.create_user(
+            username="existing-parent", email="guardian@example.test",
+            password="test-password", first_name="Tendai", last_name="Moyo",
+        )
+        parent_membership = SchoolUser.objects.create(
+            user=parent_user, school=self.school, role="parent", is_active=True,
+        )
+        self.application.guardian_email = "guardian@example.test"
+        self.application.status = "accepted"
+        self.application.save(update_fields=["guardian_email", "status", "updated_at"])
+        self.client.force_login(self.admin)
+        scope, campuses = self._school_scope()
+        with scope, campuses:
+            response = self.client.post(
+                reverse("academics:admission_enrol", args=[self.application.pk])
+            )
+        self.assertEqual(response.status_code, 302)
+        self.application.refresh_from_db()
+        self.assertTrue(ParentStudentLink.objects.filter(
+            parent=parent_membership, student=self.application.student,
+            school=self.school, relationship="guardian",
         ).exists())
 
     def test_only_admin_or_headmaster_can_review_applications(self):
