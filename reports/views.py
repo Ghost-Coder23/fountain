@@ -191,11 +191,7 @@ def generate_report_card(request, student_id, term_id):
             summary_row.extend([Paragraph('<b>Overall Grade:</b>', normal_style), Paragraph(summary.overall_grade or '-', normal_style)])
         summary_data = [summary_row] if summary_row else []
         if (not template or template.show_attendance) and summary.attendance_days:
-            summary_data.append([
-                Paragraph('<b>Attendance:</b>', normal_style), Paragraph(f'{summary.attendance_days} days', normal_style),
-                Paragraph('', normal_style), Paragraph('', normal_style),
-                Paragraph('', normal_style), Paragraph('', normal_style),
-            ])
+            story.append(Paragraph(f'<b>Attendance:</b> {summary.attendance_days} days', normal_style))
 
         sum_table = Table(summary_data, colWidths=[(page_size[0] - doc.leftMargin - doc.rightMargin) / max(len(summary_data[0]), 1)] * len(summary_data[0])) if summary_data else None
         if sum_table:
