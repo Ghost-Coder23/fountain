@@ -387,6 +387,7 @@ class AdmissionApplicationDetailView(SchoolRoleMixin, DetailView):
 
 @login_required
 @require_POST
+@transaction.atomic
 def review_admission_application(request, pk):
     school = get_default_school()
     membership = SchoolUser.objects.filter(
