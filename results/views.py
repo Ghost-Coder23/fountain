@@ -373,7 +373,10 @@ class ResultEntryView(TemplateView):
                         result.entered_by = school_user
                         result.calculate_total()
 
-                        grade_scales = GradeScale.objects.filter(school=school).order_by('-min_score')
+                        stage = class_section.class_level.education_stage if class_section else "other"
+                        grade_scales = GradeScale.objects.filter(school=school, education_stage=stage).order_by('-min_score')
+                        if not grade_scales.exists() and stage != "other":
+                            grade_scales = GradeScale.objects.filter(school=school, education_stage="other").order_by('-min_score')
                         result.assign_grade(grade_scales)
 
                         result.status = 'submitted'
