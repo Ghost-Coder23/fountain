@@ -55,6 +55,12 @@ def basic_dashboard(request):
     if currency not in currencies:
         currency = "USD"
     entries = JournalEntry.objects.filter(school=school, currency=currency, status__in=("posted", "reversed"))
+    if membership and membership.role not in {"admin", "headmaster", "central_bursar"}:
+        assigned_campuses = CampusUserAssignment.objects.filter(
+            school_user=membership, is_active=True, role="bursar"
+        ).values_list("campus_id", flat=True)
+        if assigned_campuses:
+            entries = entries.filter(Q(campus_id__in=assigned_campuses) | Q(campus__isnull=True))
     year_start = date(timezone.localdate().year, 1, 1)
     year_entries = entries.filter(entry_date__gte=year_start)
     lines = JournalLine.objects.filter(entry__in=year_entries)
