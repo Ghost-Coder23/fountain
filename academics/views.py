@@ -908,23 +908,31 @@ class TeacherDeleteView(DeleteView):
 def export_students(request, format='excel'):
     """Export students to Excel or CSV"""
     campuses, _selected = _request_campus_scope(request)
-    queryset = _students_visible_to_request(request, campuses).select_related(
-        'user', 'current_class'
-    )
+    queryset = _students_visible_to_request(request, campuses).filter(
+        is_deleted=False
+    ).select_related('user', 'current_class')
 
-    # Apply same filters as student list
+    # Match the directory filters so exports reflect the current view.
     class_id = request.GET.get('class')
     if class_id:
-        queryset = queryset.filter(current_class_id=class_id)
-    
-    search = request.GET.get('search')
+        queryset = queryset.filter(
+            current_class_id=class_id, current_class__school=get_default_school()
+        )
+    status = request.GET.get('status', 'active')
+    if status == 'active':
+        queryset = queryset.filter(is_active=True)
+    elif status == 'inactive':
+        queryset = queryset.filter(is_active=False)
+    search = request.GET.get('search', '').strip()
     if search:
         queryset = queryset.filter(
-            user__first_name__icontains=search
-        ) | queryset.filter(
-            user__last_name__icontains=search
-        ) | queryset.filter(
-            admission_number__icontains=search
+            Q(user__first_name__icontains=search)
+            | Q(user__last_name__icontains=search)
+            | Q(user__email__icontains=search)
+            | Q(admission_number__icontains=search)
+            | Q(parent_name__icontains=search)
+            | Q(parent_phone__icontains=search)
+            | Q(parent_email__icontains=search)
         )
     
     # Prepare data
