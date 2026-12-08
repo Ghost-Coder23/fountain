@@ -294,6 +294,235 @@ class ClassSectionCreateView(SchoolRoleMixin, CreateView):
         return super().form_valid(form)
 
 
+# Admissions workflow
+@method_decorator(login_required, name='dispatch')
+class AdmissionApplicationListView(SchoolRoleMixin, ListView):
+    model = AdmissionApplication
+    template_name = "academics/admission_list.html"
+    context_object_name = "applications"
+    paginate_by = 20
+    required_roles = ["admin", "headmaster", "secretary"]
+
+    def get_queryset(self):
+        campuses = get_accessible_campuses(self.request.user, get_default_school())
+        queryset = AdmissionApplication.objects.filter(
+            school=get_default_school(), campus__in=campuses, is_deleted=False
+        ).select_related("campus", "academic_year", "class_level", "student")
+        status = self.request.GET.get("status", "").strip()
+        if status in dict(AdmissionApplication.STATUS_CHOICES):
+            queryset = queryset.filter(status=status)
+        search = self.request.GET.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(application_number__icontains=search)
+                | Q(first_name__icontains=search)
+                | Q(last_name__icontains=search)
+                | Q(guardian_name__icontains=search)
+                | Q(guardian_phone__icontains=search)
+                | Q(guardian_email__icontains=search)
+            )
+        self.selected_status = status
+        self.search_term = search
+        return queryset
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        campuses = get_accessible_campuses(self.request.user, get_default_school())
+        visible = AdmissionApplication.objects.filter(
+            school=get_default_school(), campus__in=campuses, is_deleted=False
+        )
+        context["submitted_count"] = visible.filter(status="submitted").count()
+        context["review_count"] = visible.filter(status="under_review").count()
+        context["accepted_count"] = visible.filter(status="accepted").count()
+        context["enrolled_count"] = visible.filter(status="enrolled").count()
+        context["selected_status"] = getattr(self, "selected_status", "")
+        context["search_term"] = getattr(self, "search_term", "")
+        return context
+
+
+@method_decorator(login_required, name='dispatch')
+class AdmissionApplicationCreateView(SchoolRoleMixin, CreateView):
+    model = AdmissionApplication
+    form_class = AdmissionApplicationForm
+    template_name = "academics/admission_form.html"
+    required_roles = ["admin", "headmaster", "secretary"]
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["school"] = get_default_school()
+        kwargs["campuses"] = get_accessible_campuses(self.request.user, get_default_school())
+        return kwargs
+
+    def form_valid(self, form):
+        school = get_default_school()
+        with transaction.atomic():
+            form.instance.school = school
+            form.instance.created_by = self.request.user
+            response = super().form_valid(form)
+            log_activity(
+                school, self.request.user, "created admission application",
+                "AdmissionApplication", self.object.pk,
+                f"Received application {self.object.application_number} for {self.object.first_name} {self.object.last_name}",
+            )
+        messages.success(self.request, f"Application {self.object.application_number} received.")
+        return response
+
+    def get_success_url(self):
+        return reverse_lazy("academics:admission_detail", kwargs={"pk": self.object.pk})
+
+
+@method_decorator(login_required, name='dispatch')
+class AdmissionApplicationDetailView(SchoolRoleMixin, DetailView):
+    model = AdmissionApplication
+    template_name = "academics/admission_detail.html"
+    context_object_name = "application"
+    required_roles = ["admin", "headmaster", "secretary"]
+
+    def get_queryset(self):
+        campuses = get_accessible_campuses(self.request.user, get_default_school())
+        return AdmissionApplication.objects.filter(
+            school=get_default_school(), campus__in=campuses, is_deleted=False
+        ).select_related("campus", "academic_year", "class_level", "created_by", "reviewed_by", "student")
+
+
+@login_required
+@require_POST
+def review_admission_application(request, pk):
+    school = get_default_school()
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if not request.user.is_superuser and (
+        membership is None or membership.role not in ("admin", "headmaster")
+    ):
+        return HttpResponseForbidden("Only school administrators can review admission applications.")
+    campuses = get_accessible_campuses(request.user, school)
+    application = get_object_or_404(
+        AdmissionApplication.objects.select_for_update(),
+        pk=pk, school=school, campus__in=campuses, is_deleted=False,
+    )
+    new_status = request.POST.get("status", "").strip()
+    if new_status not in ("under_review", "accepted", "rejected"):
+        messages.error(request, "Choose a valid review decision.")
+        return redirect("academics:admission_detail", pk=application.pk)
+    notes = request.POST.get("review_notes", "").strip()
+    if new_status == "rejected" and not notes:
+        messages.error(request, "Add a reason before rejecting an application.")
+        return redirect("academics:admission_detail", pk=application.pk)
+    if application.status == "enrolled":
+        messages.error(request, "An enrolled application cannot be reviewed again.")
+        return redirect("academics:admission_detail", pk=application.pk)
+    application.status = new_status
+    application.review_notes = notes
+    application.reviewed_by = request.user
+    application.reviewed_at = timezone.now()
+    application.save(update_fields=["status", "review_notes", "reviewed_by", "reviewed_at", "updated_at"])
+    log_activity(
+        school, request.user, "reviewed admission application",
+        "AdmissionApplication", application.pk,
+        f"Changed {application.application_number} to {application.get_status_display()}",
+    )
+    messages.success(request, f"Application marked {application.get_status_display().lower()}.")
+    return redirect("academics:admission_detail", pk=application.pk)
+
+
+@login_required
+@require_POST
+def enrol_admission_application(request, pk):
+    import re
+    import secrets
+    school = get_default_school()
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if not request.user.is_superuser and (
+        membership is None or membership.role not in ("admin", "headmaster")
+    ):
+        return HttpResponseForbidden("Only school administrators can enrol accepted applicants.")
+
+    application = get_object_or_404(
+        AdmissionApplication.objects.select_related("campus", "academic_year"),
+        pk=pk, school=school, is_deleted=False,
+    )
+    if application.status != "accepted":
+        messages.error(request, "Only accepted applications can be enrolled.")
+        return redirect("academics:admission_detail", pk=application.pk)
+    if application.student_id:
+        messages.info(request, "This application is already linked to a student.")
+        return redirect("academics:admission_detail", pk=application.pk)
+
+    email = application.email.strip()
+    password = None
+    is_new_user = False
+    with transaction.atomic():
+        school.__class__.objects.select_for_update().order_by("pk").first()
+        user = User.objects.filter(email__iexact=email).first() if email else None
+        if user and SchoolUser.objects.filter(user=user, school=school).exists():
+            messages.error(request, "The applicant email already belongs to an account in this school. Resolve the existing student record before enrolling.")
+            return redirect("academics:admission_detail", pk=application.pk)
+        if user is None:
+            is_new_user = True
+            password = secrets.token_urlsafe(9)
+            base_username = re.sub(
+                r"[^a-z0-9.]+", ".",
+                f"{application.first_name}.{application.last_name}".lower(),
+            ).strip(".") or "student"
+            username = base_username
+            suffix = 1
+            while User.objects.filter(username=username).exists():
+                username = f"{base_username}{suffix}"
+                suffix += 1
+            user = User.objects.create_user(
+                username=username, email=email, password=password,
+                first_name=application.first_name, last_name=application.last_name,
+            )
+        school_user = SchoolUser.objects.create(
+            user=user, school=school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=user, school=school, school_user=school_user,
+            admission_number=_next_student_admission_number(school),
+            date_of_birth=application.date_of_birth,
+            gender=application.gender,
+            address=application.address,
+            phone=application.phone,
+            parent_name=application.guardian_name,
+            parent_phone=application.guardian_phone,
+            parent_email=application.guardian_email,
+        )
+        ensure_student_campus_enrollment(
+            student=student, campus=application.campus, actor=request.user,
+        )
+        application.student = student
+        application.status = "enrolled"
+        application.reviewed_by = request.user
+        application.reviewed_at = timezone.now()
+        application.save(update_fields=["student", "status", "reviewed_by", "reviewed_at", "updated_at"])
+        log_activity(
+            school, request.user, "enrolled admission application",
+            "Student", student.pk,
+            f"Enrolled {student.user.get_full_name()} from application {application.application_number}",
+        )
+        if email:
+            transaction.on_commit(
+                lambda: send_welcome_email(
+                    request, user, school, is_new_user=is_new_user
+                )
+            )
+    if is_new_user and password:
+        request.session["last_student_password"] = {
+            "name": user.get_full_name(),
+            "email": user.email or "No email provided",
+            "password": password,
+        }
+        request.session.pop("show_password_once", None)
+    messages.success(
+        request,
+        f"{student.user.get_full_name()} has been enrolled as student {student.admission_number}.",
+    )
+    return redirect("academics:student_detail", pk=student.pk)
+
+
 # Student Views
 @method_decorator(login_required, name='dispatch')
 class StudentListView(ListView):
