@@ -1,13 +1,13 @@
 """Reports URL configuration"""
 from django.urls import path
-from . import views, export_views
+from . import views, export_views, report_builder_views
 
 app_name = 'reports'
 
 urlpatterns = [
-    path('builder/', __import__('reports.report_builder_views', fromlist=['report_builder']).report_builder, name='builder'),
-    path('builder/<int:pk>/excel/', __import__('reports.report_builder_views', fromlist=['report_builder_excel']).report_builder_excel, name='builder_excel'),
-    path('builder/<int:pk>/pdf/', __import__('reports.report_builder_views', fromlist=['report_builder_pdf']).report_builder_pdf, name='builder_pdf'),
+    path('builder/', report_builder_views.report_builder, name='builder'),
+    path('builder/<int:pk>/excel/', report_builder_views.report_builder_excel, name='builder_excel'),
+    path('builder/<int:pk>/pdf/', report_builder_views.report_builder_pdf, name='builder_pdf'),
     path('generate/<uuid:student_id>/<uuid:term_id>/', views.generate_report_card, name='generate'),
     path('download/<uuid:pk>/', views.download_report, name='download'),
     path('class/<uuid:class_id>/<uuid:term_id>/', views.generate_class_reports, name='generate_class'),
