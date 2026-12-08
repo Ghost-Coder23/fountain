@@ -102,20 +102,51 @@ class AssessmentComponent(SyncBaseModel):
 
 
 class GradeScale(SyncBaseModel):
-    """Grading scale for a school"""
+    """Stage-specific grading band for a school."""
     school = models.ForeignKey('schools.School', on_delete=models.CASCADE, related_name='grade_scales')
     EDUCATION_STAGE_CHOICES = [("early_years", "Early Years"), ("primary", "Primary"), ("secondary", "Secondary"), ("other", "Other")]
     education_stage = models.CharField(max_length=20, choices=EDUCATION_STAGE_CHOICES, default="other")
-    grade = models.CharField(max_length=5)  # A, B, C, etc.
+    grade = models.CharField(max_length=5)
     min_score = models.FloatField()
     max_score = models.FloatField()
-    description = models.CharField(max_length=50)  # Excellent, Good, etc.
+    description = models.CharField(max_length=50)
 
     objects = TenantManager()
     all_objects = models.Manager()
 
     class Meta:
         ordering = ['-min_score']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['school', 'education_stage', 'grade'],
+                name='unique_grade_label_per_school_stage',
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.min_score is None or self.max_score is None:
+            return
+        if self.min_score < 0 or self.max_score > 100:
+            raise ValidationError("Grade boundaries must be between 0 and 100.")
+        if self.min_score > self.max_score:
+            raise ValidationError("The minimum score cannot exceed the maximum score.")
+        overlapping = GradeScale.objects.filter(
+            school_id=self.school_id,
+            education_stage=self.education_stage,
+            min_score__lte=self.max_score,
+            max_score__gte=self.min_score,
+        )
+        if self.pk:
+            overlapping = overlapping.exclude(pk=self.pk)
+        if overlapping.exists():
+            raise ValidationError(
+                "This score range overlaps another grade in the same education stage."
+            )
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.grade} ({self.min_score}-{self.max_score})"
