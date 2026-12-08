@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from academics.forms import StudentForm
 from academics.models import AcademicYear, ClassLevel, ClassSection, Student
+from academics.campus_services import ensure_student_campus_enrollment
 from schools.models import Campus, School, SchoolUser
 
 
@@ -51,6 +52,7 @@ class StudentLifecycleTests(TestCase):
             school_user=self.membership, admission_number="STU-LIFE-001",
             gender="M", address="Harare",
         )
+        ensure_student_campus_enrollment(student=self.student)
 
     def test_student_form_rejects_a_class_from_another_school(self):
         level = ClassLevel.objects.create(
