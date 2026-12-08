@@ -3,7 +3,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from .models import (
     AcademicYear, ClassLevel, Subject, ClassSection, 
-    Student, TeacherSubjectAssignment
+    Student, TeacherSubjectAssignment, AdmissionApplication
 )
 from schools.models import Campus, SchoolUser
 
@@ -131,6 +131,62 @@ class StudentForm(forms.ModelForm):
                     "A student's campus cannot be changed by editing their class. Use the campus transfer action."
                 )
         return class_section
+
+
+class AdmissionApplicationForm(forms.ModelForm):
+    class Meta:
+        model = AdmissionApplication
+        fields = [
+            "campus", "academic_year", "class_level",
+            "first_name", "last_name", "date_of_birth", "gender",
+            "address", "phone", "email", "guardian_name",
+            "guardian_phone", "guardian_email", "previous_school",
+        ]
+        widgets = {
+            "date_of_birth": forms.DateInput(attrs={"type": "date"}),
+            "address": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *, school, campuses=None, **kwargs):
+        super().__init__(**kwargs)
+        self.school = school
+        self.fields["campus"].queryset = (
+            campuses if campuses is not None
+            else Campus.objects.filter(school=school, is_active=True)
+        )
+        self.fields["academic_year"].queryset = AcademicYear.objects.filter(school=school)
+        self.fields["class_level"].queryset = ClassLevel.objects.filter(school=school)
+        campus_id = self.data.get("campus") if self.is_bound else getattr(self.instance, "campus_id", None)
+        if campus_id:
+            self.fields["academic_year"].queryset = self.fields["academic_year"].queryset.filter(
+                campus_id=campus_id
+            )
+        self.fields["class_level"].required = False
+        self.fields["date_of_birth"].required = False
+        self.fields["phone"].required = False
+        self.fields["email"].required = False
+        self.fields["guardian_email"].required = False
+        self.fields["previous_school"].required = False
+        for field in self.fields.values():
+            if isinstance(field.widget, forms.Select):
+                field.widget.attrs.setdefault("class", "form-select")
+            elif isinstance(field.widget, forms.Textarea):
+                field.widget.attrs.setdefault("class", "form-control")
+            else:
+                field.widget.attrs.setdefault("class", "form-control")
+
+    def clean(self):
+        cleaned = super().clean()
+        campus = cleaned.get("campus")
+        year = cleaned.get("academic_year")
+        level = cleaned.get("class_level")
+        if campus and campus.school_id != self.school.pk:
+            self.add_error("campus", "Choose a campus belonging to this school.")
+        if year and campus and year.campus_id != campus.pk:
+            self.add_error("academic_year", "Choose an academic year for the selected campus.")
+        if level and year and level.education_stage != "other" and year.education_stage != "other" and level.education_stage != year.education_stage:
+            self.add_error("class_level", "Choose a class level matching the academic year's education stage.")
+        return cleaned
 
 
 class StudentCampusTransferForm(forms.Form):
