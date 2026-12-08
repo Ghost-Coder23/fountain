@@ -161,3 +161,59 @@ class BankReconciliationTests(TestCase):
         BankReconciliationItem.objects.create(reconciliation=first, journal_line=self.bank_line)
         with self.assertRaises(Exception):
             BankReconciliationItem.objects.create(reconciliation=second, journal_line=self.bank_line)
+
+
+class LegacyExpenseLedgerIntegrationTests(TestCase):
+    def setUp(self):
+        from fees.models import Expense
+        self.Expense = Expense
+        self.school = School.objects.create(
+            name="Expense Sync School", subdomain="expense-sync-test",
+            email="expense@example.test", status="active",
+        )
+
+    def test_legacy_expense_is_posted_to_the_shared_ledger(self):
+        expense = self.Expense.objects.create(
+            school=self.school, title="School electricity",
+            amount=Decimal("35.00"), currency="USD",
+        )
+        entry = JournalEntry.objects.get(
+            school=self.school, source="legacy_expense",
+            source_object_id=str(expense.pk), status="posted",
+        )
+        self.assertEqual(entry.total_debit, Decimal("35.00"))
+        self.assertEqual(entry.total_credit, Decimal("35.00"))
+        self.assertEqual(
+            entry.lines.get(account__code="5000").debit, Decimal("35.00")
+        )
+        self.assertEqual(
+            entry.lines.get(account__code="1000").credit, Decimal("35.00")
+        )
+
+    def test_amended_legacy_expense_reverses_and_reposts(self):
+        expense = self.Expense.objects.create(
+            school=self.school, title="Water bill",
+            amount=Decimal("20.00"), currency="USD",
+        )
+        original = JournalEntry.objects.get(
+            school=self.school, source="legacy_expense",
+            source_object_id=str(expense.pk),
+        )
+        expense.amount = Decimal("28.00")
+        expense.save()
+        original.refresh_from_db()
+        self.assertEqual(original.status, "reversed")
+        corrected = JournalEntry.objects.get(
+            school=self.school, source="legacy_expense",
+            source_object_id=f"{expense.pk}:v1", status="posted",
+        )
+        self.assertEqual(corrected.total_debit, Decimal("28.00"))
+        self.assertEqual(corrected.total_credit, Decimal("28.00"))
+
+    def test_ledger_linked_legacy_expense_cannot_be_deleted(self):
+        expense = self.Expense.objects.create(
+            school=self.school, title="Stationery",
+            amount=Decimal("12.00"), currency="USD",
+        )
+        with self.assertRaises(ValidationError):
+            expense.delete()
