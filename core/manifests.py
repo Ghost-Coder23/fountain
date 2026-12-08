@@ -72,6 +72,14 @@ def validate_module_manifest(payload):
         errors.append("dependencies must not contain duplicates.")
     elif key in dependencies:
         errors.append("A module cannot depend on itself.")
+    elif dependencies:
+        available = set(ModuleDefinition.objects.values_list("key", flat=True))
+        missing_dependencies = sorted(set(dependencies) - available)
+        if missing_dependencies:
+            warnings.append(
+                "Dependencies not yet registered in the AcademiaLink catalogue: "
+                + ", ".join(missing_dependencies) + "."
+            )
 
     if isinstance(key, str) and KEY_RE.fullmatch(key):
         existing = ModuleDefinition.objects.filter(key=key).first()
