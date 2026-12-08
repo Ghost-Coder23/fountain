@@ -104,6 +104,8 @@ class AssessmentComponent(SyncBaseModel):
 class GradeScale(SyncBaseModel):
     """Grading scale for a school"""
     school = models.ForeignKey('schools.School', on_delete=models.CASCADE, related_name='grade_scales')
+    EDUCATION_STAGE_CHOICES = [("early_years", "Early Years"), ("primary", "Primary"), ("secondary", "Secondary"), ("other", "Other")]
+    education_stage = models.CharField(max_length=20, choices=EDUCATION_STAGE_CHOICES, default="other")
     grade = models.CharField(max_length=5)  # A, B, C, etc.
     min_score = models.FloatField()
     max_score = models.FloatField()
