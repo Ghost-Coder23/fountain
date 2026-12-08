@@ -153,6 +153,16 @@ def user_can_access_module(*, user, school, module_key):
         return False
     if membership.role in {"admin", "headmaster"}:
         return True
+    if membership.custom_role_id:
+        role = membership.custom_role
+        if not role.is_active or role.school_id != school.pk:
+            return False
+        permission_module = {
+            "timetable": "academics",
+            "notifications": "communication",
+            "audit": "users",
+        }.get(module_key, module_key)
+        return bool(role.permissions.get(permission_module, {}).get("read", False))
     if module_key == "basic-finance":
         from schools.models import CampusUserAssignment
         if CampusUserAssignment.objects.filter(

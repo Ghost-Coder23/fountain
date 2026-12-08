@@ -3,6 +3,7 @@ from django.core.exceptions import PermissionDenied
 
 from core.utils import get_default_school
 from core.services import user_can_access_module
+from core.permissions import has_school_permission
 
 
 MODULE_ROUTE_PREFIXES = (
@@ -55,4 +56,34 @@ class ModuleAccessMiddleware:
             raise PermissionDenied(
                 "You do not have access to this application, or its subscription is inactive."
             )
+
+        # Custom profiles are enforced at the route boundary as well as in navigation.
+        from schools.models import SchoolUser
+        membership = SchoolUser.objects.select_related("custom_role").filter(
+            user=request.user, school=school, is_active=True
+        ).first()
+        if membership and membership.custom_role_id:
+            permission_module = {
+                "timetable": "academics",
+                "notifications": "communication",
+                "audit": "users",
+            }.get(module_key, module_key)
+            route_name = getattr(request.resolver_match, "url_name", "") or ""
+            route_token = route_name.lower()
+            if any(token in route_token for token in ("export", "download", "print", "pdf", "excel")):
+                action = "export"
+            elif any(token in route_token for token in ("approve", "verify", "authorize", "review", "finalize", "finalise")):
+                action = "approve"
+            elif any(token in route_token for token in ("delete", "remove", "deactivate")):
+                action = "delete"
+            elif any(token in route_token for token in ("edit", "update", "change")):
+                action = "edit"
+            elif any(token in route_token for token in ("add", "create", "new")):
+                action = "create"
+            elif request.method in {"POST", "PUT", "PATCH"}:
+                action = "edit"
+            else:
+                action = "read"
+            if not has_school_permission(request.user, permission_module, action, school):
+                raise PermissionDenied("Your assigned role does not permit this action.")
         return None

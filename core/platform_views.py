@@ -12,6 +12,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 
 from schools.models import School, SchoolUser, CampusUserAssignment
 from core.utils import get_default_school
+from core.permissions import has_school_permission
 from .models import ModuleDefinition, SchoolModule, SchoolAppPreference
 from audittrail.services import record_event
 from configcenter.services import get_effective_setting
@@ -99,6 +100,9 @@ def _user_can_access_module(request, membership, installation):
         return True
     if membership is None:
         return False
+    if membership.custom_role_id:
+        permission_module = {"timetable": "academics", "notifications": "communication", "audit": "users"}.get(installation.module.key, installation.module.key)
+        return has_school_permission(request.user, permission_module, "read", membership.school)
     if installation.module.key == "basic-finance" and CampusUserAssignment.objects.filter(
         school_user=membership, is_active=True, role="bursar"
     ).exists():

@@ -715,8 +715,22 @@ def data_backup(request):
 #         context['school'] = get_default_school()
 #         return context
 
+def _school_admin_required(view_func):
+    from functools import wraps
+    @wraps(view_func)
+    def wrapped(request, *args, **kwargs):
+        school = get_default_school()
+        if not request.user.is_superuser and not SchoolUser.objects.filter(
+            user=request.user, school=school, is_active=True,
+            role__in=['admin', 'headmaster']
+        ).exists():
+            raise PermissionDenied("Only school administrators can manage role definitions.")
+        return view_func(request, *args, **kwargs)
+    return wrapped
+
+
 @login_required
-@school_permission_required('users', 'edit')
+@_school_admin_required
 def school_roles(request):
     """List custom permission profiles for the active school."""
     school = get_default_school()
@@ -724,7 +738,7 @@ def school_roles(request):
     return render(request, 'schools/roles.html', {'school': school, 'roles': roles})
 
 @login_required
-@school_permission_required('users', 'edit')
+@_school_admin_required
 def school_role_edit(request, pk=None):
     """Create or update a role with application/action-level permissions."""
     school = get_default_school()
@@ -754,7 +768,7 @@ def school_role_edit(request, pk=None):
     return render(request, 'schools/role_edit.html', {'school': school, 'role': role, 'modules': module_rows})
 
 @login_required
-@school_permission_required('users', 'edit')
+@_school_admin_required
 def school_role_toggle(request, pk):
     if request.method != 'POST':
         raise PermissionDenied('Use the role action form to change role status.')
