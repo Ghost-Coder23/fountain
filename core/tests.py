@@ -3,6 +3,8 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from types import SimpleNamespace
 from unittest.mock import patch
+from datetime import timedelta
+from django.utils import timezone
 
 from schools.models import School, SchoolUser
 from .models import ModuleDefinition, ModuleDependency, SchoolModule
@@ -75,6 +77,56 @@ class ModuleLifecycleTests(TestCase):
         activate_module(school=self.school, module_key=core_module.key)
         with self.assertRaises(ValidationError):
             deactivate_module(school=self.school, module_key=core_module.key)
+
+
+    def test_expired_active_subscription_cannot_be_installed(self):
+        paid = ModuleDefinition.objects.create(
+            key="paid-expired", name="Paid Expired",
+            app_label="paid_expired", requires_subscription=True,
+            category="finance",
+        )
+        SchoolModule.objects.create(
+            school=self.school, module=paid, entitlement_status="active",
+            subscription_expires_at=timezone.now() - timedelta(days=1),
+        )
+        with self.assertRaises(ValidationError):
+            install_module(school=self.school, module_key=paid.key)
+
+    def test_expired_active_subscription_cannot_be_activated(self):
+        paid = ModuleDefinition.objects.create(
+            key="paid-activate-expired", name="Paid Activate Expired",
+            app_label="paid_activate_expired", requires_subscription=True,
+            category="finance",
+        )
+        SchoolModule.objects.create(
+            school=self.school, module=paid, is_installed=True,
+            entitlement_status="active",
+            subscription_expires_at=timezone.now() - timedelta(days=1),
+        )
+        with self.assertRaises(ValidationError):
+            activate_module(school=self.school, module_key=paid.key)
+
+    def test_dependency_with_expired_subscription_cannot_be_activated(self):
+        paid_dependency = ModuleDefinition.objects.create(
+            key="paid-dependency", name="Paid Dependency",
+            app_label="paid_dependency", requires_subscription=True,
+            category="operations",
+        )
+        dependent = ModuleDefinition.objects.create(
+            key="dependent-app", name="Dependent App",
+            app_label="dependent_app", category="operations",
+        )
+        ModuleDependency.objects.create(module=dependent, dependency=paid_dependency)
+        SchoolModule.objects.create(
+            school=self.school, module=paid_dependency, is_installed=True,
+            is_enabled=True, entitlement_status="active",
+            subscription_expires_at=timezone.now() - timedelta(days=1),
+        )
+        SchoolModule.objects.create(
+            school=self.school, module=dependent, is_installed=True,
+        )
+        with self.assertRaises(ValidationError):
+            activate_module(school=self.school, module_key=dependent.key)
 
 
 class StagingWorkspaceAccessTests(TestCase):
