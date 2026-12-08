@@ -100,7 +100,7 @@
   <nav class="al-nav">
     <div class="al-nav-label">Workspace</div>
     <a href="/workspace/"><i class="bi bi-grid-1x2"></i><span>Dashboard</span></a>
-    {% if not (request.resolver_match.namespace == "core" and request.resolver_match.url_name == "apps") %}
+    {% if request.resolver_match.namespace != "core" or request.resolver_match.url_name != "apps" %}
     <div class="al-nav-label">Applications</div>
     {% for item in sidebar_modules %}
       <details>
