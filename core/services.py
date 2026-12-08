@@ -51,7 +51,7 @@ def install_module(*, school, module_key, actor=None):
         raise ValidationError("This module is not currently available to this school.")
 
     record = _school_module(school, module)
-    if module.requires_subscription and record.entitlement_status not in {"active", "grace"}:
+    if module.requires_subscription and not record.has_valid_entitlement:
         raise ValidationError("An active module subscription is required before installation.")
 
     record.is_installed = True
@@ -88,7 +88,7 @@ def activate_module(*, school, module_key, actor=None):
             )
         if (
             link.dependency.requires_subscription
-            and dependency_record.entitlement_status not in {"active", "grace"}
+            and not dependency_record.has_valid_entitlement
         ):
             raise ValidationError(
                 f"The required {link.dependency.name} subscription is not valid."
