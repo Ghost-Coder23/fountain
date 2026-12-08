@@ -1,31 +1,48 @@
-{% extends 'base_dashboard.html' %}
-{% block title %}{{ form.instance.pk|yesno:'Edit Student,Add Student' }}{% endblock %}
-{% block page_title %}{{ form.instance.pk|yesno:'Edit Student,Add Student' }}{% endblock %}
+{% extends 'base_academialink.html' %}
+{% block title %}{{ form.instance.pk|yesno:'Edit student,Register student' }} | AcademiaLink{% endblock %}
+{% block page_title %}{{ form.instance.pk|yesno:'Edit student,Register student' }}{% endblock %}
+{% block extra_css %}
+<style>
+.student-form-wrap{max-width:1050px;margin:0 auto;display:grid;gap:15px}.student-form-intro{display:flex;justify-content:space-between;align-items:flex-start;gap:15px}.student-form-intro h2{font-size:1.35rem;font-weight:800;letter-spacing:-.04em;color:#172b4d;margin:0}.student-form-intro p{font-size:.82rem;color:#718096;margin:5px 0 0}.student-form-card{border:1px solid #e7ebf1;border-radius:14px;background:#fff;overflow:hidden}.student-form-card-head{display:flex;align-items:center;gap:10px;padding:15px 18px;border-bottom:1px solid #edf1f5}.student-form-card-head i{width:32px;height:32px;display:grid;place-items:center;border-radius:10px;background:#edf3fb;color:#3978c5}.student-form-card-head strong{font-size:.87rem;color:#243b59}.student-form-card-body{padding:18px}.student-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.student-field{min-width:0}.student-field.full{grid-column:1/-1}.student-field label{display:block;font-size:.76rem;font-weight:750;color:#40516a;margin-bottom:6px}.student-field .helptext{font-size:.68rem;color:#8794a5;margin-top:5px}.student-field .errorlist{list-style:none;padding:0;margin:5px 0 0;color:#bd3c3c;font-size:.72rem}.student-form-footer{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}.student-required{color:#c34b4b}@media(max-width:620px){.student-form-grid{grid-template-columns:1fr}.student-field.full{grid-column:auto}.student-form-card-body{padding:14px}}
+</style>
+{% endblock %}
 {% block content %}
-<div class="row justify-content-center"><div class="col-md-8">
-<div class="card"><div class="card-header">Student Information</div><div class="card-body">
-<form method="post" enctype="multipart/form-data">
-{% csrf_token %}
-<div class="row g-3">
-        <div class="col-md-4"><label class="form-label">First Name *</label><input type="text" name="first_name" value="{{ form.first_name.value|default:'' }}" class="form-control {% if form.first_name.errors %}is-invalid{% endif %}" required>{% for e in form.first_name.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}</div>
-        <div class="col-md-4"><label class="form-label">Last Name *</label><input type="text" name="last_name" value="{{ form.last_name.value|default:'' }}" class="form-control {% if form.last_name.errors %}is-invalid{% endif %}" required>{% for e in form.last_name.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}</div>
-        <div class="col-md-4"><label class="form-label">Email (Optional)</label><input type="email" name="email" value="{{ form.email.value|default:'' }}" class="form-control {% if form.email.errors %}is-invalid{% endif %}">{% for e in form.email.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}</div>
-        <div class="col-md-4"><label class="form-label">Date of Birth (Optional)</label><input type="date" name="date_of_birth" value="{{ form.date_of_birth.value|default:'' }}" class="form-control {% if form.date_of_birth.errors %}is-invalid{% endif %}">{% for e in form.date_of_birth.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}</div>
-        <div class="col-md-4"><label class="form-label">Gender *</label><select name="gender" class="form-select {% if form.gender.errors %}is-invalid{% endif %}" required><option value="">Select</option><option value="M">Male</option><option value="F">Female</option><option value="O">Other</option></select>{% for e in form.gender.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}</div>
-        <div class="col-md-6"><label class="form-label">Class</label><select name="current_class" class="form-select">
-        <option value="">-- Select Class --</option>
-        {% for cs in form.current_class.field.queryset %}<option value="{{ cs.id }}" {% if form.current_class.value == cs.id|stringformat:'s' %}selected{% endif %}>{{ cs }}</option>{% endfor %}
-        </select></div>
-        <div class="col-md-6"><label class="form-label">Phone</label><input type="text" name="phone" value="{{ form.phone.value|default:'' }}" class="form-control"></div>
-        <div class="col-12"><label class="form-label">Address *</label><textarea name="address" class="form-control {% if form.address.errors %}is-invalid{% endif %}" rows="2" required>{{ form.address.value|default:'' }}</textarea>{% for e in form.address.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}</div>
-        <hr><h6 class="col-12 fw-bold text-primary mb-0">Parent/Guardian Information</h6>
-        <div class="col-md-6"><label class="form-label">Parent Name (Optional)</label><input type="text" name="parent_name" value="{{ form.parent_name.value|default:'' }}" class="form-control {% if form.parent_name.errors %}is-invalid{% endif %}">{% for e in form.parent_name.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}</div>
-        <div class="col-md-6"><label class="form-label">Parent Email (Optional)</label><input type="email" name="parent_email" value="{{ form.parent_email.value|default:'' }}" class="form-control {% if form.parent_email.errors %}is-invalid{% endif %}">{% for e in form.parent_email.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}</div>
-        <div class="col-12"><label class="form-label">Photo</label><input type="file" name="photo" class="form-control" accept="image/*"></div>
-        </div>
-{% if form.non_field_errors %}<div class="alert alert-danger mt-3">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>{% endif %}
-<div class="mt-4"><button type="submit" class="btn btn-primary">{{ form.instance.pk|yesno:'Update Student,Add Student' }}</button><a href="{% url 'academics:student_list' %}" class="btn btn-secondary ms-2">Cancel</a></div>
-</form>
-</div></div>
-</div></div>
+<div class="student-form-wrap" data-al-reveal>
+  <div class="student-form-intro"><div><h2>{% if form.instance.pk %}Update student record{% else %}New student admission{% endif %}</h2><p>Capture the student's personal details, placement and guardian contact information.</p></div><a href="{% url 'academics:student_list' %}" class="btn btn-light btn-sm"><i class="bi bi-arrow-left me-1"></i>Back to students</a></div>
+  {% if form.non_field_errors %}<div class="alert alert-danger">{% for error in form.non_field_errors %}{{ error }}{% endfor %}</div>{% endif %}
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <section class="student-form-card">
+      <div class="student-form-card-head"><i class="bi bi-person-vcard"></i><strong>Student identity</strong></div>
+      <div class="student-form-card-body"><div class="student-form-grid">
+        <div class="student-field"><label for="{{ form.first_name.id_for_label }}">First name <span class="student-required">*</span></label>{{ form.first_name }}{{ form.first_name.errors }}</div>
+        <div class="student-field"><label for="{{ form.last_name.id_for_label }}">Last name <span class="student-required">*</span></label>{{ form.last_name }}{{ form.last_name.errors }}</div>
+        <div class="student-field"><label for="{{ form.email.id_for_label }}">Student email</label>{{ form.email }}{{ form.email.errors }}<div class="helptext">Optional. Used for the student's login and account communication.</div></div>
+        <div class="student-field"><label for="{{ form.date_of_birth.id_for_label }}">Date of birth</label>{{ form.date_of_birth }}{{ form.date_of_birth.errors }}</div>
+        <div class="student-field"><label for="{{ form.gender.id_for_label }}">Gender <span class="student-required">*</span></label>{{ form.gender }}{{ form.gender.errors }}</div>
+        <div class="student-field"><label for="{{ form.phone.id_for_label }}">Student phone</label>{{ form.phone }}{{ form.phone.errors }}</div>
+        <div class="student-field full"><label for="{{ form.address.id_for_label }}">Residential address <span class="student-required">*</span></label>{{ form.address }}{{ form.address.errors }}</div>
+      </div></div>
+    </section>
+    <section class="student-form-card">
+      <div class="student-form-card-head"><i class="bi bi-mortarboard"></i><strong>Academic placement</strong></div>
+      <div class="student-form-card-body"><div class="student-form-grid">
+        <div class="student-field full"><label for="{{ form.current_class.id_for_label }}">Class / form</label>{{ form.current_class }}{{ form.current_class.errors }}<div class="helptext">Choose a class in this school. Leave blank if placement will be completed later.</div></div>
+      </div></div>
+    </section>
+    <section class="student-form-card">
+      <div class="student-form-card-head"><i class="bi bi-people"></i><strong>Parent / guardian contact</strong></div>
+      <div class="student-form-card-body"><div class="student-form-grid">
+        <div class="student-field"><label for="{{ form.parent_name.id_for_label }}">Parent / guardian name</label>{{ form.parent_name }}{{ form.parent_name.errors }}</div>
+        <div class="student-field"><label for="{{ form.parent_phone.id_for_label }}">Parent / guardian phone</label>{{ form.parent_phone }}{{ form.parent_phone.errors }}</div>
+        <div class="student-field"><label for="{{ form.parent_email.id_for_label }}">Parent / guardian email</label>{{ form.parent_email }}{{ form.parent_email.errors }}</div>
+      </div></div>
+    </section>
+    <section class="student-form-card">
+      <div class="student-form-card-head"><i class="bi bi-image"></i><strong>Student photo</strong></div>
+      <div class="student-form-card-body"><div class="student-field">{{ form.photo }}{{ form.photo.errors }}<div class="helptext">Upload a clear JPG or PNG portrait. You can add or update this later.</div>{% if form.instance.photo %}<div class="mt-2 small text-muted">Current photo: {{ form.instance.photo.name }}</div>{% endif %}</div></div>
+    </section>
+    <div class="student-form-footer"><a href="{% url 'academics:student_list' %}" class="btn btn-outline-secondary">Cancel</a><button type="submit" class="btn btn-primary"><i class="bi bi-check2 me-1"></i>{% if form.instance.pk %}Save changes{% else %}Register student{% endif %}</button></div>
+  </form>
+</div>
 {% endblock %}
