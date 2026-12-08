@@ -429,6 +429,7 @@ def review_admission_application(request, pk):
 
 @login_required
 @require_POST
+@transaction.atomic
 def enrol_admission_application(request, pk):
     import re
     import secrets
