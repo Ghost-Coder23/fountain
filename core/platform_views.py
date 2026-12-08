@@ -242,6 +242,7 @@ def apps_catalogue(request):
         "active_module_count": sum(item["can_access"] for item in modules),
         "sidebar_modules": sidebar_modules,
         "role_choices": SchoolUser.ROLE_CHOICES,
+        "category_choices": ModuleDefinition.CATEGORY_CHOICES,
     })
 
 
