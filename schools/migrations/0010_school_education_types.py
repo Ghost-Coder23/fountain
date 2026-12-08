@@ -13,7 +13,7 @@ class Migration(migrations.Migration):
             field=models.JSONField(
                 default=list,
                 blank=True,
-                help_text="Education levels offered by this school: primary, secondary, or both.",
+                help_text="Select primary, secondary, or both education types offered by this school.",
             ),
         ),
     ]
