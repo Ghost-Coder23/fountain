@@ -1,5 +1,4 @@
 {% extends "base_academialink.html" %}
-{% load humanize %}
 {% block title %}Dashboard | AcademiaLink{% endblock %}
 {% block page_title %}School dashboard{% endblock %}
 {% block extra_css %}
@@ -87,7 +86,7 @@
   <section class="dash-hero" data-al-reveal>
     <div>
       <div class="dash-kicker">School overview · {{ today|date:"l, j F Y" }}</div>
-      <h1 class="dash-title">Good {{ today|date:"a"|default:"day" }}, {{ request.user.first_name|default:request.user.username }}.</h1>
+      <h1 class="dash-title">Good day, {{ request.user.first_name|default:request.user.username }}.</h1>
       <p class="dash-subtitle">Here's your school's operational overview for today.</p>
       <div class="dash-meta">
         <span class="dash-pill"><i class="bi bi-buildings"></i>{{ school.name }}</span>
@@ -97,7 +96,6 @@
     </div>
     <div class="dash-hero-actions">
       <a class="dash-btn" href="{% url 'core:apps' %}"><i class="bi bi-grid-3x3-gap"></i>Explore apps</a>
-      {% if "students" in active_modules|join:" " %}{% endif %}
       <a class="dash-btn primary" href="{% url 'core:apps' %}"><i class="bi bi-lightning-charge"></i>Quick actions <i class="bi bi-chevron-down"></i></a>
     </div>
   </section>
@@ -105,12 +103,12 @@
   <section class="dash-kpis" aria-label="School statistics">
     <article class="dash-kpi" data-al-reveal>
       <div class="dash-kpi-top"><span class="dash-kpi-label">Active students</span><span class="dash-kpi-icon blue"><i class="bi bi-people"></i></span></div>
-      <div class="dash-kpi-value" data-count-up="{{ dashboard_stats.students|default_if_none:'' }}">{{ dashboard_stats.students|default_if_none:"—"|intcomma }}</div>
+      <div class="dash-kpi-value" data-count-up="{{ dashboard_stats.students|default_if_none:'' }}">{{ dashboard_stats.students|default_if_none:"—" }}</div>
       <div class="dash-kpi-note">{% if dashboard_stats.students != None %}Currently enrolled{% else %}Student module unavailable{% endif %}</div>
     </article>
     <article class="dash-kpi" data-al-reveal>
       <div class="dash-kpi-top"><span class="dash-kpi-label">Teaching staff</span><span class="dash-kpi-icon"><i class="bi bi-person-workspace"></i></span></div>
-      <div class="dash-kpi-value">{{ dashboard_stats.teachers|default_if_none:"—"|intcomma }}</div>
+      <div class="dash-kpi-value">{{ dashboard_stats.teachers|default_if_none:"—" }}</div>
       <div class="dash-kpi-note">{% if dashboard_stats.teachers != None %}Active teacher accounts{% else %}Academics module unavailable{% endif %}</div>
     </article>
     <article class="dash-kpi" data-al-reveal>
@@ -120,7 +118,7 @@
     </article>
     <article class="dash-kpi" data-al-reveal>
       <div class="dash-kpi-top"><span class="dash-kpi-label">Current classes</span><span class="dash-kpi-icon orange"><i class="bi bi-easel2"></i></span></div>
-      <div class="dash-kpi-value">{{ dashboard_stats.classes|default_if_none:"—"|intcomma }}</div>
+      <div class="dash-kpi-value">{{ dashboard_stats.classes|default_if_none:"—" }}</div>
       <div class="dash-kpi-note">{% if dashboard_stats.classes != None %}For the active academic year{% else %}Academics module unavailable{% endif %}</div>
     </article>
   </section>
@@ -136,9 +134,9 @@
         <div class="dash-attendance">
           <div class="dash-ring" data-progress="{{ dashboard_stats.attendance_pct }}" style="--progress:0"><div class="dash-ring-inner"><strong class="dash-ring-value">{{ dashboard_stats.attendance_pct }}%</strong><span class="dash-ring-label">Attendance</span></div></div>
           <div class="dash-legend">
-            <div class="dash-legend-row"><span><i class="dash-dot"></i>Present or late</span><strong>{{ dashboard_stats.attendance_present|intcomma }}</strong></div>
-            <div class="dash-legend-row"><span><i class="dash-dot muted"></i>Absent, excused or other</span><strong>{{ dashboard_stats.attendance_total|add:"-"|default:"0" }}</strong></div>
-            <div class="dash-legend-row"><span>Registers recorded</span><strong>{{ dashboard_stats.attendance_total|intcomma }}</strong></div>
+            <div class="dash-legend-row"><span><i class="dash-dot"></i>Present or late</span><strong>{{ dashboard_stats.attendance_present }}</strong></div>
+            <div class="dash-legend-row"><span><i class="dash-dot muted"></i>Absent, excused or other</span><strong>{{ dashboard_stats.attendance_other }}</strong></div>
+            <div class="dash-legend-row"><span>Registers recorded</span><strong>{{ dashboard_stats.attendance_total }}</strong></div>
           </div>
         </div>
         {% else %}
@@ -153,7 +151,7 @@
           <div class="dash-fee-list">
             <div class="dash-fee-row"><span>Collection progress</span><strong>{% if dashboard_stats.fees_progress != None %}{{ dashboard_stats.fees_progress }}%{% else %}—{% endif %}</strong></div>
             <div class="dash-progress"><span data-progress-width="{{ dashboard_stats.fees_progress|default:0 }}"></span></div>
-            <div class="dash-fee-row"><span>Collected</span><strong>{% for item in dashboard_stats.fees_collected %}{{ item.currency }} {{ item.amount|floatformat:2|intcomma }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</strong></div>
+            <div class="dash-fee-row"><span>Collected</span><strong>{% for item in dashboard_stats.fees_collected %}{{ item.currency }} {{ item.amount|floatformat:2 }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</strong></div>
             <div class="dash-fee-row"><span>Outstanding</span><strong>{% for item in dashboard_stats.fees_outstanding %}{{ item.currency }} {{ item.amount|floatformat:2|intcomma }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</strong></div>
           </div>
         {% else %}
