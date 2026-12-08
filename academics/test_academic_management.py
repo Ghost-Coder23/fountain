@@ -21,7 +21,7 @@ class AcademicManagementTests(TestCase):
             email="academic@example.test", status="active",
         )
         self.campus = Campus.objects.get(school=self.school, code="MAIN")
-        self.admin = User.objects.create_user(username="academic-admin", password="test")
+        self.admin = User.objects.create_superuser(username="academic-admin", email="admin@academic.test", password="test")
         self.membership = SchoolUser.objects.create(
             user=self.admin, school=self.school, role="admin", is_active=True,
         )
