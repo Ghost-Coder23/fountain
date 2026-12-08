@@ -1,6 +1,7 @@
 # Generated for AcademiaLink academic planning extensions.
 import uuid
 import django.db.models.deletion
+import django.utils.timezone
 from django.conf import settings
 from django.db import migrations, models
 
@@ -75,7 +76,7 @@ class Migration(migrations.Migration):
                 ("updated_at", models.DateTimeField(auto_now=True)),
                 ("is_deleted", models.BooleanField(default=False)),
                 ("outcome", models.CharField(choices=[("promoted", "Promoted"), ("repeated", "Repeated"), ("completed", "Completed"), ("transferred", "Transferred"), ("withdrawn", "Withdrawn")], max_length=20)),
-                ("effective_date", models.DateField()),
+                ("effective_date", models.DateField(default=django.utils.timezone.localdate)),
                 ("notes", models.TextField(blank=True)),
                 ("academic_year", models.ForeignKey(to="academics.academicyear", on_delete=django.db.models.deletion.PROTECT, related_name="student_history")),
                 ("class_section", models.ForeignKey(to="academics.classsection", on_delete=django.db.models.deletion.PROTECT, related_name="student_history")),
