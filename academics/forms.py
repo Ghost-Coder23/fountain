@@ -70,6 +70,8 @@ class ClassSectionForm(forms.ModelForm):
             self.add_error('academic_year', "The academic year belongs to another school.")
         elif year and campus and year.campus_id != campus.pk:
             self.add_error('academic_year', "Choose an academic year belonging to this campus.")
+        elif year and level and level.education_stage != "other" and year.education_stage != "other" and level.education_stage != year.education_stage:
+            self.add_error('academic_year', "Choose an academic year for the selected education stage.")
         if teacher and campus and teacher.school_id != campus.school_id:
             self.add_error('class_teacher', "The teacher belongs to another school.")
         return cleaned
