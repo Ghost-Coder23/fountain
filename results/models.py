@@ -95,6 +95,17 @@ class AssessmentComponent(SyncBaseModel):
         ordering = ['order', 'name']
         unique_together = ['school', 'subject', 'name']
 
+    def clean(self):
+        super().clean()
+        if self.subject_id and self.school_id and self.subject.school_id != self.school_id:
+            raise ValidationError("The assessment subject must belong to the selected school.")
+        if self.weight is not None and not 0 <= self.weight <= 100:
+            raise ValidationError("Assessment component weight must be between 0 and 100.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
     def __str__(self):
         if self.subject:
             return f"{self.name} ({self.subject.name} - {self.weight}%)"
@@ -161,6 +172,20 @@ class StudentResultComponent(SyncBaseModel):
 
     class Meta:
         unique_together = ['student_result', 'component']
+
+    def clean(self):
+        super().clean()
+        if self.student_result_id and self.component_id:
+            result = self.student_result
+            component = self.component
+            if component.school_id != result.class_section.school_id:
+                raise ValidationError("The assessment component must belong to the result's school.")
+            if component.subject_id and component.subject_id != result.subject_id:
+                raise ValidationError("This assessment component is configured for another subject.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.student_result} - {self.component.name}: {self.score}"
@@ -243,22 +268,35 @@ class StudentResult(SyncBaseModel):
         school = self.class_section.school
         
         if school.grading_system in ['multiple_components', 'subject_specific']:
-            # Use multiple assessment components
-            components = self.get_assessment_components()
+            # A result must use one complete, unambiguous assessment scheme.
+            components = list(self.get_assessment_components())
+            if not components:
+                raise ValidationError(
+                    "No assessment components are configured for this subject or school."
+                )
+            total_weight = sum(component.weight for component in components)
+            if abs(total_weight - 100.0) > 0.01:
+                raise ValidationError(
+                    f"Assessment component weights must total 100%. Current total: {total_weight:g}%."
+                )
+
             total = 0.0
-            
             for component in components:
-                # Get or create the component score
                 comp_result, _ = StudentResultComponent.objects.get_or_create(
                     student_result=self,
                     component=component,
                     defaults={'score': 0}
                 )
-                total += (comp_result.score * (component.weight / 100.0))
-            
+                total += comp_result.score * (component.weight / 100.0)
+
             self.total_score = total
         elif school.grading_system == 'custom_weights':
-            # Custom CA/Exam Weights
+            # Custom CA/Exam weights must form a complete 100% scheme.
+            weight_total = school.ca_weight + school.exam_weight
+            if abs(weight_total - 100.0) > 0.01:
+                raise ValidationError(
+                    f"CA and Exam weights must total 100%. Current total: {weight_total:g}%."
+                )
             ca_weight = school.ca_weight / 100.0
             exam_weight = school.exam_weight / 100.0
             self.total_score = (self.continuous_assessment * ca_weight) + (self.exam_score * exam_weight)
