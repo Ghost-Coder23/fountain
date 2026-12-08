@@ -99,3 +99,25 @@ class AcademicManagementTests(TestCase):
         )
         with self.assertRaises(ValidationError):
             history.full_clean()
+
+    def test_academic_management_pages_render_for_school_admin(self):
+        self.client.force_login(self.admin)
+        for route in [
+            "academics:management_dashboard",
+            "academics:class_subject_offerings",
+            "academics:subject_combinations",
+            "academics:academic_calendar",
+            "academics:student_progression",
+        ]:
+            response = self.client.get(__import__("django.urls", fromlist=["reverse"]).reverse(route))
+            self.assertEqual(response.status_code, 200, route)
+
+    def test_progression_page_loads_students_after_source_class_selection(self):
+        self.client.force_login(self.admin)
+        from django.urls import reverse
+        response = self.client.get(
+            reverse("academics:student_progression"),
+            {"source_class": str(self.old_class.pk)},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Test Learner")
