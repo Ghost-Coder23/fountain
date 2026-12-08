@@ -85,7 +85,7 @@
           {% elif not item.installation or not item.installation.is_installed %}
             <form method="post" action="{% url 'core:install_module' item.module.key %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" type="submit">Install</button></form>
           {% elif item.installation and item.installation.is_installed %}
-            <form class="app-toggle-form" method="post" action="{% if item.is_active %}{% url 'core:deactivate_module' item.module.key %}{% else %}{% url 'core:activate_module' item.module.key %}{% endif %}" {% if item.is_active %}onsubmit="return confirm('Turn off {{ item.module.name|escapejs }}? Its records will be kept.');"{% endif %}>
+            <form class="app-toggle-form" method="post" action="{% if item.is_active %}{% url 'core:deactivate_module' item.module.key %}{% else %}{% url 'core:activate_module' item.module.key %}{% endif %}">
               {% csrf_token %}
               <button class="app-toggle" type="submit" role="switch" aria-checked="{% if item.is_active %}true{% else %}false{% endif %}" aria-pressed="{% if item.is_active %}true{% else %}false{% endif %}" aria-label="{% if item.is_active %}Deactivate{% else %}Activate{% endif %} {{ item.module.name }}" title="{% if item.is_active %}Turn app off{% else %}Turn app on{% endif %}"><span class="app-toggle-knob"></span></button>
               <span class="app-toggle-label">{% if item.is_active %}On{% else %}Off{% endif %}</span>
