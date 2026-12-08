@@ -11,7 +11,7 @@ from schools.models import Campus, SchoolUser
 class AcademicYearForm(forms.ModelForm):
     class Meta:
         model = AcademicYear
-        fields = ['campus', 'name', 'start_date', 'end_date', 'is_current']
+        fields = ['campus', 'education_stage', 'name', 'start_date', 'end_date', 'is_current']
         widgets = {
             'start_date': forms.DateInput(attrs={'type': 'date'}),
             'end_date': forms.DateInput(attrs={'type': 'date'}),
