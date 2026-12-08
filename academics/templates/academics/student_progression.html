@@ -1,5 +1,13 @@
 {% extends 'base_dashboard.html' %}
-{% block title %}Student Progression — AcademiaLink{% endblock %}{% block page_title %}Student Progression{% endblock %}
+{% block title %}Student Progression — AcademiaLink<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const source = document.getElementById("id_source_class");
+  if (source) source.addEventListener("change", function () {
+    window.location.href = "?source_class=" + encodeURIComponent(source.value);
+  });
+});
+</script>
+{% endblock %}{% block page_title %}Student Progression{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3"><div><h3 class="fw-bold mb-1">Student progression</h3><p class="text-muted mb-0">Promote students into a new year while preserving their previous class history.</p></div><a href="{% url 'academics:management_dashboard' %}" class="btn btn-outline-secondary">Academic management</a></div>
 <div class="card mb-4"><div class="card-header bg-white fw-semibold">Create a progression batch</div><div class="card-body"><form method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}<div class="row g-3">{% for field in form %}<div class="{% if field.name == 'students' %}col-12{% else %}col-md-6{% endif %}"><label class="form-label">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endfor %}</div><div class="mt-3"><button class="btn btn-primary">Process selected students</button></div></form></div></div>
