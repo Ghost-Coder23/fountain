@@ -73,4 +73,4 @@ class ReportsAnalyticsLandingTests(TestCase):
         with patch("analytics.views.get_default_school", return_value=school):
             response = dashboard(request)
         self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "analytics/overview.html")
+        self.assertIn(b"Reports &amp; Analytics", response.content)
