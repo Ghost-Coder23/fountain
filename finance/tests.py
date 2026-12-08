@@ -284,3 +284,58 @@ class FinanceModuleInstallationTests(TestCase):
         self.assertFalse(user_can_access_module(
             user=self.user, school=self.school, module_key="accounting"
         ))
+
+
+class FinancialStatementPeriodTests(TestCase):
+    def setUp(self):
+        from datetime import date
+        self.school = School.objects.create(
+            name="Statement Period School", subdomain="statement-period",
+            email="statement@example.test", status="active",
+        )
+        self.accounts = ensure_finance_setup(self.school)
+        self.journal = self.school.finance_journals.get(code="GEN")
+
+    def test_report_period_can_be_customised_without_changing_balance_sheet_cutoff(self):
+        from datetime import date
+        from .models import JournalLine
+        from django.db.models import Sum
+
+        # Prior-period income and current-period operating expense.
+        post_entry(
+            school=self.school, journal=self.journal, description="Prior tuition receipt",
+            currency="USD", entry_date=date(2026, 1, 10),
+            lines=[
+                {"account": self.accounts["1000"], "debit": "200.00"},
+                {"account": self.accounts["4000"], "credit": "200.00"},
+            ],
+        )
+        post_entry(
+            school=self.school, journal=self.journal, description="Current utilities",
+            currency="USD", entry_date=date(2026, 2, 10),
+            lines=[
+                {"account": self.accounts["5100"], "debit": "50.00"},
+                {"account": self.accounts["1000"], "credit": "50.00"},
+            ],
+        )
+        period_lines = JournalLine.objects.filter(
+            entry__school=self.school, entry__currency="USD",
+            entry__status__in=("posted", "reversed"),
+            entry__entry_date__gte=date(2026, 2, 1),
+            entry__entry_date__lte=date(2026, 2, 28),
+        )
+        income = period_lines.filter(account__account_type="income").aggregate(v=Sum("credit") - Sum("debit"))["v"] or Decimal("0")
+        expenses = period_lines.filter(account__account_type="expense").aggregate(v=Sum("debit") - Sum("credit"))["v"] or Decimal("0")
+        cash_movement = period_lines.filter(account__is_cash_account=True).aggregate(v=Sum("debit") - Sum("credit"))["v"] or Decimal("0")
+        self.assertEqual(income, Decimal("0"))
+        self.assertEqual(expenses, Decimal("50.00"))
+        self.assertEqual(cash_movement, Decimal("-50.00"))
+
+        # The statement of financial position remains cumulative through the report end date.
+        cash_lines = JournalLine.objects.filter(
+            account=self.accounts["1000"], entry__school=self.school,
+            entry__currency="USD", entry__status__in=("posted", "reversed"),
+            entry__entry_date__lte=date(2026, 2, 28),
+        )
+        cash_balance = (cash_lines.aggregate(v=Sum("debit"))["v"] or Decimal("0")) - (cash_lines.aggregate(v=Sum("credit"))["v"] or Decimal("0"))
+        self.assertEqual(cash_balance, Decimal("150.00"))

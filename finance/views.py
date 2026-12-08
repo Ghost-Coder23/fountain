@@ -221,15 +221,23 @@ def financial_reports(request):
         end_date = date.fromisoformat(request.GET.get("end", today.isoformat()))
     except (TypeError, ValueError):
         end_date = today
-    start_date = date(end_date.year, 1, 1)
+    try:
+        start_date = date.fromisoformat(request.GET.get("start", date(end_date.year, 1, 1).isoformat()))
+    except (TypeError, ValueError):
+        start_date = date(end_date.year, 1, 1)
+    if start_date > end_date:
+        start_date = date(end_date.year, 1, 1)
     accounts = Account.objects.filter(school=school, is_active=True).order_by("code")
     profit_loss, balance_sheet = [], []
     total_income = Decimal("0.00")
     total_expenses = Decimal("0.00")
     cash_movement = Decimal("0.00")
     for account in accounts:
-        period_lines = JournalLine.objects.filter(account=account, entry__currency=currency,
-            entry__status__in=("posted", "reversed"), entry__entry_date__gte=start_date, entry__entry_date__lte=end_date)
+        period_lines = JournalLine.objects.filter(
+            account=account, entry__school=school, entry__currency=currency,
+            entry__status__in=("posted", "reversed"),
+            entry__entry_date__gte=start_date, entry__entry_date__lte=end_date,
+        )
         period_debit = period_lines.aggregate(v=Sum("debit"))["v"] or Decimal("0")
         period_credit = period_lines.aggregate(v=Sum("credit"))["v"] or Decimal("0")
         if account.account_type == "income":
@@ -244,8 +252,10 @@ def financial_reports(request):
                 total_expenses += value
         if account.is_cash_account:
             cash_movement += period_debit - period_credit
-        balance_lines = JournalLine.objects.filter(account=account, entry__currency=currency,
-            entry__status__in=("posted", "reversed"), entry__entry_date__lte=end_date)
+        balance_lines = JournalLine.objects.filter(
+            account=account, entry__school=school, entry__currency=currency,
+            entry__status__in=("posted", "reversed"), entry__entry_date__lte=end_date,
+        )
         dr = balance_lines.aggregate(v=Sum("debit"))["v"] or Decimal("0")
         cr = balance_lines.aggregate(v=Sum("credit"))["v"] or Decimal("0")
         if account.account_type == "asset":
