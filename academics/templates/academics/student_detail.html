@@ -111,9 +111,9 @@
 <a href="{% url 'academics:student_edit' student.pk %}" class="btn btn-warning">
 <i class="bi bi-pencil me-1"></i>Edit Student
 </a>
-{% if school_role != 'secretary' %}<a href="{% url 'academics:student_delete' student.pk %}" class="btn btn-danger">
+{% if student.is_active and school_role == 'admin' or student.is_active and school_role == 'headmaster' %}<a href="{% url 'academics:student_delete' student.pk %}" class="btn btn-outline-warning">
 <i class="bi bi-archive me-1"></i>Archive student
-</a>{% endif %}
+</a>{% elif not student.is_active and school_role == 'admin' or not student.is_active and school_role == 'headmaster' %}<form method="post" action="{% url 'academics:student_restore' student.pk %}">{% csrf_token %}<button type="submit" class="btn btn-outline-success"><i class="bi bi-arrow-counterclockwise me-1"></i>Restore student</button></form>{% endif %}
 <a href="{% url 'results:student_results' student.pk %}" class="btn btn-primary">
 <i class="bi bi-clipboard-data me-1"></i>View Results
 </a>
