@@ -133,7 +133,7 @@ def workspace_dashboard(request):
     from datetime import timedelta
     from django.db.models import Sum
     from django.utils import timezone
-    from academics.models import Student, SchoolUser as _UnusedSchoolUser
+    from academics.models import Student
     from academics.models import AcademicYear, ClassSection
     from attendance.models import AttendanceSession, AttendanceRecord
     from fees.models import FeeInvoice
