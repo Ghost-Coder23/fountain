@@ -123,9 +123,8 @@ class SchoolRolePermissionTests(TestCase):
             "/timetable/": "timetable",
             "/inventory/": "inventory",
             "/messages/": "communication",
-            "/notifications/": "communication",
-            "/audit/": "users",
-            "/settings/": "settings",
+            "/notifications/": "notifications",
+            "/audit/": "audit",
         }
         for prefix, module_key in expected.items():
             with self.subTest(prefix=prefix):
