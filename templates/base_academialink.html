@@ -88,6 +88,54 @@
     .al-page .dropdown-menu{border:1px solid var(--al-border);border-radius:11px;box-shadow:0 12px 32px rgba(20,40,68,.12);padding:6px}
     .al-page .dropdown-item{border-radius:7px;font-size:.84rem;padding:8px 10px}
     @media(max-width:700px){.al-page .table-responsive{border:1px solid var(--al-border);border-radius:11px}.al-page .table tbody td{padding:10px 11px}.al-page .card-body{padding:16px}}
+    /* UI polish pass: calmer surfaces, clearer hierarchy and compact app tiles. */
+    :root{--al-sidebar:248px;--al-bg:#f5f7fa;--al-border:#e7ebf1;--al-text:#182538;--al-muted:#738196}
+    body{background:radial-gradient(ellipse at 92% 0%,rgba(220,232,247,.34),transparent 32%),var(--al-bg);letter-spacing:-.006em}
+    .al-sidebar{background:linear-gradient(180deg,#172b4d 0%,#142640 100%);box-shadow:5px 0 24px rgba(17,37,64,.045);transition:width .2s ease,transform .2s ease}
+    .al-brand{padding:19px 18px}
+    .al-mark{height:39px;width:39px;border-radius:12px;box-shadow:0 4px 12px rgba(5,20,40,.13)}
+    .al-nav{padding:14px 11px}
+    .al-nav-label{padding:12px 11px 7px;font-size:.62rem;letter-spacing:.15em}
+    .al-nav a,.al-nav summary{min-height:39px;padding:9px 11px;border-radius:8px;font-size:.84rem;gap:11px;transition:background .16s ease,color .16s ease,transform .16s ease}
+    .al-nav a:hover,.al-nav summary:hover{transform:translateX(2px)}
+    .al-nav a.active{background:linear-gradient(105deg,#315f94,#294f7c);box-shadow:inset 2px 0 #a9c9ed,0 3px 10px rgba(5,20,40,.12)}
+    .al-sidebar-bottom{padding:10px 11px}
+    .al-sidebar-bottom a{min-height:38px;padding:9px 11px;border-radius:8px;font-size:.83rem}
+    .al-sidebar-bottom a.active{background:rgba(76,137,201,.22);color:#fff}
+    .al-main{min-width:0}
+    .al-topbar{height:66px;padding:0 26px;background:rgba(255,255,255,.9);box-shadow:0 3px 14px rgba(25,45,72,.025)}
+    .al-topbar-title{font-size:.9rem;letter-spacing:-.015em}
+    .al-topbar-meta{font-size:.72rem;margin-top:2px}
+    .al-menu-toggle{width:36px;height:36px;border-radius:9px;transition:background .15s ease,border-color .15s ease,transform .15s ease}
+    .al-menu-toggle:active{transform:scale(.96)}
+    .al-page{padding:26px;max-width:1680px}
+    .al-page-heading{margin-bottom:20px}
+    .al-page-heading h1{font-size:1.55rem}
+    .al-page .card,.al-page .modal-content{border-radius:13px;box-shadow:0 3px 14px rgba(20,40,68,.03);transition:box-shadow .18s ease,border-color .18s ease}
+    .al-page .card:hover{border-color:#dce4ee}
+    .al-page .card-header{padding:13px 16px}
+    .al-page .card-body{padding:17px}
+    .al-page .table thead th{padding:11px 13px;font-size:.67rem}
+    .al-page .table tbody td{padding:11px 13px;font-size:.84rem}
+    .al-page .form-control,.al-page .form-select{min-height:39px}
+    .al-page .btn{min-height:35px}
+    .al-page .btn-sm{min-height:30px}
+    .al-page :focus-visible{outline:3px solid rgba(57,120,197,.25);outline-offset:2px}
+    .workspace-stat{padding:14px;border-radius:13px}
+    .workspace-app-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px}
+    .workspace-app-tile{min-height:132px;padding:15px;border-radius:14px}
+    .workspace-app-icon{width:43px;height:43px;border-radius:12px;font-size:1.2rem}
+    .app-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:11px}
+    .app-card{min-height:188px;padding:12px 13px;border-radius:11px}
+    .app-icon{height:39px;width:39px;flex-basis:39px;border-radius:9px;font-size:1.1rem}
+    .app-card:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(15,35,60,.065)}
+    .studio-panel{border-radius:13px}
+    .studio-panel-head{padding:14px 16px}
+    .studio-panel-body{padding:16px}
+    @media(max-width:900px){.al-topbar{padding:0 17px}.al-page{padding:20px}}
+    @media(max-width:560px){.al-topbar{height:58px;padding:0 13px}.al-page{padding:15px}.al-page .card-body{padding:14px}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
     {% block extra_css %}{% endblock %}
   </style>
 </head>
