@@ -48,6 +48,7 @@
       <div><div class="fs-2 fw-bold">{{ modules|length }}</div><div class="small text-white-50">Available to you</div></div>
     </div>
   </div>
+  {% if can_manage_modules %}<div class="mt-4"><a href="{% url 'core:developer_studio' %}" class="btn btn-sm btn-light fw-semibold"><i class="bi bi-code-slash me-1"></i>Open Developer Studio</a></div>{% endif %}
 </section>
 <div class="market-toolbar">
   <div><h2 class="h5 fw-bold mb-1">Explore applications</h2><p class="text-secondary small mb-0">Open an app to read its features and publisher information before installing.</p></div>
