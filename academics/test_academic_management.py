@@ -10,6 +10,7 @@ from academics.models import (
     Student, StudentAcademicHistory, Subject, SubjectCombination,
 )
 from academics.management_views import StudentPromotionForm
+from results.models import GradeScale
 from schools.models import Campus, School, SchoolUser
 
 
@@ -121,3 +122,43 @@ class AcademicManagementTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Test Learner")
+
+    def test_primary_and_secondary_can_have_separate_current_years(self):
+        primary_year = AcademicYear.objects.create(
+            school=self.school, campus=self.campus, name="2026 Primary",
+            education_stage="primary",
+            start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+            is_current=True,
+        )
+        secondary_year = AcademicYear.objects.create(
+            school=self.school, campus=self.campus, name="2026 Secondary",
+            education_stage="secondary",
+            start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+            is_current=True,
+        )
+        self.assertTrue(primary_year.is_current)
+        self.assertTrue(secondary_year.is_current)
+        self.assertEqual(
+            AcademicYear.objects.filter(campus=self.campus, is_current=True).count(),
+            3,
+        )
+
+    def test_class_cannot_use_academic_year_from_another_stage(self):
+        with self.assertRaises(ValidationError):
+            ClassSection.objects.create(
+                school=self.school, campus=self.campus,
+                class_level=self.primary, section_name="B",
+                academic_year=self.new_year,
+            )
+
+    def test_grading_scales_can_be_configured_per_stage(self):
+        primary_scale = GradeScale.objects.create(
+            school=self.school, education_stage="primary",
+            grade="A", min_score=80, max_score=100, description="Excellent",
+        )
+        secondary_scale = GradeScale.objects.create(
+            school=self.school, education_stage="secondary",
+            grade="1", min_score=80, max_score=100, description="Distinction",
+        )
+        self.assertEqual(primary_scale.education_stage, "primary")
+        self.assertEqual(secondary_scale.education_stage, "secondary")
