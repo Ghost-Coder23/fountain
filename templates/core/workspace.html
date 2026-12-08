@@ -96,7 +96,7 @@
     </div>
     <div class="dash-hero-actions">
       <a class="dash-btn" href="{% url 'core:apps' %}"><i class="bi bi-grid-3x3-gap"></i>Explore apps</a>
-      <a class="dash-btn primary" href="{% url 'core:apps' %}"><i class="bi bi-lightning-charge"></i>Quick actions <i class="bi bi-chevron-down"></i></a>
+      <a class="dash-btn primary" href="#dashboard-quick-actions"><i class="bi bi-lightning-charge"></i>Quick actions <i class="bi bi-chevron-down"></i></a>
     </div>
   </section>
 
@@ -136,7 +136,7 @@
           <div class="dash-legend">
             <div class="dash-legend-row"><span><i class="dash-dot"></i>Present or late</span><strong>{{ dashboard_stats.attendance_present }}</strong></div>
             <div class="dash-legend-row"><span><i class="dash-dot muted"></i>Absent, excused or other</span><strong>{{ dashboard_stats.attendance_other }}</strong></div>
-            <div class="dash-legend-row"><span>Registers recorded</span><strong>{{ dashboard_stats.attendance_total }}</strong></div>
+            <div class="dash-legend-row"><span>Students marked</span><strong>{{ dashboard_stats.attendance_total }}</strong></div>
           </div>
         </div>
         {% else %}
@@ -152,7 +152,7 @@
             <div class="dash-fee-row"><span>Collection progress</span><strong>{% if dashboard_stats.fees_progress != None %}{{ dashboard_stats.fees_progress }}%{% else %}—{% endif %}</strong></div>
             <div class="dash-progress"><span data-progress-width="{{ dashboard_stats.fees_progress|default:0 }}"></span></div>
             <div class="dash-fee-row"><span>Collected</span><strong>{% for item in dashboard_stats.fees_collected %}{{ item.currency }} {{ item.amount|floatformat:2 }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</strong></div>
-            <div class="dash-fee-row"><span>Outstanding</span><strong>{% for item in dashboard_stats.fees_outstanding %}{{ item.currency }} {{ item.amount|floatformat:2|intcomma }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</strong></div>
+            <div class="dash-fee-row"><span>Outstanding</span><strong>{% for item in dashboard_stats.fees_outstanding %}{{ item.currency }} {{ item.amount|floatformat:2 }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</strong></div>
           </div>
         {% else %}
           <div class="dash-empty"><i class="bi bi-receipt"></i>No fee invoice balances are available for the current reporting period.</div>
@@ -161,7 +161,7 @@
     </article>
   </section>
 
-  <section class="dash-panel" data-al-reveal>
+  <section class="dash-panel" id="dashboard-quick-actions" data-al-reveal>
     <div class="dash-panel-head"><div><h2 class="dash-panel-title"><i class="bi bi-lightning-charge"></i>Quick actions</h2><p class="dash-panel-sub">Common tasks, one click away</p></div></div>
     <div class="dash-panel-body">
       <div class="dash-actions">
