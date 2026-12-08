@@ -217,3 +217,70 @@ class LegacyExpenseLedgerIntegrationTests(TestCase):
         )
         with self.assertRaises(ValidationError):
             expense.delete()
+
+
+class FinanceModuleInstallationTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from schools.models import SchoolUser
+        self.school = School.objects.create(
+            name="Finance Modules School", subdomain="finance-modules-test",
+            email="modules@example.test", status="active",
+        )
+        self.user = get_user_model().objects.create_user(
+            username="campus-bursar", password="test"
+        )
+        self.membership = SchoolUser.objects.create(
+            user=self.user, school=self.school, role="teacher"
+        )
+
+    def test_finance_modules_install_independently_with_safe_default_roles(self):
+        from core.models import ModuleDefinition, SchoolModule
+        from core.services import install_module, activate_module, user_can_access_module
+        basic = ModuleDefinition.objects.get(key="basic-finance")
+        accounting = ModuleDefinition.objects.get(key="accounting")
+        basic_installation = install_module(
+            school=self.school, module_key=basic.key
+        )
+        accounting_installation = install_module(
+            school=self.school, module_key=accounting.key
+        )
+        activate_module(school=self.school, module_key=basic.key)
+        activate_module(school=self.school, module_key=accounting.key)
+        self.assertEqual(
+            set(basic_installation.allowed_roles),
+            {"admin", "headmaster", "central_bursar"},
+        )
+        self.assertEqual(
+            set(accounting_installation.allowed_roles),
+            {"admin", "headmaster", "central_bursar"},
+        )
+        self.assertEqual(
+            SchoolModule.objects.filter(school=self.school, is_enabled=True).count(),
+            2,
+        )
+        self.assertFalse(user_can_access_module(
+            user=self.user, school=self.school, module_key="basic-finance"
+        ))
+        self.assertFalse(user_can_access_module(
+            user=self.user, school=self.school, module_key="accounting"
+        ))
+
+    def test_assigned_campus_bursar_can_access_basic_finance_only(self):
+        from schools.models import CampusUserAssignment
+        from core.models import ModuleDefinition
+        from core.services import install_module, activate_module, user_can_access_module
+        campus = self.school.campuses.get(is_default=True)
+        CampusUserAssignment.objects.create(
+            school_user=self.membership, campus=campus,
+            role="bursar", is_active=True,
+        )
+        for key in ("basic-finance", "accounting"):
+            install_module(school=self.school, module_key=key)
+            activate_module(school=self.school, module_key=key)
+        self.assertTrue(user_can_access_module(
+            user=self.user, school=self.school, module_key="basic-finance"
+        ))
+        self.assertFalse(user_can_access_module(
+            user=self.user, school=self.school, module_key="accounting"
+        ))
