@@ -55,9 +55,16 @@ class SchoolLoginForm(forms.Form):
 
 class SchoolBrandingForm(forms.ModelForm):
     """Form for customizing school branding and settings"""
+    education_types = forms.MultipleChoiceField(
+        choices=(("primary", "Primary education"), ("secondary", "Secondary education")),
+        widget=forms.CheckboxSelectMultiple,
+        required=True,
+        help_text="Select one or both education types offered by your school.",
+    )
+
     class Meta:
         model = School
-        fields = ['theme_color', 'motto', 'address', 'phone', 'email', 'website', 'grading_system', 'ca_weight', 'exam_weight']
+        fields = ['theme_color', 'motto', 'address', 'phone', 'email', 'website', 'education_types', 'grading_system', 'ca_weight', 'exam_weight']
         widgets = {
             'theme_color': forms.TextInput(attrs={'type': 'color'}),
             'ca_weight': forms.NumberInput(attrs={'min': 0, 'max': 100, 'step': 0.5}),
