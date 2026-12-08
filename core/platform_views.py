@@ -79,7 +79,7 @@ def _school_and_membership(request):
 
 MODULE_NAVIGATION = {
     "students": [("Student directory", "academics:student_list"), ("Enrol student", "academics:student_add")],
-    "academics": [("Academic years", "academics:academic_year_list"), ("Classes", "academics:class_level_list"), ("Subjects", "academics:subject_list"), ("Teachers", "academics:teacher_list")],
+    "academics": [("Academic management", "academics:management_dashboard"), ("Academic years", "academics:academic_year_list"), ("Terms", "results:term_list"), ("Classes & streams", "academics:class_section_list"), ("Class levels", "academics:class_level_list"), ("Subjects", "academics:subject_list"), ("Subject offerings", "academics:class_subject_offerings"), ("Subject combinations", "academics:subject_combinations"), ("School calendar", "academics:academic_calendar"), ("Student progression", "academics:student_progression"), ("Teachers", "academics:teacher_list")],
     "attendance": [("Attendance overview", "attendance:home"), ("Attendance reports", "attendance:report")],
     "examinations": [("Enter results", "results:result_entry"), ("Pending approvals", "results:pending_approvals"), ("Terms", "results:term_list"), ("Grade scales", "results:grade_scale_list")],
     "fees": [("Fees overview", "fees:home"), ("Invoices", "fees:invoice_list"), ("Fee structures", "fees:structure_list"), ("Expenses", "fees:expense_list")],
