@@ -108,6 +108,40 @@ class StudentLifecycleTests(TestCase):
         self.assertTrue(self.student.is_active)
         self.assertTrue(self.membership.is_active)
 
+    def test_student_directory_and_profile_render_in_academialink_shell(self):
+        self.client.force_login(self.admin)
+        with patch("academics.views.get_default_school", return_value=self.school), patch(
+            "academics.views.get_accessible_campuses",
+            return_value=Campus.objects.filter(school=self.school),
+        ):
+            listing = self.client.get(reverse("academics:student_list"))
+            profile = self.client.get(
+                reverse("academics:student_detail", args=[self.student.pk])
+            )
+        self.assertEqual(listing.status_code, 200)
+        self.assertContains(listing, "Students")
+        self.assertContains(listing, "Test Learner")
+        self.assertEqual(profile.status_code, 200)
+        self.assertContains(profile, "Student profile")
+        self.assertContains(profile, "STU-LIFE-001")
+
+    def test_student_directory_status_filter_shows_archived_records(self):
+        self.student.is_active = False
+        self.student.save(update_fields=["is_active", "updated_at"])
+        self.membership.is_active = False
+        self.membership.save(update_fields=["is_active", "updated_at"])
+        self.client.force_login(self.admin)
+        with patch("academics.views.get_default_school", return_value=self.school), patch(
+            "academics.views.get_accessible_campuses",
+            return_value=Campus.objects.filter(school=self.school),
+        ):
+            response = self.client.get(
+                reverse("academics:student_list"), {"status": "inactive"}
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Test Learner")
+        self.assertContains(response, "Archived students")
+
     def test_non_admin_cannot_restore_archived_student(self):
         teacher = get_user_model().objects.create_user(
             username="student-lifecycle-teacher", password="test-password",
