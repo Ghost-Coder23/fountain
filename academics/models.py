@@ -62,7 +62,14 @@ class AcademicYear(SyncBaseModel):
 class ClassLevel(SyncBaseModel):
     """Class/Grade level (e.g., Grade 1, Grade 2)"""
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name='class_levels')
-    name = models.CharField(max_length=50)  # e.g., "Grade 1", "Class 5"
+    name = models.CharField(max_length=50)  # e.g., "Grade 1", "Form 1"
+    EDUCATION_STAGE_CHOICES = [
+        ("early_years", "Early Years"),
+        ("primary", "Primary"),
+        ("secondary", "Secondary"),
+        ("other", "Other"),
+    ]
+    education_stage = models.CharField(max_length=20, choices=EDUCATION_STAGE_CHOICES, default="other")
     order = models.IntegerField(default=0)
 
     objects = TenantManager()
@@ -289,3 +296,13 @@ class StudentCampusEnrollment(SyncBaseModel):
         super().save(*args, **kwargs)
     def __str__(self):
         return '{} · {}'.format(self.student, self.campus.name)
+
+
+# Extended academic planning models are kept in a separate module for clarity.
+from .academic_extensions import (  # noqa: E402,F401
+    AcademicCalendarEvent,
+    ClassSubjectOffering,
+    StudentAcademicHistory,
+    SubjectCombination,
+    SubjectCombinationSubject,
+)
