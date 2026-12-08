@@ -99,3 +99,55 @@ def report_layout_edit(request, pk):
         messages.success(request, "Report layout updated.")
         return redirect("reports:layouts")
     return render(request, "reports/layout_form.html", {"form": form, "page_title": "Edit report layout"})
+
+
+@login_required
+def export_class_results_excel(request, class_id, term_id):
+    """Export a class register of approved subject results to Excel."""
+    from academics.models import ClassSection
+    school = get_default_school()
+    class_section = get_object_or_404(ClassSection, pk=class_id, school=school)
+    term = get_object_or_404(
+        Term, pk=term_id, academic_year__school=school,
+        academic_year__campus=class_section.campus,
+    )
+    results = StudentResult.objects.filter(
+        class_section=class_section, term=term,
+        status__in=['approved', 'locked'],
+    ).select_related('student__user', 'subject').order_by(
+        'student__user__last_name', 'subject__name'
+    )
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Class Results"
+    sheet.append([school.name])
+    sheet.append(["Class", str(class_section), "Term", term.name])
+    sheet.append(["Academic Year", term.academic_year.name])
+    sheet.append([])
+    sheet.append(["Admission No", "Student", "Subject", "CA", "Exam", "Total", "Grade", "Position", "Comment"])
+    color = (school.theme_color or "#2563EB").lstrip("#")
+    for cell in sheet[5]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor=color)
+        cell.alignment = Alignment(horizontal="center")
+    for item in results:
+        sheet.append([
+            item.student.admission_number, item.student.user.get_full_name(),
+            item.subject.name, item.continuous_assessment, item.exam_score,
+            item.total_score, item.grade, item.position, item.teacher_comment,
+        ])
+    for column in sheet.columns:
+        letter = get_column_letter(column[0].column)
+        width = max(len(str(cell.value or "")) for cell in column) + 2
+        sheet.column_dimensions[letter].width = min(max(width, 12), 42)
+    sheet.freeze_panes = "A6"
+    sheet.auto_filter.ref = f"A5:I{sheet.max_row}"
+    output = io.BytesIO()
+    workbook.save(output)
+    output.seek(0)
+    response = HttpResponse(
+        output.read(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = f'attachment; filename="{class_section}_{term.name}_results.xlsx"'
+    return response
