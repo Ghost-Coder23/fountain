@@ -1,0 +1,6 @@
+{% extends 'base_dashboard.html' %}
+{% block title %}Academic History — AcademiaLink{% endblock %}{% block page_title %}Student Academic History{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3"><div><h3 class="fw-bold mb-1">{{ student.user.get_full_name }}</h3><p class="text-muted mb-0">Admission number: {{ student.admission_number }}</p></div><a href="{% url 'academics:student_detail' student.pk %}" class="btn btn-outline-secondary">Student profile</a></div>
+<div class="card"><div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>Academic year</th><th>Campus</th><th>Class</th><th>Outcome</th><th>Effective date</th><th>Notes</th></tr></thead><tbody>{% for item in history %}<tr><td>{{ item.academic_year.name }}</td><td>{{ item.class_section.campus.name }}</td><td>{{ item.class_section.class_level.name }} {{ item.class_section.section_name }}</td><td>{{ item.get_outcome_display }}</td><td>{{ item.effective_date }}</td><td>{{ item.notes|default:"—" }}</td></tr>{% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No progression history available.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}
