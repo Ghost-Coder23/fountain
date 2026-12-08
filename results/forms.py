@@ -66,7 +66,7 @@ class TermForm(forms.ModelForm):
 class GradeScaleForm(forms.ModelForm):
     class Meta:
         model = GradeScale
-        fields = ['grade', 'min_score', 'max_score', 'description']
+        fields = ['education_stage', 'grade', 'min_score', 'max_score', 'description']
 
 
 class AssessmentComponentForm(forms.ModelForm):
