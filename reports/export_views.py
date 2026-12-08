@@ -1,6 +1,7 @@
 import io
 
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -64,8 +65,16 @@ def export_student_results_excel(request, student_id, term_id):
 
 
 @login_required
+def _require_report_admin(request, school):
+    if not request.user.is_superuser and not request.user.school_memberships.filter(
+        school=school, is_active=True, role__in=['admin', 'headmaster']
+    ).exists():
+        raise PermissionDenied('Only school administrators can manage report layouts.')
+
+
 def report_layouts(request):
     school = get_default_school()
+    _require_report_admin(request, school)
     layouts = ReportCardTemplate.objects.filter(school=school).order_by("-is_default", "name")
     return render(request, "reports/layout_list.html", {"layouts": layouts})
 
@@ -74,6 +83,7 @@ def report_layouts(request):
 @require_http_methods(["GET", "POST"])
 def report_layout_create(request):
     school = get_default_school()
+    _require_report_admin(request, school)
     form = ReportCardTemplateForm(request.POST or None, request.FILES or None, school=school)
     if request.method == "POST" and form.is_valid():
         layout = form.save(commit=False)
@@ -90,6 +100,7 @@ def report_layout_create(request):
 @require_http_methods(["GET", "POST"])
 def report_layout_edit(request, pk):
     school = get_default_school()
+    _require_report_admin(request, school)
     layout = get_object_or_404(ReportCardTemplate, pk=pk, school=school)
     form = ReportCardTemplateForm(request.POST or None, request.FILES or None, instance=layout, school=school)
     if request.method == "POST" and form.is_valid():
