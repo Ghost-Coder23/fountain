@@ -82,6 +82,12 @@ def inspect_public_repository(repository_url):
     if not isinstance(branch, str) or not branch:
         raise GitHubInspectionError("GitHub did not report a default branch.")
     encoded_branch = quote(branch, safe="")
+    latest_commit = _github_get(
+        f"/repos/{encoded_owner}/{encoded_repository}/commits/{encoded_branch}"
+    )
+    commit_sha = latest_commit.get("sha")
+    if not isinstance(commit_sha, str) or not commit_sha:
+        raise GitHubInspectionError("GitHub did not return the default branch commit.")
     manifest_file = _github_get(
         f"/repos/{encoded_owner}/{encoded_repository}/contents/{MANIFEST_PATH}?ref={encoded_branch}",
         max_bytes=MAX_MANIFEST_BYTES * 2,
@@ -98,10 +104,6 @@ def inspect_public_repository(repository_url):
     except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise GitHubInspectionError("The root academia_module.json is not valid UTF-8 JSON.") from exc
 
-    commit_sha = manifest_file.get("sha")
-    if not isinstance(commit_sha, str) or not commit_sha:
-        raise GitHubInspectionError("GitHub did not return a manifest revision.")
-
     ci_status, ci_conclusion = "unknown", ""
     try:
         runs = _github_get(
@@ -109,8 +111,11 @@ def inspect_public_repository(repository_url):
         )
         latest = (runs.get("workflow_runs") or [None])[0]
         if latest:
-            ci_status = str(latest.get("status") or "unknown")[:30]
-            ci_conclusion = str(latest.get("conclusion") or "")[:30]
+            if latest.get("head_sha") != commit_sha:
+                ci_status = "stale"
+            else:
+                ci_status = str(latest.get("status") or "unknown")[:30]
+                ci_conclusion = str(latest.get("conclusion") or "")[:30]
         else:
             ci_status = "not_configured"
     except GitHubInspectionError:
