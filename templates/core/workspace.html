@@ -3,48 +3,103 @@
 {% block page_title %}School overview{% endblock %}
 {% block extra_css %}
 <style>
-.workspace-hero{background:radial-gradient(circle at 90% 10%,rgba(90,145,210,.24),transparent 32%),linear-gradient(120deg,#fff,#f4f8fd);border:1px solid #e3eaf3;border-radius:20px;padding:clamp(20px,3vw,30px);position:relative;overflow:hidden}
-.workspace-hero:after{content:"BC.Labs";position:absolute;right:18px;bottom:-28px;font-size:clamp(3.8rem,10vw,8rem);font-weight:950;letter-spacing:-.09em;color:rgba(34,72,116,.055);pointer-events:none}
+.workspace-hero{position:relative;overflow:hidden;padding:clamp(22px,3vw,34px);border:1px solid #e2eaf3;border-radius:18px;background:radial-gradient(circle at 88% 8%,rgba(83,139,202,.17),transparent 29%),linear-gradient(115deg,#fff 0%,#f6f9fd 100%)}
+.workspace-hero:after{content:"";position:absolute;width:260px;height:260px;right:-105px;top:-155px;border:1px solid rgba(57,120,197,.12);border-radius:50%;box-shadow:0 0 0 24px rgba(57,120,197,.025),0 0 0 52px rgba(57,120,197,.018);pointer-events:none}
 .workspace-hero>*{position:relative;z-index:1}
-.workspace-stat{background:#fff;border:1px solid #e5eaf1;border-radius:16px;padding:16px;height:100%;transition:transform .18s ease,box-shadow .18s ease}.workspace-stat:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(15,35,60,.07)}
-.workspace-app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:15px}
-.workspace-app-tile{position:relative;background:#fff;border:1px solid #e5eaf1;border-radius:17px;padding:18px;min-height:145px;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
-.workspace-app-tile:hover{transform:translateY(-4px);border-color:#b9cbe0;box-shadow:0 14px 30px rgba(15,35,60,.09)}
-.workspace-app-tile.dragging{opacity:.45}.workspace-app-tile.drag-over{outline:2px dashed #3978c5;background:#f4f8fd}
-.workspace-app-tile>a{display:block;color:inherit;text-decoration:none;padding-right:25px}
-.workspace-app-icon{width:48px;height:48px;border-radius:14px;background:linear-gradient(145deg,#edf4fc,#e4edf8);color:#23466f;display:grid;place-items:center;font-size:1.35rem}
-.workspace-drag{position:absolute;right:12px;top:12px;border:0;background:transparent;color:#a0adbd;padding:5px;cursor:grab;touch-action:none}
-.workspace-search{max-width:310px;border:1px solid #dce3ec;border-radius:10px;padding:9px 12px;font-size:.84rem;background:#fff}
-@media(max-width:600px){.workspace-search{max-width:100%;width:100%}}
+.workspace-eyebrow{font-size:.68rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#3978c5}
+.workspace-greeting{font-size:clamp(1.45rem,2.8vw,2rem);font-weight:780;letter-spacing:-.045em;color:#182b43;margin:8px 0}
+.workspace-description{max-width:560px;color:#718096;font-size:.9rem;margin:0}
+.workspace-hero-meta{display:inline-flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #e4ebf3;border-radius:999px;background:rgba(255,255,255,.78);color:#52657c;font-size:.75rem;font-weight:650}
+.workspace-live-dot{width:7px;height:7px;border-radius:50%;background:#1ba879;box-shadow:0 0 0 3px rgba(27,168,121,.12)}
+.workspace-section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:26px 0 13px}
+.workspace-section-head h2{font-size:1rem;font-weight:760;letter-spacing:-.025em;color:#1d3048;margin:0 0 4px}
+.workspace-section-head p{font-size:.79rem;color:#7b899b;margin:0}
+.workspace-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.workspace-search{width:min(290px,100%);min-height:38px;border:1px solid #dce4ee;border-radius:9px;padding:8px 12px;font-size:.82rem;background:#fff;outline:none;transition:border-color .16s,box-shadow .16s}
+.workspace-search:focus{border-color:#8eb2da;box-shadow:0 0 0 3px rgba(57,120,197,.11)}
+.workspace-count{font-size:.74rem;color:#8794a5;white-space:nowrap}
+.workspace-app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px}
+.workspace-app-tile{position:relative;min-height:126px;padding:15px;border:1px solid #e5eaf1;border-radius:13px;background:#fff;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.workspace-app-tile:hover{transform:translateY(-3px);border-color:#c6d6e7;box-shadow:0 10px 24px rgba(24,48,78,.075)}
+.workspace-app-tile>a{display:block;color:inherit;text-decoration:none;padding-right:18px}
+.workspace-app-tile>a:focus-visible{outline:3px solid rgba(57,120,197,.22);outline-offset:4px;border-radius:8px}
+.workspace-app-tile.dragging{opacity:.5;transform:scale(.985)}
+.workspace-app-tile.drag-over{outline:2px dashed #3978c5;background:#f4f8fd}
+.workspace-app-icon{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;border-radius:11px;background:linear-gradient(145deg,#edf4fc,#e5eef8);color:#315f91;font-size:1.15rem;transition:transform .18s ease,background .18s ease}
+.workspace-app-tile:hover .workspace-app-icon{transform:scale(1.06);background:#e5effb}
+.workspace-app-name{font-size:.86rem;font-weight:730;color:#233750}
+.workspace-app-state{font-size:.68rem;color:#16845f;font-weight:650;margin-top:3px}
+.workspace-app-description{font-size:.74rem;line-height:1.45;color:#7b899b;margin:12px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.workspace-app-open{position:absolute;right:14px;top:15px;color:#9aa8b8;font-size:.8rem;transition:transform .16s,color .16s}
+.workspace-app-tile:hover .workspace-app-open{transform:translate(2px,-2px);color:#3978c5}
+.workspace-drag{position:absolute;right:8px;bottom:8px;width:27px;height:27px;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:#a4afbd;cursor:grab;touch-action:none;transition:background .15s,color .15s}
+.workspace-drag:hover{background:#f0f4f8;color:#486789}
+.workspace-empty{grid-column:1/-1;padding:34px 20px;border:1px dashed #d8e1eb;border-radius:14px;background:rgba(255,255,255,.72);text-align:center}
+.workspace-empty[hidden]{display:none}
+@media(max-width:650px){.workspace-section-head{align-items:stretch;flex-direction:column}.workspace-tools{width:100%}.workspace-search{width:100%}.workspace-app-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))}}
 </style>
 {% endblock %}
 {% block content %}
-<section class="workspace-hero mb-4">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-    <div><div class="small fw-bold text-uppercase text-primary mb-2" style="letter-spacing:.13em">Your school workspace</div><h1 class="h2 fw-bold mb-2">Good day, {{ request.user.first_name|default:request.user.username }}.</h1><p class="text-secondary mb-0">Welcome to {{ school.name }}. Your school's tools, organised in one place.</p></div>
-    <a href="{% url 'core:apps' %}" class="btn btn-primary rounded-3 px-3 py-2"><i class="bi bi-grid-3x3-gap me-2"></i>Explore Apps</a>
+<section class="workspace-hero mb-4" data-al-reveal>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-4">
+    <div>
+      <div class="workspace-eyebrow">Your school workspace</div>
+      <h1 class="workspace-greeting">Good day, {{ request.user.first_name|default:request.user.username }}.</h1>
+      <p class="workspace-description">Welcome to {{ school.name }}. Everything your team needs, in one organised workspace.</p>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <span class="workspace-hero-meta"><span class="workspace-live-dot"></span>{{ active_modules|length }} active application{{ active_modules|length|pluralize }}</span>
+        <span class="workspace-hero-meta"><i class="bi bi-shield-check text-primary"></i>Private school workspace</span>
+      </div>
+    </div>
+    <a href="{% url 'core:apps' %}" class="btn btn-primary px-3 py-2"><i class="bi bi-grid-3x3-gap me-2"></i>Explore apps</a>
   </div>
 </section>
-<div class="row g-3 mb-4">
-  <div class="col-12 col-md-4"><div class="workspace-stat"><div class="d-flex justify-content-between mb-3"><span class="small text-secondary fw-semibold">ACTIVE APPLICATIONS</span><i class="bi bi-grid text-primary fs-5"></i></div><div class="fs-2 fw-bold">{{ active_modules|length }}</div><div class="small text-secondary">Ready for your team to use</div></div></div>
-  <div class="col-12 col-md-4"><div class="workspace-stat"><div class="d-flex justify-content-between mb-3"><span class="small text-secondary fw-semibold">SCHOOL</span><i class="bi bi-building text-primary fs-5"></i></div><div class="fs-5 fw-bold">{{ school.name }}</div><div class="small text-secondary">Your private school workspace</div></div></div>
-  <div class="col-12 col-md-4"><div class="workspace-stat"><div class="d-flex justify-content-between mb-3"><span class="small text-secondary fw-semibold">PLATFORM</span><i class="bi bi-shield-check text-primary fs-5"></i></div><div class="fs-5 fw-bold">AcademiaLink</div><div class="small text-secondary">Powered by BC Labs</div></div></div>
+
+<div class="workspace-section-head" data-al-reveal>
+  <div>
+    <h2>Your applications</h2>
+    <p>Open an application or arrange your favourites to suit your workflow.</p>
+  </div>
+  <div class="workspace-tools">
+    <span class="workspace-count" id="workspace-app-count" aria-live="polite">{{ active_modules|length }} available</span>
+    <input id="workspace-app-search" class="workspace-search" type="search" placeholder="Search applications…" aria-label="Search applications">
+  </div>
 </div>
-<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
-  <div><h2 class="h5 fw-bold mb-1">Your applications</h2><p class="small text-secondary mb-0">Select an app to get started. Drag using the grip to arrange your workspace.</p></div>
-  <input id="workspace-app-search" class="workspace-search" type="search" placeholder="Find an application…" aria-label="Find an application">
-</div>
+
 <div class="workspace-app-grid" id="workspace-app-grid">
 {% for item in active_modules %}
-  <article class="workspace-app-tile" data-module-key="{{ item.module.key }}">
-    <button type="button" class="workspace-drag" aria-label="Reorder {{ item.module.name }}" title="Drag to reorder"><i class="bi bi-grip-vertical fs-5"></i></button>
-    <a href="{{ item.url }}"><div class="d-flex align-items-center gap-3 mb-3"><div class="workspace-app-icon"><i class="bi bi-{{ item.module.icon }}"></i></div><div><div class="fw-bold">{{ item.module.name }}</div><div class="small text-success">Active</div></div><i class="bi bi-arrow-up-right ms-auto text-secondary"></i></div><p class="small text-secondary mb-0">{{ item.description|default:"Open this application to manage its workspace." }}</p></a>
+  <article class="workspace-app-tile" data-module-key="{{ item.module.key }}" data-al-reveal>
+    <a href="{{ item.url }}" aria-label="Open {{ item.module.name }}">
+      <div class="d-flex align-items-center gap-3">
+        <div class="workspace-app-icon"><i class="bi bi-{{ item.module.icon }}"></i></div>
+        <div class="min-w-0">
+          <div class="workspace-app-name">{{ item.module.name }}</div>
+          <div class="workspace-app-state">Available</div>
+        </div>
+      </div>
+      <p class="workspace-app-description">{{ item.description|default:"Open this application to manage its workspace." }}</p>
+      <i class="bi bi-arrow-up-right workspace-app-open" aria-hidden="true"></i>
+    </a>
+    <button type="button" class="workspace-drag" aria-label="Reorder {{ item.module.name }}" title="Drag to reorder"><i class="bi bi-grip-vertical"></i></button>
   </article>
 {% empty %}
-  <div class="bg-white border rounded-4 p-4 text-center"><i class="bi bi-grid fs-2 text-secondary"></i><h3 class="h6 fw-bold mt-2">No applications activated yet</h3><p class="small text-secondary">Install the tools your school needs from the Apps Marketplace.</p><a class="btn btn-primary btn-sm" href="{% url 'core:apps' %}">Explore Apps</a></div>
+  <div class="workspace-empty" id="workspace-empty">
+    <i class="bi bi-grid-3x3-gap fs-2 text-secondary"></i>
+    <h3 class="h6 fw-bold mt-2 mb-1">Your workspace is ready</h3>
+    <p class="small text-secondary mb-3">Install and activate the applications your school needs.</p>
+    <a class="btn btn-primary btn-sm" href="{% url 'core:apps' %}">Browse the apps marketplace</a>
+  </div>
 {% endfor %}
+  <div class="workspace-empty" id="workspace-search-empty" hidden>
+    <i class="bi bi-search fs-3 text-secondary"></i>
+    <h3 class="h6 fw-bold mt-2 mb-1">No matching applications</h3>
+    <p class="small text-secondary mb-0">Try another search term.</p>
+  </div>
 </div>
-<section class="bg-white border rounded-4 p-4 mt-4"><div class="d-flex align-items-center gap-2 mb-2"><i class="bi bi-stars text-primary"></i><h2 class="h6 fw-bold mb-0">School insights</h2></div><p class="small text-secondary mb-0">Verified operational insights and recommended actions will appear here as reporting and analytics are connected to your school's live data.</p></section>
+<div class="d-flex align-items-center gap-2 mt-3 text-secondary small" data-al-reveal>
+  <i class="bi bi-grip-vertical"></i>
+  <span>Use the grip on an app card to reorder your workspace. Your arrangement is saved automatically.</span>
+</div>
 {% endblock %}
 {% block extra_js %}
 <script>
@@ -53,15 +108,46 @@
  let dragged=null,moved=false;
  const tiles=()=>Array.from(grid.querySelectorAll("[data-module-key]"));
  const csrf=(document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)||[])[1];
- function place(x,y){const target=document.elementFromPoint(x,y)?.closest("[data-module-key]");if(!target||target===dragged||!grid.contains(target))return;const r=target.getBoundingClientRect();const beforeY=y<r.top+r.height/2;const beforeX=Math.abs(y-(r.top+r.height/2))<r.height*.35&&x<r.left+r.width/2;grid.insertBefore(dragged,(beforeY||beforeX)?target:target.nextSibling);tiles().forEach(t=>t.classList.toggle("drag-over",t===target));moved=true;}
+ function place(x,y){
+  const target=document.elementFromPoint(x,y)?.closest("[data-module-key]");
+  if(!target||target===dragged||!grid.contains(target))return;
+  const r=target.getBoundingClientRect();
+  const beforeY=y<r.top+r.height/2;
+  const beforeX=Math.abs(y-(r.top+r.height/2))<r.height*.35&&x<r.left+r.width/2;
+  grid.insertBefore(dragged,(beforeY||beforeX)?target:target.nextSibling);
+  tiles().forEach(t=>t.classList.toggle("drag-over",t===target));moved=true;
+ }
  grid.querySelectorAll(".workspace-drag").forEach(handle=>{
-  handle.addEventListener("pointerdown",e=>{dragged=handle.closest("[data-module-key]");moved=false;dragged?.classList.add("dragging");handle.setPointerCapture?.(e.pointerId);e.preventDefault();});
+  handle.addEventListener("pointerdown",e=>{
+   dragged=handle.closest("[data-module-key]");moved=false;
+   dragged?.classList.add("dragging");handle.setPointerCapture?.(e.pointerId);e.preventDefault();
+  });
   handle.addEventListener("pointermove",e=>{if(dragged)place(e.clientX,e.clientY);});
-  const finish=()=>{if(!dragged)return;const shouldSave=moved;dragged.classList.remove("dragging");tiles().forEach(t=>t.classList.remove("drag-over"));dragged=null;if(shouldSave)save();};
+  const finish=()=>{
+   if(!dragged)return;
+   const shouldSave=moved;dragged.classList.remove("dragging");
+   tiles().forEach(t=>t.classList.remove("drag-over"));dragged=null;
+   if(shouldSave)save();
+  };
   handle.addEventListener("pointerup",finish);handle.addEventListener("pointercancel",finish);
  });
- function save(){fetch("{% url 'core:save_app_order' %}",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":csrf||""},body:JSON.stringify({scope:"workspace",module_keys:tiles().map(t=>t.dataset.moduleKey)})}).then(r=>{if(!r.ok)throw new Error("save failed");}).catch(()=>console.warn("Could not save workspace app order."));}
- const search=document.getElementById("workspace-app-search");search?.addEventListener("input",()=>{const q=search.value.toLowerCase().trim();tiles().forEach(tile=>{tile.hidden=!tile.innerText.toLowerCase().includes(q);});});
+ function save(){
+  fetch("{% url 'core:save_app_order' %}",{
+   method:"POST",credentials:"same-origin",
+   headers:{"Content-Type":"application/json","X-CSRFToken":csrf||""},
+   body:JSON.stringify({scope:"workspace",module_keys:tiles().map(t=>t.dataset.moduleKey)})
+  }).then(response=>{if(!response.ok)throw new Error("save failed");if(window.academiaLinkToast)window.academiaLinkToast("Workspace arrangement saved.","success");})
+    .catch(()=>{if(window.academiaLinkToast)window.academiaLinkToast("Could not save the arrangement. Please try again.","error");});
+ }
+ const search=document.getElementById("workspace-app-search");
+ const count=document.getElementById("workspace-app-count");
+ const noResults=document.getElementById("workspace-search-empty");
+ search?.addEventListener("input",()=>{
+  const q=search.value.toLowerCase().trim();let visible=0;
+  tiles().forEach(tile=>{const match=tile.innerText.toLowerCase().includes(q);tile.hidden=!match;if(match)visible++;});
+  if(count)count.textContent=q?visible+" of "+tiles().length+" shown":tiles().length+" available";
+  if(noResults)noResults.hidden=!q||visible>0;
+ });
 })();
 </script>
 {% endblock %}
