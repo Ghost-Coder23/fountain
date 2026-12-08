@@ -137,6 +137,16 @@
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 
+    /* Navigation motion is deliberately short and responsive. */
+    .al-sidebar{transition:width .26s cubic-bezier(.2,.7,.2,1),transform .24s ease,box-shadow .24s ease}
+    .al-main{transition:margin-left .26s cubic-bezier(.2,.7,.2,1)}
+    .al-brand,.al-nav a,.al-nav summary,.al-sidebar-bottom a{transition:padding .22s ease,background .18s ease,color .18s ease,transform .18s ease}
+    .al-nav a i,.al-nav summary i:first-child{transition:transform .18s ease}
+    .al-nav a:hover i,.al-nav summary:hover i:first-child{transform:scale(1.08)}
+    .al-topbar a,.al-topbar button{transition:transform .16s ease,color .16s ease,background .16s ease}
+    .al-topbar a:hover{transform:translateY(-1px)}
+    .al-page .modal.fade .modal-dialog{transition:transform .22s cubic-bezier(.2,.7,.2,1)}
+    .al-page .offcanvas{transition:transform .25s cubic-bezier(.2,.7,.2,1)}
     /* AcademiaLink interaction language: quiet motion, clear feedback, never distracting. */
     .al-page-ready .al-page{animation:al-page-enter .28s cubic-bezier(.2,.7,.2,1) both}
     @keyframes al-page-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
