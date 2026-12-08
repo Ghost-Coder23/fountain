@@ -10,6 +10,6 @@ urlpatterns = [
     path("<slug:module_key>/", platform_views.app_detail, name="app_detail"),
     path("<slug:module_key>/install/", platform_views.install_school_module, name="install_module"),
     path("<slug:module_key>/activate/", platform_views.activate_school_module, name="activate_module"),
-    path("<slug:module_key>/deactivate/", platform_views.deactivate_school_module, name="deactivate_module"),
+    path("<slug:module_key>/deactivate/", platform_views.deactivate_school_module, name="deactivate_module"),\n    path("<slug:module_key>/uninstall/", platform_views.uninstall_school_module, name="uninstall_module"),
     path("<slug:module_key>/roles/", platform_views.update_module_roles, name="update_module_roles"),
 ]
