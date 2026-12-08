@@ -1,4 +1,5 @@
 import io
+import re
 from datetime import date
 
 from django.contrib.auth.decorators import login_required
@@ -11,7 +12,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.pagesizes import A4, LETTER, legal, landscape, portrait
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
@@ -140,6 +141,15 @@ def report_builder(request):
             'date_from': request.POST.get('date_from', ''),
             'date_to': request.POST.get('date_to', ''),
         }
+        page_size = request.POST.get('page_size', 'A4')
+        if page_size not in {'A4', 'LETTER', 'LEGAL'}:
+            page_size = 'A4'
+        orientation = request.POST.get('orientation', 'landscape')
+        if orientation not in {'portrait', 'landscape'}:
+            orientation = 'landscape'
+        accent_color = request.POST.get('accent_color', '#2563EB')
+        if not re.fullmatch(r'#[0-9A-Fa-f]{6}', accent_color):
+            accent_color = '#2563EB'
         if request.POST.get('save_report') == '1':
             if not name:
                 name = f"{spec['label']} {date.today().isoformat()}"
@@ -147,13 +157,16 @@ def report_builder(request):
                 school=school, name=name,
                 defaults={
                     'report_type': report_type, 'columns': columns,
-                    'filters': filters, 'created_by': request.user,
+                    'filters': filters, 'page_size': page_size,
+                    'orientation': orientation, 'accent_color': accent_color,
+                    'created_by': request.user,
                 },
             )
             return redirect(f"{reverse('reports:builder')}?report={selected_definition.pk}")
         selected_definition = ReportDefinition(
             school=school, name=name or spec['label'],
             report_type=report_type, columns=columns, filters=filters,
+            page_size=page_size, orientation=orientation, accent_color=accent_color,
         )
     else:
         report_id = request.GET.get('report')
@@ -202,7 +215,7 @@ def report_builder_excel(request, pk):
     sheet.append([school.name])
     sheet.append([definition.name])
     sheet.append(headers)
-    color = (school.theme_color or '#2563EB').lstrip('#')
+    color = (definition.accent_color or school.theme_color or '#2563EB').lstrip('#')
     for cell in sheet[3]:
         cell.font = Font(bold=True, color='FFFFFF')
         cell.fill = PatternFill('solid', fgColor=color)
@@ -227,14 +240,17 @@ def report_builder_excel(request, pk):
 def report_builder_pdf(request, pk):
     school, definition, headers, rows = _get_saved_report(request, pk)
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=landscape(A4), rightMargin=24, leftMargin=24, topMargin=28, bottomMargin=28)
+    page_sizes = {'A4': A4, 'LETTER': LETTER, 'LEGAL': legal}
+    base_size = page_sizes.get(definition.page_size, A4)
+    page_size = landscape(base_size) if definition.orientation == 'landscape' else portrait(base_size)
+    doc = SimpleDocTemplate(buffer, pagesize=page_size, rightMargin=24, leftMargin=24, topMargin=28, bottomMargin=28)
     styles = getSampleStyleSheet()
     story = [Paragraph(school.name, styles['Title']), Paragraph(definition.name, styles['Heading2']), Spacer(1, 12)]
     table_data = [[Paragraph(str(value), styles['BodyText']) for value in headers]]
     table_data.extend([[Paragraph(str(value if value is not None else ''), styles['BodyText']) for value in row] for row in rows])
     table = Table(table_data, repeatRows=1)
     table.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor(school.theme_color or '#2563EB')),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor(definition.accent_color or school.theme_color or '#2563EB')),
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
         ('GRID', (0, 0), (-1, -1), 0.25, colors.HexColor('#D1D5DB')),
         ('VALIGN', (0, 0), (-1, -1), 'TOP'),
