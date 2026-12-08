@@ -1,7 +1,8 @@
 from django.contrib.auth.models import User
 from django.test import TestCase, RequestFactory
 from django.core.exceptions import PermissionDenied
-from django.urls import reverse, ResolverMatch
+from django.urls import reverse
+from django.urls.resolvers import ResolverMatch
 from schools.models import School, SchoolRole, SchoolUser
 from core.permissions import has_school_permission
 from core.module_access_middleware import ModuleAccessMiddleware
@@ -77,7 +78,7 @@ class SchoolRolePermissionTests(TestCase):
         self.membership.save(update_fields=["custom_role"])
         request = RequestFactory().post("/fees/invoices/add/")
         request.user = self.user
-        request.resolver_match = ResolverMatch(lambda request: None, (), {}, url_name="invoice_add", app_name="fees", namespace="fees")
+        request.resolver_match = ResolverMatch(lambda request: None, (), {}, url_name="invoice_add", app_names=["fees"], namespaces=["fees"])
         middleware = ModuleAccessMiddleware(lambda request: None)
         with self.assertRaises(PermissionDenied):
             middleware.process_view(request, lambda request: None, (), {})
@@ -88,4 +89,4 @@ class SchoolRolePermissionTests(TestCase):
         self.client.login(username="teacher", password="test")
         response = self.client.get(reverse("school_roles"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Roles &amp; permissions")
+        self.assertContains(response, "Roles & permissions")
