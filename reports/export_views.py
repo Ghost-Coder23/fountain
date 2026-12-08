@@ -1,0 +1,101 @@
+import io
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_http_methods
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+
+from core.utils import get_default_school
+from academics.models import Student
+from results.models import StudentResult, Term
+from .forms import ReportCardTemplateForm
+from .models import ReportCardTemplate
+
+
+@login_required
+def export_student_results_excel(request, student_id, term_id):
+    school = get_default_school()
+    student = get_object_or_404(Student, pk=student_id, school=school)
+    term = get_object_or_404(Term, pk=term_id, academic_year__school=school)
+    results = StudentResult.objects.filter(
+        student=student, term=term, status__in=['approved', 'locked']
+    ).select_related('subject').order_by('subject__name')
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Student Results"
+    sheet.append([school.name])
+    sheet.append(["Student", student.user.get_full_name(), "Admission No", student.admission_number])
+    sheet.append(["Class", str(student.current_class or "—"), "Term", term.name])
+    sheet.append(["Academic Year", term.academic_year.name])
+    sheet.append([])
+    sheet.append(["Subject", "CA", "Exam", "Total", "Grade", "Position", "Teacher Comment"])
+    color = (school.theme_color or "#2563EB").lstrip("#")
+    for cell in sheet[6]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor=color)
+        cell.alignment = Alignment(horizontal="center")
+    for result in results:
+        sheet.append([
+            result.subject.name, result.continuous_assessment, result.exam_score,
+            result.total_score, result.grade, result.position, result.teacher_comment,
+        ])
+    for column in sheet.columns:
+        letter = get_column_letter(column[0].column)
+        width = max(len(str(cell.value or "")) for cell in column) + 2
+        sheet.column_dimensions[letter].width = min(max(width, 12), 42)
+    sheet.freeze_panes = "A7"
+    sheet.auto_filter.ref = f"A6:G{sheet.max_row}"
+    output = io.BytesIO()
+    workbook.save(output)
+    output.seek(0)
+    response = HttpResponse(
+        output.read(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = (
+        f'attachment; filename="{student.admission_number}_{term.name}_results.xlsx"'
+    )
+    return response
+
+
+@login_required
+def report_layouts(request):
+    school = get_default_school()
+    layouts = ReportCardTemplate.objects.filter(school=school).order_by("-is_default", "name")
+    return render(request, "reports/layout_list.html", {"layouts": layouts})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def report_layout_create(request):
+    school = get_default_school()
+    form = ReportCardTemplateForm(request.POST or None, request.FILES or None, school=school)
+    if request.method == "POST" and form.is_valid():
+        layout = form.save(commit=False)
+        layout.school = school
+        if layout.is_default:
+            ReportCardTemplate.objects.filter(school=school, is_default=True).update(is_default=False)
+        layout.save()
+        messages.success(request, "Report layout saved.")
+        return redirect("reports:layouts")
+    return render(request, "reports/layout_form.html", {"form": form, "page_title": "Create report layout"})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def report_layout_edit(request, pk):
+    school = get_default_school()
+    layout = get_object_or_404(ReportCardTemplate, pk=pk, school=school)
+    form = ReportCardTemplateForm(request.POST or None, request.FILES or None, instance=layout, school=school)
+    if request.method == "POST" and form.is_valid():
+        layout = form.save()
+        if layout.is_default:
+            ReportCardTemplate.objects.filter(school=school, is_default=True).exclude(pk=layout.pk).update(is_default=False)
+        messages.success(request, "Report layout updated.")
+        return redirect("reports:layouts")
+    return render(request, "reports/layout_form.html", {"form": form, "page_title": "Edit report layout"})
