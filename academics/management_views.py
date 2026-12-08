@@ -128,8 +128,17 @@ class StudentPromotionForm(forms.Form):
             elif cleaned.get("outcome") == "promoted" and destination.class_level.order < source.class_level.order:
                 self.add_error("destination_class", "A promoted student cannot move to a lower class level.")
         students = cleaned.get("students")
-        if source and students and students.exclude(current_class=source).exists():
-            self.add_error("students", "Every selected student must still belong to the source class.")
+        if source and students:
+            if students.exclude(current_class=source).exists():
+                self.add_error("students", "Every selected student must still belong to the source class.")
+            already_processed = students.filter(
+                academic_history__academic_year=source.academic_year
+            )
+            if already_processed.exists():
+                self.add_error(
+                    "students",
+                    "One or more selected students already have a progression record for this academic year.",
+                )
         return cleaned
 
 
