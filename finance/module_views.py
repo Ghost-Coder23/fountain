@@ -31,13 +31,14 @@ def _school_membership(request):
 
 
 def _can_manage(membership, user):
-    if user.is_superuser or (
+    return bool(user.is_superuser or (
         membership and membership.role in {"admin", "headmaster", "central_bursar"}
-    ):
-        return True
-    return bool(
-        membership
-        and CampusUserAssignment.objects.filter(
+    ))
+
+
+def _can_record_basic(membership, user):
+    return _can_manage(membership, user) or bool(
+        membership and CampusUserAssignment.objects.filter(
             school_user=membership, is_active=True, role="bursar"
         ).exists()
     )
@@ -107,7 +108,7 @@ def basic_transactions(request):
         "query": query,
         "start": start_value,
         "end": end_value,
-        "can_manage": _can_manage(membership, request.user),
+        "can_manage": _can_record_basic(membership, request.user),
     })
 
 
