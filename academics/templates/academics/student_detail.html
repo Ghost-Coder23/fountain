@@ -1,14 +1,19 @@
-{% extends 'base_dashboard.html' %}
+{% extends 'base_academialink.html' %}
 {% block title %}{{ student.user.get_full_name }}{% endblock %}
-{% block page_title %}Student Profile{% endblock %}
+{% block page_title %}Student profile{% endblock %}
+{% block extra_css %}
+<style>
+.student-profile{display:grid;gap:15px}.student-profile .card{overflow:hidden}.student-profile-hero{display:flex;align-items:center;gap:14px;padding:20px;background:linear-gradient(110deg,#fff,#f7f9fd)}.student-profile-avatar{width:62px;height:62px;flex:0 0 62px;border-radius:17px;display:grid;place-items:center;background:#eaf1fb;color:#315e91;font-size:1.35rem;font-weight:850}.student-profile-name{font-size:1.08rem;font-weight:820;letter-spacing:-.035em;color:#1d3553}.student-profile-meta{font-size:.75rem;color:#718096}.student-profile-section{font-size:.84rem;font-weight:800;color:#2a4260}.student-profile .table th{width:35%;font-size:.75rem;color:#718096;font-weight:700}.student-profile .table td{font-size:.8rem;color:#334b68}.student-profile-actions{display:flex;flex-wrap:wrap;gap:8px}.student-finance-stat{padding:15px;border:1px solid #e7ebf1;border-radius:12px;background:#fff}.student-finance-stat span{display:block;font-size:.7rem;color:#718096}.student-finance-stat strong{display:block;margin-top:5px;font-size:1.1rem;color:#203b60}
+</style>
+{% endblock %}
 {% block content %}
-<div class="row g-3">
+<div class="student-profile" data-al-reveal>\n<div class="row g-3">
 <div class="col-md-4">
 <div class="card text-center p-4">
-<div style="width:80px;height:80px;border-radius:50%;background:#e0e7ff;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:700;color:#4338ca;margin:0 auto 1rem;">{{ student.user.first_name|first|upper }}</div>
-<h5 class="fw-bold">{{ student.user.get_full_name }}</h5>
+<div class="student-profile-avatar">{{ student.user.first_name|first|upper }}{{ student.user.last_name|first|upper }}</div>
+<h5 class="student-profile-name mb-0">{{ student.user.get_full_name }}</h5>
 <p class="text-muted">{{ student.current_class|default:'No class assigned' }}</p>
-<span class="badge bg-primary">{{ student.admission_number }}</span>
+<span class="badge text-bg-primary">{{ student.admission_number }}</span>\n</div>\n<div class="p-3 text-center"><span class="badge {% if student.is_active %}text-bg-success{% else %}text-bg-secondary{% endif %}">{% if student.is_active %}Active student{% else %}Archived{% endif %}</span></div>
 </div>
 </div>
 <div class="col-md-8">
@@ -96,13 +101,13 @@
     </div>
   </div>
 </div>
-<div class="mt-3 d-flex flex-wrap gap-2">
+<div class="mt-3 d-flex flex-wrap gap-2 student-profile-actions">
 {% if school_role == 'admin' or school_role == 'headmaster' %}<a href="{% url 'academics:student_academic_history' student.pk %}" class="btn btn-outline-primary">Academic history</a>{% endif %}
 <a href="{% url 'academics:student_edit' student.pk %}" class="btn btn-warning">
 <i class="bi bi-pencil me-1"></i>Edit Student
 </a>
 {% if school_role != 'secretary' %}<a href="{% url 'academics:student_delete' student.pk %}" class="btn btn-danger">
-<i class="bi bi-trash me-1"></i>Delete Student
+<i class="bi bi-archive me-1"></i>Archive student
 </a>{% endif %}
 <a href="{% url 'results:student_results' student.pk %}" class="btn btn-primary">
 <i class="bi bi-clipboard-data me-1"></i>View Results
