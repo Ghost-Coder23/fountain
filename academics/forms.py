@@ -107,7 +107,18 @@ class StudentForm(forms.ModelForm):
         self.fields['parent_email'].required = False
         self.fields['date_of_birth'].required = False
         if school:
-            self.fields['current_class'].queryset = ClassSection.objects.filter(school=school)
+            self.fields['current_class'].queryset = ClassSection.objects.filter(
+                school=school, campus__is_active=True
+            ).select_related('class_level', 'academic_year', 'campus')
+        for field in self.fields.values():
+            if isinstance(field.widget, forms.Select):
+                field.widget.attrs.setdefault('class', 'form-select')
+            elif isinstance(field.widget, forms.Textarea):
+                field.widget.attrs.setdefault('class', 'form-control')
+            elif isinstance(field.widget, forms.ClearableFileInput):
+                field.widget.attrs.setdefault('class', 'form-control')
+            else:
+                field.widget.attrs.setdefault('class', 'form-control')
 
     def clean_current_class(self):
         class_section = self.cleaned_data.get('current_class')
