@@ -116,12 +116,6 @@ class GradeScale(SyncBaseModel):
 
     class Meta:
         ordering = ['-min_score']
-        constraints = [
-            models.UniqueConstraint(
-                fields=['school', 'education_stage', 'grade'],
-                name='unique_grade_label_per_school_stage',
-            ),
-        ]
 
     def clean(self):
         super().clean()
@@ -131,14 +125,18 @@ class GradeScale(SyncBaseModel):
             raise ValidationError("Grade boundaries must be between 0 and 100.")
         if self.min_score > self.max_score:
             raise ValidationError("The minimum score cannot exceed the maximum score.")
-        overlapping = GradeScale.objects.filter(
+        same_stage = GradeScale.objects.filter(
             school_id=self.school_id,
             education_stage=self.education_stage,
+        )
+        if self.pk:
+            same_stage = same_stage.exclude(pk=self.pk)
+        if same_stage.filter(grade__iexact=self.grade).exists():
+            raise ValidationError("Each grade label must be unique within its education stage.")
+        overlapping = same_stage.filter(
             min_score__lte=self.max_score,
             max_score__gte=self.min_score,
         )
-        if self.pk:
-            overlapping = overlapping.exclude(pk=self.pk)
         if overlapping.exists():
             raise ValidationError(
                 "This score range overlaps another grade in the same education stage."
