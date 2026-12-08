@@ -128,7 +128,7 @@ class AcademicYearUpdateView(SchoolRoleMixin, UpdateView):
     def form_valid(self, form):
         if form.cleaned_data.get('is_current'):
             AcademicYear.objects.filter(
-                campus=form.cleaned_data['campus'], is_current=True
+                campus=form.cleaned_data['campus'], education_stage=form.cleaned_data['education_stage'], is_current=True
             ).exclude(pk=self.object.pk).update(is_current=False)
         messages.success(self.request, 'Academic year updated successfully!')
         return super().form_valid(form)
