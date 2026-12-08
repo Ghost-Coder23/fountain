@@ -131,6 +131,128 @@ class GitHubRepositoryInspectionTests(TestCase):
         self.assertEqual(github_get.call_count, 4)
 
 
+class ExtensionRevisionHistoryTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Revision History School",
+            subdomain="revision-history-school",
+            email="revision-history@example.test",
+            status="active",
+        )
+        self.admin = get_user_model().objects.create_user(
+            username="revision-admin", password="revision-password"
+        )
+        SchoolUser.objects.create(user=self.admin, school=self.school, role="admin", is_active=True)
+        self.manifest_v1 = {
+            "schema_version": "1.0", "key": "library-tools", "name": "Library Tools",
+            "version": "1.0.0", "description": "Library extension.",
+            "category": "operations", "package": "library_tools", "dependencies": [],
+        }
+
+    @patch("core.github_extensions.inspect_public_repository")
+    def test_new_commit_preserves_approved_revision_and_platform_can_restore_it(self, inspect):
+        previous = ExtensionSubmission.objects.create(
+            school=self.school,
+            repository_url="https://github.com/acme/library-tools",
+            repository_owner="acme", repository_name="library-tools", branch="main",
+            commit_sha="a" * 40, manifest=self.manifest_v1,
+            validation_results={"ok": True, "errors": [], "warnings": []},
+            ci_status="completed", ci_conclusion="success", status="approved",
+        )
+        next_manifest = dict(self.manifest_v1, version="1.1.0")
+        inspect.return_value = {
+            "owner": "acme", "repository": "library-tools",
+            "repository_url": "https://github.com/acme/library-tools", "branch": "main",
+            "commit_sha": "b" * 40, "manifest": next_manifest,
+            "ci_status": "completed", "ci_conclusion": "success",
+        }
+        self.client.login(username="revision-admin", password="revision-password")
+        response = self.client.post(
+            reverse("core:developer_studio"),
+            {"action": "connect_repository", "repository_url": "https://github.com/acme/library-tools"},
+        )
+        self.assertEqual(response.status_code, 302)
+        previous.refresh_from_db()
+        self.assertEqual(previous.commit_sha, "b" * 40)
+        self.assertEqual(previous.status, "draft")
+        self.assertEqual(previous.version_history[0]["commit_sha"], "a" * 40)
+        self.assertEqual(previous.version_history[0]["status"], "approved")
+
+        reviewer = get_user_model().objects.create_superuser(
+            username="revision-reviewer", email="revision-reviewer@example.test", password="review-password"
+        )
+        self.client.force_login(reviewer)
+        response = self.client.post(
+            reverse("core:developer_studio"),
+            {"action": "restore_approved_version", "submission_id": previous.pk, "commit_sha": "a" * 40},
+        )
+        self.assertEqual(response.status_code, 302)
+        previous.refresh_from_db()
+        self.assertEqual(previous.commit_sha, "a" * 40)
+        self.assertEqual(previous.manifest["version"], "1.0.0")
+        self.assertEqual(previous.status, "approved")
+
+    @patch("core.github_extensions.inspect_public_repository")
+    def test_update_cannot_reuse_or_decrease_the_previous_semver(self, inspect):
+        submission = ExtensionSubmission.objects.create(
+            school=self.school,
+            repository_url="https://github.com/acme/library-tools",
+            repository_owner="acme", repository_name="library-tools", branch="main",
+            commit_sha="a" * 40, manifest=self.manifest_v1,
+            validation_results={"ok": True, "errors": [], "warnings": []},
+            ci_status="completed", ci_conclusion="success", status="approved",
+        )
+        inspect.return_value = {
+            "owner": "acme", "repository": "library-tools",
+            "repository_url": "https://github.com/acme/library-tools", "branch": "main",
+            "commit_sha": "c" * 40, "manifest": self.manifest_v1,
+            "ci_status": "completed", "ci_conclusion": "success",
+        }
+        self.client.login(username="revision-admin", password="revision-password")
+        self.client.post(
+            reverse("core:developer_studio"),
+            {"action": "connect_repository", "repository_url": "https://github.com/acme/library-tools"},
+        )
+        submission.refresh_from_db()
+        self.assertFalse(submission.validation_results["ok"])
+        self.assertTrue(any("increase the version number" in error for error in submission.validation_results["errors"]))
+
+
+class AppToggleShortcutTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="App Toggle School", subdomain="app-toggle-school",
+            email="app-toggle@example.test", status="active",
+        )
+        self.admin = get_user_model().objects.create_user(
+            username="toggle-admin", password="toggle-password"
+        )
+        SchoolUser.objects.create(user=self.admin, school=self.school, role="admin", is_active=True)
+        self.module = ModuleDefinition.objects.create(
+            key="library", name="Library", app_label="library", category="operations",
+            is_core=False, is_listed=True,
+        )
+        from .models import SchoolModule
+        self.installation = SchoolModule.objects.create(
+            school=self.school, module=self.module, is_installed=True, is_enabled=True,
+        )
+
+    def test_apps_catalogue_renders_one_tap_switch_for_installed_modules(self):
+        self.client.login(username="toggle-admin", password="toggle-password")
+        response = self.client.get(reverse("core:apps"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'role="switch"')
+        self.assertContains(response, "Turn app off")
+
+    def test_switch_target_deactivates_module_without_uninstalling_it(self):
+        self.client.login(username="toggle-admin", password="toggle-password")
+        response = self.client.post(reverse("core:deactivate_module", args=[self.module.key]))
+        self.assertEqual(response.status_code, 302)
+        self.installation.refresh_from_db()
+        self.assertTrue(self.installation.is_installed)
+        self.assertFalse(self.installation.is_enabled)
+
+
 class ExtensionSubmissionWorkflowTests(TestCase):
     def setUp(self):
         self.school = School.objects.create(
