@@ -218,3 +218,16 @@ class AcademicManagementTests(TestCase):
         )
         self.assertFalse(form.is_valid())
         self.assertIn("already have a progression record", str(form.errors))
+    def test_academic_year_rejects_overlapping_dates_for_same_stage(self):
+        AcademicYear.objects.create(
+            school=self.school, campus=self.campus, name="Primary 2026",
+            education_stage="primary",
+            start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+        )
+        overlapping = AcademicYear(
+            school=self.school, campus=self.campus, name="Primary 2026/27",
+            education_stage="primary",
+            start_date=date(2026, 9, 1), end_date=date(2027, 8, 31),
+        )
+        with self.assertRaises(ValidationError):
+            overlapping.full_clean()
