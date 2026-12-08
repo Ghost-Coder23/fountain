@@ -6,8 +6,8 @@ from core.services import user_can_access_module
 from core.permissions import has_school_permission
 
 
-# Keep these prefixes aligned with the application's URL configuration. More
-# specific prefixes must appear before their broader parent prefixes.
+# Keep these prefixes aligned with installed application URL configurations.
+# Specific prefixes must appear before broader parent prefixes.
 MODULE_ROUTE_PREFIXES = (
     ("/academics/students/", "students"),
     ("/academics/", "academics"),
@@ -25,7 +25,6 @@ MODULE_ROUTE_PREFIXES = (
     ("/inventory/", "inventory"),
     ("/messages/", "communication"),
     ("/notifications/", "notifications"),
-    ("/audit/", "audit"),
 )
 
 
@@ -96,7 +95,6 @@ class ModuleAccessMiddleware:
             permission_module = {
                 "timetable": "academics",
                 "notifications": "communication",
-                "audit": "users",
             }.get(module_key, module_key)
             action = permission_action_for_request(request)
             if not has_school_permission(request.user, permission_module, action, school):
