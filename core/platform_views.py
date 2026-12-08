@@ -88,8 +88,6 @@ MODULE_NAVIGATION = {
     "timetable": [("Timetable overview", "timetable:dashboard"), ("Subjects", "timetable:subjects"), ("Teachers", "timetable:teachers"), ("Classes", "timetable:classes"), ("Timetables", "timetable:timetables")],
     "inventory": [("Inventory overview", "inventory:dashboard")],
     "communication": [("Messages", "messaging:list")],
-    "notifications": [("Notifications", "notifications:list")],
-    "audit": [("Audit Trail", "audittrail:dashboard")],
 }
 
 
@@ -147,9 +145,10 @@ def workspace_dashboard(request):
                 continue
 
         url = children[0]["url"] if children else "/apps/"
-        sidebar_modules.append({
-            "module": module, "children": children, "url": url,
-        })
+        if module.key not in {"audit", "notifications"}:
+            sidebar_modules.append({
+                "module": module, "children": children, "url": url,
+            })
         active_modules.append({
             "module": module, "url": url,
             "description": module.description,
@@ -220,11 +219,12 @@ def apps_catalogue(request):
                     children.append({"label": label, "url": reverse(route_name)})
                 except NoReverseMatch:
                     continue
-            sidebar_modules.append({
-                "module": module,
-                "children": children,
-                "url": children[0]["url"] if children else "/apps/",
-            })
+            if module.key not in {"audit", "notifications"}:
+                sidebar_modules.append({
+                    "module": module,
+                    "children": children,
+                    "url": children[0]["url"] if children else "/apps/",
+                })
 
     preferences = {p.module_id: p.sort_order for p in SchoolAppPreference.objects.filter(school=school, user=request.user)}
     modules.sort(key=lambda item: (preferences.get(item["module"].pk, 100000), item["module"].sort_order, item["module"].name.lower()))
