@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
   <div><div class="small text-uppercase text-primary fw-bold mb-2">Basic Finance</div><h1 class="h3 fw-bold mb-1">Cashbook and transactions</h1><p class="text-secondary mb-0">A clear record of money received and money paid out. You do not need to understand journal accounting.</p></div>
-  <a class="btn btn-primary" href="{% url 'finance:simple_transaction' %}"><i class="bi bi-plus-lg me-1"></i>Record transaction</a>
+  {% if can_manage %}<a class="btn btn-primary" href="{% url 'finance:simple_transaction' %}"><i class="bi bi-plus-lg me-1"></i>Record transaction</a>{% endif %}
 </div>
 <div class="card mb-3"><div class="card-body"><form method="get" class="row g-2 align-items-end">
   <div class="col-12 col-md-2"><label class="form-label small">Currency</label><select name="currency" class="form-select">{% for code in currencies %}<option value="{{ code }}" {% if code == currency %}selected{% endif %}>{{ code }}</option>{% endfor %}</select></div>
