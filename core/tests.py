@@ -131,6 +131,9 @@ class ModuleLifecycleTests(TestCase):
 
 
     def test_uninstall_removes_registration_but_preserves_installation_record(self):
+        # The library requires Students to be active before it can be activated.
+        install_module(school=self.school, module_key="test-students", actor=self.user)
+        activate_module(school=self.school, module_key="test-students", actor=self.user)
         record = install_module(school=self.school, module_key="library", actor=self.user)
         activate_module(school=self.school, module_key="library", actor=self.user)
         installed_at = record.installed_at
