@@ -183,7 +183,7 @@ def workspace_dashboard(request):
     # Only show indicators for modules the signed-in user can access.
     stats = {
         "students": None, "teachers": None, "attendance_pct": None,
-        "attendance_present": None, "attendance_total": None,
+        "attendance_present": None, "attendance_total": None, "attendance_other": None,
         "fees_collected": [], "fees_outstanding": [], "fees_progress": None,
         "classes": None, "academic_year": None,
     }
@@ -211,6 +211,7 @@ def workspace_dashboard(request):
         present = records.filter(status__in=["present", "late"]).count()
         stats["attendance_total"] = total
         stats["attendance_present"] = present
+        stats["attendance_other"] = total - present
         stats["attendance_pct"] = round((present / total) * 100) if total else None
 
     if "fees" in active_keys or "accounting" in active_keys:
@@ -240,6 +241,7 @@ def workspace_dashboard(request):
         "school": school,
         "sidebar_modules": sidebar_modules,
         "active_modules": active_modules,
+        "active_module_keys": sorted(active_keys),
         "can_manage_modules": _can_manage_modules(request, membership),
         "show_ai_insights": show_ai_insights,
         "dashboard_stats": stats,
