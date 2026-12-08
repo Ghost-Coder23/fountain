@@ -47,6 +47,19 @@ class AcademicYear(SyncBaseModel):
             raise ValidationError("The academic year campus must belong to this school.")
         if self.start_date and self.end_date and self.start_date >= self.end_date:
             raise ValidationError("The academic year end date must be after its start date.")
+        if self.campus_id and self.start_date and self.end_date:
+            overlapping = AcademicYear.objects.filter(
+                campus_id=self.campus_id,
+                education_stage=self.education_stage,
+                start_date__lte=self.end_date,
+                end_date__gte=self.start_date,
+            )
+            if self.pk:
+                overlapping = overlapping.exclude(pk=self.pk)
+            if overlapping.exists():
+                raise ValidationError(
+                    "Academic year dates cannot overlap another year for the same education stage and campus."
+                )
         if self.campus_id and self.name:
             duplicates = AcademicYear.objects.filter(
                 campus_id=self.campus_id, education_stage=self.education_stage, name__iexact=self.name
