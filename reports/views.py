@@ -182,11 +182,14 @@ def generate_report_card(request, student_id, term_id):
         story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor('#e5e7eb')))
         story.append(Spacer(1, 0.2*cm))
 
-        summary_data = [
-            [Paragraph('<b>Total Marks:</b>', normal_style), Paragraph(f'{summary.total_marks:.1f}', normal_style),
-             Paragraph('<b>Average:</b>', normal_style), Paragraph(f'{summary.average:.1f}%', normal_style),
-             Paragraph('<b>Overall Grade:</b>', normal_style), Paragraph(summary.overall_grade or '-', normal_style)],
-        ]
+        summary_row = []
+        if not template or template.show_total_marks:
+            summary_row.extend([Paragraph('<b>Total Marks:</b>', normal_style), Paragraph(f'{summary.total_marks:.1f}', normal_style)])
+        if not template or template.show_average:
+            summary_row.extend([Paragraph('<b>Average:</b>', normal_style), Paragraph(f'{summary.average:.1f}%', normal_style)])
+        if not template or template.show_overall_grade:
+            summary_row.extend([Paragraph('<b>Overall Grade:</b>', normal_style), Paragraph(summary.overall_grade or '-', normal_style)])
+        summary_data = [summary_row] if summary_row else []
         if (not template or template.show_attendance) and summary.attendance_days:
             summary_data.append([
                 Paragraph('<b>Attendance:</b>', normal_style), Paragraph(f'{summary.attendance_days} days', normal_style),
@@ -194,14 +197,15 @@ def generate_report_card(request, student_id, term_id):
                 Paragraph('', normal_style), Paragraph('', normal_style),
             ])
 
-        sum_table = Table(summary_data, colWidths=[3*cm, 3*cm, 2.5*cm, 3*cm, 3.5*cm, 3*cm])
-        sum_table.setStyle(TableStyle([
+        sum_table = Table(summary_data, colWidths=[(page_size[0] - doc.leftMargin - doc.rightMargin) / max(len(summary_data[0]), 1)] * len(summary_data[0])) if summary_data else None
+        if sum_table:
+            sum_table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#eff6ff')),
             ('BOX', (0, 0), (-1, -1), 0.5, theme_color),
             ('PADDING', (0, 0), (-1, -1), 6),
         ]))
-        story.append(sum_table)
-        story.append(Spacer(1, 0.3*cm))
+            story.append(sum_table)
+            story.append(Spacer(1, 0.3*cm))
 
         if (not template or template.show_headmaster_comment) and summary.headmaster_comment:
             story.append(Paragraph('<b>Headmaster\'s Comment:</b>', heading_style))
