@@ -28,9 +28,15 @@ def _context(request):
 
 
 def _can_manage(membership, user):
-    if user.is_superuser or (membership and membership.role in {"admin", "headmaster", "central_bursar"}):
-        return True
-    return bool(membership and CampusUserAssignment.objects.filter(school_user=membership, is_active=True, role="bursar").exists())
+    return bool(user.is_superuser or (membership and membership.role in {"admin", "headmaster", "central_bursar"}))
+
+
+def _can_record_basic(membership, user):
+    return _can_manage(membership, user) or bool(
+        membership and CampusUserAssignment.objects.filter(
+            school_user=membership, is_active=True, role="bursar"
+        ).exists()
+    )
 
 
 def _campus_for_user(school, membership):
@@ -61,7 +67,7 @@ def basic_dashboard(request):
     unpaid_invoices = fee_invoices.filter(status__in=("unpaid", "partial", "overdue")).count()
     return render(request, "finance/basic_dashboard.html", {
         "school": school, "income": income, "expenses": expenses, "net": income-expenses,
-        "cash_movement": cash, "recent_entries": recent, "can_manage": _can_manage(membership, request.user),
+        "cash_movement": cash, "recent_entries": recent, "can_manage": _can_record_basic(membership, request.user),
         "year": timezone.localdate().year, "currency": currency, "currencies": currencies,
         "fees_outstanding": fees_outstanding, "unpaid_invoices": unpaid_invoices,
     })
@@ -70,7 +76,7 @@ def basic_dashboard(request):
 @login_required
 def simple_transaction(request):
     school, membership = _context(request)
-    if not _can_manage(membership, request.user):
+    if not _can_record_basic(membership, request.user):
         raise PermissionDenied("You do not have permission to record financial transactions.")
     accounts = ensure_finance_setup(school)
     form = SimpleTransactionForm(school, request.POST or None, initial={"date": timezone.localdate(), "currency": "USD"})
