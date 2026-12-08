@@ -162,3 +162,52 @@ class SchoolAppPreference(models.Model):
     class Meta:
         ordering = ("sort_order", "module__name")
         constraints = [models.UniqueConstraint(fields=("school", "user", "module"), name="unique_user_school_app_preference")]
+
+
+class ExtensionSubmission(models.Model):
+    """A reviewed reference to a public GitHub extension; repository code is never executed here."""
+    STATUS_CHOICES = [
+        ("draft", "Draft"),
+        ("submitted", "Submitted for review"),
+        ("approved", "Approved"),
+        ("rejected", "Changes requested"),
+    ]
+
+    school = models.ForeignKey(
+        "schools.School", on_delete=models.CASCADE, related_name="extension_submissions"
+    )
+    repository_url = models.URLField(max_length=300)
+    repository_owner = models.CharField(max_length=100)
+    repository_name = models.CharField(max_length=100)
+    branch = models.CharField(max_length=120)
+    commit_sha = models.CharField(max_length=40)
+    manifest = models.JSONField(default=dict)
+    validation_results = models.JSONField(default=dict, blank=True)
+    ci_status = models.CharField(max_length=30, default="unknown")
+    ci_conclusion = models.CharField(max_length=30, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="submitted_extensions",
+    )
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="reviewed_extensions",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-updated_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("school", "repository_owner", "repository_name", "branch"),
+                name="unique_school_extension_repository_branch",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.repository_owner}/{self.repository_name} ({self.branch})"
