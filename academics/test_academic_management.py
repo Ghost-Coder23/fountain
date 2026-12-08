@@ -1,0 +1,101 @@
+from datetime import date
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+
+from academics.models import (
+    AcademicYear, ClassLevel, ClassSection, ClassSubjectOffering,
+    Student, StudentAcademicHistory, Subject, SubjectCombination,
+)
+from academics.management_views import StudentPromotionForm
+from schools.models import Campus, School, SchoolUser
+
+
+class AcademicManagementTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.school = School.objects.create(
+            name="Academic Test School", subdomain="academic-test",
+            email="academic@example.test", status="active",
+        )
+        self.campus = Campus.objects.get(school=self.school, code="MAIN")
+        self.admin = User.objects.create_user(username="academic-admin", password="test")
+        self.membership = SchoolUser.objects.create(
+            user=self.admin, school=self.school, role="admin", is_active=True,
+        )
+        self.primary = ClassLevel.objects.create(
+            school=self.school, name="Grade 7", order=7, education_stage="primary",
+        )
+        self.secondary = ClassLevel.objects.create(
+            school=self.school, name="Form 1", order=8, education_stage="secondary",
+        )
+        self.old_year = AcademicYear.objects.create(
+            school=self.school, campus=self.campus, name="2025",
+            start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
+        )
+        self.new_year = AcademicYear.objects.create(
+            school=self.school, campus=self.campus, name="2026",
+            start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+            is_current=True,
+        )
+        self.old_class = ClassSection.objects.create(
+            school=self.school, campus=self.campus, class_level=self.primary,
+            section_name="A", academic_year=self.old_year,
+        )
+        self.new_class = ClassSection.objects.create(
+            school=self.school, campus=self.campus, class_level=self.secondary,
+            section_name="A", academic_year=self.new_year,
+        )
+        self.student_user = User.objects.create_user(
+            username="academic-student", password="test",
+            first_name="Test", last_name="Learner",
+        )
+        self.student_membership = SchoolUser.objects.create(
+            user=self.student_user, school=self.school, role="student",
+        )
+        self.student = Student.objects.create(
+            user=self.student_user, school=self.school,
+            school_user=self.student_membership, admission_number="ACAD001",
+            gender="M", address="", current_class=self.old_class,
+        )
+        self.subject = Subject.objects.create(
+            school=self.school, name="Mathematics", code="MATH",
+        )
+
+    def test_class_level_supports_primary_and_secondary(self):
+        self.assertEqual(self.primary.get_education_stage_display(), "Primary")
+        self.assertEqual(self.secondary.get_education_stage_display(), "Secondary")
+
+    def test_class_subject_offering_requires_matching_school_year_and_class(self):
+        offering = ClassSubjectOffering(
+            school=self.school, class_section=self.old_class,
+            subject=self.subject, academic_year=self.old_year,
+        )
+        offering.full_clean()
+        offering.save()
+        self.assertEqual(ClassSubjectOffering.objects.filter(school=self.school).count(), 1)
+
+    def test_progression_form_accepts_later_year_same_campus(self):
+        form = StudentPromotionForm(
+            school=self.school,
+            campuses=Campus.objects.filter(pk=self.campus.pk),
+            data={
+                "source_class": str(self.old_class.pk),
+                "destination_class": str(self.new_class.pk),
+                "students": [str(self.student.pk)],
+                "outcome": "promoted",
+                "effective_date": "2025-12-31",
+                "notes": "",
+            },
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_history_rejects_class_from_another_academic_year(self):
+        history = StudentAcademicHistory(
+            school=self.school, student=self.student,
+            academic_year=self.new_year, class_section=self.old_class,
+            outcome="promoted",
+        )
+        with self.assertRaises(ValidationError):
+            history.full_clean()
