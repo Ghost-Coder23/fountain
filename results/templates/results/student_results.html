@@ -9,9 +9,8 @@
 </div>
 <div class="d-flex gap-2">
 {% if current_term %}
-<a href="{% url 'reports:generate' student.id current_term.id %}" class="btn btn-primary btn-sm">
-<i class="bi bi-file-pdf me-1"></i>Download Report Card
-</a>
+<a href="{% url 'reports:generate' student.id current_term.id %}" class="btn btn-primary btn-sm"><i class="bi bi-file-pdf me-1"></i>PDF Report</a>
+<a href="{% url 'reports:export_student_excel' student.id current_term.id %}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
 {% endif %}
 <a href="{% url 'academics:student_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
 </div>
