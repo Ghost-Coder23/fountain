@@ -130,12 +130,11 @@ def _can_manage_modules(request, membership):
 @ensure_csrf_cookie
 def workspace_dashboard(request):
     """Role-aware school dashboard with live, school-scoped operational indicators."""
-    from datetime import timedelta
     from django.db.models import Sum
     from django.utils import timezone
     from academics.models import Student
     from academics.models import AcademicYear, ClassSection
-    from attendance.models import AttendanceSession, AttendanceRecord
+    from attendance.models import AttendanceRecord
     from fees.models import FeeInvoice
 
     school, membership = _school_and_membership(request)
