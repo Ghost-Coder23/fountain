@@ -105,6 +105,11 @@ class Migration(migrations.Migration):
             ],
             options={"ordering": ["start_date", "title"]},
         ),
+        migrations.AddField(
+            model_name="subjectcombination",
+            name="subjects",
+            field=models.ManyToManyField(related_name="combinations", through="academics.SubjectCombinationSubject", to="academics.subject"),
+        ),
         migrations.AddConstraint(
             model_name="subjectcombination",
             constraint=models.UniqueConstraint(fields=("school", "name"), name="unique_subject_combination_name"),
