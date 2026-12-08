@@ -6,7 +6,7 @@ from core.models import ModuleDefinition, SchoolModule
 
 
 MODULE_NAVIGATION = {
-    "students": [("Student directory", "academics:student_list"), ("Enrol student", "academics:student_add")],
+    "students": [("Student directory", "academics:student_list"), ("Admissions", "academics:admission_list"), ("Enrol student", "academics:student_add")],
     "academics": [("Academic years", "academics:academic_year_list"), ("Classes", "academics:class_level_list"), ("Subjects", "academics:subject_list"), ("Teachers", "academics:teacher_list")],
     "attendance": [("Attendance overview", "attendance:home"), ("Attendance reports", "attendance:report")],
     "examinations": [("Enter results", "results:result_entry"), ("Pending approvals", "results:pending_approvals"), ("Terms", "results:term_list"), ("Grade scales", "results:grade_scale_list")],
