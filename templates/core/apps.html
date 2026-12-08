@@ -76,6 +76,9 @@
             <form method="post" action="{% url 'core:activate_module' item.module.key %}">{% csrf_token %}<button class="btn btn-sm btn-primary" type="submit">Activate</button></form>
           {% else %}
             <form method="post" action="{% url 'core:deactivate_module' item.module.key %}" onsubmit="return confirm('Deactivate this application? Existing data will be preserved.');">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit">Deactivate</button></form>
+            {% if item.module.category != "finance" %}
+              <form method="post" action="{% url 'core:uninstall_module' item.module.key %}" onsubmit="return confirm('Uninstall this application from your school? Existing records will NOT be deleted. You may need to install it again to access them.');">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Uninstall</button></form>
+            {% endif %}
           {% endif %}
         {% endif %}
       </div>
