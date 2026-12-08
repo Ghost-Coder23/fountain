@@ -12,7 +12,9 @@ from django.contrib.auth.models import User
 from django.http import JsonResponse, HttpResponseForbidden
 from django.views.decorators.http import require_GET
 from django.utils.html import escape
-from django.db.models import Q
+from django.db.models import Q, Count
+from django.db import transaction
+from django.utils import timezone
 
 from core.utils import SchoolRoleMixin, send_welcome_email, export_to_excel, export_to_csv, get_default_school
 from .models import AcademicYear, ClassLevel, Subject, ClassSection, Student, TeacherSubjectAssignment
@@ -299,32 +301,54 @@ class StudentListView(ListView):
             'user', 'current_class'
         )
 
-        # Filter by class if provided
+        queryset = queryset.filter(is_deleted=False)
         class_id = self.request.GET.get('class')
         if class_id:
-            queryset = queryset.filter(current_class_id=class_id)
-
-        # Search functionality
-        search = self.request.GET.get('search')
-        if search:
             queryset = queryset.filter(
-                user__first_name__icontains=search
-            ) | queryset.filter(
-                user__last_name__icontains=search
-            ) | queryset.filter(
-                admission_number__icontains=search
+                current_class_id=class_id,
+                current_class__school=get_default_school(),
             )
 
-        return queryset
+        status = self.request.GET.get('status', 'active')
+        if status == 'active':
+            queryset = queryset.filter(is_active=True)
+        elif status == 'inactive':
+            queryset = queryset.filter(is_active=False)
+        elif status == 'all':
+            pass
+        else:
+            status = 'active'
+            queryset = queryset.filter(is_active=True)
+
+        search = self.request.GET.get('search', '').strip()
+        if search:
+            queryset = queryset.filter(
+                Q(user__first_name__icontains=search)
+                | Q(user__last_name__icontains=search)
+                | Q(user__email__icontains=search)
+                | Q(admission_number__icontains=search)
+                | Q(parent_name__icontains=search)
+                | Q(parent_phone__icontains=search)
+                | Q(parent_email__icontains=search)
+            )
+
+        self.selected_status = status
+        self.search_term = search
+        return queryset.order_by('user__last_name', 'user__first_name', 'admission_number')
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         campuses, selected_campus = _request_campus_scope(self.request)
         context['class_sections'] = ClassSection.objects.filter(
             school=get_default_school(), campus__in=campuses
-        )
+        ).select_related('class_level', 'academic_year')
         context['campuses'] = campuses
         context['selected_campus'] = selected_campus
+        context['selected_status'] = getattr(self, 'selected_status', 'active')
+        context['search_term'] = getattr(self, 'search_term', '')
+        context['student_total'] = self.get_queryset().count()
+        context['active_student_total'] = self.get_queryset().filter(is_active=True).count()
+        context['inactive_student_total'] = self.get_queryset().filter(is_active=False).count()
         return context
 
 
@@ -726,14 +750,26 @@ class StudentDeleteView(SchoolRoleMixin, DeleteView):
     required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
-        return Student.objects.filter(school=get_default_school())
+        return _students_visible_to_request(self.request).filter(
+            school=get_default_school(), is_deleted=False
+        )
 
     def delete(self, request, *args, **kwargs):
         student = self.get_object()
-        messages.success(request, 'Student deleted successfully!')
-        response = super().delete(request, *args, **kwargs)
-        log_activity(get_default_school(), request.user, 'deleted student', 'Student', student.pk, f"Deleted student {student.user.get_full_name()}")
-        return response
+        # Preserve academic, attendance and financial history. Archive the
+        # learner and disable their school login instead of cascading deletion.
+        with transaction.atomic():
+            student.is_active = False
+            student.is_deleted = True
+            student.save(update_fields=['is_active', 'is_deleted', 'updated_at'])
+            student.school_user.is_active = False
+            student.school_user.save(update_fields=['is_active', 'updated_at'])
+        messages.success(request, 'Student archived. Their academic and financial history has been preserved.')
+        log_activity(
+            get_default_school(), request.user, 'archived student', 'Student',
+            student.pk, f"Archived student {student.user.get_full_name()}"
+        )
+        return redirect(self.success_url)
 
 
 # Subject Edit/Delete Views
