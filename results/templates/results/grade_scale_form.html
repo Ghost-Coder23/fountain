@@ -5,6 +5,7 @@
 <div class="row justify-content-center"><div class="col-md-5">
 <div class="card"><div class="card-body">
 <form method="post">{% csrf_token %}
+<div class="mb-3"><label class="form-label">Education Stage</label>{{ form.education_stage }}</div>
 <div class="mb-3"><label class="form-label">Grade Letter</label><input type="text" name="grade" class="form-control" placeholder="e.g. A" maxlength="5" required></div>
 <div class="mb-3"><label class="form-label">Min Score (%)</label><input type="number" name="min_score" class="form-control" min="0" max="100" step="0.5" required></div>
 <div class="mb-3"><label class="form-label">Max Score (%)</label><input type="number" name="max_score" class="form-control" min="0" max="100" step="0.5" required></div>
