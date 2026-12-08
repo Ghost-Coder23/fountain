@@ -129,28 +129,39 @@ def generate_report_card(request, student_id, term_id):
 
     result_header = [
         Paragraph('<b>Subject</b>', normal_style),
-        Paragraph('<b>CA (30%)</b>', center_style),
-        Paragraph('<b>Exam (70%)</b>', center_style),
+        Paragraph('<b>CA</b>', center_style),
+        Paragraph('<b>Exam</b>', center_style),
         Paragraph('<b>Total</b>', center_style),
-        Paragraph('<b>Grade</b>', center_style),
-        Paragraph('<b>Position</b>', center_style),
-        Paragraph('<b>Remark</b>', center_style),
     ]
+    if not template or template.show_grade:
+        result_header.append(Paragraph('<b>Grade</b>', center_style))
+    if not template or template.show_subject_position:
+        result_header.append(Paragraph('<b>Position</b>', center_style))
+    if not template or template.show_teacher_comment_column:
+        result_header.append(Paragraph('<b>Remark</b>', center_style))
 
     result_rows = [result_header]
     for r in results:
-        grade_para = Paragraph(f'<font color="{get_grade_color(r.grade).hexval() if r.grade else "#000"}"><b>{r.grade or "-"}</b></font>', center_style)
-        result_rows.append([
+        row = [
             Paragraph(r.subject.name, normal_style),
             Paragraph(f'{r.continuous_assessment:.1f}', center_style),
             Paragraph(f'{r.exam_score:.1f}', center_style),
             Paragraph(f'{r.total_score:.1f}', center_style),
-            Paragraph(r.grade or '-', center_style),
-            Paragraph(str(r.position) if r.position else '-', center_style),
-            Paragraph(r.teacher_comment[:40] if r.teacher_comment else '-', normal_style),
-        ])
+        ]
+        if not template or template.show_grade:
+            row.append(Paragraph(r.grade or '-', center_style))
+        if not template or template.show_subject_position:
+            row.append(Paragraph(str(r.position) if r.position else '-', center_style))
+        if not template or template.show_teacher_comment_column:
+            row.append(Paragraph(r.teacher_comment[:40] if r.teacher_comment else '-', normal_style))
+        result_rows.append(row)
 
-    results_table = Table(result_rows, colWidths=[5*cm, 2*cm, 2.5*cm, 2*cm, 1.5*cm, 2*cm, 3*cm])
+    available_width = page_size[0] - doc.leftMargin - doc.rightMargin
+    results_table = Table(
+        result_rows,
+        colWidths=[available_width / len(result_header)] * len(result_header),
+        repeatRows=1,
+    )
     results_table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), theme_color),
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
