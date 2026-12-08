@@ -105,7 +105,7 @@ class StudentPromotionForm(forms.Form):
         classes = ClassSection.objects.filter(school=school, campus__in=campuses).select_related("class_level", "academic_year", "campus")
         self.fields["source_class"].queryset = classes
         self.fields["destination_class"].queryset = classes
-        source_id = self.data.get("source_class") if self.is_bound else None
+        source_id = self.data.get("source_class") if self.is_bound else self.initial.get("source_class")
         if source_id:
             self.fields["students"].queryset = Student.objects.filter(
                 school=school, current_class_id=source_id, is_active=True
@@ -249,7 +249,7 @@ def student_progression(request):
                 except ValidationError as exc:
                     form.add_error(None, exc)
     else:
-        form = StudentPromotionForm(school=school, campuses=campuses)
+        form = StudentPromotionForm(school=school, campuses=campuses, initial={"source_class": request.GET.get("source_class")} if request.GET.get("source_class") else None)
     history = StudentAcademicHistory.objects.filter(
         school=school, class_section__campus__in=campuses
     ).select_related("student__user", "academic_year", "class_section__class_level")[:30]
