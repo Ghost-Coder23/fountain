@@ -279,6 +279,15 @@ class SchoolSettingsView(UpdateView):
         return response
 
 
+def _is_school_admin(user, school):
+    return bool(
+        user.is_superuser or SchoolUser.objects.filter(
+            user=user, school=school, is_active=True,
+            role__in=['admin', 'headmaster']
+        ).exists()
+    )
+
+
 @method_decorator(login_required, name='dispatch')
 @method_decorator(school_permission_required('users', 'read'), name='dispatch')
 class UserManagementView(ListView):
@@ -311,6 +320,8 @@ def add_school_user(request):
         form = AddSchoolUserForm(request.POST)
         if form.is_valid():
             school = get_default_school()
+            if form.cleaned_data['role'] in {'admin', 'headmaster'} and not _is_school_admin(request.user, school):
+                raise PermissionDenied('Only a school administrator can assign administrator roles.')
             email = form.cleaned_data['email']
             role = form.cleaned_data['role']
 
@@ -371,6 +382,11 @@ def school_user_edit(request, pk):
         school_user_form = SchoolUserEditForm(request.POST, instance=school_user, school=school)
         
         if user_form.is_valid() and school_user_form.is_valid():
+            if not _is_school_admin(request.user, school):
+                requested_role = school_user_form.cleaned_data['role']
+                requested_custom_role = school_user_form.cleaned_data['custom_role']
+                if requested_role in {'admin', 'headmaster'} or (requested_custom_role.pk if requested_custom_role else None) != school_user.custom_role_id:
+                    raise PermissionDenied('Only a school administrator can assign administrator or custom permission roles.')
             # Update user
             school_user.user.first_name = user_form.cleaned_data['first_name']
             school_user.user.last_name = user_form.cleaned_data['last_name']
