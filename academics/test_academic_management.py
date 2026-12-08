@@ -167,3 +167,54 @@ class AcademicManagementTests(TestCase):
         )
         self.assertEqual(primary_scale.education_stage, "primary")
         self.assertEqual(secondary_scale.education_stage, "secondary")
+    def test_grading_ranges_are_independent_between_primary_and_secondary(self):
+        GradeScale.objects.create(
+            school=self.school, education_stage="primary",
+            grade="A", min_score=80, max_score=100, description="Excellent",
+        )
+        secondary = GradeScale.objects.create(
+            school=self.school, education_stage="secondary",
+            grade="A", min_score=80, max_score=100, description="Distinction",
+        )
+        self.assertEqual(secondary.education_stage, "secondary")
+
+    def test_grading_ranges_cannot_overlap_within_one_stage(self):
+        GradeScale.objects.create(
+            school=self.school, education_stage="primary",
+            grade="A", min_score=80, max_score=100, description="Excellent",
+        )
+        overlapping = GradeScale(
+            school=self.school, education_stage="primary",
+            grade="B", min_score=70, max_score=85, description="Good",
+        )
+        with self.assertRaises(ValidationError):
+            overlapping.full_clean()
+
+    def test_grading_scale_rejects_scores_outside_zero_to_one_hundred(self):
+        invalid = GradeScale(
+            school=self.school, education_stage="primary",
+            grade="X", min_score=101, max_score=110, description="Invalid",
+        )
+        with self.assertRaises(ValidationError):
+            invalid.full_clean()
+
+    def test_progression_form_rejects_students_already_processed_for_source_year(self):
+        StudentAcademicHistory.objects.create(
+            school=self.school, student=self.student,
+            academic_year=self.old_year, class_section=self.old_class,
+            outcome="promoted",
+        )
+        form = StudentPromotionForm(
+            school=self.school,
+            campuses=Campus.objects.filter(pk=self.campus.pk),
+            data={
+                "source_class": str(self.old_class.pk),
+                "destination_class": str(self.new_class.pk),
+                "students": [str(self.student.pk)],
+                "outcome": "promoted",
+                "effective_date": "2025-12-31",
+                "notes": "",
+            },
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("already have a progression record", str(form.errors))
