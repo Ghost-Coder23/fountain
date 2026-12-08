@@ -25,6 +25,12 @@
   .app-drag{border:0;background:transparent;color:#9aa8b8;cursor:grab;touch-action:none;padding:2px 4px;border-radius:6px}.app-drag:hover{background:#f1f5f9;color:#334155}
   .role-access{border-top:1px solid #edf0f4;margin-top:10px;padding-top:9px}.role-access summary{font-size:.73rem;font-weight:700;color:#31577f;cursor:pointer}.role-access label{font-size:.73rem;color:#475569;display:flex;align-items:center;gap:7px;margin:.3rem 0}
   .drag-hint{font-size:.72rem;color:#8492a6}
+  .app-filters{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(2,minmax(150px,.7fr));gap:10px;margin:0 0 14px}
+  .app-filter{height:40px;border:1px solid #e3e9f0;border-radius:9px;background:#fff;padding:0 12px;color:#334155;font-size:.82rem;min-width:0;outline:none;transition:border-color .15s ease,box-shadow .15s ease}
+  .app-filter:focus{border-color:#8fb2dc;box-shadow:0 0 0 3px rgba(57,120,197,.10)}
+  .app-filter-count{font-size:.72rem;color:#8491a2;margin:0 0 12px}
+  .app-card[hidden]{display:none!important}
+  @media(max-width:680px){.app-filters{grid-template-columns:1fr 1fr}.app-filter-search{grid-column:1/-1}}
   @media(max-width:575.98px){.app-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.app-card{padding:11px;min-height:196px}.app-footer{align-items:flex-start}.app-actions{width:100%;justify-content:flex-start}.app-description{font-size:.73rem}}
   @media(max-width:380px){.app-grid{grid-template-columns:1fr}.app-card{min-height:0}}
 </style>
@@ -46,10 +52,15 @@
 <div class="market-toolbar">
   <div><h2 class="h5 fw-bold mb-1">Explore applications</h2><p class="text-secondary small mb-0">Open an app to read its features and publisher information before installing.</p></div>
   <div class="d-flex align-items-center gap-2"><span class="drag-hint"><i class="bi bi-grip-vertical me-1"></i>Drag cards to arrange your view</span></div>
+<div class="app-filters" role="search" aria-label="Filter applications">
+  <input class="app-filter app-filter-search" id="app-search" type="search" placeholder="Search applications…" aria-label="Search applications">
+  <select class="app-filter" id="app-category" aria-label="Filter by category"><option value="">All categories</option>{% for category_value, category_label in category_choices %}<option value="{{ category_value }}">{{ category_label }}</option>{% endfor %}</select>
+  <select class="app-filter" id="app-state" aria-label="Filter by installation status"><option value="">All statuses</option><option value="active">Active</option><option value="installed">Installed · inactive</option><option value="available">Not installed</option></select>
 </div>
+<p class="app-filter-count" id="app-filter-count" aria-live="polite"></p>
 <div class="app-grid" id="app-grid">
 {% for item in modules %}
-  <article class="app-card" data-module-key="{{ item.module.key }}">
+  <article class="app-card" data-module-key="{{ item.module.key }}" data-category="{{ item.module.category }}" data-state="{% if item.can_access %}active{% elif item.installation and item.installation.is_installed %}installed{% else %}available{% endif %}" data-search="{{ item.module.name|lower }} {{ item.module.description|lower }} {{ item.module.get_category_display|lower }} {{ item.module.tagline|lower }}">
     <div class="app-top">
       <div class="app-icon"><i class="bi bi-{{ item.module.icon }}"></i></div>
       <div class="d-flex align-items-center gap-1">
@@ -135,6 +146,19 @@
       .then(r=>{if(!r.ok)throw new Error("save failed");})
       .catch(()=>console.warn("AcademiaLink could not save this app order."));
   }
+  const search=document.getElementById("app-search"), category=document.getElementById("app-category"), state=document.getElementById("app-state"), count=document.getElementById("app-filter-count");
+  function filterApps(){
+    const term=(search?.value||"").trim().toLowerCase(), selectedCategory=category?.value||"", selectedState=state?.value||"";
+    let visible=0;
+    cards().forEach(card=>{
+      const matches=(!term||(card.dataset.search||"").includes(term))&&(!selectedCategory||card.dataset.category===selectedCategory)&&(!selectedState||card.dataset.state===selectedState);
+      card.hidden=!matches;if(matches)visible++;
+    });
+    if(count)count.textContent="Showing "+visible+" of "+cards().length+" applications";
+  }
+  [search,category,state].forEach(control=>control?.addEventListener("input",filterApps));
+  [category,state].forEach(control=>control?.addEventListener("change",filterApps));
+  filterApps();
 })();
 </script>
 {% endblock %}
