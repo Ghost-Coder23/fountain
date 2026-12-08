@@ -1,7 +1,7 @@
 from django.db.models import Q
 from django.db.models.signals import pre_save, post_save, pre_delete
 from django.dispatch import receiver
-from fees.models import FeeInvoice, FeePayment
+from fees.models import FeeInvoice, FeePayment, Expense
 from .models import JournalEntry
 from .services import ensure_finance_setup, post_entry, reverse_entry
 
@@ -120,3 +120,71 @@ def protect_posted_fee_invoice(sender, instance, **kwargs):
     if JournalEntry.objects.filter(school=instance.school, source="fee_invoice", source_object_id=str(instance.pk)).exists():
         from django.core.exceptions import ValidationError
         raise ValidationError("An invoice represented in the accounting ledger cannot be deleted. Void it with a reason instead.")
+
+
+@receiver(pre_save, sender=Expense)
+def remember_expense_state(sender, instance, **kwargs):
+    instance._finance_previous_values = None
+    if instance.pk:
+        instance._finance_previous_values = Expense.objects.filter(pk=instance.pk).values(
+            "title", "amount", "currency", "date", "reference", "category_id", "school_id"
+        ).first()
+
+
+@receiver(post_save, sender=Expense)
+def sync_legacy_expense(sender, instance, created, **kwargs):
+    school = instance.school
+    previous = getattr(instance, "_finance_previous_values", None)
+    source_entries = JournalEntry.objects.filter(
+        school=school, source="legacy_expense"
+    ).filter(
+        Q(source_object_id=str(instance.pk))
+        | Q(source_object_id__startswith=f"{instance.pk}:v")
+    ).order_by("-id")
+    existing = source_entries.filter(status="posted").first()
+    changed = bool(previous and any(
+        str(previous.get(field)) != str(getattr(instance, field))
+        for field in ("title", "amount", "currency", "date", "reference", "category_id", "school_id")
+    ))
+
+    if previous and changed and existing:
+        reverse_entry(
+            entry=existing, actor=instance.recorded_by,
+            reason="Legacy expense details amended; corrected posting follows.",
+        )
+        existing = None
+
+    if existing is not None:
+        return
+    amount = instance.amount or 0
+    if amount <= 0:
+        return
+
+    accounts = ensure_finance_setup(school)
+    journal = school.finance_journals.get(code="CSH")
+    version_count = source_entries.count()
+    source_object_id = str(instance.pk) if version_count == 0 else f"{instance.pk}:v{version_count}"
+    post_entry(
+        school=school, journal=journal,
+        description=f"Expense: {instance.title}"[:240],
+        currency=instance.currency, reference=instance.reference or f"EXP-{instance.pk}",
+        source="legacy_expense", source_object_id=source_object_id,
+        entry_date=instance.date, actor=instance.recorded_by,
+        lines=[
+            {"account": accounts["5000"], "debit": amount},
+            {"account": accounts["1000"], "credit": amount},
+        ],
+    )
+
+
+@receiver(pre_delete, sender=Expense)
+def protect_posted_legacy_expense(sender, instance, **kwargs):
+    if JournalEntry.objects.filter(school=instance.school, source="legacy_expense").filter(
+        Q(source_object_id=str(instance.pk))
+        | Q(source_object_id__startswith=f"{instance.pk}:v"),
+        status__in=("posted", "reversed"),
+    ).exists():
+        from django.core.exceptions import ValidationError
+        raise ValidationError(
+            "An expense represented in the accounting ledger cannot be deleted. Reverse or adjust it instead."
+        )
