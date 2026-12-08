@@ -1,0 +1,8 @@
+{% extends 'base_dashboard.html' %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block page_title %}{{ page_title }}{% endblock %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" class="card"><div class="card-body">{% csrf_token %}{{ form.non_field_errors }}
+<div class="row g-3">{% for field in form %}<div class="col-md-6"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endfor %}</div>
+</div><div class="card-footer d-flex justify-content-end gap-2"><a href="{% url 'reports:layouts' %}" class="btn btn-light">Cancel</a><button class="btn btn-primary" type="submit">Save layout</button></div></form>
+{% endblock %}
