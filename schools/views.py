@@ -54,7 +54,8 @@ def offline_sync_page(request):
     return render(request, 'schools/offline_sync.html')
 
 from core.utils import SchoolRoleMixin, send_welcome_email, get_default_school
-from .models import School, SchoolUser, GalleryItem
+from .models import School, SchoolUser, SchoolRole, GalleryItem
+from core.permissions import MODULES, ACTIONS, school_permission_required
 from audittrail.services import record_event
 from .forms import SchoolRegistrationForm, SchoolBrandingForm, AddSchoolUserForm, ParentRegistrationForm, SchoolUserEditForm, SchoolUserSignatureForm
 
@@ -279,6 +280,7 @@ class SchoolSettingsView(UpdateView):
 
 
 @method_decorator(login_required, name='dispatch')
+@method_decorator(school_permission_required('users', 'read'), name='dispatch')
 class UserManagementView(ListView):
     """Manage school users"""
     model = SchoolUser
@@ -294,11 +296,13 @@ class UserManagementView(ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['school'] = get_default_school()
+        context['can_manage_roles'] = self.request.user.is_superuser or SchoolUser.objects.filter(user=self.request.user, school=context['school'], is_active=True, role__in=['admin', 'headmaster']).exists()
         context['add_user_form'] = AddSchoolUserForm()
         return context
 
 
 @login_required
+@school_permission_required('users', 'create')
 def add_school_user(request):
     """Add a new user to the school or link an existing one"""
     if request.method == 'POST':
@@ -349,6 +353,7 @@ def add_school_user(request):
 
 
 @login_required
+@school_permission_required('users', 'edit')
 def school_user_edit(request, pk):
     """Edit school user details"""
     school = get_default_school()
@@ -361,7 +366,7 @@ def school_user_edit(request, pk):
     
     if request.method == 'POST':
         user_form = UserForm(request.POST)
-        school_user_form = SchoolUserEditForm(request.POST, instance=school_user)
+        school_user_form = SchoolUserEditForm(request.POST, instance=school_user, school=school)
         
         if user_form.is_valid() and school_user_form.is_valid():
             # Update user
@@ -379,7 +384,7 @@ def school_user_edit(request, pk):
             'last_name': school_user.user.last_name,
             'email': school_user.user.email,
         })
-        school_user_form = SchoolUserEditForm(instance=school_user)
+        school_user_form = SchoolUserEditForm(instance=school_user, school=school)
     
     context = {
         'school_user': school_user,
@@ -391,6 +396,7 @@ def school_user_edit(request, pk):
 
 
 @login_required
+@school_permission_required('users', 'delete')
 def school_user_deactivate(request, pk):
     """Toggle school user active status"""
     school = get_default_school()
@@ -708,3 +714,53 @@ def data_backup(request):
 #         context = super().get_context_data(**kwargs)
 #         context['school'] = get_default_school()
 #         return context
+
+@login_required
+@school_permission_required('users', 'edit')
+def school_roles(request):
+    """List custom permission profiles for the active school."""
+    school = get_default_school()
+    roles = SchoolRole.objects.filter(school=school).prefetch_related('members')
+    return render(request, 'schools/roles.html', {'school': school, 'roles': roles})
+
+@login_required
+@school_permission_required('users', 'edit')
+def school_role_edit(request, pk=None):
+    """Create or update a role with application/action-level permissions."""
+    school = get_default_school()
+    role = get_object_or_404(SchoolRole, pk=pk, school=school) if pk else None
+    if request.method == 'POST':
+        name = request.POST.get('name', '').strip()
+        description = request.POST.get('description', '').strip()
+        duplicate = SchoolRole.objects.filter(school=school, name__iexact=name)
+        if role: duplicate = duplicate.exclude(pk=role.pk)
+        if not name:
+            messages.error(request, 'Give this role a name before saving.')
+        elif duplicate.exists():
+            messages.error(request, 'A role with that name already exists.')
+        else:
+            permissions = {}
+            for module in MODULES:
+                permissions[module['key']] = {action['key']: request.POST.get('perm__' + module['key'] + '__' + action['key']) == 'on' for action in ACTIONS}
+            if role is None: role = SchoolRole(school=school, created_by=request.user)
+            role.name, role.description, role.permissions = name, description, permissions
+            role.save()
+            messages.success(request, role.name + ' permissions saved.')
+            return redirect('school_roles')
+    selected = role.permissions if role else {}
+    module_rows = []
+    for module in MODULES:
+        module_rows.append(dict(module, actions=[dict(action, checked=bool(selected.get(module['key'], {}).get(action['key'], False))) for action in ACTIONS]))
+    return render(request, 'schools/role_edit.html', {'school': school, 'role': role, 'modules': module_rows})
+
+@login_required
+@school_permission_required('users', 'edit')
+def school_role_toggle(request, pk):
+    if request.method != 'POST':
+        raise PermissionDenied('Use the role action form to change role status.')
+    school = get_default_school()
+    role = get_object_or_404(SchoolRole, pk=pk, school=school)
+    role.is_active = not role.is_active
+    role.save(update_fields=['is_active', 'updated_at'])
+    messages.success(request, role.name + (' is now active.' if role.is_active else ' is now inactive.'))
+    return redirect('school_roles')

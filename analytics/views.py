@@ -1,4 +1,5 @@
 from core.utils import get_default_school
+from core.permissions import school_permission_required
 """
 Analytics views - Role-specific dashboards with real data
 """
@@ -39,6 +40,7 @@ def get_recent_announcements(school, audiences, limit=5):
 
 
 @login_required
+@school_permission_required('reports', 'read')
 def dashboard(request):
     """Reports and analytics landing page for an authenticated school member."""
     school = get_default_school()

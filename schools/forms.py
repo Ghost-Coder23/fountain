@@ -1,7 +1,7 @@
 """Schools forms"""
 from django import forms
 from django.contrib.auth.models import User
-from .models import School, SchoolUser
+from .models import School, SchoolUser, SchoolRole
 
 
 class SchoolRegistrationForm(forms.ModelForm):
@@ -100,21 +100,25 @@ class AddSchoolUserForm(forms.Form):
 
 
 class SchoolUserEditForm(forms.ModelForm):
-    """Form to edit school user details"""
+    """Edit a member and optionally assign a custom permissions profile."""
+    custom_role = forms.ModelChoiceField(queryset=SchoolRole.objects.none(), required=False, label="Custom permissions role", empty_label="Use standard role permissions")
     first_name = forms.CharField(max_length=100, label="First Name")
     last_name = forms.CharField(max_length=100, label="Last Name")
     email = forms.EmailField(label="Email")
 
     class Meta:
         model = SchoolUser
-        fields = ['role', 'is_active']
+        fields = ['role', 'custom_role', 'is_active']
         widgets = {
             'role': forms.Select(choices=SchoolUser.ROLE_CHOICES),
         }
 
     def __init__(self, *args, **kwargs):
         self.user_form = None
+        school = kwargs.pop('school', None)
         super().__init__(*args, **kwargs)
+        if school is not None:
+            self.fields['custom_role'].queryset = SchoolRole.objects.filter(school=school, is_active=True)
 
     def save(self, commit=True):
         school_user = super().save(commit=False)
