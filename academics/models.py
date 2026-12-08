@@ -362,8 +362,8 @@ class AdmissionApplication(SyncBaseModel):
     class Meta:
         ordering = ["-application_date", "-created_at"]
         indexes = [
-            models.Index(fields=["school", "status"]),
-            models.Index(fields=["school", "application_date"]),
+            models.Index(fields=["school", "status"], name="admission_school_status_idx"),
+            models.Index(fields=["school", "application_date"], name="admission_school_date_idx"),
         ]
 
     def clean(self):
