@@ -6,10 +6,10 @@ Academic Management extends the existing academics and results applications. It 
 
 ## Supported school structures
 
-- Class levels are tagged as Early Years, Primary, Secondary, or Other.
-- Schools can use primary and secondary structures together.
-- Existing class levels migrate with the neutral Other stage and can be classified by the school.
-- Existing campus-specific academic years and terms remain the source of truth for calendars and examinations.
+- Class levels and academic years are tagged as Early Years, Primary, Secondary, or Other.
+- A campus can have separate current academic years and term calendars for primary and secondary sections.
+- Class levels are validated against the education stage of their academic year; legacy Other records remain compatible until classified.
+- Existing campus-specific terms remain the source of truth for examinations.
 
 ## Curriculum
 
@@ -17,6 +17,10 @@ Academic Management extends the existing academics and results applications. It 
 - SubjectCombinationSubject links subjects to a combination.
 - ClassSubjectOffering defines the subjects available to a class in a specific academic year.
 - Existing teacher-subject assignments remain responsible for assigning teaching staff.
+
+## Grading
+
+GradeScale records are tagged by education stage. Result entry selects the matching stage's grading scale and falls back to legacy Other scales when no stage-specific scale has been configured.
 
 ## Academic calendar
 
@@ -46,4 +50,4 @@ Management screens are restricted to school administrators and headmasters. Exis
 
 ## Release note
 
-Automated Django system checks, migration-state verification, migration application, test suite and static collection passed for the academic management implementation. Browser QA and live staging verification remain separate release checks.
+Automated Django system checks, migration-state verification, migration application, 60 tests and static collection passed for the academic management implementation. Browser QA and live staging verification remain separate release checks.
