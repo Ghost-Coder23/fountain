@@ -1,6 +1,7 @@
 """
 Reports models - PDF generation and report card templates
 """
+from django.conf import settings
 from django.db import models
 from results.models import TermSummary, YearlyResult
 
@@ -82,7 +83,7 @@ class ReportDefinition(models.Model):
     report_type = models.CharField(max_length=30, choices=REPORT_TYPES)
     columns = models.JSONField(default=list)
     filters = models.JSONField(default=dict, blank=True)
-    created_by = models.ForeignKey('auth.User', on_delete=models.SET_NULL, null=True, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
