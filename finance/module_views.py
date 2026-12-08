@@ -60,7 +60,7 @@ def basic_transactions(request):
     kind = request.GET.get("kind", "all")
     if kind == "money_in":
         entries = entries.filter(
-            Q(source__in=("basic_income", "fee_payment", "supplier_payment"))
+            Q(source__in=("basic_income", "fee_payment"))
             | Q(lines__account__is_cash_account=True, lines__debit__gt=0)
         ).distinct()
     elif kind == "money_out":
