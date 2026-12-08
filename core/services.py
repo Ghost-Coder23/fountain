@@ -71,7 +71,7 @@ def activate_module(*, school, module_key, actor=None):
     if record is None:
         raise ValidationError("Install this module before activating it.")
 
-    if module.requires_subscription and record.entitlement_status not in {"active", "grace"}:
+    if module.requires_subscription and not record.has_valid_entitlement:
         raise ValidationError("This module requires a valid subscription.")
 
     dependencies = module.dependency_links.select_related("dependency").all()
