@@ -366,91 +366,88 @@ class StudentCreateView(SchoolRoleMixin, CreateView):
         return kwargs
 
     def form_valid(self, form):
-        # Create user for student or link existing one
-        import string
-        import random
-        from datetime import datetime
-        from .models import Student
+        import re
+        import secrets
         from django.contrib.auth.models import User
-        
-        email = form.cleaned_data['email']
-        first_name = form.cleaned_data['first_name']
-        last_name = form.cleaned_data['last_name']
-        
-        user = None
-        is_new_user = False
-        password = None
+        from django.utils import timezone
 
-        if email:
-            user = User.objects.filter(email=email).first()
-            if user:
-                if SchoolUser.objects.filter(user=user, school=get_default_school()).exists():
-                    messages.warning(self.request, f"User {email} is already a member of this school.")
-                    return redirect('academics:student_list')
-        
-        if not user:
-            is_new_user = True
-            password_chars = string.ascii_letters + string.digits
-            password = ''.join(random.choice(password_chars) for _ in range(12))
-            
-            # Generate username
-            base_username = f"{first_name.lower()}.{last_name.lower()}".replace(' ', '.')
-            username = base_username
-            counter = 1
-            while User.objects.filter(username=username).exists():
-                username = f"{base_username}{counter}"
-                counter += 1
-            
-            user = User.objects.create_user(
-                username=username,
-                email=email or '',
-                password=password,
-                first_name=first_name,
-                last_name=last_name
+        school = get_default_school()
+        email = form.cleaned_data["email"].strip()
+        first_name = form.cleaned_data["first_name"].strip()
+        last_name = form.cleaned_data["last_name"].strip()
+
+        with transaction.atomic():
+            # Lock the tenant row while assigning the next admission number so
+            # two simultaneous admissions cannot receive the same sequence.
+            school.__class__.objects.select_for_update().get(pk=school.pk)
+            user = None
+            is_new_user = False
+            password = None
+            if email:
+                user = User.objects.filter(email__iexact=email).first()
+                if user and SchoolUser.objects.filter(user=user, school=school).exists():
+                    form.add_error("email", "This account is already registered with this school.")
+                    return self.form_invalid(form)
+
+            if user is None:
+                is_new_user = True
+                password = secrets.token_urlsafe(9)
+                base_username = re.sub(r"[^a-z0-9.]+", ".", f"{first_name}.{last_name}".lower()).strip(".")
+                base_username = base_username or "student"
+                username = base_username
+                suffix = 1
+                while User.objects.filter(username=username).exists():
+                    username = f"{base_username}{suffix}"
+                    suffix += 1
+                user = User.objects.create_user(
+                    username=username, email=email,
+                    password=password, first_name=first_name, last_name=last_name,
+                )
+
+            school_user = SchoolUser.objects.create(
+                user=user, school=school, role="student", is_active=True,
             )
+            year = timezone.localdate().year
+            prefix = str(year)
+            used_numbers = Student.all_objects.filter(
+                school=school, admission_number__startswith=prefix,
+            ).values_list("admission_number", flat=True)
+            highest_sequence = 0
+            for number in used_numbers:
+                suffix = number[len(prefix):]
+                if suffix.isdigit():
+                    highest_sequence = max(highest_sequence, int(suffix))
+            admission_number = f"{prefix}{highest_sequence + 1:03d}"
 
-        # Create SchoolUser link
-        school_user = SchoolUser.objects.create(
-            user=user,
-            school=get_default_school(),
-            role='student',
-            is_active=True
-        )
+            form.instance.admission_number = admission_number
+            form.instance.user = user
+            form.instance.school = school
+            form.instance.school_user = school_user
+            response = super().form_valid(form)
 
-        # Send welcome email only if email is provided
-        if email:
-            send_welcome_email(self.request, user, get_default_school(), is_new_user=is_new_user)
+            ensure_student_campus_enrollment(student=self.object, actor=self.request.user)
+            log_activity(
+                school, self.request.user, "created student", "Student",
+                self.object.pk, f"Created student {user.get_full_name()}",
+            )
+            if email:
+                transaction.on_commit(
+                    lambda: send_welcome_email(
+                        self.request, user, school, is_new_user=is_new_user
+                    )
+                )
 
-        # Generate admission number: YYYY###
-        current_year = datetime.now().year
-        last_student = Student.objects.filter(
-            school=get_default_school(),
-            admission_number__startswith=str(current_year)
-        ).order_by('-admission_number').first()
-        if last_student and last_student.admission_number[4:].isdigit():
-            next_seq = int(last_student.admission_number[4:]) + 1
-        else:
-            next_seq = 1
-        admission_number = f"{current_year}{next_seq:03d}"
-        form.instance.admission_number = admission_number
-
-        form.instance.user = user
-        form.instance.school = get_default_school()
-        form.instance.school_user = school_user
-
-        messages.success(self.request, f'Student {user.get_full_name()} created successfully! Admission Number: {admission_number}')
-        
-        # If it's a new user and password exists, store the temporary password in session
         if is_new_user and password:
-            self.request.session['last_student_password'] = {
-                'name': user.get_full_name(),
-                'email': user.email or 'No email provided',
-                'password': password
+            self.request.session["last_student_password"] = {
+                "name": user.get_full_name(),
+                "email": user.email or "No email provided",
+                "password": password,
             }
-            
-        response = super().form_valid(form)
-        ensure_student_campus_enrollment(student=self.object, actor=self.request.user)
-        log_activity(get_default_school(), self.request.user, 'created student', 'Student', self.object.pk, f"Created student {user.get_full_name()}")
+            self.request.session.pop("show_password_once", None)
+        messages.success(
+            self.request,
+            f"Student {user.get_full_name()} registered. Admission number: {admission_number}",
+        )
         return response
 
 
