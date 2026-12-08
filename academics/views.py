@@ -17,12 +17,28 @@ from django.db import transaction
 from django.utils import timezone
 
 from core.utils import SchoolRoleMixin, send_welcome_email, export_to_excel, export_to_csv, get_default_school
-from .models import AcademicYear, ClassLevel, Subject, ClassSection, Student, TeacherSubjectAssignment
+from .models import AcademicYear, ClassLevel, Subject, ClassSection, Student, TeacherSubjectAssignment, AdmissionApplication
 from .campus_services import ensure_student_campus_enrollment, transfer_student
-from .forms import AcademicYearForm, ClassLevelForm, SubjectForm, ClassSectionForm, StudentForm, StudentCampusTransferForm, TeacherForm, TeacherAssignmentForm
+from .forms import AcademicYearForm, ClassLevelForm, SubjectForm, ClassSectionForm, StudentForm, StudentCampusTransferForm, TeacherForm, TeacherAssignmentForm, AdmissionApplicationForm
 from schools.models import Campus, SchoolUser
 from schools.campus_services import get_accessible_campuses
 from notifications.utils import log_activity
+
+
+
+def _next_student_admission_number(school):
+    """Allocate the next globally unique year-based admission number."""
+    list(school.__class__.objects.select_for_update().order_by("pk").values_list("pk", flat=True))
+    prefix = str(timezone.localdate().year)
+    used_numbers = Student.all_objects.filter(
+        admission_number__startswith=prefix,
+    ).values_list("admission_number", flat=True)
+    highest_sequence = 0
+    for number in used_numbers:
+        suffix = number[len(prefix):]
+        if suffix.isdigit():
+            highest_sequence = max(highest_sequence, int(suffix))
+    return f"{prefix}{highest_sequence + 1:03d}"
 
 
 def _request_campus_scope(request):
@@ -373,47 +389,7 @@ class StudentCreateView(SchoolRoleMixin, CreateView):
         with transaction.atomic():
             # Lock the tenant row while assigning the next admission number so
             # two simultaneous admissions cannot receive the same sequence.
-            # Admission numbers are globally unique in the legacy schema.
-            # Lock tenant rows together before allocating from the global sequence.
-            list(school.__class__.objects.select_for_update().order_by("pk").values_list("pk", flat=True))
-            user = None
-            is_new_user = False
-            password = None
-            if email:
-                user = User.objects.filter(email__iexact=email).first()
-                if user and SchoolUser.objects.filter(user=user, school=school).exists():
-                    form.add_error("email", "This account is already registered with this school.")
-                    return self.form_invalid(form)
-
-            if user is None:
-                is_new_user = True
-                password = secrets.token_urlsafe(9)
-                base_username = re.sub(r"[^a-z0-9.]+", ".", f"{first_name}.{last_name}".lower()).strip(".")
-                base_username = base_username or "student"
-                username = base_username
-                suffix = 1
-                while User.objects.filter(username=username).exists():
-                    username = f"{base_username}{suffix}"
-                    suffix += 1
-                user = User.objects.create_user(
-                    username=username, email=email,
-                    password=password, first_name=first_name, last_name=last_name,
-                )
-
-            school_user = SchoolUser.objects.create(
-                user=user, school=school, role="student", is_active=True,
-            )
-            year = timezone.localdate().year
-            prefix = str(year)
-            used_numbers = Student.all_objects.filter(
-                admission_number__startswith=prefix,
-            ).values_list("admission_number", flat=True)
-            highest_sequence = 0
-            for number in used_numbers:
-                suffix = number[len(prefix):]
-                if suffix.isdigit():
-                    highest_sequence = max(highest_sequence, int(suffix))
-            admission_number = f"{prefix}{highest_sequence + 1:03d}"
+            admission_number = _next_student_admission_number(school)
 
             form.instance.admission_number = admission_number
             form.instance.user = user
