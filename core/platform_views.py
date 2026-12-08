@@ -102,7 +102,8 @@ def _user_can_access_module(request, membership, installation):
         return False
     if membership.custom_role_id:
         permission_module = {"timetable": "academics", "notifications": "communication", "audit": "users"}.get(installation.module.key, installation.module.key)
-        role = membership.custom_role\n        return role.is_active and any(bool(value) for value in role.permissions.get(permission_module, {}).values())
+        role = membership.custom_role
+        return role.is_active and any(bool(value) for value in role.permissions.get(permission_module, {}).values())
     if installation.module.key == "basic-finance" and CampusUserAssignment.objects.filter(
         school_user=membership, is_active=True, role="bursar"
     ).exists():
