@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import ModuleDefinition, ModuleDependency, SchoolModule, SchoolAppPreference
+from .models import ExtensionSubmission, ModuleDefinition, ModuleDependency, SchoolModule, SchoolAppPreference
 
 
 class ModuleDependencyInline(admin.TabularInline):
@@ -43,3 +43,20 @@ class SchoolAppPreferenceAdmin(admin.ModelAdmin):
     list_filter = ("school",)
     search_fields = ("school__name", "user__username", "module__name")
     readonly_fields = ("updated_at",)
+
+
+
+@admin.register(ExtensionSubmission)
+class ExtensionSubmissionAdmin(admin.ModelAdmin):
+    list_display = (
+        "repository_owner", "repository_name", "branch", "status",
+        "ci_status", "ci_conclusion", "school", "updated_at",
+    )
+    list_filter = ("status", "ci_status", "school")
+    search_fields = ("repository_owner", "repository_name", "manifest__name")
+    readonly_fields = (
+        "school", "repository_url", "repository_owner", "repository_name",
+        "branch", "commit_sha", "manifest", "validation_results",
+        "ci_status", "ci_conclusion", "submitted_by", "submitted_at",
+        "reviewed_by", "reviewed_at", "created_at", "updated_at",
+    )
