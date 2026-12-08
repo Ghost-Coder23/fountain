@@ -91,7 +91,7 @@
     {% block extra_css %}{% endblock %}
   </style>
 </head>
-<body class="{% if request.resolver_match.namespace and request.resolver_match.namespace != 'core' %}al-app-view{% endif %}">
+<body class="{% if request.resolver_match.namespace and request.resolver_match.namespace != 'core' %}al-app-view{% endif %}{% if request.resolver_match.namespace == 'core' and request.resolver_match.url_name == 'apps' %} al-apps-catalogue{% endif %}">
 <aside class="al-sidebar" id="al-sidebar">
   <a class="al-brand" href="/workspace/">
     <span class="al-mark">AL</span>
@@ -100,6 +100,7 @@
   <nav class="al-nav">
     <div class="al-nav-label">Workspace</div>
     <a href="/workspace/"><i class="bi bi-grid-1x2"></i><span>Dashboard</span></a>
+    {% if not (request.resolver_match.namespace == "core" and request.resolver_match.url_name == "apps") %}
     <div class="al-nav-label">Applications</div>
     {% for item in sidebar_modules %}
       <details>
@@ -113,10 +114,10 @@
         </div>
       </details>
     {% endfor %}
+    {% endif %}
   </nav>
   <div class="al-sidebar-bottom">
-    <a href="{% url 'core:apps' %}"><i class="bi bi-grid-3x3-gap"></i><span>Apps</span></a>
-    {% if can_manage_modules %}<a href="{% url 'audittrail:dashboard' %}"><i class="bi bi-shield-check"></i><span>Audit Trail</span></a>{% endif %}
+    <a href="{% url 'core:apps' %}"{% if request.resolver_match.namespace == "core" and request.resolver_match.url_name == "apps" %} class="active" aria-current="page"{% endif %}><i class="bi bi-grid-3x3-gap"></i><span>Apps</span></a>
     {% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}
     <a href="/school/campuses/"><i class="bi bi-buildings"></i><span>Campuses</span></a>
     {% endif %}
