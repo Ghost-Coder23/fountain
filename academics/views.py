@@ -442,7 +442,7 @@ def enrol_admission_application(request, pk):
         return HttpResponseForbidden("Only school administrators can enrol accepted applicants.")
 
     application = get_object_or_404(
-        AdmissionApplication.objects.select_related("campus", "academic_year"),
+        AdmissionApplication.objects.select_for_update().select_related("campus", "academic_year"),
         pk=pk, school=school, is_deleted=False,
     )
     if application.status != "accepted":
