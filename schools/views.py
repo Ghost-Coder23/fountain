@@ -55,7 +55,7 @@ def offline_sync_page(request):
 
 from core.utils import SchoolRoleMixin, send_welcome_email, get_default_school
 from .models import School, SchoolUser, SchoolRole, GalleryItem
-from core.permissions import MODULES, ACTIONS, school_permission_required
+from core.permissions import MODULES, ACTIONS, has_school_permission, school_permission_required
 from audittrail.services import record_event
 from .forms import SchoolRegistrationForm, SchoolBrandingForm, AddSchoolUserForm, ParentRegistrationForm, SchoolUserEditForm, SchoolUserSignatureForm
 
@@ -297,6 +297,8 @@ class UserManagementView(ListView):
         context = super().get_context_data(**kwargs)
         context['school'] = get_default_school()
         context['can_manage_roles'] = self.request.user.is_superuser or SchoolUser.objects.filter(user=self.request.user, school=context['school'], is_active=True, role__in=['admin', 'headmaster']).exists()
+        context['can_add_users'] = has_school_permission(self.request.user, 'users', 'create', context['school'])
+        context['can_edit_users'] = has_school_permission(self.request.user, 'users', 'edit', context['school'])
         context['add_user_form'] = AddSchoolUserForm()
         return context
 
