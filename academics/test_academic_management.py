@@ -3,6 +3,7 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.urls import reverse
 
 from academics.models import (
     AcademicYear, ClassLevel, ClassSection, ClassSubjectOffering,
@@ -109,12 +110,11 @@ class AcademicManagementTests(TestCase):
             "academics:academic_calendar",
             "academics:student_progression",
         ]:
-            response = self.client.get(__import__("django.urls", fromlist=["reverse"]).reverse(route))
+            response = self.client.get(reverse(route))
             self.assertEqual(response.status_code, 200, route)
 
     def test_progression_page_loads_students_after_source_class_selection(self):
         self.client.force_login(self.admin)
-        from django.urls import reverse
         response = self.client.get(
             reverse("academics:student_progression"),
             {"source_class": str(self.old_class.pk)},
