@@ -128,7 +128,23 @@
               {% if submission.validation_results.errors %}<div class="small text-danger mt-1">{{ submission.validation_results.errors|length }} manifest issue(s)</div>{% elif submission.validation_results.warnings %}<div class="small text-warning-emphasis mt-1">{{ submission.validation_results.warnings|length }} warning(s)</div>{% else %}<div class="small text-success mt-1">Manifest valid</div>{% endif %}
             </td>
             <td><code>{{ submission.manifest.version|default:"—" }}</code></td>
-            <td><div>{{ submission.branch }}</div><code class="small">{{ submission.commit_sha|slice:":8" }}</code></td>
+            <td><div>{{ submission.branch }}</div><code class="small">{{ submission.commit_sha|slice:":8" }}</code>
+              {% if submission.version_history %}
+                <details class="mt-2"><summary class="small text-primary">{{ submission.version_history|length }} previous revision(s)</summary>
+                  <div class="mt-2 d-flex flex-column gap-2">
+                    {% for revision in submission.version_history %}
+                      <div class="border rounded-2 p-2">
+                        <div class="d-flex flex-wrap justify-content-between gap-1"><code>{{ revision.manifest.version|default:"Version unknown" }}</code><span class="small text-secondary">{{ revision.status|title }}</span></div>
+                        <div class="small text-secondary">{{ revision.commit_sha|slice:":8" }} · CI {{ revision.ci_conclusion|default:revision.ci_status }}</div>
+                        {% if is_platform_reviewer and revision.status == "approved" and revision.commit_sha != submission.commit_sha %}
+                          <form method="post" class="mt-2">{% csrf_token %}<input type="hidden" name="action" value="restore_approved_version"><input type="hidden" name="submission_id" value="{{ submission.pk }}"><input type="hidden" name="commit_sha" value="{{ revision.commit_sha }}"><button class="btn btn-sm btn-outline-warning" type="submit" onclick="return confirm('Restore this previously approved revision as the selected version? This does not deploy package code.');">Restore approved revision</button></form>
+                        {% endif %}
+                      </div>
+                    {% endfor %}
+                  </div>
+                </details>
+              {% endif %}
+            </td>
             <td>
               {% if submission.ci_conclusion == "success" %}<span class="studio-state active"><i class="bi bi-check-circle"></i> Passed</span>
               {% elif submission.ci_status == "completed" %}<span class="studio-state"><i class="bi bi-x-circle"></i> {{ submission.ci_conclusion|default:"Completed" }}</span>
