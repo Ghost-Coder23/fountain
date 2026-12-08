@@ -87,7 +87,7 @@ class ClassSubjectOffering(SyncBaseModel):
                 raise ValidationError("The class must belong to this school.")
             if self.class_section.academic_year_id != self.academic_year_id:
                 raise ValidationError("The offering year must match the class year.")
-            if self.class_section.campus_id != self.academic_year.campus_id:
+            if self.academic_year_id and self.class_section.campus_id != self.academic_year.campus_id:
                 raise ValidationError("The class and academic year must belong to the same campus.")
         if self.subject_id and self.subject.school_id != self.school_id:
             raise ValidationError("The subject must belong to this school.")
@@ -129,7 +129,7 @@ class StudentAcademicHistory(SyncBaseModel):
             raise ValidationError("The student must belong to this school.")
         if self.class_section_id and self.class_section.school_id != self.school_id:
             raise ValidationError("The historical class must belong to this school.")
-        if self.academic_year_id and self.class_section.academic_year_id != self.academic_year_id:
+        if self.academic_year_id and self.class_section_id and self.class_section.academic_year_id != self.academic_year_id:
             raise ValidationError("The history year must match the historical class year.")
 
     def __str__(self):
