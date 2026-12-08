@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.dateparse import parse_date
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -149,7 +150,7 @@ def report_builder(request):
                     'filters': filters, 'created_by': request.user,
                 },
             )
-            return redirect('reports:builder',)
+            return redirect(f"{reverse('reports:builder')}?report={selected_definition.pk}")
         selected_definition = ReportDefinition(
             school=school, name=name or spec['label'],
             report_type=report_type, columns=columns, filters=filters,
