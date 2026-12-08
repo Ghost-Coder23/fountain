@@ -15,6 +15,15 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.AddField(
+            model_name="academicyear",
+            name="education_stage",
+            field=models.CharField(choices=[("early_years", "Early Years"), ("primary", "Primary"), ("secondary", "Secondary"), ("other", "Other")], default="other", max_length=20),
+        ),
+        migrations.RemoveConstraint(
+            model_name="academicyear",
+            name="one_current_academic_year_per_campus",
+        ),
+        migrations.AddField(
             model_name="classlevel",
             name="education_stage",
             field=models.CharField(
@@ -125,5 +134,9 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="studentacademichistory",
             constraint=models.UniqueConstraint(fields=("student", "academic_year"), name="unique_student_academic_year_history"),
+        ),
+        migrations.AddConstraint(
+            model_name="academicyear",
+            constraint=models.UniqueConstraint(fields=("campus", "education_stage"), condition=models.Q(("is_current", True)), name="one_current_academic_year_per_campus_stage"),
         ),
     ]
