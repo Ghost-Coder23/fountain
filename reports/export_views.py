@@ -64,7 +64,6 @@ def export_student_results_excel(request, student_id, term_id):
     return response
 
 
-@login_required
 def _require_report_admin(request, school):
     if not request.user.is_superuser and not request.user.school_memberships.filter(
         school=school, is_active=True, role__in=['admin', 'headmaster']
@@ -72,6 +71,7 @@ def _require_report_admin(request, school):
         raise PermissionDenied('Only school administrators can manage report layouts.')
 
 
+@login_required
 def report_layouts(request):
     school = get_default_school()
     _require_report_admin(request, school)
