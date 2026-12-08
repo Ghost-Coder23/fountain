@@ -20,7 +20,7 @@
   <nav class="settings-nav">
     <a class="active" href="#school-profile"><i class="bi bi-building"></i>School profile</a>
     <a href="#academic-rules"><i class="bi bi-mortarboard"></i>Academic rules</a>
-    <a href="#school-structure"><i class="bi bi-diagram-3"></i>School structure</a>
+    <a href="#education-structure"><i class="bi bi-mortarboard"></i>Education structure</a>
     <a href="#people-access"><i class="bi bi-people"></i>People & access</a>
     <a href="#applications"><i class="bi bi-grid"></i>Applications</a>
     <a href="#parent-portal"><i class="bi bi-person-hearts"></i>Parent portal</a>
@@ -38,6 +38,17 @@
           <div class="settings-field"><label for="{{ form.website.id_for_label }}">Website</label>{{ form.website }}{{ form.website.errors }}</div>
           <div class="settings-field"><label for="{{ form.address.id_for_label }}">School address</label>{{ form.address }}{{ form.address.errors }}</div>
         </div>
+    </section>
+    <section class="settings-panel" id="education-structure">
+      <h2>Education structure</h2>
+      <p>Choose the education levels your school offers. AcademiaLink will prepare suitable class-level defaults while keeping your structure editable.</p>
+      <div class="settings-field">
+        <label>Education offered by this school</label>
+        <div class="d-flex flex-wrap gap-4 mt-2">{{ form.education_types }}</div>
+        {% if form.education_types.help_text %}<div class="helptext">{{ form.education_types.help_text }}</div>{% endif %}
+        {{ form.education_types.errors }}
+      </div>
+      <div class="small text-secondary mt-3">Select Primary, Secondary, or both. Existing class levels and student records are never deleted when this setting changes.</div>
     </section>
     <section class="settings-panel" id="academic-rules">
       <h2>Academic and assessment rules</h2><p>Set the school's default grading approach. Campus-specific calendars and assessment rules will be managed in the academic configuration tools.</p>
