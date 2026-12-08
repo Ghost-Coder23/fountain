@@ -1,7 +1,12 @@
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, RequestFactory
+from django.core.exceptions import PermissionDenied
+from django.urls import reverse, ResolverMatch
 from schools.models import School, SchoolRole, SchoolUser
 from core.permissions import has_school_permission
+from core.module_access_middleware import ModuleAccessMiddleware
+from core.services import user_can_access_module
+from core.models import ModuleDefinition, SchoolModule
 
 
 class SchoolRolePermissionTests(TestCase):
@@ -41,3 +46,46 @@ class SchoolRolePermissionTests(TestCase):
         self.membership.custom_role = role
         self.membership.save(update_fields=["custom_role"])
         self.assertFalse(has_school_permission(self.user, "students", "read", self.school))
+
+    def test_custom_role_limits_module_navigation_access(self):
+        module = ModuleDefinition.objects.create(
+            key="fees", name="Fees", app_label="fees", category="finance",
+        )
+        SchoolModule.objects.create(
+            school=self.school, module=module, is_installed=True, is_enabled=True,
+        )
+        role = SchoolRole.objects.create(
+            school=self.school, name="No fees access",
+            permissions={"fees": {"read": False}},
+        )
+        self.membership.custom_role = role
+        self.membership.save(update_fields=["custom_role"])
+        self.assertFalse(user_can_access_module(user=self.user, school=self.school, module_key="fees"))
+
+    def test_custom_role_enforces_action_at_route_boundary(self):
+        module = ModuleDefinition.objects.create(
+            key="fees", name="Fees", app_label="fees", category="finance",
+        )
+        SchoolModule.objects.create(
+            school=self.school, module=module, is_installed=True, is_enabled=True,
+        )
+        role = SchoolRole.objects.create(
+            school=self.school, name="Read-only fees",
+            permissions={"fees": {"read": True, "create": False, "edit": False, "delete": False, "approve": False, "export": False}},
+        )
+        self.membership.custom_role = role
+        self.membership.save(update_fields=["custom_role"])
+        request = RequestFactory().post("/fees/invoices/add/")
+        request.user = self.user
+        request.resolver_match = ResolverMatch(lambda request: None, (), {}, url_name="invoice_add", app_name="fees", namespace="fees")
+        middleware = ModuleAccessMiddleware(lambda request: None)
+        with self.assertRaises(PermissionDenied):
+            middleware.process_view(request, lambda request: None, (), {})
+
+    def test_admin_can_open_role_manager(self):
+        self.membership.role = "admin"
+        self.membership.save(update_fields=["role"])
+        self.client.login(username="teacher", password="test")
+        response = self.client.get(reverse("school_roles"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Roles &amp; permissions")

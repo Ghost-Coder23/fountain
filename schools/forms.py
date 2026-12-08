@@ -1,6 +1,7 @@
 """Schools forms"""
 from django import forms
 from django.contrib.auth.models import User
+from django.db.models import Q
 from .models import School, SchoolUser, SchoolRole
 
 
@@ -118,7 +119,7 @@ class SchoolUserEditForm(forms.ModelForm):
         school = kwargs.pop('school', None)
         super().__init__(*args, **kwargs)
         if school is not None:
-            self.fields['custom_role'].queryset = SchoolRole.objects.filter(school=school, is_active=True)
+            self.fields['custom_role'].queryset = SchoolRole.objects.filter(school=school).filter(Q(is_active=True) | Q(pk=self.instance.custom_role_id))
 
     def save(self, commit=True):
         school_user = super().save(commit=False)
