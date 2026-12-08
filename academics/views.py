@@ -17,7 +17,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from core.utils import SchoolRoleMixin, send_welcome_email, export_to_excel, export_to_csv, get_default_school
-from .models import AcademicYear, ClassLevel, Subject, ClassSection, Student, TeacherSubjectAssignment, AdmissionApplication
+from .models import AcademicYear, ClassLevel, Subject, ClassSection, Student, TeacherSubjectAssignment, AdmissionApplication, ParentStudentLink
 from .campus_services import ensure_student_campus_enrollment, transfer_student
 from .forms import AcademicYearForm, ClassLevelForm, SubjectForm, ClassSectionForm, StudentForm, StudentCampusTransferForm, TeacherForm, TeacherAssignmentForm, AdmissionApplicationForm
 from schools.models import Campus, SchoolUser
@@ -495,6 +495,22 @@ def enrol_admission_application(request, pk):
         ensure_student_campus_enrollment(
             student=student, campus=application.campus, actor=request.user,
         )
+        # If the guardian already has an active parent account at this school,
+        # connect that account to the newly enrolled learner. Do not create
+        # accounts or send credentials to an unverified guardian address.
+        guardian_email = application.guardian_email.strip()
+        if guardian_email:
+            guardian_user = User.objects.filter(email__iexact=guardian_email).first()
+            if guardian_user:
+                guardian_membership = SchoolUser.objects.filter(
+                    user=guardian_user, school=school, role="parent", is_active=True,
+                ).first()
+                if guardian_membership:
+                    ParentStudentLink.objects.get_or_create(
+                        parent=guardian_membership,
+                        student=student,
+                        defaults={"school": school, "relationship": "guardian"},
+                    )
         application.student = student
         application.status = "enrolled"
         application.reviewed_by = request.user
