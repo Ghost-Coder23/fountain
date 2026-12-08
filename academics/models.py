@@ -1,3 +1,4 @@
+import uuid
 """
 Academic models - Classes, Subjects, Students
 """
@@ -319,6 +320,82 @@ class StudentCampusEnrollment(SyncBaseModel):
         super().save(*args, **kwargs)
     def __str__(self):
         return '{} · {}'.format(self.student, self.campus.name)
+
+
+class AdmissionApplication(SyncBaseModel):
+    """A prospective student's application before formal enrolment."""
+    STATUS_CHOICES = [
+        ("submitted", "Submitted"),
+        ("under_review", "Under review"),
+        ("accepted", "Accepted"),
+        ("rejected", "Rejected"),
+        ("enrolled", "Enrolled"),
+    ]
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="admission_applications")
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="admission_applications")
+    academic_year = models.ForeignKey(AcademicYear, on_delete=models.PROTECT, related_name="admission_applications")
+    class_level = models.ForeignKey(ClassLevel, on_delete=models.PROTECT, null=True, blank=True, related_name="admission_applications")
+    application_number = models.CharField(max_length=60, unique=True, blank=True)
+    first_name = models.CharField(max_length=100)
+    last_name = models.CharField(max_length=100)
+    date_of_birth = models.DateField(null=True, blank=True)
+    gender = models.CharField(max_length=1, choices=Student.GENDER_CHOICES)
+    address = models.TextField()
+    phone = models.CharField(max_length=20, blank=True)
+    email = models.EmailField(blank=True)
+    guardian_name = models.CharField(max_length=200)
+    guardian_phone = models.CharField(max_length=20)
+    guardian_email = models.EmailField(blank=True)
+    previous_school = models.CharField(max_length=200, blank=True)
+    application_date = models.DateField(auto_now_add=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="submitted", db_index=True)
+    review_notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="created_admission_applications")
+    reviewed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="reviewed_admission_applications")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    student = models.ForeignKey(Student, on_delete=models.SET_NULL, null=True, blank=True, related_name="admission_applications")
+
+    objects = TenantManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        ordering = ["-application_date", "-created_at"]
+        indexes = [
+            models.Index(fields=["school", "status"]),
+            models.Index(fields=["school", "application_date"]),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
+            raise ValidationError("The application campus must belong to this school.")
+        if self.academic_year_id and self.school_id and self.academic_year.school_id != self.school_id:
+            raise ValidationError("The application academic year must belong to this school.")
+        if self.academic_year_id and self.campus_id and self.academic_year.campus_id != self.campus_id:
+            raise ValidationError("The academic year must belong to the selected campus.")
+        if self.class_level_id and self.school_id and self.class_level.school_id != self.school_id:
+            raise ValidationError("The requested class level must belong to this school.")
+        if self.class_level_id and self.academic_year_id:
+            level_stage = self.class_level.education_stage
+            year_stage = self.academic_year.education_stage
+            if level_stage != "other" and year_stage != "other" and level_stage != year_stage:
+                raise ValidationError("The requested class level must match the academic year's education stage.")
+        if self.student_id and self.student.school_id != self.school_id:
+            raise ValidationError("The enrolled student must belong to this school.")
+        if self.status == "enrolled" and not self.student_id:
+            raise ValidationError("An enrolled application must be linked to a student.")
+
+    def save(self, *args, **kwargs):
+        if not self.application_number and self.school_id:
+            self.application_number = (
+                f"APP-{self.school_id}-{timezone.localdate().year}-{uuid.uuid4().hex[:8].upper()}"
+            )
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.application_number} · {self.first_name} {self.last_name}"
 
 
 # Extended academic planning models are kept in a separate module for clarity.
