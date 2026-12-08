@@ -13,10 +13,11 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from schools.models import School, SchoolUser, CampusUserAssignment
 from core.utils import get_default_school
 from core.permissions import has_school_permission
-from .models import ModuleDefinition, SchoolModule, SchoolAppPreference
+from .models import ExtensionSubmission, ModuleDefinition, SchoolModule, SchoolAppPreference
 from audittrail.services import record_event
 from configcenter.services import get_effective_setting
 from django.db import transaction
+from django.utils import timezone
 
 from .services import (
     activate_module, deactivate_module, ensure_core_modules, install_module, uninstall_module,
@@ -174,34 +175,146 @@ def workspace_dashboard(request):
 
 @login_required
 def developer_studio(request):
-    """Admin-only workspace for inspecting modules and validating metadata manifests."""
+    """Admin-only extension workspace; GitHub source is inspected, never executed."""
     school, membership = _school_and_membership(request)
     if not _can_manage_modules(request, membership):
         raise PermissionDenied("Only school administrators can access Developer Studio.")
 
+    from .github_extensions import GitHubInspectionError, inspect_public_repository
     from .manifests import validate_module_manifest
 
     manifest_text = ""
     validation = None
     if request.method == "POST":
-        manifest_text = request.POST.get("manifest_json", "")
-        try:
-            payload = json.loads(manifest_text)
-        except (json.JSONDecodeError, TypeError):
-            validation = {
-                "ok": False,
-                "errors": ["The manifest is not valid JSON. Check commas, quotation marks and braces."],
-                "warnings": [],
-                "manifest": None,
-            }
-        else:
-            normalised, errors, warnings = validate_module_manifest(payload)
-            validation = {
-                "ok": not errors,
-                "errors": errors,
-                "warnings": warnings,
-                "manifest": normalised,
-            }
+        action = request.POST.get("action", "validate_manifest")
+
+        if action == "connect_repository":
+            repository_url = request.POST.get("repository_url", "").strip()
+            try:
+                remote = inspect_public_repository(repository_url)
+                manifest, errors, warnings = validate_module_manifest(remote["manifest"])
+                known_dependencies = set(
+                    ModuleDefinition.objects.values_list("key", flat=True)
+                )
+                unknown_dependencies = sorted(
+                    set(manifest.get("dependencies", [])) - known_dependencies
+                )
+                if unknown_dependencies:
+                    warnings.append(
+                        "Dependencies not present in the current catalogue: "
+                        + ", ".join(unknown_dependencies) + "."
+                    )
+                checks = {
+                    "ok": not errors,
+                    "errors": errors,
+                    "warnings": list(dict.fromkeys(warnings)),
+                }
+                submission, created = ExtensionSubmission.objects.update_or_create(
+                    school=school,
+                    repository_owner=remote["owner"],
+                    repository_name=remote["repository"],
+                    branch=remote["branch"],
+                    defaults={
+                        "repository_url": remote["repository_url"],
+                        "commit_sha": remote["commit_sha"],
+                        "manifest": manifest if isinstance(manifest, dict) else {},
+                        "validation_results": checks,
+                        "ci_status": remote["ci_status"],
+                        "ci_conclusion": remote["ci_conclusion"],
+                        "status": "draft",
+                        "submitted_by": None,
+                        "submitted_at": None,
+                        "reviewed_by": None,
+                        "reviewed_at": None,
+                        "review_notes": "",
+                    },
+                )
+                if errors:
+                    messages.warning(
+                        request,
+                        "Repository connected, but its manifest needs changes before review."
+                    )
+                else:
+                    messages.success(
+                        request,
+                        "Repository inspected and saved as a draft. No extension code was downloaded or executed."
+                    )
+            except GitHubInspectionError as exc:
+                messages.error(request, str(exc))
+            except Exception:
+                messages.error(
+                    request,
+                    "The repository could not be saved. Please retry; no extension code was executed."
+                )
+            return redirect("core:developer_studio")
+
+        if action in {"submit_review", "approve_extension", "reject_extension"}:
+            submission = get_object_or_404(
+                ExtensionSubmission, pk=request.POST.get("submission_id"), school=school
+            )
+            if action == "submit_review":
+                if not submission.validation_results.get("ok"):
+                    messages.error(request, "Fix manifest validation errors before submitting.")
+                elif submission.status == "approved":
+                    messages.info(request, "This extension has already been approved.")
+                else:
+                    submission.status = "submitted"
+                    submission.submitted_by = request.user
+                    submission.submitted_at = timezone.now()
+                    submission.reviewed_by = None
+                    submission.reviewed_at = None
+                    submission.review_notes = ""
+                    submission.save()
+                    messages.success(request, "Extension submitted for platform review.")
+            else:
+                if not request.user.is_superuser:
+                    raise PermissionDenied("Only a BC Labs platform reviewer can approve or reject extensions.")
+                if submission.status != "submitted":
+                    messages.error(request, "Only submitted extensions can be reviewed.")
+                elif action == "approve_extension":
+                    if not submission.validation_results.get("ok"):
+                        messages.error(request, "Approval blocked: manifest validation has errors.")
+                    elif submission.ci_status != "completed" or submission.ci_conclusion != "success":
+                        messages.error(request, "Approval blocked: the latest CI run for this exact commit must succeed.")
+                    else:
+                        submission.status = "approved"
+                        submission.reviewed_by = request.user
+                        submission.reviewed_at = timezone.now()
+                        submission.review_notes = request.POST.get("review_notes", "").strip()
+                        submission.save()
+                        messages.success(request, "Extension approved. It has not been installed or published.")
+                else:
+                    note = request.POST.get("review_notes", "").strip()
+                    if not note:
+                        messages.error(request, "Add a short review note when requesting changes.")
+                    else:
+                        submission.status = "rejected"
+                        submission.reviewed_by = request.user
+                        submission.reviewed_at = timezone.now()
+                        submission.review_notes = note[:4000]
+                        submission.save()
+                        messages.success(request, "Changes requested. The extension remains uninstalled.")
+            return redirect("core:developer_studio")
+
+        if action == "validate_manifest":
+            manifest_text = request.POST.get("manifest_json", "")
+            try:
+                payload = json.loads(manifest_text)
+            except (json.JSONDecodeError, TypeError):
+                validation = {
+                    "ok": False,
+                    "errors": ["The manifest is not valid JSON. Check commas, quotation marks and braces."],
+                    "warnings": [],
+                    "manifest": None,
+                }
+            else:
+                normalised, errors, warnings = validate_module_manifest(payload)
+                validation = {
+                    "ok": not errors,
+                    "errors": errors,
+                    "warnings": warnings,
+                    "manifest": normalised,
+                }
 
     installations = {
         item.module_id: item
@@ -216,19 +329,19 @@ def developer_studio(request):
             status = "Installed · inactive"
         else:
             status = "Catalogue only"
-        module_rows.append({
-            "module": module,
-            "installation": installation,
-            "status": status,
-        })
+        module_rows.append({"module": module, "installation": installation, "status": status})
 
+    submissions = ExtensionSubmission.objects.filter(school=school).select_related(
+        "submitted_by", "reviewed_by"
+    )
     return render(request, "core/developer_studio.html", {
         "school": school,
         "module_rows": module_rows,
         "manifest_text": manifest_text,
         "validation": validation,
+        "extension_submissions": submissions,
+        "is_platform_reviewer": request.user.is_superuser,
     })
-
 
 @login_required
 @ensure_csrf_cookie
