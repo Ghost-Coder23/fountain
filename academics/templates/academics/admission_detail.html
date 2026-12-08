@@ -29,7 +29,7 @@
         <div class="adm-field"><span>Campus</span><strong>{{ application.campus.name }}</strong></div>
         <div class="adm-field"><span>Academic year</span><strong>{{ application.academic_year.name }}</strong></div>
         <div class="adm-field"><span>Requested level</span><strong>{{ application.class_level|default:"To be assessed" }}</strong></div>
-        <div class="adm-field"><span>Application created by</span><strong>{{ application.created_by.get_full_name|default:application.created_by.username|default:"—" }}</strong></div>
+        <div class="adm-field"><span>Application created by</span><strong>{% if application.created_by %}{{ application.created_by.get_full_name|default:application.created_by.username }}{% else %}—{% endif %}</strong></div>
       </div></div></section>
     </div>
     <aside class="d-grid gap-3 align-content-start">
