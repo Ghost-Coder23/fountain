@@ -81,6 +81,7 @@ class ReportDefinition(models.Model):
     name = models.CharField(max_length=120)
     report_type = models.CharField(max_length=30, choices=REPORT_TYPES)
     columns = models.JSONField(default=list)
+    filters = models.JSONField(default=dict, blank=True)
     created_by = models.ForeignKey('auth.User', on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
