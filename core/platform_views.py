@@ -129,9 +129,18 @@ def _can_manage_modules(request, membership):
 @login_required
 @ensure_csrf_cookie
 def workspace_dashboard(request):
-    """Hybrid AcademiaLink landing dashboard with application shortcuts."""
+    """Role-aware school dashboard with live, school-scoped operational indicators."""
+    from datetime import timedelta
+    from django.db.models import Sum
+    from django.utils import timezone
+    from academics.models import Student, SchoolUser as _UnusedSchoolUser
+    from academics.models import AcademicYear, ClassSection
+    from attendance.models import AttendanceSession, AttendanceRecord
+    from fees.models import FeeInvoice
+
     school, membership = _school_and_membership(request)
     ensure_core_modules(school)
+    today = timezone.localdate()
     show_ai_insights = get_effective_setting(
         key="workspace.show_ai_insights", school=school, user=request.user
     )[0]
@@ -144,32 +153,76 @@ def workspace_dashboard(request):
 
     active_modules = []
     sidebar_modules = []
+    active_keys = set()
     for module in ModuleDefinition.objects.filter(is_listed=True):
         installation = installations.get(module.pk)
         if not installation or not installation.has_valid_entitlement:
             continue
         if not _user_can_access_module(request, membership, installation):
             continue
-
+        active_keys.add(module.key)
         children = []
         for label, route_name in MODULE_NAVIGATION.get(module.key, []):
             try:
                 children.append({"label": label, "url": reverse(route_name)})
             except NoReverseMatch:
                 continue
-
         url = children[0]["url"] if children else "/apps/"
         if module.key not in {"audit", "notifications"}:
-            sidebar_modules.append({
-                "module": module, "children": children, "url": url,
-            })
-        active_modules.append({
-            "module": module, "url": url,
-            "description": module.description,
-        })
+            sidebar_modules.append({"module": module, "children": children, "url": url})
+        active_modules.append({"module": module, "url": url, "description": module.description})
 
-    preferences = {p.module_id: p.sort_order for p in SchoolAppPreference.objects.filter(school=school, user=request.user)}
-    active_modules.sort(key=lambda item: (preferences.get(item["module"].pk, 100000), item["module"].name.lower()))
+    preferences = {
+        p.module_id: p.sort_order
+        for p in SchoolAppPreference.objects.filter(school=school, user=request.user)
+    }
+    active_modules.sort(
+        key=lambda item: (preferences.get(item["module"].pk, 100000), item["module"].name.lower())
+    )
+
+    # Only show indicators for modules the signed-in user can access.
+    stats = {
+        "students": None, "teachers": None, "attendance_pct": None,
+        "attendance_present": None, "attendance_total": None,
+        "fees_collected": None, "fees_outstanding": None,
+        "classes": None, "academic_year": None,
+    }
+    if "students" in active_keys or "academics" in active_keys:
+        stats["students"] = Student.all_objects.filter(
+            school=school, is_active=True, is_deleted=False
+        ).count()
+        stats["classes"] = ClassSection.all_objects.filter(
+            school=school, academic_year__is_current=True
+        ).count()
+        stats["academic_year"] = AcademicYear.all_objects.filter(
+            school=school, is_current=True
+        ).order_by("-start_date").first()
+
+    if "academics" in active_keys:
+        stats["teachers"] = SchoolUser.objects.filter(
+            school=school, role="teacher", is_active=True
+        ).count()
+
+    if "attendance" in active_keys:
+        records = AttendanceRecord.objects.filter(
+            session__school=school, session__date=today, session__is_finalized=True
+        )
+        total = records.count()
+        present = records.filter(status__in=["present", "late"]).count()
+        stats["attendance_total"] = total
+        stats["attendance_present"] = present
+        stats["attendance_pct"] = round((present / total) * 100) if total else None
+
+    if "fees" in active_keys or "accounting" in active_keys:
+        invoices = FeeInvoice.objects.filter(school=school, is_void=False)
+        year = stats["academic_year"]
+        if year:
+            invoices = invoices.filter(academic_year=year)
+        totals = invoices.aggregate(
+            collected=Sum("amount_paid"), outstanding=Sum("balance")
+        )
+        stats["fees_collected"] = totals["collected"] or 0
+        stats["fees_outstanding"] = totals["outstanding"] or 0
 
     return render(request, "core/workspace.html", {
         "school": school,
@@ -177,8 +230,10 @@ def workspace_dashboard(request):
         "active_modules": active_modules,
         "can_manage_modules": _can_manage_modules(request, membership),
         "show_ai_insights": show_ai_insights,
+        "dashboard_stats": stats,
+        "today": today,
+        "school_role": membership.role if membership else "admin",
     })
-
 
 @login_required
 def developer_studio(request):
