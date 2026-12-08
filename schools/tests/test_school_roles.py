@@ -5,7 +5,11 @@ from django.urls import reverse
 from django.urls.resolvers import ResolverMatch
 from schools.models import School, SchoolRole, SchoolUser
 from core.permissions import has_school_permission
-from core.module_access_middleware import ModuleAccessMiddleware
+from core.module_access_middleware import (
+    ModuleAccessMiddleware,
+    MODULE_ROUTE_PREFIXES,
+    permission_action_for_request,
+)
 from core.services import user_can_access_module
 from core.models import ModuleDefinition, SchoolModule
 
@@ -104,3 +108,42 @@ class SchoolRolePermissionTests(TestCase):
         self.assertTrue(user_can_access_module(user=self.user, school=self.school, module_key="fees"))
         self.assertFalse(has_school_permission(self.user, "fees", "read", self.school))
         self.assertTrue(has_school_permission(self.user, "fees", "create", self.school))
+
+    def test_existing_module_route_families_are_covered(self):
+        configured = dict(MODULE_ROUTE_PREFIXES)
+        expected = {
+            "/academics/": "academics",
+            "/academics/students/": "students",
+            "/attendance/": "attendance",
+            "/results/": "examinations",
+            "/fees/": "fees",
+            "/finance/basic/": "basic-finance",
+            "/finance/accounting/": "accounting",
+            "/reports/": "reports",
+            "/timetable/": "timetable",
+            "/inventory/": "inventory",
+            "/messages/": "communication",
+            "/notifications/": "communication",
+            "/audit/": "users",
+            "/settings/": "settings",
+        }
+        for prefix, module_key in expected.items():
+            with self.subTest(prefix=prefix):
+                self.assertEqual(configured[prefix], module_key)
+
+    def test_route_names_resolve_create_approve_export_and_edit_actions(self):
+        cases = [
+            ("record_payment", "POST", "create"),
+            ("approve_all", "POST", "approve"),
+            ("export_student_excel", "GET", "export"),
+            ("subject-update", "PUT", "edit"),
+            ("invoice_list", "GET", "read"),
+        ]
+        for route_name, method, expected in cases:
+            request = getattr(RequestFactory(), method.lower())("/")
+            request.resolver_match = ResolverMatch(
+                lambda request: None, (), {}, url_name=route_name,
+                app_names=[], namespaces=[],
+            )
+            with self.subTest(route_name=route_name):
+                self.assertEqual(permission_action_for_request(request), expected)
