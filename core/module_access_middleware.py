@@ -23,6 +23,9 @@ MODULE_ROUTE_PREFIXES = (
     ("/inventory/", "inventory"),
     ("/messages/", "communication"),
     ("/notifications/", "notifications"),
+    ("/school/settings/", "settings"),
+    ("/settings/", "settings"),
+    ("/school/campuses/", "settings"),
 )
 
 

@@ -250,12 +250,8 @@ class SchoolSettingsView(UpdateView):
         school = get_default_school()
         if not school:
             raise PermissionDenied("No school workspace is configured.")
-        if not request.user.is_superuser:
-            membership = SchoolUser.objects.filter(
-                user=request.user, school=school, is_active=True
-            ).first()
-            if not membership or membership.role not in ["headmaster", "admin"]:
-                raise PermissionDenied("Only school administrators can manage settings.")
+        if not has_school_permission(request.user, "settings", "edit", school):
+            raise PermissionDenied("Your school role does not allow changing school settings.")
         return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
