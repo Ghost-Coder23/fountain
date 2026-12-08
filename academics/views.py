@@ -287,15 +287,6 @@ class StudentListView(ListView):
     paginate_by = 20
 
     def get_queryset(self):
-        # Clear temporary password session if it exists after it has been displayed
-        if 'last_student_password' in self.request.session:
-            # We use a flag to show it once then delete on next access
-            if self.request.session.get('show_password_once'):
-                del self.request.session['last_student_password']
-                del self.request.session['show_password_once']
-            else:
-                self.request.session['show_password_once'] = True
-
         campuses, selected_campus = _request_campus_scope(self.request)
         queryset = _students_visible_to_request(self.request, campuses).select_related(
             'user', 'current_class'
@@ -346,9 +337,12 @@ class StudentListView(ListView):
         context['selected_campus'] = selected_campus
         context['selected_status'] = getattr(self, 'selected_status', 'active')
         context['search_term'] = getattr(self, 'search_term', '')
-        context['student_total'] = self.get_queryset().count()
-        context['active_student_total'] = self.get_queryset().filter(is_active=True).count()
-        context['inactive_student_total'] = self.get_queryset().filter(is_active=False).count()
+        visible_students = _students_visible_to_request(self.request, campuses).filter(is_deleted=False)
+        context['student_total'] = visible_students.count()
+        context['active_student_total'] = visible_students.filter(is_active=True).count()
+        context['inactive_student_total'] = visible_students.filter(is_active=False).count()
+        context['temporary_credentials'] = self.request.session.pop('last_student_password', None)
+        self.request.session.pop('show_password_once', None)
         return context
 
 
@@ -716,8 +710,11 @@ class StudentUpdateView(SchoolRoleMixin, UpdateView):
     required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
-        return Student.objects.filter(school=get_default_school())
-    
+        campuses = get_accessible_campuses(self.request.user, get_default_school())
+        return _students_visible_to_request(self.request, campuses).filter(
+            school=get_default_school(), is_deleted=False
+        )
+
     def get_initial(self):
         initial = super().get_initial()
         initial['first_name'] = self.object.user.first_name
@@ -726,16 +723,22 @@ class StudentUpdateView(SchoolRoleMixin, UpdateView):
         return initial
 
     def form_valid(self, form):
-        # Update user's first name, last name, and email
         user = self.object.user
-        user.first_name = form.cleaned_data['first_name']
-        user.last_name = form.cleaned_data['last_name']
-        if form.cleaned_data['email']:
-            user.email = form.cleaned_data['email']
-        user.save()
-        messages.success(self.request, 'Student updated successfully!')
-        response = super().form_valid(form)
-        log_activity(get_default_school(), self.request.user, 'updated student', 'Student', self.object.pk, f"Updated student {user.get_full_name()}")
+        email = form.cleaned_data['email'].strip()
+        if email and User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
+            form.add_error('email', 'This email address is already in use by another account.')
+            return self.form_invalid(form)
+        with transaction.atomic():
+            user.first_name = form.cleaned_data['first_name'].strip()
+            user.last_name = form.cleaned_data['last_name'].strip()
+            user.email = email
+            user.save(update_fields=['first_name', 'last_name', 'email'])
+            response = super().form_valid(form)
+            log_activity(
+                get_default_school(), self.request.user, 'updated student',
+                'Student', self.object.pk, f"Updated student {user.get_full_name()}",
+            )
+        messages.success(self.request, 'Student record updated successfully.')
         return response
 
 
