@@ -68,3 +68,28 @@ class GeneratedReport(models.Model):
 
     def __str__(self):
         return f"{self.report_type} - {self.generated_at}"
+
+
+class ReportDefinition(models.Model):
+    """A reusable, school-owned report configuration for the Report Builder."""
+    REPORT_TYPES = [
+        ('students', 'Student Register'),
+        ('attendance', 'Attendance Register'),
+        ('fee_invoices', 'Fee Invoice Register'),
+    ]
+    school = models.ForeignKey('schools.School', on_delete=models.CASCADE, related_name='saved_reports')
+    name = models.CharField(max_length=120)
+    report_type = models.CharField(max_length=30, choices=REPORT_TYPES)
+    columns = models.JSONField(default=list)
+    created_by = models.ForeignKey('auth.User', on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'name'], name='unique_saved_report_name_per_school')
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.get_report_type_display()})"
