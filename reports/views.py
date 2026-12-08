@@ -10,7 +10,7 @@ import os
 import io
 from datetime import datetime
 
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, LETTER, legal, landscape, portrait
 from reportlab.lib import colors
 from reportlab.lib.units import inch, cm
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, HRFlowable, Image
@@ -54,9 +54,12 @@ def generate_report_card(request, student_id, term_id):
     template = ReportCardTemplate.objects.filter(school=school, is_default=True).first()
 
     buffer = io.BytesIO()
+    page_sizes = {'A4': A4, 'LETTER': LETTER, 'LEGAL': legal}
+    page_size = page_sizes.get(template.page_size, A4) if template else A4
+    page_size = landscape(page_size) if template and template.orientation == 'landscape' else portrait(page_size)
     doc = SimpleDocTemplate(
         buffer,
-        pagesize=A4,
+        pagesize=page_size,
         rightMargin=1.5*cm,
         leftMargin=1.5*cm,
         topMargin=1.5*cm,
@@ -67,7 +70,7 @@ def generate_report_card(request, student_id, term_id):
     styles = getSampleStyleSheet()
 
     # School theme color
-    theme_hex = school.theme_color or '#4F46E5'
+    theme_hex = (template.accent_color if template else '') or school.theme_color or '#4F46E5'
     theme_color = colors.HexColor(theme_hex)
 
     title_style = ParagraphStyle('SchoolTitle', parent=styles['Title'],
@@ -80,7 +83,8 @@ def generate_report_card(request, student_id, term_id):
     center_style = ParagraphStyle('Center', parent=styles['Normal'], fontSize=9, alignment=TA_CENTER)
 
     # Header
-    story.append(Paragraph(school.name.upper(), title_style))
+    if not template or template.show_school_name:
+        story.append(Paragraph(school.name.upper(), title_style))
     if school.motto:
         story.append(Paragraph(f'"{school.motto}"', subtitle_style))
     if school.address:
@@ -90,7 +94,7 @@ def generate_report_card(request, student_id, term_id):
 
     report_title = ParagraphStyle('ReportTitle', parent=styles['Normal'],
         fontSize=13, fontName='Helvetica-Bold', alignment=TA_CENTER, spaceAfter=6)
-    story.append(Paragraph('STUDENT ACADEMIC REPORT CARD', report_title))
+    story.append(Paragraph(template.report_heading if template else 'STUDENT ACADEMIC REPORT CARD', report_title))
     story.append(Paragraph(f'{term.name} — {term.academic_year.name}', center_style))
     story.append(Spacer(1, 0.4*cm))
 
