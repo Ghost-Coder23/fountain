@@ -1,0 +1,7 @@
+{% extends 'base_dashboard.html' %}
+{% block title %}Report Layouts{% endblock %}
+{% block page_title %}Report Layouts{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4"><p class="text-muted mb-0">Configure the PDF and printed report card appearance for your school.</p><a class="btn btn-primary" href="{% url 'reports:layout_add' %}">Create layout</a></div>
+<div class="card"><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Name</th><th>Page</th><th>Orientation</th><th>Default</th><th></th></tr></thead><tbody>{% for layout in layouts %}<tr><td class="fw-semibold">{{ layout.name }}</td><td>{{ layout.page_size }}</td><td>{{ layout.get_orientation_display }}</td><td>{% if layout.is_default %}<span class="badge bg-success">Default</span>{% else %}—{% endif %}</td><td><a class="btn btn-sm btn-outline-primary" href="{% url 'reports:layout_edit' layout.pk %}">Configure</a></td></tr>{% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No custom layouts yet. Create one to set your school's report format.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}
