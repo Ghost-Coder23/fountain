@@ -5,6 +5,7 @@ Analytics views - Role-specific dashboards with real data
 from datetime import date, timedelta
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Avg, Sum, Q, Case, When
 from django.db import models
 from django.http import JsonResponse
@@ -39,8 +40,17 @@ def get_recent_announcements(school, audiences, limit=5):
 
 @login_required
 def dashboard(request):
-    """Compatibility redirect: all signed-in users enter through AcademiaLink."""
-    return redirect('workspace')
+    """Reports and analytics landing page for an authenticated school member."""
+    school = get_default_school()
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first() if school else None
+    if not request.user.is_superuser and membership is None:
+        raise PermissionDenied("You do not have access to this school's reports.")
+    return render(request, "analytics/overview.html", {
+        "school": school,
+        "membership": membership,
+    })
 
 
 def headmaster_only_dashboard(request, school, membership):
