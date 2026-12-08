@@ -110,6 +110,25 @@ class School(models.Model):
         return f"{self.subdomain}.{domain}"
 
 
+class SchoolRole(models.Model):
+    """A school's reusable custom role and its granular application permissions."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="custom_roles")
+    name = models.CharField(max_length=80)
+    description = models.CharField(max_length=240, blank=True)
+    permissions = models.JSONField(default=dict, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="created_school_roles")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("name",)
+        constraints = [models.UniqueConstraint(fields=("school", "name"), name="unique_school_role_name")]
+
+    def __str__(self):
+        return f"{self.name} — {self.school.name}"
+
 class SchoolUser(SyncBaseModel):
     """Link between User and School with role"""
     ROLE_CHOICES = [
@@ -126,6 +145,7 @@ class SchoolUser(SyncBaseModel):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='school_memberships')
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name='members', db_index=True)
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, db_index=True)
+    custom_role = models.ForeignKey(SchoolRole, null=True, blank=True, on_delete=models.SET_NULL, related_name="members")
     is_active = models.BooleanField(default=True, db_index=True)
     signature = models.ImageField(upload_to='signatures/', blank=True, null=True)
 
