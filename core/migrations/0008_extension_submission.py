@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     dependencies = [
         ("core", "0007_update_finance_module_catalogue"),
-        ("schools", "0011_schoolrole_custom_role"),
+        ("schools", "0011_school_roles_and_granular_permissions"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
