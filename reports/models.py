@@ -10,6 +10,22 @@ class ReportCardTemplate(models.Model):
     school = models.ForeignKey('schools.School', on_delete=models.CASCADE, related_name='report_templates')
     name = models.CharField(max_length=100)
     is_default = models.BooleanField(default=False)
+    PAGE_SIZE_CHOICES = [('A4', 'A4'), ('LETTER', 'Letter'), ('LEGAL', 'Legal')]
+    ORIENTATION_CHOICES = [('portrait', 'Portrait'), ('landscape', 'Landscape')]
+    page_size = models.CharField(max_length=12, choices=PAGE_SIZE_CHOICES, default='A4')
+    orientation = models.CharField(max_length=12, choices=ORIENTATION_CHOICES, default='portrait')
+    accent_color = models.CharField(max_length=7, default='#2563EB')
+    report_heading = models.CharField(max_length=120, default='STUDENT ACADEMIC REPORT')
+    footer_text = models.CharField(max_length=240, blank=True, default='Powered by AcademiaLink')
+    show_admission_number = models.BooleanField(default=True)
+    show_gender = models.BooleanField(default=True)
+    show_subject_position = models.BooleanField(default=True)
+    show_grade = models.BooleanField(default=True)
+    show_teacher_comment_column = models.BooleanField(default=True)
+    show_total_marks = models.BooleanField(default=True)
+    show_average = models.BooleanField(default=True)
+    show_overall_grade = models.BooleanField(default=True)
+    show_signatures = models.BooleanField(default=True)
 
     # Header configuration
     show_logo = models.BooleanField(default=True)
