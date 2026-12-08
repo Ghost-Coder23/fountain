@@ -14,16 +14,16 @@ from schools.models import Campus, School, SchoolUser
 class StudentLifecycleTests(TestCase):
     def setUp(self):
         User = get_user_model()
-        self.school = School.objects.create(
-            name="Student Lifecycle School",
-            subdomain="student-lifecycle",
-            email="students@example.test",
-            status="active",
-        )
         self.other_school = School.objects.create(
             name="Other Student School",
             subdomain="other-student-school",
             email="other-students@example.test",
+            status="active",
+        )
+        self.school = School.objects.create(
+            name="Student Lifecycle School",
+            subdomain="student-lifecycle",
+            email="students@example.test",
             status="active",
         )
         self.campus = Campus.objects.get(school=self.school, code="MAIN")
