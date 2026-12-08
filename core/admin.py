@@ -58,5 +58,5 @@ class ExtensionSubmissionAdmin(admin.ModelAdmin):
         "school", "repository_url", "repository_owner", "repository_name",
         "branch", "commit_sha", "manifest", "validation_results",
         "ci_status", "ci_conclusion", "status", "review_notes", "submitted_by", "submitted_at",
-        "reviewed_by", "reviewed_at", "created_at", "updated_at",
+        "reviewed_by", "reviewed_at", "version_history", "created_at", "updated_at",
     )
