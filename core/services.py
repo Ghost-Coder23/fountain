@@ -13,6 +13,10 @@ def _school_module(school, module):
         defaults={
             "entitlement_status": (
                 "pending" if module.requires_subscription else "not_required"
+            ),
+            "allowed_roles": (
+                ["admin", "headmaster", "central_bursar"]
+                if module.key in {"basic-finance", "accounting"} else []
             )
         },
     )
@@ -149,4 +153,10 @@ def user_can_access_module(*, user, school, module_key):
         return False
     if membership.role in {"admin", "headmaster"}:
         return True
+    if module_key == "basic-finance":
+        from schools.models import CampusUserAssignment
+        if CampusUserAssignment.objects.filter(
+            school_user=membership, is_active=True, role="bursar"
+        ).exists():
+            return True
     return not installation.allowed_roles or membership.role in installation.allowed_roles
