@@ -23,7 +23,7 @@ from django.utils import timezone
 def _extension_version_tuple(value):
     """Compare the stable major/minor/patch portion of a validated SemVer."""
     import re
-    match = re.match(r"^(\\d+)\\.(\\d+)\\.(\\d+)", value or "")
+    match = re.match(r"^(\d+)\\.(\d+)\\.(\d+)", value or "")
     return tuple(int(part) for part in match.groups()) if match else None
 
 from .services import (
