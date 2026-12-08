@@ -43,3 +43,20 @@ This is the first usable accounting foundation, not yet a complete statutory acc
 - Formal review of all report calculations and accounting policies by a qualified accountant.
 
 The trial balance and financial statements currently reflect posted entries only. Schools must verify opening balances and accounting setup before relying on the reports for statutory or external reporting.
+
+
+## Current module experience
+
+Basic Finance now has its own cashbook and searchable transaction history. Users can filter by currency, money-in/money-out/fee activity, date range and reference/description. It does not link users into Full Accounting-only routes. Campus bursars can record everyday Basic Finance transactions; chart-of-accounts changes, journal posting, supplier management and bank reconciliation remain restricted to central finance roles and school administrators.
+
+Full Accounting has a dedicated landing page with current-year ledger summaries, account and entry counts, supplier payable totals and direct access to its professional accounting tools.
+
+Existing legacy school expense records are synchronised into the shared ledger. New and amended expense records are posted as balanced entries; amendments create a reversal and corrected posting. Existing expense records are backfilled by finance.0005_backfill_legacy_expenses.
+
+## Known accounting assumptions and release gates
+
+The legacy Fees expense form does not currently capture a payment account or payment method. Until that form is upgraded, expense records are posted against the default Cash on Hand account. Schools must verify that this matches how the expense was actually paid; bank/mobile-money expense selection is still required for a fully reliable cashbook.
+
+The current release does not yet provide formal financial periods/closing, tax/VAT setup, fixed assets and depreciation, multi-currency revaluation, a full cash-flow statement, or accountant-approved statutory report packs. Bank reconciliation is manual line matching; bank statement file import and automated matching are not included. Campus tagging is supported for transactions entered through Basic Finance and manual journals, but legacy fee and expense records do not yet capture a campus/cash-office assignment.
+
+The current feature set should be treated as a functional finance foundation for staging and controlled pilot testing, not a completed statutory accounting product. Do not rely on the financial statements for statutory filing until opening balances, expense payment accounts, campus attribution, tax handling and reporting calculations have been reviewed and signed off by a qualified accountant.
