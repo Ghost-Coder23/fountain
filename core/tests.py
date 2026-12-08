@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from schools.models import School, SchoolUser
 from .models import ModuleDefinition, ModuleDependency, SchoolModule
-from .services import activate_module, deactivate_module, install_module
+from .services import activate_module, deactivate_module, install_module, uninstall_module
 from .platform_views import _school_and_membership
 
 
@@ -128,6 +128,41 @@ class ModuleLifecycleTests(TestCase):
         with self.assertRaises(ValidationError):
             activate_module(school=self.school, module_key=dependent.key)
 
+
+
+    def test_uninstall_removes_registration_but_preserves_installation_record(self):
+        record = install_module(school=self.school, module_key="library", actor=self.user)
+        activate_module(school=self.school, module_key="library", actor=self.user)
+        installed_at = record.installed_at
+        result = uninstall_module(school=self.school, module_key="library")
+        result.refresh_from_db()
+        self.assertFalse(result.is_installed)
+        self.assertFalse(result.is_enabled)
+        self.assertEqual(result.installed_at, installed_at)
+        self.assertEqual(SchoolModule.objects.filter(school=self.school, module=self.library).count(), 1)
+
+    def test_uninstall_requires_dependent_apps_to_be_uninstalled_first(self):
+        install_module(school=self.school, module_key="test-students")
+        install_module(school=self.school, module_key="library")
+        with self.assertRaises(ValidationError):
+            uninstall_module(school=self.school, module_key="test-students")
+
+    def test_financial_apps_are_protected_from_uninstall(self):
+        fees = ModuleDefinition.objects.create(
+            key="fees-protected", name="Fees", app_label="fees", category="finance",
+        )
+        install_module(school=self.school, module_key=fees.key)
+        with self.assertRaises(ValidationError):
+            uninstall_module(school=self.school, module_key=fees.key)
+
+    def test_core_apps_are_protected_from_uninstall(self):
+        core_module = ModuleDefinition.objects.create(
+            key="core-protected", name="Core Protected", app_label="core_protected",
+            is_core=True, category="platform",
+        )
+        install_module(school=self.school, module_key=core_module.key)
+        with self.assertRaises(ValidationError):
+            uninstall_module(school=self.school, module_key=core_module.key)
 
 class StagingWorkspaceAccessTests(TestCase):
     def test_reserved_staging_admin_is_repaired_and_granted_school_membership(self):
