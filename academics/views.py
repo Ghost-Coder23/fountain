@@ -373,7 +373,9 @@ class StudentCreateView(SchoolRoleMixin, CreateView):
         with transaction.atomic():
             # Lock the tenant row while assigning the next admission number so
             # two simultaneous admissions cannot receive the same sequence.
-            school.__class__.objects.select_for_update().get(pk=school.pk)
+            # Admission numbers are globally unique in the legacy schema.
+            # Lock tenant rows together before allocating from the global sequence.
+            list(school.__class__.objects.select_for_update().order_by("pk").values_list("pk", flat=True))
             user = None
             is_new_user = False
             password = None
@@ -404,7 +406,7 @@ class StudentCreateView(SchoolRoleMixin, CreateView):
             year = timezone.localdate().year
             prefix = str(year)
             used_numbers = Student.all_objects.filter(
-                school=school, admission_number__startswith=prefix,
+                admission_number__startswith=prefix,
             ).values_list("admission_number", flat=True)
             highest_sequence = 0
             for number in used_numbers:
