@@ -263,6 +263,8 @@ class SchoolSettingsView(UpdateView):
             for field in form.changed_data
         }
         response = super().form_valid(form)
+        from academics.education_setup import configure_school_education
+        configure_school_education(self.object, form.cleaned_data["education_types"])
         changes = {
             field: {"before": old_values.get(field), "after": form.cleaned_data.get(field)}
             for field in form.changed_data
