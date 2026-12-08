@@ -8,9 +8,9 @@ import re
 from core.models import ModuleDefinition
 
 
+KEY_RE = re.compile(r"^[a-z][a-z0-9-]{1,79}$")
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 PACKAGE_RE = re.compile(r"^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$")
-PACKAGE_RE = re.compile(r"^[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*$")
 ALLOWED_FIELDS = {
     "schema_version", "key", "name", "version", "description",
     "category", "publisher", "package", "dependencies",
