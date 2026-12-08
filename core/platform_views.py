@@ -284,7 +284,7 @@ def workspace_dashboard(request):
         ],
     }
     dashboard_quick_actions = []
-    for label, route_name, module_key in action_catalogue.get(role, action_catalogue["admin"]):
+    for label, route_name, module_key in action_catalogue.get(role, []):
         if module_key not in active_keys:
             continue
         try:
