@@ -8,6 +8,8 @@ from .models import (
     Student,
     ParentStudentLink,
     TeacherSubjectAssignment,
+    AcademicCalendarEvent, ClassSubjectOffering, StudentAcademicHistory,
+    SubjectCombination, SubjectCombinationSubject,
 )
 
 admin.site.register(AcademicYear)
@@ -39,3 +41,8 @@ admin.site.register(Student, StudentAdmin)
 
 admin.site.register(ParentStudentLink)
 admin.site.register(TeacherSubjectAssignment)
+admin.site.register(AcademicCalendarEvent)
+admin.site.register(ClassSubjectOffering)
+admin.site.register(StudentAcademicHistory)
+admin.site.register(SubjectCombination)
+admin.site.register(SubjectCombinationSubject)
