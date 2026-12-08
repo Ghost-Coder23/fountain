@@ -173,6 +173,64 @@ def workspace_dashboard(request):
 
 
 @login_required
+def developer_studio(request):
+    """Admin-only workspace for inspecting modules and validating metadata manifests."""
+    school, membership = _school_and_membership(request)
+    if not _can_manage_modules(request, membership):
+        raise PermissionDenied("Only school administrators can access Developer Studio.")
+
+    from .manifests import validate_module_manifest
+
+    manifest_text = ""
+    validation = None
+    if request.method == "POST":
+        manifest_text = request.POST.get("manifest_json", "")
+        try:
+            payload = json.loads(manifest_text)
+        except (json.JSONDecodeError, TypeError):
+            validation = {
+                "ok": False,
+                "errors": ["The manifest is not valid JSON. Check commas, quotation marks and braces."],
+                "warnings": [],
+                "manifest": None,
+            }
+        else:
+            normalised, errors, warnings = validate_module_manifest(payload)
+            validation = {
+                "ok": not errors,
+                "errors": errors,
+                "warnings": warnings,
+                "manifest": normalised,
+            }
+
+    installations = {
+        item.module_id: item
+        for item in SchoolModule.objects.filter(school=school).select_related("module")
+    }
+    module_rows = []
+    for module in ModuleDefinition.objects.all():
+        installation = installations.get(module.pk)
+        if installation and installation.is_installed and installation.is_enabled and installation.has_valid_entitlement:
+            status = "Active"
+        elif installation and installation.is_installed:
+            status = "Installed · inactive"
+        else:
+            status = "Catalogue only"
+        module_rows.append({
+            "module": module,
+            "installation": installation,
+            "status": status,
+        })
+
+    return render(request, "core/developer_studio.html", {
+        "school": school,
+        "module_rows": module_rows,
+        "manifest_text": manifest_text,
+        "validation": validation,
+    })
+
+
+@login_required
 @ensure_csrf_cookie
 def apps_catalogue(request):
     """Show the school module catalogue and each module's lifecycle state."""
