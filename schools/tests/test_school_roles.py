@@ -88,3 +88,19 @@ class SchoolRolePermissionTests(TestCase):
         response = self.client.get(reverse("school_roles"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Roles & permissions")
+
+    def test_create_only_permission_does_not_require_read(self):
+        module = ModuleDefinition.objects.get(key="fees")
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=module,
+            defaults={"is_installed": True, "is_enabled": True},
+        )
+        role = SchoolRole.objects.create(
+            school=self.school, name="Fee creator",
+            permissions={"fees": {"read": False, "create": True}},
+        )
+        self.membership.custom_role = role
+        self.membership.save(update_fields=["custom_role"])
+        self.assertTrue(user_can_access_module(user=self.user, school=self.school, module_key="fees"))
+        self.assertFalse(has_school_permission(self.user, "fees", "read", self.school))
+        self.assertTrue(has_school_permission(self.user, "fees", "create", self.school))
