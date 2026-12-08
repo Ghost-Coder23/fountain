@@ -170,3 +170,35 @@ def user_can_access_module(*, user, school, module_key):
         ).exists():
             return True
     return not installation.allowed_roles or membership.role in installation.allowed_roles
+
+
+@transaction.atomic
+def uninstall_module(*, school, module_key):
+    """Remove a school's app registration without deleting any business records."""
+    module = ModuleDefinition.objects.select_for_update().get(key=module_key)
+    record = SchoolModule.objects.select_for_update().filter(
+        school=school, module=module
+    ).first()
+    if record is None or not record.is_installed:
+        raise ValidationError("This application is not installed.")
+
+    if module.is_core:
+        raise ValidationError("Core platform applications cannot be uninstalled.")
+    if module.category == "finance" or module.key in {"fees", "basic-finance", "accounting"}:
+        raise ValidationError(
+            "Financial applications are protected because they may contain statutory and historical records. Deactivate the application instead."
+        )
+
+    installed_dependents = SchoolModule.objects.filter(
+        school=school,
+        module__dependency_links__dependency=module,
+        is_installed=True,
+    ).select_related("module")
+    if installed_dependents.exists():
+        names = ", ".join(item.module.name for item in installed_dependents)
+        raise ValidationError(f"Uninstall dependent applications first: {names}.")
+
+    record.is_enabled = False
+    record.is_installed = False
+    record.save(update_fields=("is_enabled", "is_installed", "updated_at"))
+    return record
