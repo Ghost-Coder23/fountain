@@ -80,7 +80,7 @@
                         <div class="btn-group-mobile">
                             <a href="{% url 'academics:student_detail' student.pk %}" class="btn btn-xs btn-sm btn-outline-primary">View</a>
                             <a href="{% url 'academics:student_edit' student.pk %}" class="btn btn-xs btn-sm btn-outline-warning">Edit</a>
-                            {% if student.is_active and school_role != 'secretary' %}<a href="{% url 'academics:student_delete' student.pk %}" class="btn btn-xs btn-sm btn-outline-danger">Archive</a>{% elif not student.is_active and school_role == 'admin' or not student.is_active and school_role == 'headmaster' %}<form method="post" action="{% url 'academics:student_restore' student.pk %}" class="d-inline">{% csrf_token %}<button type="submit" class="btn btn-xs btn-sm btn-outline-success">Restore</button></form>{% endif %}
+                            {% if student.is_active and school_role == 'admin' or student.is_active and school_role == 'headmaster' %}<a href="{% url 'academics:student_delete' student.pk %}" class="btn btn-xs btn-sm btn-outline-danger">Archive</a>{% elif not student.is_active and school_role == 'admin' or not student.is_active and school_role == 'headmaster' %}<form method="post" action="{% url 'academics:student_restore' student.pk %}" class="d-inline">{% csrf_token %}<button type="submit" class="btn btn-xs btn-sm btn-outline-success">Restore</button></form>{% endif %}
                             <a href="{% url 'results:student_results' student.pk %}" class="btn btn-xs btn-sm btn-outline-secondary">Results</a>
                         </div>
                     </td>
@@ -101,11 +101,11 @@
         <nav>
             <ul class="pagination pagination-sm mb-0 justify-content-center">
                 {% if page_obj.has_previous %}
-                <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Previous</a></li>
+                <li class="page-item"><a class="page-link" href="?search={{ request.GET.search|urlencode }}&campus={{ request.GET.campus|urlencode }}&class={{ request.GET.class|urlencode }}&status={{ selected_status|urlencode }}&page={{ page_obj.previous_page_number }}">Previous</a></li>
                 {% endif %}
                 <li class="page-item active"><span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
                 {% if page_obj.has_next %}
-                <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Next</a></li>
+                <li class="page-item"><a class="page-link" href="?search={{ request.GET.search|urlencode }}&campus={{ request.GET.campus|urlencode }}&class={{ request.GET.class|urlencode }}&status={{ selected_status|urlencode }}&page={{ page_obj.next_page_number }}">Next</a></li>
                 {% endif %}
             </ul>
         </nav>
