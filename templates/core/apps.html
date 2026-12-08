@@ -21,7 +21,7 @@
   .app-publisher{font-size:.68rem;color:#8491a2}.app-publisher strong{color:#526174;font-weight:650}
   .app-footer{margin-top:auto;padding-top:9px;border-top:1px solid #edf0f4;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px}
   .app-category{font-size:.66rem;color:#8491a2;font-weight:600}
-  .app-actions{margin-left:auto}.app-actions form{display:inline}.app-actions .btn{font-size:.7rem;padding:.27rem .55rem;line-height:1.25}
+  .app-actions{margin-left:auto}.app-actions form{display:inline}.app-actions .btn{font-size:.7rem;padding:.27rem .55rem;line-height:1.25} .app-toggle-form{display:inline-flex;align-items:center;gap:6px;margin:0}.app-toggle{width:38px;height:22px;border:0;border-radius:99px;padding:3px;background:#cbd5e1;display:inline-flex;align-items:center;cursor:pointer;transition:background .18s ease,box-shadow .18s ease}.app-toggle[aria-pressed="true"]{background:#23865b}.app-toggle:focus-visible{outline:3px solid rgba(57,120,197,.22);outline-offset:2px}.app-toggle-knob{width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.22);transition:transform .18s ease}.app-toggle[aria-pressed="true"] .app-toggle-knob{transform:translateX(16px)}.app-toggle-label{font-size:.68rem;font-weight:700;color:#64748b;min-width:22px}
   .app-drag{border:0;background:transparent;color:#9aa8b8;cursor:grab;touch-action:none;padding:2px 4px;border-radius:6px}.app-drag:hover{background:#f1f5f9;color:#334155}
   .role-access{border-top:1px solid #edf0f4;margin-top:10px;padding-top:9px}.role-access summary{font-size:.73rem;font-weight:700;color:#31577f;cursor:pointer}.role-access label{font-size:.73rem;color:#475569;display:flex;align-items:center;gap:7px;margin:.3rem 0}
   .drag-hint{font-size:.72rem;color:#8492a6}
@@ -84,12 +84,14 @@
             <button class="btn btn-sm btn-outline-secondary" type="button" disabled>Subscription</button>
           {% elif not item.installation or not item.installation.is_installed %}
             <form method="post" action="{% url 'core:install_module' item.module.key %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" type="submit">Install</button></form>
-          {% elif not item.is_active %}
-            <form method="post" action="{% url 'core:activate_module' item.module.key %}">{% csrf_token %}<button class="btn btn-sm btn-primary" type="submit">Activate</button></form>
-          {% else %}
-            <form method="post" action="{% url 'core:deactivate_module' item.module.key %}" onsubmit="return confirm('Deactivate this application? Existing data will be preserved.');">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit">Deactivate</button></form>
-            {% if item.module.category != "finance" %}
-              <form method="post" action="{% url 'core:uninstall_module' item.module.key %}" onsubmit="return confirm('Uninstall this application from your school? Existing records will NOT be deleted. You may need to install it again to access them.');">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Uninstall</button></form>
+          {% elif item.installation and item.installation.is_installed %}
+            <form class="app-toggle-form" method="post" action="{% if item.is_active %}{% url 'core:deactivate_module' item.module.key %}{% else %}{% url 'core:activate_module' item.module.key %}{% endif %}" {% if item.is_active %}onsubmit="return confirm('Turn off {{ item.module.name|escapejs }}? Its records will be kept.');"{% endif %}>
+              {% csrf_token %}
+              <button class="app-toggle" type="submit" role="switch" aria-checked="{% if item.is_active %}true{% else %}false{% endif %}" aria-pressed="{% if item.is_active %}true{% else %}false{% endif %}" aria-label="{% if item.is_active %}Deactivate{% else %}Activate{% endif %} {{ item.module.name }}" title="{% if item.is_active %}Turn app off{% else %}Turn app on{% endif %}"><span class="app-toggle-knob"></span></button>
+              <span class="app-toggle-label">{% if item.is_active %}On{% else %}Off{% endif %}</span>
+            </form>
+            {% if item.is_active and item.module.category != "finance" %}
+              <form method="post" action="{% url 'core:uninstall_module' item.module.key %}" onsubmit="return confirm('Uninstall this application from your school? Existing records will NOT be deleted.');">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Uninstall</button></form>
             {% endif %}
           {% endif %}
         {% endif %}
