@@ -1,0 +1,134 @@
+from datetime import date
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+from django.urls import reverse
+
+from academics.models import AcademicYear, AdmissionApplication, ClassLevel, Student, StudentCampusEnrollment
+from schools.models import Campus, School, SchoolUser
+
+
+class AdmissionsWorkflowTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.school = School.objects.create(
+            name="Admissions Test School", subdomain="admissions-test",
+            email="admissions@example.test", status="active",
+        )
+        self.other_school = School.objects.create(
+            name="Other Admissions School", subdomain="other-admissions",
+            email="other-admissions@example.test", status="active",
+        )
+        self.campus = Campus.objects.get(school=self.school, code="MAIN")
+        self.other_campus = Campus.objects.get(school=self.other_school, code="MAIN")
+        self.year = AcademicYear.objects.create(
+            school=self.school, campus=self.campus, name="2027",
+            education_stage="primary", start_date=date(2027, 1, 1),
+            end_date=date(2027, 12, 31), is_current=True,
+        )
+        self.level = ClassLevel.objects.create(
+            school=self.school, name="Grade 1", education_stage="primary", order=1,
+        )
+        self.admin = User.objects.create_superuser(
+            username="admissions-admin", email="admin@admissions.test",
+            password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=self.admin, school=self.school, role="admin", is_active=True,
+        )
+        self.application = AdmissionApplication.objects.create(
+            school=self.school, campus=self.campus, academic_year=self.year,
+            class_level=self.level, first_name="Amina", last_name="Moyo",
+            gender="F", address="Harare", guardian_name="Tendai Moyo",
+            guardian_phone="0770000000",
+        )
+
+    def _school_scope(self):
+        return (
+            patch("academics.views.get_default_school", return_value=self.school),
+            patch(
+                "academics.views.get_accessible_campuses",
+                return_value=Campus.objects.filter(school=self.school),
+            ),
+        )
+
+    def test_application_number_is_generated_and_unique(self):
+        another = AdmissionApplication.objects.create(
+            school=self.school, campus=self.campus, academic_year=self.year,
+            first_name="Brian", last_name="Dube", gender="M", address="Harare",
+            guardian_name="Grace Dube", guardian_phone="0771111111",
+        )
+        self.assertTrue(self.application.application_number.startswith("APP-"))
+        self.assertNotEqual(self.application.application_number, another.application_number)
+
+    def test_application_rejects_cross_school_campus(self):
+        invalid = AdmissionApplication(
+            school=self.school, campus=self.other_campus, academic_year=self.year,
+            first_name="Invalid", last_name="Applicant", gender="F",
+            address="Harare", guardian_name="Guardian", guardian_phone="0772222222",
+        )
+        with self.assertRaises(ValidationError):
+            invalid.full_clean()
+
+    def test_rejected_application_requires_a_reason(self):
+        self.client.force_login(self.admin)
+        scope, campuses = self._school_scope()
+        with scope, campuses:
+            response = self.client.post(
+                reverse("academics:admission_review", args=[self.application.pk]),
+                {"status": "rejected", "review_notes": ""},
+            )
+        self.assertEqual(response.status_code, 302)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.status, "submitted")
+
+    def test_accepted_application_can_be_enrolled_into_student_record(self):
+        self.application.status = "accepted"
+        self.application.save(update_fields=["status", "updated_at"])
+        self.client.force_login(self.admin)
+        scope, campuses = self._school_scope()
+        with scope, campuses:
+            response = self.client.post(
+                reverse("academics:admission_enrol", args=[self.application.pk])
+            )
+        self.assertEqual(response.status_code, 302)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.status, "enrolled")
+        self.assertIsNotNone(self.application.student_id)
+        student = Student.objects.get(pk=self.application.student_id)
+        self.assertEqual(student.user.get_full_name(), "Amina Moyo")
+        self.assertEqual(student.parent_name, "Tendai Moyo")
+        self.assertTrue(StudentCampusEnrollment.objects.filter(
+            student=student, campus=self.campus, is_current=True,
+        ).exists())
+
+    def test_only_admin_or_headmaster_can_review_applications(self):
+        teacher = get_user_model().objects.create_user(
+            username="admissions-teacher", password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=teacher, school=self.school, role="teacher", is_active=True,
+        )
+        self.client.force_login(teacher)
+        scope, campuses = self._school_scope()
+        with scope, campuses:
+            response = self.client.post(
+                reverse("academics:admission_review", args=[self.application.pk]),
+                {"status": "accepted", "review_notes": ""},
+            )
+        self.assertEqual(response.status_code, 403)
+
+    def test_admissions_list_and_detail_render(self):
+        self.client.force_login(self.admin)
+        scope, campuses = self._school_scope()
+        with scope, campuses:
+            listing = self.client.get(reverse("academics:admission_list"))
+            detail = self.client.get(
+                reverse("academics:admission_detail", args=[self.application.pk])
+            )
+        self.assertEqual(listing.status_code, 200)
+        self.assertContains(listing, self.application.application_number)
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "Amina Moyo")
