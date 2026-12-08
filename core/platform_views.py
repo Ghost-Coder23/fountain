@@ -19,6 +19,13 @@ from configcenter.services import get_effective_setting
 from django.db import transaction
 from django.utils import timezone
 
+
+def _extension_version_tuple(value):
+    """Compare the stable major/minor/patch portion of a validated SemVer."""
+    import re
+    match = re.match(r"^(\\d+)\\.(\\d+)\\.(\\d+)", value or "")
+    return tuple(int(part) for part in match.groups()) if match else None
+
 from .services import (
     activate_module, deactivate_module, ensure_core_modules, install_module, uninstall_module,
 )
@@ -209,26 +216,72 @@ def developer_studio(request):
                     "errors": errors,
                     "warnings": list(dict.fromkeys(warnings)),
                 }
-                submission, created = ExtensionSubmission.objects.update_or_create(
+                submission = ExtensionSubmission.objects.filter(
                     school=school,
                     repository_owner=remote["owner"],
                     repository_name=remote["repository"],
                     branch=remote["branch"],
-                    defaults={
-                        "repository_url": remote["repository_url"],
-                        "commit_sha": remote["commit_sha"],
-                        "manifest": manifest if isinstance(manifest, dict) else {},
-                        "validation_results": checks,
-                        "ci_status": remote["ci_status"],
-                        "ci_conclusion": remote["ci_conclusion"],
-                        "status": "draft",
-                        "submitted_by": None,
-                        "submitted_at": None,
-                        "reviewed_by": None,
-                        "reviewed_at": None,
-                        "review_notes": "",
-                    },
-                )
+                ).first()
+                if submission and submission.commit_sha != remote["commit_sha"]:
+                    history = list(submission.version_history or [])
+                    previous_version = (submission.manifest or {}).get("version", "")
+                    incoming_version = manifest.get("version", "")
+                    previous_tuple = _extension_version_tuple(previous_version)
+                    incoming_tuple = _extension_version_tuple(incoming_version)
+                    if previous_tuple and incoming_tuple and incoming_tuple <= previous_tuple:
+                        errors.append(
+                            f"Extension updates must increase the version number (current: {previous_version}, submitted: {incoming_version})."
+                        )
+                    snapshot = {
+                        "commit_sha": submission.commit_sha,
+                        "manifest": submission.manifest,
+                        "validation_results": submission.validation_results,
+                        "ci_status": submission.ci_status,
+                        "ci_conclusion": submission.ci_conclusion,
+                        "status": submission.status,
+                        "reviewed_by_id": submission.reviewed_by_id,
+                        "reviewed_at": submission.reviewed_at.isoformat() if submission.reviewed_at else None,
+                        "review_notes": submission.review_notes,
+                    }
+                    if not any(item.get("commit_sha") == submission.commit_sha for item in history):
+                        history.append(snapshot)
+                    submission.version_history = history
+                    submission.commit_sha = remote["commit_sha"]
+                    submission.manifest = manifest if isinstance(manifest, dict) else {}
+                    submission.validation_results = {
+                        "ok": not errors,
+                        "errors": errors,
+                        "warnings": list(dict.fromkeys(warnings)),
+                    }
+                    submission.ci_status = remote["ci_status"]
+                    submission.ci_conclusion = remote["ci_conclusion"]
+                    submission.status = "draft"
+                    submission.submitted_by = None
+                    submission.submitted_at = None
+                    submission.reviewed_by = None
+                    submission.reviewed_at = None
+                    submission.review_notes = ""
+                    submission.save()
+                elif submission:
+                    submission.manifest = manifest if isinstance(manifest, dict) else {}
+                    submission.validation_results = checks
+                    submission.ci_status = remote["ci_status"]
+                    submission.ci_conclusion = remote["ci_conclusion"]
+                    submission.save(update_fields=("manifest", "validation_results", "ci_status", "ci_conclusion", "updated_at"))
+                else:
+                    submission = ExtensionSubmission.objects.create(
+                        school=school,
+                        repository_url=remote["repository_url"],
+                        repository_owner=remote["owner"],
+                        repository_name=remote["repository"],
+                        branch=remote["branch"],
+                        commit_sha=remote["commit_sha"],
+                        manifest=manifest if isinstance(manifest, dict) else {},
+                        validation_results=checks,
+                        ci_status=remote["ci_status"],
+                        ci_conclusion=remote["ci_conclusion"],
+                        status="draft",
+                    )
                 if errors:
                     messages.warning(
                         request,
@@ -246,6 +299,45 @@ def developer_studio(request):
                     request,
                     "The repository could not be saved. Please retry; no extension code was executed."
                 )
+            return redirect("core:developer_studio")
+
+        if action == "restore_approved_version":
+            if not request.user.is_superuser:
+                raise PermissionDenied("Only a BC Labs platform reviewer can restore an approved revision.")
+            submission = get_object_or_404(
+                ExtensionSubmission, pk=request.POST.get("submission_id"), school=school
+            )
+            target_sha = request.POST.get("commit_sha", "")
+            history = list(submission.version_history or [])
+            target = next((item for item in history if item.get("commit_sha") == target_sha), None)
+            if not target or target.get("status") != "approved":
+                messages.error(request, "Only a previously approved revision can be restored.")
+            else:
+                current = {
+                    "commit_sha": submission.commit_sha,
+                    "manifest": submission.manifest,
+                    "validation_results": submission.validation_results,
+                    "ci_status": submission.ci_status,
+                    "ci_conclusion": submission.ci_conclusion,
+                    "status": submission.status,
+                    "reviewed_by_id": submission.reviewed_by_id,
+                    "reviewed_at": submission.reviewed_at.isoformat() if submission.reviewed_at else None,
+                    "review_notes": submission.review_notes,
+                }
+                if not any(item.get("commit_sha") == submission.commit_sha for item in history):
+                    history.append(current)
+                submission.version_history = history
+                submission.commit_sha = target.get("commit_sha", "")
+                submission.manifest = target.get("manifest", {})
+                submission.validation_results = target.get("validation_results", {})
+                submission.ci_status = target.get("ci_status", "unknown")
+                submission.ci_conclusion = target.get("ci_conclusion", "")
+                submission.status = "approved"
+                submission.reviewed_by_id = target.get("reviewed_by_id")
+                submission.reviewed_at = timezone.now()
+                submission.review_notes = "Restored previously approved revision. Runtime package rollback is not available until extension installation is implemented."
+                submission.save()
+                messages.success(request, "Approved revision restored as the selected extension revision. No package code was deployed.")
             return redirect("core:developer_studio")
 
         if action in {"submit_review", "approve_extension", "reject_extension"}:
