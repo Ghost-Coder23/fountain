@@ -760,8 +760,7 @@ class StudentDeleteView(SchoolRoleMixin, DeleteView):
         # learner and disable their school login instead of cascading deletion.
         with transaction.atomic():
             student.is_active = False
-            student.is_deleted = True
-            student.save(update_fields=['is_active', 'is_deleted', 'updated_at'])
+            student.save(update_fields=['is_active', 'updated_at'])
             student.school_user.is_active = False
             student.school_user.save(update_fields=['is_active', 'updated_at'])
         messages.success(request, 'Student archived. Their academic and financial history has been preserved.')
