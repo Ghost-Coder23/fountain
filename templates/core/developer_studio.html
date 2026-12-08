@@ -83,13 +83,90 @@
       <div class="studio-panel-body">
         <div class="d-flex gap-3 mb-3"><div class="text-primary fs-5"><i class="bi bi-file-earmark-code"></i></div><div><div class="small fw-bold">1. Define your module</div><div class="small text-secondary">Create the manifest and describe dependencies and compatibility.</div></div></div>
         <div class="d-flex gap-3 mb-3"><div class="text-primary fs-5"><i class="bi bi-shield-check"></i></div><div><div class="small fw-bold">2. Validate metadata</div><div class="small text-secondary">Check required fields and naming rules before submission.</div></div></div>
-        <div class="d-flex gap-3 mb-3"><div class="text-primary fs-5"><i class="bi bi-git"></i></div><div><div class="small fw-bold">3. Connect source control</div><div class="small text-secondary">GitHub repository integration will be added in the next stage.</div></div></div>
-        <div class="d-flex gap-3"><div class="text-primary fs-5"><i class="bi bi-patch-check"></i></div><div><div class="small fw-bold">4. Review and publish</div><div class="small text-secondary">Extensions will require tests and approval before catalogue release.</div></div></div>
+        <div class="d-flex gap-3 mb-3"><div class="text-primary fs-5"><i class="bi bi-git"></i></div><div><div class="small fw-bold">3. Connect source control</div><div class="small text-secondary">Connect a public GitHub repository and inspect its manifest and CI result.</div></div></div>
+        <div class="d-flex gap-3"><div class="text-primary fs-5"><i class="bi bi-patch-check"></i></div><div><div class="small fw-bold">4. Review and publish</div><div class="small text-secondary">BC Labs reviewers approve only submissions with valid metadata and a successful CI run for the inspected commit.</div></div></div>
         <div class="studio-note mt-4"><strong>Security boundary:</strong> this version stores no uploaded Python packages and does not import or execute extension code. A valid manifest is a metadata check, not a security certification.</div>
       </div>
     </section>
   </div>
 </div>
+
+<section class="studio-panel mb-4">
+  <div class="studio-panel-head d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div><div class="studio-kicker">Source control · 03</div><h2 class="h6 fw-bold mb-0 mt-1">Connect a GitHub extension</h2></div>
+    <span class="badge text-bg-light border">Public repositories only</span>
+  </div>
+  <div class="studio-panel-body">
+    <form method="post" class="row g-2 align-items-end">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="connect_repository">
+      <div class="col-12 col-lg-9">
+        <label for="extension-repository" class="form-label small fw-semibold">GitHub repository URL</label>
+        <input class="form-control" type="url" id="extension-repository" name="repository_url" placeholder="https://github.com/organisation/school-extension" required maxlength="300">
+        <div class="form-text">The repository must be public and contain <code>academia_module.json</code> in its root directory.</div>
+      </div>
+      <div class="col-12 col-lg-3 d-grid"><button class="btn btn-primary" type="submit"><i class="bi bi-github me-1"></i>Inspect repository</button></div>
+    </form>
+    <div class="studio-note mt-3"><strong>Safe inspection:</strong> AcademiaLink reads repository metadata, the root manifest and the latest GitHub Actions result. It does not clone, install, import or execute repository code. Private repositories and arbitrary Git URLs are not accepted.</div>
+  </div>
+</section>
+
+<section class="studio-panel mb-4">
+  <div class="studio-panel-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div><div class="studio-kicker">Quality and governance · 04</div><h2 class="h6 fw-bold mb-0 mt-1">Extension submissions</h2></div>
+    <span class="small text-secondary">{{ extension_submissions|length }} connected</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table studio-table mb-0">
+      <thead><tr><th>Extension / repository</th><th>Version</th><th>Branch / revision</th><th>CI checks</th><th>Review status</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for submission in extension_submissions %}
+          <tr>
+            <td>
+              <div class="fw-semibold">{{ submission.manifest.name|default:submission.repository_name }}</div>
+              <a class="small text-decoration-none" href="{{ submission.repository_url }}" target="_blank" rel="noopener noreferrer">{{ submission.repository_owner }}/{{ submission.repository_name }} <i class="bi bi-box-arrow-up-right"></i></a>
+              {% if submission.validation_results.errors %}<div class="small text-danger mt-1">{{ submission.validation_results.errors|length }} manifest issue(s)</div>{% elif submission.validation_results.warnings %}<div class="small text-warning-emphasis mt-1">{{ submission.validation_results.warnings|length }} warning(s)</div>{% else %}<div class="small text-success mt-1">Manifest valid</div>{% endif %}
+            </td>
+            <td><code>{{ submission.manifest.version|default:"—" }}</code></td>
+            <td><div>{{ submission.branch }}</div><code class="small">{{ submission.commit_sha|slice:":8" }}</code></td>
+            <td>
+              {% if submission.ci_conclusion == "success" %}<span class="studio-state active"><i class="bi bi-check-circle"></i> Passed</span>
+              {% elif submission.ci_status == "completed" %}<span class="studio-state"><i class="bi bi-x-circle"></i> {{ submission.ci_conclusion|default:"Completed" }}</span>
+              {% elif submission.ci_status == "in_progress" or submission.ci_status == "queued" %}<span class="studio-state"><i class="bi bi-arrow-repeat"></i> {{ submission.ci_status }}</span>
+              {% elif submission.ci_status == "stale" %}<span class="studio-state"><i class="bi bi-clock-history"></i> Outdated run</span>
+              {% else %}<span class="studio-state">{{ submission.ci_status|title }}</span>{% endif %}
+            </td>
+            <td>
+              {% if submission.status == "approved" %}<span class="studio-state active">Approved</span>
+              {% elif submission.status == "submitted" %}<span class="studio-state">Awaiting review</span>
+              {% elif submission.status == "rejected" %}<span class="studio-state">Changes requested</span>
+              {% else %}<span class="studio-state">Draft</span>{% endif %}
+              {% if submission.review_notes %}<div class="small text-secondary mt-1">{{ submission.review_notes|truncatechars:100 }}</div>{% endif %}
+            </td>
+            <td style="min-width:190px">
+              {% if submission.status == "draft" or submission.status == "rejected" %}
+                {% if submission.validation_results.ok %}
+                  <form method="post" class="mb-2">{% csrf_token %}<input type="hidden" name="action" value="submit_review"><input type="hidden" name="submission_id" value="{{ submission.pk }}"><button class="btn btn-sm btn-outline-primary" type="submit">Submit for review</button></form>
+                {% endif %}
+              {% endif %}
+              {% if is_platform_reviewer and submission.status == "submitted" %}
+                <form method="post" class="d-flex flex-column gap-1">
+                  {% csrf_token %}<input type="hidden" name="submission_id" value="{{ submission.pk }}">
+                  <input class="form-control form-control-sm" name="review_notes" maxlength="4000" placeholder="Review note (required for changes)">
+                  <button class="btn btn-sm btn-success" name="action" value="approve_extension" type="submit">Approve</button>
+                  <button class="btn btn-sm btn-outline-danger" name="action" value="reject_extension" type="submit">Request changes</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-center text-secondary py-4">No extensions connected yet. Add a public GitHub repository above to begin review.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if not is_platform_reviewer %}<div class="px-3 py-2 small text-secondary border-top">Only BC Labs platform reviewers can approve or request changes. School administrators can connect repositories and submit validated extensions.</div>{% endif %}
+</section>
 
 <section class="studio-panel">
   <div class="studio-panel-head d-flex flex-wrap justify-content-between align-items-center gap-2">
