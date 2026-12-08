@@ -30,7 +30,7 @@ class AcademicYearForm(forms.ModelForm):
 class ClassLevelForm(forms.ModelForm):
     class Meta:
         model = ClassLevel
-        fields = ['name', 'order']
+        fields = ['name', 'education_stage', 'order']
 
 
 class SubjectForm(forms.ModelForm):
