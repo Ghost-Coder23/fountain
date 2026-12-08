@@ -234,7 +234,7 @@ def workspace_dashboard(request):
         total_collected = sum((row["collected"] or 0) for row in currency_totals)
         total_balance = sum((row["outstanding"] or 0) for row in currency_totals)
         denominator = total_collected + total_balance
-        stats["fees_progress"] = round((total_collected / denominator) * 100) if denominator else None
+        stats["fees_progress"] = round((total_collected / denominator) * 100) if denominator and len(currency_totals) == 1 else None
 
     return render(request, "core/workspace.html", {
         "school": school,
