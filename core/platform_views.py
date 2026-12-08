@@ -10,7 +10,7 @@ from django.urls import reverse, NoReverseMatch
 from django.views.decorators.http import require_POST
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from schools.models import School, SchoolUser
+from schools.models import School, SchoolUser, CampusUserAssignment
 from core.utils import get_default_school
 from .models import ModuleDefinition, SchoolModule, SchoolAppPreference
 from audittrail.services import record_event
@@ -100,6 +100,10 @@ def _user_can_access_module(request, membership, installation):
         return True
     if membership is None:
         return False
+    if installation.module.key == "basic-finance" and CampusUserAssignment.objects.filter(
+        school_user=membership, is_active=True, role="bursar"
+    ).exists():
+        return True
     allowed_roles = installation.allowed_roles
     return not allowed_roles or membership.role in allowed_roles
 
