@@ -254,6 +254,7 @@ def workspace_dashboard(request):
     action_catalogue = {
         "admin": [
             ("Register a student", "academics:student_add", "students"),
+            ("Review admissions", "academics:admission_list", "students"),
             ("Take attendance", "attendance:home", "attendance"),
             ("Manage fee invoices", "fees:invoice_list", "fees"),
             ("Enter examination results", "results:result_entry", "examinations"),
@@ -271,6 +272,7 @@ def workspace_dashboard(request):
             ("Open timetable", "timetable:dashboard", "timetable"),
         ],
         "secretary": [
+            ("Review admissions", "academics:admission_list", "students"),
             ("Register a student", "academics:student_add", "students"),
             ("Open student directory", "academics:student_list", "students"),
             ("Review attendance", "attendance:home", "attendance"),
