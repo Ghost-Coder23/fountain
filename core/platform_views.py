@@ -236,8 +236,65 @@ def workspace_dashboard(request):
         denominator = total_collected + total_balance
         stats["fees_progress"] = round((total_collected / denominator) * 100) if denominator and len(currency_totals) == 1 else None
 
+    role = membership.role if membership else "admin"
+    role_titles = {
+        "admin": ("School administration", "Manage your school's daily operations from one place."),
+        "headmaster": ("Headmaster overview", "Monitor academic progress and the daily running of your school."),
+        "teacher": ("Teaching workspace", "Get to your classes, attendance and assessment tasks quickly."),
+        "secretary": ("School office", "Manage student records and keep school administration moving."),
+        "central_bursar": ("Finance workspace", "Review fee activity and keep financial operations on track."),
+        "senior": ("Student workspace", "Keep track of your learning and school activities."),
+        "student": ("Student workspace", "Your learning information and school activities."),
+        "parent": ("Parent workspace", "Stay informed about your child's school activity."),
+    }
+    role_title, role_description = role_titles.get(
+        role, (membership.custom_role.name if membership and membership.custom_role_id else "School workspace",
+               "Your school workspace and permitted applications.")
+    )
+    action_catalogue = {
+        "admin": [
+            ("Register a student", "academics:student_add", "students"),
+            ("Take attendance", "attendance:home", "attendance"),
+            ("Manage fee invoices", "fees:invoice_list", "fees"),
+            ("Enter examination results", "results:result_entry", "examinations"),
+        ],
+        "headmaster": [
+            ("Review attendance", "attendance:home", "attendance"),
+            ("Review examination results", "results:pending_approvals", "examinations"),
+            ("View academic management", "academics:management_dashboard", "academics"),
+            ("View fee invoices", "fees:invoice_list", "fees"),
+        ],
+        "teacher": [
+            ("Take attendance", "attendance:home", "attendance"),
+            ("Enter examination results", "results:result_entry", "examinations"),
+            ("View academic management", "academics:management_dashboard", "academics"),
+            ("Open timetable", "timetable:dashboard", "timetable"),
+        ],
+        "secretary": [
+            ("Register a student", "academics:student_add", "students"),
+            ("Open student directory", "academics:student_list", "students"),
+            ("Review attendance", "attendance:home", "attendance"),
+        ],
+        "central_bursar": [
+            ("Open finance overview", "finance:basic_dashboard", "basic-finance"),
+            ("Manage fee invoices", "fees:invoice_list", "fees"),
+            ("Open accounting", "finance:accounting_dashboard", "accounting"),
+        ],
+    }
+    dashboard_quick_actions = []
+    for label, route_name, module_key in action_catalogue.get(role, action_catalogue["admin"]):
+        if module_key not in active_keys:
+            continue
+        try:
+            dashboard_quick_actions.append({"label": label, "url": reverse(route_name)})
+        except NoReverseMatch:
+            continue
+
     return render(request, "core/workspace.html", {
         "school": school,
+        "dashboard_role_title": role_title,
+        "dashboard_role_description": role_description,
+        "dashboard_quick_actions": dashboard_quick_actions,
         "sidebar_modules": sidebar_modules,
         "active_modules": active_modules,
         "active_module_keys": sorted(active_keys),
@@ -245,7 +302,7 @@ def workspace_dashboard(request):
         "show_ai_insights": show_ai_insights,
         "dashboard_stats": stats,
         "today": today,
-        "school_role": membership.role if membership else "admin",
+        "school_role": role,
     })
 
 @login_required
