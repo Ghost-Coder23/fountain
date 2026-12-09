@@ -49,6 +49,8 @@ def install_module(*, school, module_key, actor=None):
     module = ModuleDefinition.objects.select_for_update().get(key=module_key)
     if not module.is_listed and not module.is_core:
         raise ValidationError("This module is not currently available to this school.")
+    if module.availability_status != "available":
+        raise ValidationError("This application is listed on the roadmap and cannot be installed yet.")
 
     record = _school_module(school, module)
     if module.requires_subscription and not record.has_valid_entitlement:
@@ -65,6 +67,8 @@ def install_module(*, school, module_key, actor=None):
 def activate_module(*, school, module_key, actor=None):
     """Activate an installed module after checking entitlement and dependencies."""
     module = ModuleDefinition.objects.select_for_update().get(key=module_key)
+    if module.availability_status != "available":
+        raise ValidationError("This application is listed on the roadmap and cannot be activated yet.")
     record = SchoolModule.objects.select_for_update().filter(
         school=school, module=module, is_installed=True
     ).first()
