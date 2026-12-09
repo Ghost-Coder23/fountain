@@ -36,7 +36,7 @@ def dashboard(request):
 def drivers(request):
     school = _school(request)
     items = [{"object": x, "cells": [x.name, x.phone, x.campus.name, x.licence_number or "—", "Active" if x.is_active else "Inactive"]} for x in TransportDriver.objects.filter(school=school).select_related("campus")]
-    return render(request, "transport/list.html", {"title": "Drivers", "items": items, "add_url": "transport:driver_add", "columns": ["Driver", "Phone", "Campus", "Licence", "Status"]})
+    return render(request, "transport/list.html", {"title": "Drivers", "items": items, "add_url": "transport:driver_add", "edit_base": "transport:driver_edit", "columns": ["Driver", "Phone", "Campus", "Licence", "Status"]})
 
 
 @login_required
@@ -54,7 +54,7 @@ def driver_add(request):
 def vehicles(request):
     school = _school(request)
     items = [{"object": x, "cells": [x.registration_number, x.make_model or "—", x.capacity, x.get_status_display(), x.campus.name]} for x in TransportVehicle.objects.filter(school=school).select_related("campus")]
-    return render(request, "transport/list.html", {"title": "Vehicles", "items": items, "add_url": "transport:vehicle_add", "columns": ["Registration", "Make / model", "Seats", "Status", "Campus"]})
+    return render(request, "transport/list.html", {"title": "Vehicles", "items": items, "add_url": "transport:vehicle_add", "edit_base": "transport:vehicle_edit", "columns": ["Registration", "Make / model", "Seats", "Status", "Campus"]})
 
 
 @login_required
