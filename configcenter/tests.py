@@ -123,3 +123,39 @@ class ConfigurationCentreTests(TestCase):
         self.assertTrue(SettingValue.objects.filter(
             school=self.school, definition=accounting_setting, value=False
         ).exists())
+
+
+    def test_sidebar_shows_only_current_application_with_icon_navigation(self):
+        from django.test import RequestFactory
+        from django.urls import resolve, reverse
+        from core.models import ModuleDefinition, SchoolModule
+        from schools.context_processors import school_context
+
+        accounting = ModuleDefinition.objects.create(
+            key="accounting", name="Full Accounting", app_label="finance",
+            category="finance", icon="calculator",
+        )
+        fees = ModuleDefinition.objects.create(
+            key="fees", name="Fees", app_label="fees",
+            category="finance", icon="wallet2",
+        )
+        SchoolModule.objects.create(
+            school=self.school, module=accounting,
+            is_installed=True, is_enabled=True,
+        )
+        SchoolModule.objects.create(
+            school=self.school, module=fees,
+            is_installed=True, is_enabled=True,
+        )
+        path = reverse("finance:accounting_dashboard")
+        request = RequestFactory().get(path)
+        request.user = self.admin
+        request.resolver_match = resolve(path)
+        context = school_context(request)
+        self.assertEqual(context["active_sidebar_module_key"], "accounting")
+        self.assertEqual(
+            [item["module"].key for item in context["sidebar_modules"]],
+            ["accounting"],
+        )
+        self.assertTrue(all(child.get("icon") for child in context["sidebar_modules"][0]["children"]))
+        self.assertEqual(context["sidebar_modules"][0]["children"][-1]["label"], "Settings")
