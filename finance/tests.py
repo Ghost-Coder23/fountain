@@ -836,3 +836,55 @@ class OpeningBalanceAndTaxTests(TestCase):
                 school=self.school, name="Invalid exempt rate", code="EXEMPT_BAD",
                 rate=Decimal("5.0000"), treatment="exempt",
             )
+
+
+class OpeningBalanceAndTaxViewTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from schools.models import SchoolUser
+        from core.services import install_module, activate_module
+        self.school = School.objects.create(
+            name="Opening and Tax UI School", subdomain="opening-tax-ui",
+            email="opening-tax-ui@example.test", status="active",
+        )
+        self.user = get_user_model().objects.create_user(
+            username="opening-tax-admin", password="test-password"
+        )
+        SchoolUser.objects.create(user=self.user, school=self.school, role="headmaster")
+        install_module(school=self.school, module_key="accounting")
+        activate_module(school=self.school, module_key="accounting")
+        self.accounts = ensure_finance_setup(self.school)
+        self.client.force_login(self.user)
+
+    def test_opening_balance_page_imports_a_balanced_trial_balance(self):
+        from unittest.mock import patch
+        from django.urls import reverse
+        with patch("finance.views.get_default_school", return_value=self.school):
+            page = self.client.get(reverse("finance:opening_balances"))
+            self.assertEqual(page.status_code, 200)
+            self.assertContains(page, "Import opening balances")
+            response = self.client.post(reverse("finance:opening_balances"), {
+                "opening_date": "2026-01-01", "currency": "USD",
+                "account": [str(self.accounts["1000"].pk), str(self.accounts["3000"].pk)],
+                "debit": ["100.00", ""], "credit": ["", "100.00"],
+                "note": "Migration test",
+            })
+        self.assertEqual(response.status_code, 302)
+        batch = self.school.opening_balance_batches.get(currency="USD")
+        self.assertEqual(batch.journal_entry.status, "posted")
+        self.assertEqual(batch.journal_entry.total_debit, Decimal("100.00"))
+
+    def test_tax_settings_page_creates_rate_linked_to_vat_control_accounts(self):
+        from unittest.mock import patch
+        from django.urls import reverse
+        with patch("finance.views.get_default_school", return_value=self.school):
+            page = self.client.get(reverse("finance:tax_settings"))
+            self.assertEqual(page.status_code, 200)
+            response = self.client.post(reverse("finance:tax_settings"), {
+                "action": "add_rate", "name": "Test VAT", "code": "TVAT",
+                "rate": "15.0000", "treatment": "standard",
+            })
+        self.assertEqual(response.status_code, 302)
+        rate = self.school.tax_rates.get(code="TVAT")
+        self.assertEqual(rate.input_tax_account.code, "1200")
+        self.assertEqual(rate.output_tax_account.code, "2200")
