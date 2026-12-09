@@ -8,7 +8,7 @@
       <span class="al-app-tile-name">{{ module.name }}</span>
       <span class="al-app-tile-meta">{{ subtitle|default:module.get_category_display }}</span>
     </span>
-    <span class="al-app-tile-trailing" aria-hidden="true"><i class="bi bi-arrow-up-right"></i></span>
+    {% if not show_drag %}<span class="al-app-tile-trailing" aria-hidden="true"><i class="bi bi-arrow-up-right"></i></span>{% endif %}
   </a>
   {% if show_drag %}<button type="button" class="app-drag" aria-label="Drag to reorder {{ module.name }}" title="Drag to reorder"><i class="bi bi-grip-vertical"></i></button>{% endif %}
 </div>
