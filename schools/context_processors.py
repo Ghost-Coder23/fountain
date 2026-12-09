@@ -94,7 +94,7 @@ def school_context(request):
     elif namespace == "fees":
         active_module_key = "fees"
     elif namespace == "academics":
-        active_module_key = "students" if path.startswith(("/students/", "/admissions/")) else "academics"
+        active_module_key = "students" if path.startswith(("/academics/students/", "/academics/admissions/")) else "academics"
     elif namespace == "attendance":
         active_module_key = "attendance"
     elif namespace == "results":
@@ -107,7 +107,7 @@ def school_context(request):
         active_module_key = "communication"
     elif namespace == "notifications":
         active_module_key = "notifications"
-    elif namespace == "analytics":
+    elif namespace in {"analytics", "reports"}:
         active_module_key = "reports"
     elif namespace == "audittrail":
         active_module_key = "audit"
