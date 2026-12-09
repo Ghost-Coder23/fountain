@@ -8,8 +8,8 @@ from django.views.decorators.http import require_POST
 from core.utils import get_default_school
 from core.services import user_can_access_module
 from schools.models import Campus
-from .models import HostelBuilding, HostelRoom, HostelBed, BoardingAllocation, HostelRollCall, HostelRollCallEntry, HostelLeavePass, HostelVisitorLog
-from .forms import BuildingForm, RoomForm, BedForm, AllocationForm, HostelRollCallForm, HostelLeavePassForm, HostelVisitorForm, HostelRollCallEntryForm
+from .models import HostelBuilding, HostelRoom, HostelBed, BoardingAllocation, HostelRollCall, HostelRollCallEntry, HostelLeavePass, HostelVisitorLog, HostelInspection, HostelIncident
+from .forms import BuildingForm, RoomForm, BedForm, AllocationForm, HostelRollCallForm, HostelLeavePassForm, HostelVisitorForm, HostelRollCallEntryForm, HostelInspectionForm, HostelIncidentForm
 
 
 def _school(request):
@@ -351,3 +351,84 @@ def visitor_checkout(request, pk):
     visitor.save()
     messages.success(request, "Visitor checked out.")
     return redirect("hostel:visitors")
+
+
+def _require_hostel_admin(request, school):
+    if request.user.is_superuser:
+        return None
+    member = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
+    if not member or member.role not in {"admin", "headmaster"}:
+        raise PermissionDenied("Only authorised school administrators can access hostel inspections and incident records.")
+    return member
+
+
+@login_required
+def inspections(request):
+    school = _school(request)
+    _require_hostel_admin(request, school)
+    items = HostelInspection.objects.filter(school=school).select_related("campus", "building", "room", "inspected_by")
+    return render(request, "hostel/inspections.html", {"inspections": items[:200]})
+
+
+@login_required
+def inspection_add(request):
+    school = _school(request)
+    _require_hostel_admin(request, school)
+    form = HostelInspectionForm(request.POST or None, school=school)
+    if request.method == "POST" and form.is_valid():
+        inspection = form.save(commit=False)
+        inspection.school = school
+        inspection.inspected_by = request.user
+        try:
+            inspection.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Room inspection recorded.")
+            return redirect("hostel:inspections")
+    return render(request, "hostel/form.html", {"form": form, "title": "Record room inspection", "back_url": "hostel:inspections"})
+
+
+@login_required
+def incidents(request):
+    school = _school(request)
+    _require_hostel_admin(request, school)
+    items = HostelIncident.objects.filter(school=school).select_related("campus", "allocation__student__user", "reported_by")
+    return render(request, "hostel/incidents.html", {"incidents": items[:200]})
+
+
+@login_required
+def incident_add(request):
+    school = _school(request)
+    _require_hostel_admin(request, school)
+    form = HostelIncidentForm(request.POST or None, school=school)
+    if request.method == "POST" and form.is_valid():
+        incident = form.save(commit=False)
+        incident.school = school
+        incident.reported_by = request.user
+        try:
+            incident.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Hostel incident recorded.")
+            return redirect("hostel:incidents")
+    return render(request, "hostel/form.html", {"form": form, "title": "Record hostel incident", "back_url": "hostel:incidents"})
+
+
+@login_required
+@require_POST
+def incident_resolve(request, pk):
+    school = _school(request)
+    _require_hostel_admin(request, school)
+    incident = get_object_or_404(HostelIncident, pk=pk, school=school)
+    incident.status = "resolved"
+    incident.resolved_at = timezone.now()
+    incident.resolution_notes = request.POST.get("resolution_notes", "").strip()
+    try:
+        incident.save()
+    except ValidationError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Incident marked as resolved.")
+    return redirect("hostel:incidents")
