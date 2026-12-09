@@ -12,9 +12,9 @@ from django.views.decorators.http import require_POST
 from django.forms import formset_factory
 from core.utils import get_default_school
 from schools.models import SchoolUser, CampusUserAssignment
-from .models import Account, Journal, JournalEntry, JournalLine, BankReconciliation, BankReconciliationItem, Supplier, SupplierBill, SupplierPayment
+from .models import Account, Journal, JournalEntry, JournalLine, BankReconciliation, BankReconciliationItem, Supplier, SupplierBill, SupplierPayment, AccountingPeriod
 from .forms import SimpleTransactionForm, AccountForm, JournalEntryForm, JournalLineForm, BankReconciliationForm, SupplierForm, SupplierBillForm, SupplierPaymentForm
-from .services import ensure_finance_setup, post_entry, reverse_entry, post_supplier_bill, pay_supplier_bill, reverse_supplier_payment, reverse_supplier_bill
+from .services import ensure_finance_setup, post_entry, reverse_entry, post_supplier_bill, pay_supplier_bill, reverse_supplier_payment, reverse_supplier_bill, close_accounting_period, reopen_accounting_period
 from fees.models import FeeInvoice
 
 
@@ -45,6 +45,77 @@ def _campus_for_user(school, membership):
         return None
     assignment = CampusUserAssignment.objects.filter(school_user=membership, is_active=True).order_by("-is_primary", "campus__name").select_related("campus").first()
     return assignment.campus if assignment else school.campuses.filter(is_default=True, is_active=True).first()
+
+
+
+@login_required
+def accounting_periods(request):
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance administrators can manage accounting periods.")
+    if request.method == "POST":
+        name = request.POST.get("name", "").strip()
+        period_type = request.POST.get("period_type", "monthly")
+        try:
+            start_date = date.fromisoformat(request.POST.get("start_date", ""))
+            end_date = date.fromisoformat(request.POST.get("end_date", ""))
+            if not name:
+                raise ValidationError("Enter a name for this accounting period.")
+            if period_type not in {"monthly", "quarterly", "annual", "custom"}:
+                raise ValidationError("Choose a valid accounting period type.")
+            period = AccountingPeriod(
+                school=school, name=name, period_type=period_type,
+                start_date=start_date, end_date=end_date,
+                is_year_end=(period_type == "annual"),
+            )
+            period.save()
+            messages.success(request, f"Accounting period {period.name} was created.")
+            return redirect("finance:accounting_periods")
+        except (ValueError, ValidationError) as exc:
+            messages.error(request, "; ".join(exc.messages) if hasattr(exc, "messages") else "Enter valid period dates.")
+
+    periods = AccountingPeriod.objects.filter(school=school).select_related(
+        "closed_by", "reopened_by", "closing_entry",
+    ).prefetch_related("closings__entry")
+    return render(request, "finance/accounting_periods.html", {
+        "school": school, "periods": periods,
+        "can_reopen": bool(request.user.is_superuser or (membership and membership.role in {"admin", "headmaster"})),
+        "today": timezone.localdate(),
+    })
+
+
+@login_required
+@require_POST
+def accounting_period_close(request, period_id):
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("You are not authorised to close accounting periods.")
+    period = get_object_or_404(AccountingPeriod, pk=period_id, school=school)
+    try:
+        close_accounting_period(period=period, actor=membership)
+        messages.success(request, f"{period.name} has been closed.")
+    except ValidationError as exc:
+        messages.error(request, "; ".join(exc.messages))
+    return redirect("finance:accounting_periods")
+
+
+@login_required
+@require_POST
+def accounting_period_reopen(request, period_id):
+    school, membership = _context(request)
+    if not (request.user.is_superuser or (membership and membership.role in {"admin", "headmaster"})):
+        raise PermissionDenied("Reopening a closed period requires school administrator approval.")
+    period = get_object_or_404(AccountingPeriod, pk=period_id, school=school)
+    reason = request.POST.get("reason", "").strip()
+    if len(reason) < 5:
+        messages.error(request, "Enter a reason of at least five characters to reopen this period.")
+        return redirect("finance:accounting_periods")
+    try:
+        reopen_accounting_period(period=period, actor=membership, reason=reason)
+        messages.success(request, f"{period.name} has been reopened. Its year-end closing journals were reversed where applicable.")
+    except ValidationError as exc:
+        messages.error(request, "; ".join(exc.messages))
+    return redirect("finance:accounting_periods")
 
 
 @login_required
