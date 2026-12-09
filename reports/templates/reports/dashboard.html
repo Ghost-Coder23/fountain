@@ -1,0 +1,100 @@
+{% extends 'base_dashboard.html' %}
+{% block title %}Reports & Analytics{% endblock %}
+{% block page_title %}Reports & Analytics{% endblock %}
+{% block content %}
+<style>
+.report-home{--rh-line:#e7edf4;--rh-muted:#718096;color:#1f2d3d}
+.report-home .rh-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.report-home .rh-sub{color:var(--rh-muted);font-size:.9rem;margin:4px 0 0}
+.report-home .rh-card{background:#fff;border:1px solid var(--rh-line);border-radius:16px;padding:18px;box-shadow:0 5px 18px rgba(21,42,68,.035);height:100%;min-width:0}
+.report-home .rh-kpi{display:flex;align-items:center;gap:13px}
+.report-home .rh-icon{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:#edf4fc;color:#2563eb;font-size:1.2rem;flex:0 0 auto}
+.report-home .rh-value{font-size:1.55rem;font-weight:750;letter-spacing:-.04em;line-height:1.15}
+.report-home .rh-label{font-size:.78rem;color:var(--rh-muted);margin-bottom:5px}
+.report-home .rh-title{font-size:.98rem;font-weight:700;margin:0}
+.report-home .rh-caption{font-size:.76rem;color:var(--rh-muted);margin:4px 0 16px}
+.report-home .rh-bar-row{display:grid;grid-template-columns:minmax(92px,1.1fr) minmax(90px,2fr) 42px;gap:10px;align-items:center;margin:13px 0;font-size:.8rem}
+.report-home .rh-track{height:9px;background:#eef2f7;border-radius:20px;overflow:hidden}
+.report-home .rh-fill{height:100%;border-radius:20px;background:linear-gradient(90deg,#2563eb,#35a4d8);min-width:0;transition:width .65s cubic-bezier(.2,.8,.2,1)}
+.report-home .rh-fill.green{background:linear-gradient(90deg,#059669,#34c6a1)}
+.report-home .rh-fill.amber{background:linear-gradient(90deg,#d97706,#fbbf24)}
+.report-home .rh-fill.red{background:linear-gradient(90deg,#dc5757,#f08b8b)}
+.report-home .rh-chart{display:flex;align-items:flex-end;gap:12px;height:176px;padding:12px 4px 0;border-bottom:1px solid var(--rh-line)}
+.report-home .rh-column{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:7px;height:100%;min-width:0}
+.report-home .rh-column .rh-column-bar{width:min(34px,70%);min-height:3px;border-radius:7px 7px 2px 2px;background:linear-gradient(180deg,#48a8df,#2563eb);transition:height .7s ease}
+.report-home .rh-column small{font-size:.7rem;color:var(--rh-muted);white-space:nowrap}
+.report-home .rh-column strong{font-size:.72rem;color:#34445a}
+.report-home .rh-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:.76rem;color:var(--rh-muted)}
+.report-home .rh-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:#2563eb}
+.report-home .rh-finance-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 0;border-bottom:1px solid var(--rh-line)}
+.report-home .rh-finance-row:last-child{border-bottom:0}
+.report-home .rh-finance-row span{display:block;color:var(--rh-muted);font-size:.7rem;margin-bottom:3px}
+.report-home .rh-finance-row strong{font-size:.9rem;overflow-wrap:anywhere}
+.report-home .rh-actions{display:flex;gap:8px;flex-wrap:wrap}
+.report-home .rh-actions .btn{border-radius:9px}
+@media(max-width:820px){.report-home .rh-card{padding:15px}.report-home .rh-value{font-size:1.35rem}}
+@media(max-width:560px){.report-home .rh-chart{gap:6px}.report-home .rh-bar-row{grid-template-columns:86px minmax(60px,1fr) 36px;gap:7px}.report-home .rh-finance-row{grid-template-columns:1fr 1fr}.report-home .rh-finance-row>div:first-child{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){.report-home .rh-fill,.report-home .rh-column-bar{transition:none}}
+</style>
+<div class="report-home">
+ <div class="rh-heading">
+  <div><h1 class="h3 fw-bold mb-1">School insights</h1><p class="rh-sub">A visual overview of enrolment, attendance, academic outcomes and fee position.</p></div>
+  <div class="rh-actions">
+   <form method="get" class="d-flex gap-2">
+    <select name="campus" class="form-select form-select-sm" aria-label="Filter by campus" onchange="this.form.submit()">
+     <option value="">All accessible campuses</option>
+     {% for item in campuses %}<option value="{{ item.pk }}" {% if selected_campus and selected_campus.pk == item.pk %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
+    </select>
+   </form>
+   <a class="btn btn-primary btn-sm" href="{% url 'reports:builder' %}"><i class="bi bi-sliders me-1"></i> Build a report</a>
+   <a class="btn btn-outline-secondary btn-sm" href="{% url 'reports:layouts' %}"><i class="bi bi-file-earmark-richtext me-1"></i> Layouts</a>
+  </div>
+ </div>
+ <div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3"><div class="rh-card rh-kpi"><span class="rh-icon"><i class="bi bi-people"></i></span><div><div class="rh-label">Active students</div><div class="rh-value">{{ total_students }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="rh-card rh-kpi"><span class="rh-icon" style="background:#e9f8f2;color:#059669"><i class="bi bi-calendar-check"></i></span><div><div class="rh-label">Attendance records</div><div class="rh-value">{{ attendance_total }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="rh-card rh-kpi"><span class="rh-icon" style="background:#fff6e8;color:#c47a12"><i class="bi bi-receipt"></i></span><div><div class="rh-label">Fee invoices</div><div class="rh-value">{{ total_invoices }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="rh-card rh-kpi"><span class="rh-icon" style="background:#f1edff;color:#7354c8"><i class="bi bi-graph-up-arrow"></i></span><div><div class="rh-label">Approved result records</div><div class="rh-value">{{ performance_chart|length }}</div></div></div></div>
+ </div>
+ <div class="row g-3 mb-3">
+  <div class="col-xl-7"><section class="rh-card">
+   <div class="d-flex justify-content-between align-items-start gap-2"><div><h2 class="rh-title">Attendance trend</h2><p class="rh-caption">{{ report_period_label }} · Present and late records</p></div><span class="badge text-bg-light">Trend</span></div>
+   <div class="rh-chart" role="img" aria-label="Attendance percentage by month for the last six months">
+    {% for item in attendance_trend %}<div class="rh-column"><strong>{{ item.percent }}%</strong><div class="rh-column-bar" style="height:{% if item.percent %}{{ item.percent }}{% else %}2{% endif %}%"></div><small>{{ item.label }}</small></div>{% empty %}<p class="text-muted small">No attendance data yet.</p>{% endfor %}
+   </div>
+   <div class="rh-legend"><span><i class="rh-dot"></i>Present + late attendance</span></div>
+  </section></div>
+  <div class="col-xl-5"><section class="rh-card">
+   <h2 class="rh-title">Attendance breakdown</h2><p class="rh-caption">Distribution across recorded attendance entries</p>
+   {% for item in attendance_status %}<div class="rh-bar-row"><span>{{ item.label }}</span><div class="rh-track"><div class="rh-fill {% if item.label == 'Present' %}green{% elif item.label == 'Absent' %}red{% elif item.label == 'Late' %}amber{% endif %}" style="width:{{ item.percent }}%"></div></div><strong>{{ item.count }}</strong></div>{% empty %}<p class="text-muted small">No attendance data yet.</p>{% endfor %}
+  </section></div>
+ </div>
+ <div class="row g-3 mb-3">
+  <div class="col-xl-6"><section class="rh-card">
+   <h2 class="rh-title">Enrolment by class</h2><p class="rh-caption">Active students grouped by their current class · Top 10</p>
+   {% for item in class_chart %}<div class="rh-bar-row"><span title="{{ item.label }}">{{ item.label }}</span><div class="rh-track"><div class="rh-fill" style="width:{{ item.percent }}%"></div></div><strong>{{ item.count }}</strong></div>{% empty %}<p class="text-muted small mb-0">No active class enrolments to chart.</p>{% endfor %}
+  </section></div>
+  <div class="col-xl-6"><section class="rh-card">
+   <h2 class="rh-title">Academic performance</h2><p class="rh-caption">Average approved/locked subject scores by term</p>
+   <div class="rh-chart" role="img" aria-label="Average academic scores by term">
+    {% for item in performance_chart %}<div class="rh-column"><strong>{{ item.average }}%</strong><div class="rh-column-bar" style="height:{% if item.average %}{{ item.average }}{% else %}2{% endif %}%"></div><small>{{ item.label }}</small></div>{% empty %}<p class="text-muted small">No approved results yet.</p>{% endfor %}
+   </div>
+  </section></div>
+ </div>
+ <div class="row g-3">
+  <div class="col-xl-7"><section class="rh-card">
+   <h2 class="rh-title">Financial position</h2><p class="rh-caption">Fee invoice totals · currencies remain separate</p>
+   {% for item in finance_by_currency %}
+    <div class="rh-finance-row"><div><span>Currency</span><strong>{{ item.currency }}</strong></div><div><span>Invoiced</span><strong>{{ item.invoiced|floatformat:2 }}</strong></div><div><span>Collected</span><strong class="text-success">{{ item.collected|floatformat:2 }}</strong></div><div><span>Outstanding</span><strong class="text-danger">{{ item.outstanding|floatformat:2 }}</strong></div></div>
+   {% empty %}<p class="text-muted small mb-0">No fee invoices recorded yet.</p>{% endfor %}
+   <div class="mt-3"><a href="{% url 'finance:financial_reports' %}" class="small text-decoration-none">Open full accounting statements <i class="bi bi-arrow-right"></i></a></div>
+  </section></div>
+  <div class="col-xl-5"><section class="rh-card">
+   <h2 class="rh-title">Invoice status</h2><p class="rh-caption">Number of active invoices by status</p>
+   {% for item in invoice_status %}<div class="rh-bar-row"><span>{{ item.label }}</span><div class="rh-track"><div class="rh-fill {% if item.label == 'Paid' %}green{% elif item.label == 'Overdue' %}red{% elif item.label == 'Unpaid' %}amber{% endif %}" style="width:{{ item.percent }}%"></div></div><strong>{{ item.count }}</strong></div>{% empty %}<p class="text-muted small">No invoices yet.</p>{% endfor %}
+   <div class="mt-3"><a href="{% url 'fees:invoice_list' %}" class="small text-decoration-none">Open fee invoices <i class="bi bi-arrow-right"></i></a></div>
+  </section></div>
+ </div>
+ <p class="small text-muted mt-3 mb-0">Charts reflect records currently available to your account. Financial totals are displayed by currency and are not converted or combined.</p>
+</div>
+{% endblock %}
