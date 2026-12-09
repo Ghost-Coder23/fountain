@@ -1,0 +1,11 @@
+from django.urls import path
+from . import views
+app_name="canteen"
+urlpatterns=[
+ path("",views.dashboard,name="dashboard"),
+ path("menu/",views.menu,name="menu"),
+ path("menu/add/",views.menu_add,name="menu_add"),
+ path("menu/<int:pk>/edit/",views.menu_edit,name="menu_edit"),
+ path("sales/",views.sales,name="sales"),
+ path("sales/add/",views.sale_add,name="sale_add"),
+]
