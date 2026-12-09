@@ -1,4 +1,5 @@
 {% extends "base_academialink.html" %}
+{% load static %}
 {% block title %}Dashboard | AcademiaLink{% endblock %}
 {% block page_title %}School dashboard{% endblock %}
 {% block extra_css %}
@@ -65,16 +66,20 @@
 .dash-action:nth-child(4) .dash-action-icon{background:#fff2e7;color:#df8935}
 .dash-action span:last-child{font-size:.74rem;font-weight:750;color:#302d5a}
 .dash-apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:10px}
-.dash-app{display:flex;align-items:center;gap:11px;min-width:0;padding:12px;border:1px solid #eceaf4;border-radius:12px;background:#fff;text-decoration:none;transition:transform .18s,border-color .18s,box-shadow .18s}
-.dash-app:hover{transform:translateY(-2px);border-color:#d7d1f6;box-shadow:0 7px 17px rgba(31,28,72,.055)}
-.dash-app-icon{width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;border-radius:10px;background:#f0edff;color:#6045e8;font-size:1rem}
-.dash-app-name{font-size:.77rem;font-weight:750;color:#2b2857;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dash-app-state{font-size:.66rem;color:#9295a7;margin-top:2px}
+.al-app-tile-wrap{position:relative;min-width:0}
+.al-app-tile{display:flex;align-items:center;gap:11px;min-width:0;min-height:62px;height:100%;padding:12px;border:1px solid #eceaf4;border-radius:12px;background:#fff;text-decoration:none;transition:transform .18s,border-color .18s,box-shadow .18s}
+.al-app-tile:hover{transform:translateY(-2px);border-color:#d7d1f6;box-shadow:0 7px 17px rgba(31,28,72,.055)}
+.al-app-tile-icon{width:36px;height:36px;flex:0 0 36px;display:block;border-radius:10px;filter:drop-shadow(0 2px 3px rgba(25,35,60,.12))}
+.al-app-tile-copy{display:flex;flex-direction:column;min-width:0;flex:1}
+.al-app-tile-name{font-size:.77rem;font-weight:750;color:#2b2857;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-app-tile-meta{font-size:.66rem;color:#9295a7;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-app-tile-trailing{font-size:.75rem;color:#a2a5b4;margin-left:auto;flex:0 0 auto}
+.al-app-tile[hidden]{display:none}
 .dash-empty{padding:22px;text-align:center;color:#898ca0;font-size:.78rem;background:#faf9fe;border:1px dashed #e6e3f1;border-radius:12px}
 .dash-empty i{display:block;font-size:1.4rem;color:#a69be6;margin-bottom:7px}
 .dash-app-search{width:min(230px,45vw);min-height:34px;padding:7px 10px;border:1px solid #e4e2ee;border-radius:9px;font-size:.75rem;outline:none}
 .dash-app-search:focus{border-color:#9888ef;box-shadow:0 0 0 3px rgba(96,69,232,.1)}
-.dash-app[hidden]{display:none}
+.al-app-tile[hidden]{display:none}
 .parent-child-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,285px),1fr));gap:12px}.parent-child-card{padding:17px;border:1px solid #e9e7f1;border-radius:14px;background:linear-gradient(145deg,#fff,#fbfaff);transition:transform .2s,border-color .2s,box-shadow .2s}.parent-child-card:hover{transform:translateY(-3px);border-color:#d8d1f7;box-shadow:0 10px 22px rgba(31,28,72,.07)}.parent-child-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.parent-child-avatar{width:43px;height:43px;display:grid;place-items:center;border-radius:13px;background:#eeeaff;color:#6045e8;font-weight:800}.parent-child-status{font-size:.68rem;font-weight:700;color:#15966b}.parent-child-status i{margin-right:4px}.parent-child-card h3{margin:13px 0 2px;font-size:.98rem;font-weight:800;color:#211f4c}.parent-child-admission{margin:0;color:#9295a7;font-size:.7rem}.parent-child-meta{display:grid;gap:8px;margin:14px 0;padding:12px 0;border-top:1px solid #eeedf4;border-bottom:1px solid #eeedf4}.parent-child-meta span{display:flex;align-items:center;gap:8px;color:#626780;font-size:.75rem}.parent-child-meta i{color:#7564d7}.parent-child-actions{display:flex;flex-wrap:wrap;gap:7px}.parent-child-actions .dash-btn{padding:8px 10px;font-size:.7rem}.parent-child-actions .dash-btn.primary{color:#fff}
 @media(max-width:1100px){.dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-grid{grid-template-columns:1fr}}
 @media(max-width:650px){.dash-hero{align-items:flex-start;flex-direction:column;padding:21px}.dash-hero-actions{width:100%}.dash-kpis{gap:9px}.dash-kpi{padding:13px}.dash-kpi-value{font-size:1.3rem}.dash-attendance{gap:14px}.dash-ring{width:118px;height:118px;flex-basis:118px}.dash-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-panel-head{padding:14px}.dash-panel-body{padding:4px 14px 14px}}
@@ -199,11 +204,7 @@
     <div class="dash-panel-body">
       <div class="dash-apps" id="dash-apps">
         {% for item in active_modules %}
-        <a class="dash-app" href="{{ item.url }}" data-dash-app>
-          <span class="dash-app-icon"><i class="bi bi-{{ item.module.icon }}"></i></span>
-          <span class="min-w-0"><span class="dash-app-name d-block">{{ item.module.name }}</span><span class="dash-app-state d-block">Available</span></span>
-          <i class="bi bi-arrow-up-right ms-auto text-secondary small"></i>
-        </a>
+        {% include "core/_app_tile.html" with module=item.module href=item.url subtitle="Available" %}
         {% empty %}
         <div class="dash-empty"><i class="bi bi-grid"></i>No applications are active yet. Visit the Apps catalogue to get started.</div>
         {% endfor %}
