@@ -38,11 +38,25 @@ def add_asset_item(request):
     if request.method == 'POST':
         form = AssetItemForm(request.POST)
         if form.is_valid():
-            asset = form.save(commit=False)
-            asset.school = school
-            asset.save()
-            messages.success(request, 'Asset item added!')
-            return redirect('inventory:dashboard')
+            from configcenter.services import get_effective_setting
+            require_location = bool(get_effective_setting(
+                key="inventory.require_asset_location", school=school
+            )[0])
+            require_condition = bool(get_effective_setting(
+                key="inventory.require_asset_condition", school=school
+            )[0])
+            if require_location and not form.cleaned_data.get("location", "").strip():
+                form.add_error("location", "A location is required by the Inventory settings.")
+            if require_condition and not form.cleaned_data.get("condition", "").strip():
+                form.add_error("condition", "An asset condition is required by the Inventory settings.")
+            if form.errors:
+                pass
+            else:
+                asset = form.save(commit=False)
+                asset.school = school
+                asset.save()
+                messages.success(request, 'Asset item added!')
+                return redirect('inventory:dashboard')
     else:
         form = AssetItemForm()
         form.fields['category'].queryset = AssetCategory.objects.filter(school=school)
