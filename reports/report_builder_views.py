@@ -21,7 +21,7 @@ from attendance.models import AttendanceRecord
 from core.utils import get_default_school
 from fees.models import FeeInvoice, FeePayment
 from hostel.models import BoardingAllocation, HostelRollCallEntry, HostelLeavePass, HostelVisitorLog, HostelInspection
-from library.models import LibraryCopy, LibraryLoan
+from library.models import LibraryCopy, LibraryLoan, LibraryReservation
 from canteen.models import MealSale
 from inventory.models import AssetItem
 from transport.models import StudentTransportAllocation, TransportRun, VehicleMaintenance
@@ -191,6 +191,19 @@ REPORTS = {
             'status': ('Availability', lambda x: x.get_status_display()),
             'unit_cost': ('Unit Cost', lambda x: x.unit_cost),
             'acquired_on': ('Acquired On', lambda x: x.acquired_on),
+        },
+    },
+    'library_reservations': {
+        'label': 'Library Reservations Register',
+        'fields': {
+            'requested_at': ('Requested', lambda x: x.requested_at),
+            'book': ('Book', lambda x: x.book.title),
+            'admission_number': ('Admission No.', lambda x: x.student.admission_number),
+            'student': ('Student', lambda x: x.student.user.get_full_name()),
+            'campus': ('Campus', lambda x: x.campus.name),
+            'copy': ('Accession No.', lambda x: x.copy.accession_number if x.copy else ''),
+            'status': ('Status', lambda x: x.get_status_display()),
+            'expires_at': ('Collection Deadline', lambda x: x.expires_at),
         },
     },
     'library_loans': {
@@ -396,6 +409,17 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if campus_ids is not None:
             qs = qs.filter(campus_id__in=campus_ids)
         return qs.order_by('-inspection_date', 'campus__name', 'building__name')
+    if report_type == 'library_reservations':
+        qs = LibraryReservation.objects.filter(school=school).select_related(
+            'book', 'student__user', 'campus', 'copy'
+        )
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        if date_from:
+            qs = qs.filter(requested_at__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(requested_at__date__lte=date_to)
+        return qs.order_by('-requested_at')
     if report_type == 'library_copies':
         qs = LibraryCopy.objects.filter(school=school).select_related('book', 'campus')
         if campus_ids is not None:
