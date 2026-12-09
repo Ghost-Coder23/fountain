@@ -213,7 +213,7 @@ def workspace_dashboard(request):
         stats["attendance_other"] = total - present
         stats["attendance_pct"] = round((present / total) * 100) if total else None
 
-    if "fees" in active_keys or "accounting" in active_keys:
+    if "fees" in active_keys:
         invoices = FeeInvoice.objects.filter(school=school, is_void=False)
         year = stats["academic_year"]
         if year:
