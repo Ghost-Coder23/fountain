@@ -20,7 +20,7 @@ from academics.models import Student
 from attendance.models import AttendanceRecord
 from core.utils import get_default_school
 from fees.models import FeeInvoice, FeePayment
-from hostel.models import BoardingAllocation, HostelRollCallEntry, HostelLeavePass, HostelVisitorLog
+from hostel.models import BoardingAllocation, HostelRollCallEntry, HostelLeavePass, HostelVisitorLog, HostelInspection
 from library.models import LibraryCopy, LibraryLoan
 from inventory.models import AssetItem
 from transport.models import StudentTransportAllocation, TransportRun
@@ -128,6 +128,22 @@ REPORTS = {
             'condition': ('Condition', lambda x: x.condition),
             'location': ('Recorded Location', lambda x: x.location),
             'date_added': ('Date Added', lambda x: x.date_added),
+        },
+    },
+    'hostel_inspections': {
+        'label': 'Hostel Inspection Register',
+        'fields': {
+            'date': ('Inspection Date', lambda x: x.inspection_date),
+            'campus': ('Campus', lambda x: x.campus.name),
+            'building': ('Building', lambda x: x.building.name),
+            'room': ('Room', lambda x: x.room.name if x.room else 'All rooms'),
+            'overall_status': ('Overall', lambda x: x.get_overall_status_display()),
+            'cleanliness': ('Cleanliness', lambda x: x.get_cleanliness_display()),
+            'safety': ('Safety', lambda x: x.get_safety_display()),
+            'maintenance': ('Maintenance', lambda x: x.get_maintenance_display()),
+            'follow_up_required': ('Follow-up', lambda x: 'Yes' if x.follow_up_required else 'No'),
+            'follow_up_due': ('Follow-up Due', lambda x: x.follow_up_due),
+            'notes': ('Notes', lambda x: x.notes),
         },
     },
     'library_copies': {
@@ -336,6 +352,15 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if campus_ids is not None:
             qs = qs.filter(campus_id__in=campus_ids)
         return qs.order_by('-start_date', 'student__admission_number')
+    if report_type == 'hostel_inspections':
+        qs = HostelInspection.objects.filter(school=school).select_related('campus', 'building', 'room')
+        if date_from:
+            qs = qs.filter(inspection_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(inspection_date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        return qs.order_by('-inspection_date', 'campus__name', 'building__name')
     if report_type == 'library_copies':
         qs = LibraryCopy.objects.filter(school=school).select_related('book', 'campus')
         if campus_ids is not None:
