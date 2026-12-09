@@ -1,0 +1,52 @@
+{% extends "base_academialink.html" %}
+{% block title %}Accounting periods · Full Accounting{% endblock %}
+{% block page_title %}Accounting periods{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+  <div><div class="small text-uppercase text-primary fw-bold mb-2">Full Accounting · Financial controls</div><h1 class="h3 fw-bold mb-1">Accounting periods</h1><p class="text-secondary mb-0">Control posting dates, close financial periods and retain an auditable year-end trail.</p></div>
+  <a href="{% url 'finance:accounting_dashboard' %}" class="btn btn-outline-secondary">Back to accounting</a>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-12 col-lg-7"><div class="card h-100">
+    <div class="card-header py-3 fw-semibold">Create an accounting period</div>
+    <div class="card-body">
+      <form method="post" class="row g-3">{% csrf_token %}
+        <div class="col-12 col-md-6"><label class="form-label" for="period-name">Period name</label><input id="period-name" name="name" class="form-control" placeholder="e.g. FY 2027 or January 2027" maxlength="100" required></div>
+        <div class="col-12 col-md-6"><label class="form-label" for="period-type">Period type</label><select id="period-type" name="period_type" class="form-select"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Financial year (year-end close)</option><option value="custom">Custom period</option></select></div>
+        <div class="col-12 col-md-6"><label class="form-label" for="period-start">Start date</label><input id="period-start" type="date" name="start_date" class="form-control" required></div>
+        <div class="col-12 col-md-6"><label class="form-label" for="period-end">End date</label><input id="period-end" type="date" name="end_date" class="form-control" required></div>
+        <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2"><p class="small text-secondary mb-0">Periods for one school cannot overlap. Annual periods include a retained-earnings closing.</p><button class="btn btn-primary">Create period</button></div>
+      </form>
+    </div>
+  </div></div>
+  <div class="col-12 col-lg-5"><div class="card h-100"><div class="card-body">
+    <div class="d-flex align-items-center gap-2 mb-3"><i class="bi bi-shield-lock text-primary fs-4"></i><h2 class="h6 fw-bold mb-0">Period control policy</h2></div>
+    <ul class="small text-secondary ps-3 mb-0"><li class="mb-2">Posting is blocked for dates inside a closed period.</li><li class="mb-2">Finance administrators can close an open period.</li><li class="mb-2">Only a school administrator or headmaster can approve reopening.</li><li class="mb-2">Reopening reverses linked year-end journals; it never deletes them.</li><li>Year-end transfers are generated separately for each currency.</li></ul>
+  </div></div></div>
+</div>
+<div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h5 fw-bold mb-0">Period register</h2><span class="small text-secondary">{{ periods|length }} periods</span></div>
+<div class="card"><div class="table-responsive"><table class="table align-middle mb-0">
+  <thead><tr><th>Period</th><th>Type</th><th>Date range</th><th>Status</th><th>Closing / audit</th><th class="text-end">Actions</th></tr></thead>
+  <tbody>
+  {% for period in periods %}
+    <tr>
+      <td><div class="fw-semibold">{{ period.name }}</div>{% if period.is_year_end %}<div class="small text-primary">Retained earnings close</div>{% endif %}</td>
+      <td>{{ period.get_period_type_display }}</td><td class="text-nowrap">{{ period.start_date|date:"d M Y" }} – {{ period.end_date|date:"d M Y" }}</td>
+      <td>{% if period.status == "closed" %}<span class="badge text-bg-secondary">Closed</span>{% else %}<span class="badge text-bg-success">Open</span>{% endif %}</td>
+      <td>
+        {% for closing in period.closings.all %}<div class="small">{{ closing.currency }} · <a href="{% url 'finance:journals' %}">Entry #{{ closing.entry_id }}</a></div>{% empty %}{% if period.closing_entry_id %}<div class="small">Entry #{{ period.closing_entry_id }}</div>{% else %}<span class="small text-secondary">No year-end journal yet</span>{% endif %}{% endfor %}
+        {% if period.closed_at %}<div class="small text-secondary">Closed {{ period.closed_at|date:"d M Y H:i" }}{% if period.closed_by %} by {{ period.closed_by.user.get_full_name|default:period.closed_by.user.username }}{% endif %}</div>{% endif %}
+        {% if period.reopened_at %}<div class="small text-warning">Reopened {{ period.reopened_at|date:"d M Y H:i" }}{% if period.reopened_by %} by {{ period.reopened_by.user.get_full_name|default:period.reopened_by.user.username }}{% endif %}</div>{% endif %}
+      </td>
+      <td class="text-end">
+        {% if period.status == "open" %}
+          <form method="post" action="{% url 'finance:accounting_period_close' period.id %}" onsubmit="return confirm('Close this accounting period? Posting to its dates will be blocked.');">{% csrf_token %}<button class="btn btn-sm btn-outline-primary">Close period</button></form>
+        {% elif can_reopen %}
+          <form method="post" action="{% url 'finance:accounting_period_reopen' period.id %}" class="d-flex flex-column align-items-end gap-1">{% csrf_token %}<input name="reason" class="form-control form-control-sm" style="max-width:220px" placeholder="Reason required to reopen" minlength="5" required><button class="btn btn-sm btn-outline-danger">Approve reopen</button></form>
+        {% else %}<span class="small text-secondary">Approval required</span>{% endif %}
+      </td>
+    </tr>
+  {% empty %}<tr><td colspan="6" class="text-center py-5"><div class="fw-semibold">No accounting periods configured</div><div class="small text-secondary">Create the school's first month, quarter or financial year above.</div></td></tr>{% endfor %}
+  </tbody>
+</table></div></div>
+{% endblock %}
