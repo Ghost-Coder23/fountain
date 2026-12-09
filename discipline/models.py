@@ -2,7 +2,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
-from schools.models import Campus,School
+from schools.models import Campus,School,SchoolUser
 from academics.models import Student
 
 class DisciplineCase(models.Model):
@@ -30,6 +30,7 @@ class DisciplineCase(models.Model):
         if self.campus_id and self.campus.school_id!=self.school_id: raise ValidationError({"campus":"Campus must belong to this school."})
         if self.student_id and self.student.school_id!=self.school_id: raise ValidationError({"student":"Student must belong to this school."})
         if self.student_id and self.student.current_class_id and self.student.current_class.campus_id!=self.campus_id: raise ValidationError({"student":"Student must belong to the selected campus."})
+        if self.reported_by_id and not SchoolUser.objects.filter(user_id=self.reported_by_id,school_id=self.school_id,is_active=True).exists(): raise ValidationError({"reported_by":"Reporter must be an active member of this school."})
         if self.guardian_notified and not self.guardian_notified_at: raise ValidationError({"guardian_notified_at":"Record when the guardian was notified."})
         if self.status=="resolved" and not self.resolved_at: raise ValidationError({"resolved_at":"Resolved cases need a resolution timestamp."})
     def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
@@ -43,3 +44,6 @@ class DisciplineIntervention(models.Model):
     completed_at=models.DateTimeField(null=True,blank=True)
     created_at=models.DateTimeField(auto_now_add=True)
     class Meta: ordering=("due_date","created_at")
+    def clean(self):
+        if self.assigned_to_id and not SchoolUser.objects.filter(user_id=self.assigned_to_id,school_id=self.case.school_id,is_active=True).exists(): raise ValidationError({"assigned_to":"Assignee must be an active member of this school."})
+    def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
