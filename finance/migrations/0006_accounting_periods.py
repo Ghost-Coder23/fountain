@@ -7,7 +7,7 @@ import django.db.models.deletion
 class Migration(migrations.Migration):
     dependencies = [
         ("finance", "0005_backfill_legacy_expenses"),
-        ("schools", "0001_initial"),
+        ("schools", "0009_schooluser_central_bursar"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
