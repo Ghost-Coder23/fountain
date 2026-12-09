@@ -464,10 +464,16 @@ def edit_payment(request, payment_pk):
 def student_fee_statement(request, student_id):
     school = get_default_school()
     student = get_object_or_404(Student, id=student_id, school=school)
-    school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
-    if school_user and school_user.role == 'parent' and student.parent_email != request.user.email:
-        messages.error(request, "You can only view statements for your own children.")
-        return redirect('dashboard')
+    school_user = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if school_user and school_user.role == 'parent':
+        from academics.models import ParentStudentLink
+        if not ParentStudentLink.objects.filter(
+            school=school, parent=school_user, student=student,
+        ).exists():
+            from django.http import Http404
+            raise Http404("No fee statement is available for this student.")
     invoices = FeeInvoice.objects.filter(student=student).prefetch_related('payments')
     total_owed = invoices.aggregate(t=Sum('amount'))['t'] or 0
     # Calculate paid amount by summing confirmed payments directly
