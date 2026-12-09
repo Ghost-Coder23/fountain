@@ -62,6 +62,7 @@ class LibraryLoan(models.Model):
     issued_at = models.DateTimeField(default=timezone.now)
     due_at = models.DateField()
     returned_at = models.DateTimeField(null=True, blank=True)
+    renewal_count = models.PositiveSmallIntegerField(default=0)
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="issued")
     issued_by = models.ForeignKey(settings.AUTH_USER_MODEL,null=True,blank=True,on_delete=models.SET_NULL,related_name="issued_library_loans")
     received_by = models.ForeignKey(settings.AUTH_USER_MODEL,null=True,blank=True,on_delete=models.SET_NULL,related_name="received_library_loans")
@@ -80,3 +81,25 @@ class LibraryLoan(models.Model):
         return super().save(*args,**kwargs)
     @property
     def is_overdue(self): return self.status == "issued" and self.due_at < timezone.localdate()
+    @property
+    def overdue_days(self):
+        return max((timezone.localdate() - self.due_at).days, 0) if self.is_overdue else 0
+    @property
+    def estimated_fine(self):
+        policy = LibraryPolicy.objects.filter(school=self.school).first()
+        if not policy or not policy.fines_enabled: return 0
+        return self.overdue_days * policy.fine_per_day
+
+class LibraryPolicy(models.Model):
+    school = models.OneToOneField(School,on_delete=models.CASCADE,related_name="library_policy")
+    loan_period_days = models.PositiveSmallIntegerField(default=14)
+    max_renewals = models.PositiveSmallIntegerField(default=1)
+    renewal_extension_days = models.PositiveSmallIntegerField(default=7)
+    fines_enabled = models.BooleanField(default=False)
+    fine_per_day = models.DecimalField(max_digits=8,decimal_places=2,default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+    def clean(self):
+        if self.loan_period_days<1: raise ValidationError({"loan_period_days":"Loan period must be at least one day."})
+        if self.renewal_extension_days<1: raise ValidationError({"renewal_extension_days":"Renewal extension must be at least one day."})
+        if self.fine_per_day<0: raise ValidationError({"fine_per_day":"Fine cannot be negative."})
+    def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
