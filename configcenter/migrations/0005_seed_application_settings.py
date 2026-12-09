@@ -69,4 +69,4 @@ def remove_module_settings(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [("configcenter", "0004_application_scoped_settings")]
-    operations = [migrations.RunPython(seed_module_settings, remove_module_settings)]
+    operations = [migrations.RunPython(seed_module_settings, migrations.RunPython.noop)]
