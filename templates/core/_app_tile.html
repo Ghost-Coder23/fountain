@@ -1,0 +1,11 @@
+{% load static %}
+<a class="al-app-tile" href="{{ href }}" aria-label="Open {{ module.name }}">
+  <svg class="al-app-tile-icon" viewBox="0 0 64 64" role="img" aria-label="{{ module.name }} icon">
+    <use href="{% static 'icons/academialink-app-icons.svg' %}#{{ module.category }}"></use>
+  </svg>
+  <span class="al-app-tile-copy">
+    <span class="al-app-tile-name">{{ module.name }}</span>
+    <span class="al-app-tile-meta">{{ subtitle|default:module.get_category_display }}</span>
+  </span>
+  {% if show_drag %}<span class="al-app-tile-trailing" aria-hidden="true"><i class="bi bi-grip-vertical"></i></span>{% else %}<span class="al-app-tile-trailing" aria-hidden="true"><i class="bi bi-arrow-up-right"></i></span>{% endif %}
+</a>
