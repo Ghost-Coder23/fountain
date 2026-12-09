@@ -23,7 +23,7 @@ from fees.models import FeeInvoice, FeePayment
 from hostel.models import BoardingAllocation, HostelRollCallEntry, HostelLeavePass, HostelVisitorLog, HostelInspection
 from library.models import LibraryCopy, LibraryLoan
 from inventory.models import AssetItem
-from transport.models import StudentTransportAllocation, TransportRun
+from transport.models import StudentTransportAllocation, TransportRun, VehicleMaintenance
 from results.models import StudentResult
 from schools.models import CampusUserAssignment, SchoolUser
 from .models import ReportDefinition
@@ -128,6 +128,21 @@ REPORTS = {
             'condition': ('Condition', lambda x: x.condition),
             'location': ('Recorded Location', lambda x: x.location),
             'date_added': ('Date Added', lambda x: x.date_added),
+        },
+    },
+    'transport_maintenance': {
+        'label': 'Vehicle Maintenance Register',
+        'fields': {
+            'vehicle': ('Vehicle', lambda x: x.vehicle.registration_number),
+            'campus': ('Campus', lambda x: x.campus.name),
+            'service_type': ('Service Type', lambda x: x.service_type),
+            'vendor': ('Vendor', lambda x: x.vendor),
+            'scheduled_date': ('Scheduled Date', lambda x: x.scheduled_date),
+            'completed_date': ('Completed Date', lambda x: x.completed_date),
+            'odometer': ('Odometer', lambda x: x.odometer),
+            'cost': ('Service Cost', lambda x: x.cost),
+            'status': ('Status', lambda x: x.get_status_display()),
+            'notes': ('Notes', lambda x: x.notes),
         },
     },
     'hostel_inspections': {
@@ -381,6 +396,15 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if date_to:
             qs = qs.filter(issued_at__date__lte=date_to)
         return qs.order_by('-issued_at', 'student__admission_number')
+    if report_type == 'transport_maintenance':
+        qs = VehicleMaintenance.objects.filter(school=school).select_related('campus', 'vehicle')
+        if date_from:
+            qs = qs.filter(scheduled_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(scheduled_date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        return qs.order_by('-scheduled_date', 'vehicle__registration_number')
     if report_type == 'transport_runs':
         qs = TransportRun.objects.filter(school=school).select_related('route__vehicle', 'route__driver', 'campus')
         if date_from:
