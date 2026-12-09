@@ -20,7 +20,23 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from academics.models import Student, ClassSection
 from results.models import Term, StudentResult, TermSummary
 from .models import ReportCardTemplate, GeneratedReport
-from schools.models import SchoolUser, School
+from schools.models import SchoolUser, School, CampusUserAssignment
+
+
+def _require_report_access(request, school, campus=None):
+    if school is None:
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied('No school is selected.')
+    membership = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
+    if not request.user.is_superuser and membership is None:
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied('You do not have access to this school\'s reports.')
+    if campus is not None and not request.user.is_superuser and membership.role not in {'admin', 'headmaster'}:
+        allowed = CampusUserAssignment.objects.filter(school_user=membership, campus=campus, is_active=True).exists()
+        if not allowed:
+            from django.core.exceptions import PermissionDenied
+            raise PermissionDenied('You do not have access to this campus\'s reports.')
+    return membership
 
 
 def get_grade_color(grade):
@@ -39,6 +55,8 @@ def generate_report_card(request, student_id, term_id):
     school = get_default_school()
     student = get_object_or_404(Student, id=student_id, school=school)
     term = get_object_or_404(Term, id=term_id, academic_year__school=school)
+    campus = student.current_class.campus if student.current_class_id else None
+    school_user = _require_report_access(request, school, campus)
 
     results = StudentResult.objects.filter(
         student=student,
@@ -278,7 +296,6 @@ def generate_report_card(request, student_id, term_id):
         f.write(buffer.getvalue())
 
     # Track in DB
-    school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
     GeneratedReport.objects.update_or_create(
         term_summary=summary,
         report_type='term',
@@ -297,6 +314,17 @@ def generate_report_card(request, student_id, term_id):
 @login_required
 def download_report(request, pk):
     report = get_object_or_404(GeneratedReport, pk=pk)
+    report_school = (
+        report.term_summary.student.school if report.term_summary_id
+        else report.yearly_result.student.school if report.yearly_result_id
+        else None
+    )
+    report_campus = None
+    if report.term_summary_id and report.term_summary.student.current_class_id:
+        report_campus = report.term_summary.student.current_class.campus
+    elif report.yearly_result_id and report.yearly_result.student.current_class_id:
+        report_campus = report.yearly_result.student.current_class.campus
+    _require_report_access(request, report_school, report_campus)
     report.download_count += 1
     report.save()
     return FileResponse(open(report.pdf_file.path, 'rb'), content_type='application/pdf')
@@ -309,6 +337,7 @@ def generate_class_reports(request, class_id, term_id):
     school = get_default_school()
     class_section = get_object_or_404(ClassSection, id=class_id, school=school)
     term = get_object_or_404(Term, id=term_id, academic_year__school=school)
+    _require_report_access(request, school, class_section.campus)
     students = Student.objects.filter(current_class=class_section, school=school, is_active=True)
 
     zip_buffer = io.BytesIO()

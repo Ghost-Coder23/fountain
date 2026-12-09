@@ -11,10 +11,25 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from core.utils import get_default_school
+from schools.models import SchoolUser, CampusUserAssignment
 from academics.models import Student
 from results.models import StudentResult, Term
 from .forms import ReportCardTemplateForm
 from .models import ReportCardTemplate
+
+
+def _require_report_access(request, school, campus=None):
+    if school is None:
+        raise PermissionDenied("No school is selected.")
+    membership = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
+    if not request.user.is_superuser and membership is None:
+        raise PermissionDenied("You do not have access to this school's reports.")
+    if campus is not None and not request.user.is_superuser and membership.role not in {"admin", "headmaster"}:
+        if not CampusUserAssignment.objects.filter(
+            school_user=membership, campus=campus, is_active=True
+        ).exists():
+            raise PermissionDenied("You do not have access to this campus's reports.")
+    return membership
 
 
 @login_required
@@ -22,6 +37,7 @@ def export_student_results_excel(request, student_id, term_id):
     school = get_default_school()
     student = get_object_or_404(Student, pk=student_id, school=school)
     term = get_object_or_404(Term, pk=term_id, academic_year__school=school)
+    _require_report_access(request, school, student.current_class.campus if student.current_class_id else None)
     results = StudentResult.objects.filter(
         student=student, term=term, status__in=['approved', 'locked']
     ).select_related('subject').order_by('subject__name')
@@ -65,6 +81,8 @@ def export_student_results_excel(request, student_id, term_id):
 
 
 def _require_report_admin(request, school):
+    if school is None:
+        raise PermissionDenied('No school is selected.')
     if not request.user.is_superuser and not request.user.school_memberships.filter(
         school=school, is_active=True, role__in=['admin', 'headmaster']
     ).exists():
@@ -118,6 +136,7 @@ def export_class_results_excel(request, class_id, term_id):
     from academics.models import ClassSection
     school = get_default_school()
     class_section = get_object_or_404(ClassSection, pk=class_id, school=school)
+    _require_report_access(request, school, class_section.campus)
     term = get_object_or_404(
         Term, pk=term_id, academic_year__school=school,
         academic_year__campus=class_section.campus,
