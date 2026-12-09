@@ -11,6 +11,7 @@ urlpatterns = [
     path("accounting/periods/", views.accounting_periods, name="accounting_periods"),
     path("accounting/opening-balances/", views.opening_balances, name="opening_balances"),
     path("accounting/tax-settings/", views.tax_settings, name="tax_settings"),
+    path("accounting/tax-report/", views.tax_report, name="tax_report"),
     path("accounting/periods/<int:period_id>/close/", views.accounting_period_close, name="accounting_period_close"),
     path("accounting/periods/<int:period_id>/reopen/", views.accounting_period_reopen, name="accounting_period_reopen"),
     path("accounting/accounts/", views.account_list, name="accounts"),
