@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "transport.apps.TransportConfig",
     "hostel.apps.HostelConfig",
     "library.apps.LibraryConfig",
+    "lms.apps.LMSConfig",
 ]
 
 MIDDLEWARE = [
