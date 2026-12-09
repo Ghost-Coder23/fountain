@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "library.apps.LibraryConfig",
     "lms.apps.LMSConfig",
     "canteen.apps.CanteenConfig",
+    "discipline.apps.DisciplineConfig",
 ]
 
 MIDDLEWARE = [
