@@ -305,6 +305,8 @@ class SupplierBill(models.Model):
         if self.tax_rate.treatment == "withholding":
             raise ValidationError("Withholding tax is not supported on supplier bills. Select a standard, zero-rated or exempt purchase treatment.")
         rate = self.tax_rate.rate or Decimal("0")
+        if rate > 0 and (not self.tax_rate.input_tax_account_id or self.tax_rate.input_tax_account.school_id != self.school_id or self.tax_rate.input_tax_account.account_type != "asset"):
+            raise ValidationError("The selected purchase tax treatment needs an asset control account from this school.")
         denominator = Decimal("100") + rate
         self.tax_amount = ((self.amount * rate / denominator).quantize(Decimal("0.01")) if rate and denominator else Decimal("0.00"))
 
