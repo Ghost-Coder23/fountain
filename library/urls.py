@@ -1,0 +1,13 @@
+from django.urls import path
+from . import views
+app_name="library"
+urlpatterns=[
+ path("",views.dashboard,name="dashboard"),
+ path("books/",views.books,name="books"),
+ path("books/add/",views.book_add,name="book_add"),
+ path("books/<int:pk>/edit/",views.book_edit,name="book_edit"),
+ path("books/<int:book_pk>/copies/add/",views.copy_add,name="copy_add"),
+ path("loans/",views.loans,name="loans"),
+ path("loans/issue/",views.loan_add,name="loan_add"),
+ path("loans/<int:pk>/return/",views.loan_return,name="loan_return"),
+]
