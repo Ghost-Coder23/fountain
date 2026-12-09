@@ -168,6 +168,13 @@ class StudentTransportAllocation(models.Model):
                 raise ValidationError("This student already has an active transport allocation.")
         if self.route_id and self.is_active and not self.route.is_active:
             raise ValidationError("Students can only be allocated to an active route.")
+        if self.route_id and self.is_active:
+            if not self.route.vehicle_id or not self.route.driver_id:
+                raise ValidationError("Assign both a vehicle and a driver to the route before allocating students.")
+            if self.route.vehicle.status != "available":
+                raise ValidationError("The route's vehicle is not available for service.")
+            if not self.route.driver.is_active:
+                raise ValidationError("The route's driver is inactive.")
         if self.route_id and self.route.vehicle_id and self.is_active:
             active_count = StudentTransportAllocation.objects.filter(route=self.route, is_active=True).exclude(pk=self.pk).count()
             if active_count >= self.route.vehicle.capacity:
