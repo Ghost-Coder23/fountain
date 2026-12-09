@@ -85,6 +85,7 @@ class ReportDefinition(models.Model):
         ('library_copies', 'Library Copy Register'),
         ('library_loans', 'Library Circulation Register'),
         ('transport_runs', 'Daily Transport Run Register'),
+        ('transport_maintenance', 'Vehicle Maintenance Register'),
         ('hostel_roll_calls', 'Hostel Roll Call Register'),
         ('hostel_leave_passes', 'Hostel Leave Pass Register'),
         ('hostel_visitors', 'Hostel Visitor Register'),
