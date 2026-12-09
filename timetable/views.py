@@ -515,20 +515,34 @@ def timetable_entries(request, pk):
 def entry_create(request):
     school = get_current_school()
     data = json.loads(request.body)
-    # Conflict checks
-    if TimetableEntry.objects.filter(
+    from configcenter.services import get_effective_setting
+    prevent_teacher_double_booking = bool(get_effective_setting(
+        key="timetable.prevent_teacher_double_booking", school=school
+    )[0])
+    prevent_room_double_booking = bool(get_effective_setting(
+        key="timetable.prevent_room_double_booking", school=school
+    )[0])
+    require_subject_match = bool(get_effective_setting(
+        key="timetable.require_teacher_subject_match", school=school
+    )[0])
+    if prevent_teacher_double_booking and TimetableEntry.objects.filter(
         teacher_id=data['teacher_id'],
         day_of_week=data['day_of_week'],
         period_id=data['period_id']
     ).exists():
         return JsonResponse({'error': 'Teacher is already assigned at this period'}, status=400)
 
-    if TimetableEntry.objects.filter(
+    if prevent_room_double_booking and TimetableEntry.objects.filter(
         classroom_id=data['classroom_id'],
         day_of_week=data['day_of_week'],
         period_id=data['period_id']
     ).exists():
         return JsonResponse({'error': 'Classroom is already booked at this period'}, status=400)
+
+    if require_subject_match and not Teacher.objects.filter(
+        school=school, pk=data['teacher_id'], subjects__pk=data['subject_id']
+    ).exists():
+        return JsonResponse({'error': 'This teacher is not assigned to the selected subject.'}, status=400)
 
     entry = TimetableEntry.objects.create(
         school=school,
@@ -563,11 +577,37 @@ def entry_update(request, pk):
     target_period = data.get('period_id', entry.period_id)
     target_classroom = data.get('classroom_id', entry.classroom_id)
 
-    conflict = TimetableEntry.objects.filter(
-        teacher_id=target_teacher, day_of_week=target_day, period_id=target_period
-    ).exclude(pk=pk).first()
-    if conflict:
-        return JsonResponse({'error': 'Teacher is already assigned at this period'}, status=400)
+    from configcenter.services import get_effective_setting
+    school = entry.school
+    prevent_teacher_double_booking = bool(get_effective_setting(
+        key="timetable.prevent_teacher_double_booking", school=school
+    )[0])
+    prevent_room_double_booking = bool(get_effective_setting(
+        key="timetable.prevent_room_double_booking", school=school
+    )[0])
+    require_subject_match = bool(get_effective_setting(
+        key="timetable.require_teacher_subject_match", school=school
+    )[0])
+
+    if prevent_teacher_double_booking:
+        conflict = TimetableEntry.objects.filter(
+            teacher_id=target_teacher, day_of_week=target_day, period_id=target_period
+        ).exclude(pk=pk).first()
+        if conflict:
+            return JsonResponse({'error': 'Teacher is already assigned at this period'}, status=400)
+
+    if prevent_room_double_booking:
+        conflict = TimetableEntry.objects.filter(
+            classroom_id=target_classroom, day_of_week=target_day, period_id=target_period
+        ).exclude(pk=pk).first()
+        if conflict:
+            return JsonResponse({'error': 'Classroom is already booked at this period'}, status=400)
+
+    target_subject = data.get('subject_id', entry.subject_id)
+    if require_subject_match and not Teacher.objects.filter(
+        school=school, pk=target_teacher, subjects__pk=target_subject
+    ).exists():
+        return JsonResponse({'error': 'This teacher is not assigned to the selected subject.'}, status=400)
 
     for field, val in data.items():
         setattr(entry, field, val)
