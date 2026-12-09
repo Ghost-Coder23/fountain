@@ -57,6 +57,12 @@ def announcements(request):
 @login_required
 def create_announcement(request):
     school = get_default_school()
+    from configcenter.services import get_effective_setting
+    if not bool(get_effective_setting(
+        key="notifications.allow_announcements", school=school
+    )[0]):
+        messages.error(request, "School announcements are disabled in Notifications settings.")
+        return redirect('notifications:announcements')
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
     if school_user and school_user.role not in ('headmaster', 'admin'):
         from django.contrib import messages
