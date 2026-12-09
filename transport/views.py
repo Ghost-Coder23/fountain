@@ -1,13 +1,12 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_POST
 from core.utils import get_default_school
 from core.services import user_can_access_module
 from schools.models import Campus
-from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation
+from .models import TransportDriver, TransportVehicle, TransportRoute, StudentTransportAllocation
 from .forms import DriverForm, VehicleForm, RouteForm, RouteStopForm, AllocationForm
 
 
@@ -25,11 +24,8 @@ def dashboard(request):
     school = _school(request)
     context = {
         "school": school,
-        "vehicle_count": TransportVehicle.objects.filter(school=school).count(),
-        "driver_count": TransportDriver.objects.filter(school=school, is_active=True).count(),
-        "route_count": TransportRoute.objects.filter(school=school, is_active=True).count(),
-        "allocation_count": StudentTransportAllocation.objects.filter(school=school, is_active=True).count(),
-        "routes": TransportRoute.objects.filter(school=school, is_active=True).select_related("campus", "vehicle", "driver").annotate(student_count=Count("allocations", filter=__import__("django.db.models", fromlist=["Q"]).Q(allocations__is_active=True))),
+        "metrics": [("Vehicles", TransportVehicle.objects.filter(school=school).count()), ("Active drivers", TransportDriver.objects.filter(school=school, is_active=True).count()), ("Active routes", TransportRoute.objects.filter(school=school, is_active=True).count()), ("Students allocated", StudentTransportAllocation.objects.filter(school=school, is_active=True).count())],
+        "routes": TransportRoute.objects.filter(school=school, is_active=True).select_related("campus", "vehicle", "driver").annotate(student_count=Count("allocations", filter=Q(allocations__is_active=True))),
     }
     return render(request, "transport/dashboard.html", context)
 
@@ -37,7 +33,8 @@ def dashboard(request):
 @login_required
 def drivers(request):
     school = _school(request)
-    return render(request, "transport/list.html", {"title": "Drivers", "items": TransportDriver.objects.filter(school=school).select_related("campus"), "add_url": "transport:driver_add", "columns": ["name", "phone", "campus", "licence_number", "is_active"]})
+    items = [{"cells": [x.name, x.phone, x.campus.name, x.licence_number or "—", "Active" if x.is_active else "Inactive"]} for x in TransportDriver.objects.filter(school=school).select_related("campus")]
+    return render(request, "transport/list.html", {"title": "Drivers", "items": items, "add_url": "transport:driver_add", "columns": ["Driver", "Phone", "Campus", "Licence", "Status"]})
 
 
 @login_required
@@ -54,7 +51,8 @@ def driver_add(request):
 @login_required
 def vehicles(request):
     school = _school(request)
-    return render(request, "transport/list.html", {"title": "Vehicles", "items": TransportVehicle.objects.filter(school=school).select_related("campus"), "add_url": "transport:vehicle_add", "columns": ["registration_number", "make_model", "capacity", "status", "campus"]})
+    items = [{"cells": [x.registration_number, x.make_model or "—", x.capacity, x.get_status_display(), x.campus.name]} for x in TransportVehicle.objects.filter(school=school).select_related("campus")]
+    return render(request, "transport/list.html", {"title": "Vehicles", "items": items, "add_url": "transport:vehicle_add", "columns": ["Registration", "Make / model", "Seats", "Status", "Campus"]})
 
 
 @login_required
@@ -71,7 +69,7 @@ def vehicle_add(request):
 @login_required
 def routes(request):
     school = _school(request)
-    items = TransportRoute.objects.filter(school=school).select_related("campus", "vehicle", "driver").annotate(student_count=Count("allocations", filter=__import__("django.db.models", fromlist=["Q"]).Q(allocations__is_active=True)))
+    items = TransportRoute.objects.filter(school=school).select_related("campus", "vehicle", "driver").annotate(student_count=Count("allocations", filter=Q(allocations__is_active=True)))
     return render(request, "transport/routes.html", {"routes": items})
 
 
@@ -91,8 +89,13 @@ def stop_add(request, pk):
     route = get_object_or_404(TransportRoute, pk=pk, school=school)
     form = RouteStopForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        stop = form.save(commit=False); stop.route = route; stop.save()
-        messages.success(request, "Route stop added."); return redirect("transport:routes")
+        stop = form.save(commit=False); stop.route = route
+        try:
+            stop.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Route stop added."); return redirect("transport:routes")
     return render(request, "transport/form.html", {"form": form, "title": f"Add stop · {route.name}", "back_url": "transport:routes"})
 
 
