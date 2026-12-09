@@ -10,4 +10,6 @@ urlpatterns=[
  path("loans/",views.loans,name="loans"),
  path("loans/issue/",views.loan_add,name="loan_add"),
  path("loans/<int:pk>/return/",views.loan_return,name="loan_return"),
+ path("loans/<int:pk>/renew/",views.loan_renew,name="loan_renew"),
+ path("policy/",views.policy,name="policy"),
 ]
