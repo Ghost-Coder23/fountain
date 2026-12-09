@@ -94,22 +94,34 @@ class HostelIntegrityTests(TestCase):
 class HostelOperationsWorkflowTests(HostelIntegrityTests):
     def test_roll_call_entry_must_match_resident_campus(self):
         from .models import HostelRollCall, HostelRollCallEntry
-        roll_call = HostelRollCall.objects.create(school=self.school, campus=self.campus, date=date(2026, 12, 9), session="morning")
-        other = School.objects.create(name="Other roll call", subdomain="other-roll-call", email="roll@example.com")
+        roll_call = HostelRollCall.objects.create(
+            school=self.school, campus=self.campus,
+            date=date(2026, 12, 9), session="morning"
+        )
+        other = School.objects.create(
+            name="Other roll call", subdomain="other-roll-call", email="roll@example.com"
+        )
         other_campus = other.campuses.get(code="MAIN")
-        invalid = HostelRollCallEntry(roll_call=roll_call, allocation=BoardingAllocation.objects.create(
-            school=other, campus=other_campus,
-            student=Student.objects.create(
-                user=(other_user := get_user_model().objects.create_user(username="other-boarder")),
-                school=other, school_user=SchoolUser.objects.create(user=other_user, school=other, role="student"), admission_number="OTHER-1", gender="M", address=""
-            ),
-            bed=HostelBed.objects.create(
-                room=HostelRoom.objects.create(
-                    building=HostelBuilding.objects.create(school=other, campus=other_campus, name="Other", code="OTHER"),
-                    name="Room", capacity=1
-                ), bed_number="1"
-            ), start_date=date(2026, 1, 1)
-        ))
+        other_user = get_user_model().objects.create_user(username="other-boarder")
+        other_membership = SchoolUser.objects.create(
+            user=other_user, school=other, role="student"
+        )
+        other_student = Student.objects.create(
+            user=other_user, school=other, school_user=other_membership,
+            admission_number="OTHER-1", gender="M", address=""
+        )
+        other_building = HostelBuilding.objects.create(
+            school=other, campus=other_campus, name="Other", code="OTHER"
+        )
+        other_room = HostelRoom.objects.create(
+            building=other_building, name="Room", capacity=1
+        )
+        other_bed = HostelBed.objects.create(room=other_room, bed_number="1")
+        other_allocation = BoardingAllocation.objects.create(
+            school=other, campus=other_campus, student=other_student,
+            bed=other_bed, start_date=date(2026, 1, 1)
+        )
+        invalid = HostelRollCallEntry(roll_call=roll_call, allocation=other_allocation)
         with self.assertRaises(ValidationError):
             invalid.save()
 
