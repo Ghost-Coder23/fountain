@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "finance.apps.FinanceConfig",
     "transport.apps.TransportConfig",
     "hostel.apps.HostelConfig",
+    "library.apps.LibraryConfig",
 ]
 
 MIDDLEWARE = [
