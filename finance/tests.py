@@ -400,3 +400,82 @@ class BasicCashbookViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context["date_error"])
         self.assertEqual(response.context["entries"].paginator.count, 0)
+
+
+
+class TrialBalanceCutoffTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from schools.models import SchoolUser
+        from .models import Account
+        self.school = School.objects.create(
+            name="Trial Balance Cutoff School",
+            subdomain="trial-balance-cutoff",
+            email="trial-balance@example.test",
+            status="active",
+        )
+        self.user = get_user_model().objects.create_user(
+            username="trial-balance-admin", password="test-password"
+        )
+        SchoolUser.objects.create(user=self.user, school=self.school, role="admin")
+        self.accounts = ensure_finance_setup(self.school)
+        self.journal = self.school.finance_journals.get(code="GEN")
+        self.archived_income = Account.objects.create(
+            school=self.school, code="4900", name="Archived income account",
+            account_type="income", is_active=False,
+        )
+        self.client.force_login(self.user)
+
+    def test_trial_balance_is_as_at_date_and_keeps_archived_accounts_with_balances(self):
+        from datetime import date
+        from unittest.mock import patch
+        from django.urls import reverse
+
+        post_entry(
+            school=self.school, journal=self.journal,
+            description="Earlier income", currency="USD",
+            entry_date=date(2026, 1, 10),
+            lines=[
+                {"account": self.accounts["1000"], "debit": "150.00"},
+                {"account": self.archived_income, "credit": "150.00"},
+            ],
+        )
+        post_entry(
+            school=self.school, journal=self.journal,
+            description="Later expense", currency="USD",
+            entry_date=date(2026, 2, 10),
+            lines=[
+                {"account": self.accounts["5100"], "debit": "40.00"},
+                {"account": self.accounts["1000"], "credit": "40.00"},
+            ],
+        )
+        with patch("finance.views.get_default_school", return_value=self.school):
+            response = self.client.get(
+                reverse("finance:trial_balance"),
+                {"currency": "USD", "as_at": "2026-01-31"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["total_debit"], Decimal("150.00"))
+        self.assertEqual(response.context["total_credit"], Decimal("150.00"))
+        self.assertTrue(response.context["is_balanced"])
+        self.assertEqual(response.context["as_at"], date(2026, 1, 31))
+        self.assertIn(
+            self.archived_income,
+            [row["account"] for row in response.context["rows"]],
+        )
+        self.assertNotIn(
+            self.accounts["5100"],
+            [row["account"] for row in response.context["rows"]],
+        )
+
+    def test_invalid_trial_balance_date_is_reported(self):
+        from unittest.mock import patch
+        from django.urls import reverse
+
+        with patch("finance.views.get_default_school", return_value=self.school):
+            response = self.client.get(
+                reverse("finance:trial_balance"), {"as_at": "not-a-date"}
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["date_error"])
