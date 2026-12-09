@@ -25,7 +25,10 @@
       </div>
     </div>
     <div class="d-flex flex-column gap-2">
-      {% if can_manage_modules %}
+      {% if module.availability_status != "available" %}
+        <span class="badge text-bg-light text-dark p-2 mb-1">{% if module.availability_status == "planned" %}Planned · coming soon{% else %}In development{% endif %}</span>
+        <span class="small text-white-50">This application cannot be installed or activated yet.</span>
+      {% elif can_manage_modules %}
         {% if module.requires_subscription and not installation.has_valid_entitlement %}
           <button class="btn btn-light" disabled>Subscription required</button>
         {% elif not is_installed %}
@@ -50,7 +53,9 @@
     <section class="detail-panel">
       <h2 class="h5 fw-bold mb-1">What this application does</h2>
       <p class="small text-secondary mb-3">A closer look at the tools and workflows included.</p>
-      {% if module.features %}
+      {% if module.availability_status != "available" %}
+        <div class="alert alert-info small mb-0">This application is part of the AcademiaLink roadmap. Its full workflows are not implemented yet, so it is shown for roadmap visibility only and cannot be installed.</div>
+      {% elif module.features %}
         {% for feature in module.features %}
           <div class="feature-row"><i class="bi bi-check-circle-fill text-success mt-1"></i><div class="small">{{ feature }}</div></div>
         {% endfor %}
@@ -80,6 +85,7 @@
       <h2 class="h6 fw-bold mb-3">Application information</h2>
       <div class="d-flex justify-content-between py-2 border-bottom small"><span class="text-secondary">Category</span><strong>{{ module.get_category_display }}</strong></div>
       <div class="d-flex justify-content-between py-2 border-bottom small"><span class="text-secondary">Version</span><strong>{{ module.version }}</strong></div>
+      <div class="d-flex justify-content-between py-2 border-bottom small"><span class="text-secondary">Availability</span><strong>{{ module.get_availability_status_display }}</strong></div>
       <div class="d-flex justify-content-between py-2 border-bottom small"><span class="text-secondary">Pricing</span><strong>{% if module.is_paid %}Paid{% else %}Included{% endif %}</strong></div>
       <div class="d-flex justify-content-between py-2 small"><span class="text-secondary">School status</span><strong>{% if is_enabled %}Active{% elif is_installed %}Installed · inactive{% else %}Not installed{% endif %}</strong></div>
       {% if module.requires_subscription %}<div class="alert alert-warning small mt-3 mb-0">An active subscription entitlement is required.</div>{% endif %}
