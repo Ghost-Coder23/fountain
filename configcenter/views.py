@@ -86,7 +86,21 @@ def configuration_dashboard(request, module_key=None):
             "definition": definition, "value": value, "overridden": overridden,
         })
     campuses = school.campuses.filter(is_active=True).order_by("name")
+    module_home_routes = {
+        "students": "academics:student_list", "academics": "academics:management_dashboard",
+        "attendance": "attendance:home", "examinations": "results:result_entry",
+        "fees": "fees:home", "basic-finance": "finance:basic_dashboard",
+        "accounting": "finance:accounting_dashboard", "timetable": "timetable:dashboard",
+        "inventory": "inventory:dashboard", "communication": "messaging:list",
+        "notifications": "notifications:list", "reports": "analytics:dashboard",
+        "audit": "audittrail:dashboard",
+    }
+    try:
+        module_home_url = reverse(module_home_routes[module.key]) if module else ""
+    except (KeyError, Exception):
+        module_home_url = reverse("core:apps")
     return render(request, "configcenter/dashboard.html", {
         "school": school, "scope": scope, "campus": campus,
-        "campuses": campuses, "rows": rows,
+        "campuses": campuses, "rows": rows, "module": module,
+        "module_home_url": module_home_url,
     })
