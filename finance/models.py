@@ -167,6 +167,7 @@ class AccountingPeriod(models.Model):
         if self.school_id and self.start_date and self.end_date:
             overlaps = AccountingPeriod.objects.filter(
                 school_id=self.school_id,
+                period_type=self.period_type,
                 start_date__lte=self.end_date,
                 end_date__gte=self.start_date,
             )
