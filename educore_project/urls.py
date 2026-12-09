@@ -57,6 +57,7 @@ urlpatterns = [
     path('timetable/', include('timetable.urls')),
     path('transport/', include('transport.urls')),
     path('hostel/', include('hostel.urls')),
+    path('library/', include('library.urls')),
     path('offline-sync/', TemplateView.as_view(
     template_name='offline_sync.html'
 ), name='offline_sync'),
