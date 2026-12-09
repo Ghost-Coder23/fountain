@@ -9,7 +9,8 @@
   .apps-hero>*{position:relative;z-index:1}
   .market-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:26px 0 16px}
   .app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:10px;align-items:stretch}
-  .app-card{position:relative;min-width:0;user-select:none}
+  .app-card{position:relative;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;user-select:none;transition:none}
+  .app-card:hover{transform:none;box-shadow:none}
   .app-card.dragging{opacity:.5;transform:scale(.985)}
   .app-card.drag-over .al-app-tile{border-color:#3978c5;box-shadow:0 0 0 2px rgba(57,120,197,.12);background:#f7faff}
   .app-drag{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:24px;height:28px;border:0;border-radius:6px;background:transparent;color:#9aa8b8;cursor:grab;touch-action:none;padding:2px;z-index:3}
