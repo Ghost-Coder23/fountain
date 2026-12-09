@@ -148,7 +148,7 @@ class FeeInvoice(models.Model):
     def _apply_tax(self):
         if not self.tax_rate_id and self.school_id and self._state.adding:
             config = getattr(self.school, "tax_configuration", None)
-            if config and config.is_registered and config.default_sales_tax_id:
+            if config and config.is_registered and config.default_sales_tax_id and config.default_sales_tax.is_active:
                 self.tax_rate = config.default_sales_tax
         if not self.tax_rate_id:
             self.tax_amount = Decimal("0.00")
@@ -158,6 +158,8 @@ class FeeInvoice(models.Model):
             raise ValidationError("Automated fee tax posting currently requires the accrual tax basis.")
         if self.tax_rate.school_id != self.school_id:
             raise ValidationError("The selected tax treatment must belong to this school.")
+        if self._state.adding and not self.tax_rate.is_active:
+            raise ValidationError("Choose an active sales tax treatment.")
         if self.tax_rate.treatment == "withholding":
             raise ValidationError("Withholding tax is not supported on fee invoices. Select a standard, zero-rated or exempt sales treatment.")
         rate = self.tax_rate.rate or Decimal("0")
