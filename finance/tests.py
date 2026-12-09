@@ -481,3 +481,66 @@ class TrialBalanceCutoffTests(TestCase):
             )
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context["date_error"])
+
+
+
+class FinancialStatementAccumulatedResultsTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from schools.models import SchoolUser
+        self.school = School.objects.create(
+            name="Accumulated Results School", subdomain="accumulated-results",
+            email="accumulated@example.test", status="active",
+        )
+        self.user = get_user_model().objects.create_user(
+            username="accumulated-results-admin", password="test-password"
+        )
+        SchoolUser.objects.create(user=self.user, school=self.school, role="admin")
+        self.accounts = ensure_finance_setup(self.school)
+        self.journal = self.school.finance_journals.get(code="GEN")
+        self.client.force_login(self.user)
+
+    def test_balance_sheet_uses_cumulative_results_not_selected_period_profit(self):
+        from datetime import date
+        from unittest.mock import patch
+        from django.urls import reverse
+
+        post_entry(
+            school=self.school, journal=self.journal, description="Prior year income",
+            currency="USD", entry_date=date(2025, 12, 15),
+            lines=[
+                {"account": self.accounts["1000"], "debit": "300.00"},
+                {"account": self.accounts["4000"], "credit": "300.00"},
+            ],
+        )
+        post_entry(
+            school=self.school, journal=self.journal, description="Current year expense",
+            currency="USD", entry_date=date(2026, 2, 15),
+            lines=[
+                {"account": self.accounts["5100"], "debit": "80.00"},
+                {"account": self.accounts["1000"], "credit": "80.00"},
+            ],
+        )
+        with patch("finance.views.get_default_school", return_value=self.school):
+            response = self.client.get(reverse("finance:financial_reports"), {
+                "currency": "USD", "start": "2026-01-01", "end": "2026-12-31",
+            })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["net_profit"], Decimal("-80.00"))
+        self.assertEqual(response.context["accumulated_results"], Decimal("220.00"))
+        self.assertEqual(response.context["total_assets"], Decimal("220.00"))
+        self.assertEqual(response.context["total_equity"], Decimal("220.00"))
+        self.assertTrue(response.context["balance_sheet_balanced"])
+        self.assertEqual(response.context["balance_difference"], Decimal("0.00"))
+
+    def test_invalid_report_period_is_flagged(self):
+        from unittest.mock import patch
+        from django.urls import reverse
+
+        with patch("finance.views.get_default_school", return_value=self.school):
+            response = self.client.get(reverse("finance:financial_reports"), {
+                "start": "2026-12-31", "end": "2026-01-01",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["date_error"])
