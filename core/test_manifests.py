@@ -229,7 +229,7 @@ class AppToggleShortcutTests(TestCase):
         )
         SchoolUser.objects.create(user=self.admin, school=self.school, role="admin", is_active=True)
         self.module = ModuleDefinition.objects.create(
-            key="library", name="Library", app_label="library", category="operations",
+            key="toggle-test-app", name="Toggle test app", app_label="toggle_test_app", category="operations",
             is_core=False, is_listed=True,
         )
         from .models import SchoolModule
