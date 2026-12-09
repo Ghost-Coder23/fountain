@@ -86,6 +86,7 @@
     {% if current_campus_enrollment %}
       <div class="mb-2">Current campus: <strong>{{ current_campus_enrollment.campus.name }}</strong></div>
     {% endif %}
+    {% if school_role != "parent" %}
     <div class="table-responsive">
       <table class="table table-sm mb-0">
         <thead><tr><th>Campus</th><th>From</th><th>To</th><th>Status</th><th>Reason</th></tr></thead>
@@ -104,6 +105,7 @@
         </tbody>
       </table>
     </div>
+    {% endif %}
   </div>
 </div>
 <div class="mt-3 d-flex flex-wrap gap-2 student-profile-actions">
