@@ -37,7 +37,9 @@ def sync_fee_invoice(sender, instance, created, **kwargs):
             entry_date=instance.issued_date,
             lines=[
                 {"account": accounts["1100"], "debit": instance.amount},
-                {"account": accounts["4000"], "credit": instance.amount},
+                *([{"account": instance.tax_rate.output_tax_account, "credit": instance.tax_amount}]
+                  if instance.tax_amount and instance.tax_amount > 0 else []),
+                {"account": accounts["4000"], "credit": instance.net_amount},
             ],
         )
     elif instance.is_void and existing is not None:
