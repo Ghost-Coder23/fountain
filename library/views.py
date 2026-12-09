@@ -116,8 +116,23 @@ def loan_return(request,pk):
         loan=get_object_or_404(LibraryLoan.objects.select_for_update().select_related("copy"),pk=pk,school=school,campus__in=campuses,status="issued")
         copy=LibraryCopy.objects.select_for_update().get(pk=loan.copy_id)
         loan.status="returned"; loan.returned_at=timezone.now(); loan.received_by=request.user; loan.save()
-        copy.status="available" if copy.condition!="damaged" else "damaged"; copy.save()
-    messages.success(request,"Book return recorded.")
+        reservation = None
+        if copy.condition != "damaged":
+            reservation = LibraryReservation.objects.select_for_update().filter(
+                school=school, campus=loan.campus, book=copy.book, status="pending"
+            ).order_by("requested_at").first()
+        if reservation:
+            reservation.copy=copy; reservation.status="ready"
+            reservation.ready_at=timezone.now(); reservation.expires_at=timezone.now()+timedelta(days=3)
+            reservation.save()
+            copy.status="reserved"
+        else:
+            copy.status="available" if copy.condition!="damaged" else "damaged"
+        copy.save()
+    if reservation:
+        messages.success(request,"Book return recorded. The next reservation is ready for collection.")
+    else:
+        messages.success(request,"Book return recorded.")
     return redirect("library:loans")
 
 @login_required
