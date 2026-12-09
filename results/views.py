@@ -441,7 +441,16 @@ class StudentResultsView(DetailView):
     context_object_name = 'student'
 
     def get_queryset(self):
-        return Student.objects.filter(school=get_default_school())
+        school = get_default_school()
+        membership = self.request.user.school_memberships.filter(
+            school=school, is_active=True
+        ).first()
+        queryset = Student.objects.filter(school=school)
+        if membership and membership.role == "parent":
+            return queryset.filter(
+                parent_links__school=school, parent_links__parent=membership,
+            ).distinct()
+        return queryset
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
