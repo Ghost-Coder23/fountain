@@ -56,8 +56,12 @@ class ModuleLifecycleTests(TestCase):
             ModuleDefinition.objects.get(key="hostel").availability_status,
             "available",
         )
+        self.assertEqual(
+            ModuleDefinition.objects.get(key="library").availability_status,
+            "available",
+        )
         self.assertFalse(ModuleDefinition.objects.filter(
-            key__in=expected - {"transport", "hostel"}
+            key__in=expected - {"transport", "hostel", "library"}
         ).exclude(availability_status="planned").exists())
 
     def test_roadmap_module_cannot_be_installed_or_activated(self):
