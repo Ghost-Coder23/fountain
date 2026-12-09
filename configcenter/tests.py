@@ -91,9 +91,9 @@ class ConfigurationCentreTests(TestCase):
         from django.urls import reverse
         from core.models import ModuleDefinition
 
-        ModuleDefinition.objects.create(
-            key="accounting", name="Full Accounting", app_label="finance",
-            category="finance", icon="bank",
+        ModuleDefinition.objects.get_or_create(
+            key="accounting",
+            defaults={"name": "Full Accounting", "app_label": "finance", "category": "finance", "icon": "bank"},
         )
         accounting_setting = SettingDefinition.objects.create(
             key="accounting.test_setting", module_key="accounting",
@@ -131,13 +131,13 @@ class ConfigurationCentreTests(TestCase):
         from core.models import ModuleDefinition, SchoolModule
         from schools.context_processors import school_context
 
-        accounting = ModuleDefinition.objects.create(
-            key="accounting", name="Full Accounting", app_label="finance",
-            category="finance", icon="calculator",
+        accounting, _ = ModuleDefinition.objects.get_or_create(
+            key="accounting",
+            defaults={"name": "Full Accounting", "app_label": "finance", "category": "finance", "icon": "calculator"},
         )
-        fees = ModuleDefinition.objects.create(
-            key="fees", name="Fees", app_label="fees",
-            category="finance", icon="wallet2",
+        fees, _ = ModuleDefinition.objects.get_or_create(
+            key="fees",
+            defaults={"name": "Fees", "app_label": "fees", "category": "finance", "icon": "wallet2"},
         )
         SchoolModule.objects.create(
             school=self.school, module=accounting,
