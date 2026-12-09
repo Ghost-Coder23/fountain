@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied,ValidationError
 from django.db.models import Sum
 from django.shortcuts import get_object_or_404,redirect,render
+from django.utils import timezone
 from core.services import user_can_access_module
 from core.utils import get_default_school
 from schools.models import Campus,CampusUserAssignment,SchoolUser
@@ -29,7 +30,7 @@ def _require_admin(request,member):
 def dashboard(request):
  school,campuses,member=_scope(request)
  sales=MealSale.objects.filter(school=school,campus__in=campuses)
- today_sales=sales.filter(sold_at__date=__import__("django.utils.timezone",fromlist=["localdate"]).localdate())
+ today_sales=sales.filter(sold_at__date=timezone.localdate())
  return render(request,"canteen/dashboard.html",{
   "metrics":[("Menu items",MenuItem.objects.filter(school=school,campus__in=campuses).count()),("Sales today",today_sales.count()),("Sales value today",today_sales.aggregate(total=Sum("total"))["total"] or Decimal("0.00"))],
   "recent_sales":sales.select_related("menu_item","campus","student__user").order_by("-sold_at")[:10],
@@ -79,7 +80,7 @@ def sale_add(request):
  school,campuses,member=_scope(request)
  form=MealSaleForm(request.POST or None,school=school,campuses=campuses)
  if request.method=="POST" and form.is_valid():
-  sale=form.save(commit=False);sale.school=school;sale.menu_item=form.cleaned_data["menu_item"];sale.campus=sale.menu_item.campus
+  sale=form.save(commit=False);sale.school=school;sale.menu_item=form.cleaned_data["menu_item"];sale.campus=form.cleaned_data["campus"]
   sale.unit_price=sale.menu_item.price;sale.total=sale.unit_price*sale.quantity;sale.sold_by=request.user
   try:sale.save()
   except ValidationError as exc:form.add_error(None,exc)
