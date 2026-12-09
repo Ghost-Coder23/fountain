@@ -94,7 +94,7 @@ def post_entry(*, school, journal, description, currency, lines, actor=None, cam
 
 
 @transaction.atomic
-def reverse_entry(*, entry, actor=None, reason="", allow_closed_period=False, entry_date=None):
+def reverse_entry(*, entry, actor=None, reason="", allow_closed_period=False, allow_inactive_accounts=False, entry_date=None):
     if entry.status != "posted":
         raise ValidationError("Only posted entries can be reversed.")
     if entry.reversal_entries.exists():
@@ -105,7 +105,7 @@ def reverse_entry(*, entry, actor=None, reason="", allow_closed_period=False, en
                           description=f"Reversal of {entry.reference or entry.pk}: {reason}"[:240],
                           currency=entry.currency, lines=lines, actor=actor,
                           campus=entry.campus, reference=f"REV-{entry.reference or entry.pk}",
-                          source="reversal", reverse_of=entry, entry_date=entry_date, allow_closed_period=allow_closed_period)
+                          source="reversal", reverse_of=entry, entry_date=entry_date, allow_closed_period=allow_closed_period, allow_inactive_accounts=allow_inactive_accounts)
     JournalEntry.objects.filter(pk=entry.pk).update(status="reversed")
     return reversal
 
@@ -303,7 +303,7 @@ def reopen_accounting_period(*, period, actor=None, reason=""):
         for closing in closings:
             reversals.append(reverse_entry(
                 entry=closing.entry, actor=actor, reason=reason or f"Reopening {period.name}",
-                allow_closed_period=True, entry_date=period.end_date,
+                allow_closed_period=True, allow_inactive_accounts=True, entry_date=period.end_date,
             ))
     period.status = "open"
     period.reopened_at = timezone.now()
