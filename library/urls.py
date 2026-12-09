@@ -12,4 +12,8 @@ urlpatterns=[
  path("loans/<int:pk>/return/",views.loan_return,name="loan_return"),
  path("loans/<int:pk>/renew/",views.loan_renew,name="loan_renew"),
  path("policy/",views.policy,name="policy"),
+ path("reservations/",views.reservations,name="reservations"),
+ path("reservations/add/",views.reservation_add,name="reservation_add"),
+ path("reservations/<int:pk>/cancel/",views.reservation_cancel,name="reservation_cancel"),
+ path("reservations/<int:pk>/fulfil/",views.reservation_fulfill,name="reservation_fulfill"),
 ]
