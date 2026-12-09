@@ -2,9 +2,10 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.utils import timezone
 from schools.models import School, SchoolUser
 from academics.models import Student
-from .models import HostelBuilding, HostelRoom, HostelBed, BoardingAllocation
+from .models import HostelBuilding, HostelRoom, HostelBed, BoardingAllocation, HostelInspection, HostelIncident
 
 
 class HostelIntegrityTests(TestCase):
@@ -151,3 +152,33 @@ class HostelOperationsWorkflowTests(HostelIntegrityTests):
         invalid.campus = School.objects.create(name="Foreign", subdomain="foreign-pass", email="foreign@example.com").campuses.get(code="MAIN")
         with self.assertRaises(ValidationError):
             invalid.save()
+
+class HostelInspectionAndIncidentTests(HostelIntegrityTests):
+    def test_inspection_room_must_belong_to_selected_building(self):
+        other_building = HostelBuilding.objects.create(
+            school=self.school, campus=self.campus, name="Other House", code="OH"
+        )
+        other_room = HostelRoom.objects.create(building=other_building, name="Room 2", capacity=1)
+        inspection = HostelInspection(
+            school=self.school, campus=self.campus, building=self.building,
+            room=other_room, inspection_date=date(2026, 12, 9)
+        )
+        with self.assertRaises(ValidationError):
+            inspection.save()
+
+    def test_required_inspection_follow_up_needs_due_date(self):
+        inspection = HostelInspection(
+            school=self.school, campus=self.campus, building=self.building,
+            follow_up_required=True
+        )
+        with self.assertRaises(ValidationError):
+            inspection.save()
+
+    def test_resolved_incident_requires_resolution_timestamp(self):
+        incident = HostelIncident(
+            school=self.school, campus=self.campus, category="medical",
+            severity="medium", occurred_at=timezone.now(),
+            description="Student required first aid.", status="resolved"
+        )
+        with self.assertRaises(ValidationError):
+            incident.save()
