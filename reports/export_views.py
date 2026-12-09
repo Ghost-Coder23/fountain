@@ -24,6 +24,8 @@ def _require_report_access(request, school, campus=None):
     membership = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
     if not request.user.is_superuser and membership is None:
         raise PermissionDenied("You do not have access to this school's reports.")
+    if not request.user.is_superuser and membership.role not in {"admin", "headmaster"} and campus is None:
+        raise PermissionDenied("A campus assignment is required to access this report.")
     if campus is not None and not request.user.is_superuser and membership.role not in {"admin", "headmaster"}:
         if not CampusUserAssignment.objects.filter(
             school_user=membership, campus=campus, is_active=True

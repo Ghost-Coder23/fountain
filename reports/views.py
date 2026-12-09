@@ -31,6 +31,9 @@ def _require_report_access(request, school, campus=None):
     if not request.user.is_superuser and membership is None:
         from django.core.exceptions import PermissionDenied
         raise PermissionDenied('You do not have access to this school\'s reports.')
+    if not request.user.is_superuser and membership.role not in {'admin', 'headmaster'} and campus is None:
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied('A campus assignment is required to access this report.')
     if campus is not None and not request.user.is_superuser and membership.role not in {'admin', 'headmaster'}:
         allowed = CampusUserAssignment.objects.filter(school_user=membership, campus=campus, is_active=True).exists()
         if not allowed:

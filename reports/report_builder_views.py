@@ -149,6 +149,8 @@ REPORTS = {
 
 def _school_for_user(request):
     school = get_default_school()
+    if school is None:
+        raise PermissionDenied("No school is selected.")
     if not request.user.is_superuser and not SchoolUser.objects.filter(
         user=request.user, school=school, is_active=True
     ).exists():
