@@ -679,6 +679,98 @@ class StudentCreateView(SchoolRoleMixin, CreateView):
 
 
 @method_decorator(login_required, name='dispatch')
+
+@login_required
+@require_POST
+@transaction.atomic
+def link_student_parent(request, pk):
+    """Link an existing, explicitly selected parent account to a student."""
+    school = get_default_school()
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if not request.user.is_superuser and (
+        membership is None or membership.role not in ("admin", "headmaster")
+    ):
+        return HttpResponseForbidden("Only school administrators can manage parent links.")
+
+    student = get_object_or_404(
+        Student.objects.select_for_update(), pk=pk, school=school, is_deleted=False
+    )
+    email = request.POST.get("email", "").strip()
+    relationship = request.POST.get("relationship", "parent").strip()
+    if relationship not in dict(ParentStudentLink.RELATIONSHIP_CHOICES):
+        messages.error(request, "Choose a valid relationship.")
+        return redirect("academics:student_detail", pk=student.pk)
+    if not email:
+        messages.error(request, "Enter the email address of an existing parent account.")
+        return redirect("academics:student_detail", pk=student.pk)
+
+    parent_membership = SchoolUser.objects.select_related("user").filter(
+        school=school, role="parent", is_active=True, user__email__iexact=email
+    ).first()
+    if parent_membership is None:
+        messages.error(
+            request,
+            "No active parent account was found for that email in this school. "
+            "Create or activate the parent account first, then link it here.",
+        )
+        return redirect("academics:student_detail", pk=student.pk)
+
+    link, created = ParentStudentLink.objects.get_or_create(
+        school=school, parent=parent_membership, student=student,
+        defaults={"relationship": relationship},
+    )
+    if not created and link.relationship != relationship:
+        link.relationship = relationship
+        link.save(update_fields=["relationship", "updated_at"])
+    log_activity(
+        school, request.user, "linked parent account to student",
+        "ParentStudentLink", link.pk,
+        f"Linked {parent_membership.user.email} to {student.user.get_full_name()}",
+    )
+    messages.success(
+        request,
+        "Parent account linked successfully." if created
+        else "The existing parent link was updated.",
+    )
+    return redirect("academics:student_detail", pk=student.pk)
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def unlink_student_parent(request, pk, link_id):
+    """Remove only the selected parent-child relationship, not the account."""
+    school = get_default_school()
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if not request.user.is_superuser and (
+        membership is None or membership.role not in ("admin", "headmaster")
+    ):
+        return HttpResponseForbidden("Only school administrators can manage parent links.")
+
+    student = get_object_or_404(
+        Student.objects.select_for_update(), pk=pk, school=school, is_deleted=False
+    )
+    link = get_object_or_404(
+        ParentStudentLink.objects.select_for_update().select_related("parent__user"),
+        pk=link_id, school=school, student=student,
+    )
+    email = link.parent.user.email
+    link.delete()
+    log_activity(
+        school, request.user, "unlinked parent account from student",
+        "ParentStudentLink", link_id,
+        f"Unlinked {email} from {student.user.get_full_name()}",
+    )
+    messages.success(
+        request,
+        "Parent access to this student has been removed. The parent account remains active.",
+    )
+    return redirect("academics:student_detail", pk=student.pk)
+
 class StudentDetailView(DetailView):
     model = Student
     template_name = 'academics/student_detail.html'
