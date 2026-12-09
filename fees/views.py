@@ -47,13 +47,13 @@ def fees_home(request):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
     billing_period = get_selected_billing_period(request, school)
-    invoices_for_period = filter_invoices_for_period(FeeInvoice.objects.filter(school=school), billing_period)
+    invoices_for_period = filter_invoices_for_period(FeeInvoice.objects.filter(school=school, is_void=False), billing_period)
 
     # Income Stats
     total_invoiced = invoices_for_period.aggregate(t=Sum('amount'))['t'] or 0
     total_paid = FeePayment.objects.filter(
         invoice__in=invoices_for_period, status='confirmed'
-    ).aggregate(t=Sum('amount'))['t'] or 0
+    ).aggregate(t=Sum('applied_amount'))['t'] or 0
     total_outstanding = total_invoiced - total_paid
 
     # Expense Stats
@@ -474,12 +474,12 @@ def student_fee_statement(request, student_id):
         ).exists():
             from django.http import Http404
             raise Http404("No fee statement is available for this student.")
-    invoices = FeeInvoice.objects.filter(student=student).prefetch_related('payments')
+    invoices = FeeInvoice.objects.filter(student=student, school=school, is_void=False).prefetch_related('payments')
     total_owed = invoices.aggregate(t=Sum('amount'))['t'] or 0
     # Calculate paid amount by summing confirmed payments directly
     total_paid = FeePayment.objects.filter(
         invoice__in=invoices, status='confirmed'
-    ).aggregate(t=Sum('amount'))['t'] or 0
+    ).aggregate(t=Sum('applied_amount'))['t'] or 0
     return render(request, 'fees/student_statement.html', {
         'student': student,
         'invoices': invoices,
