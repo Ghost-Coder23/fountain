@@ -1061,11 +1061,13 @@ class TaxReportViewTests(TestCase):
         accounts = ensure_finance_setup(school)
         supplier = Supplier.objects.create(school=school, name="Invalid Mapping Supplier")
         bad_rate = TaxRate.objects.create(
-            school=school, name="Invalid input mapping", code="BADINPUT",
+            school=school, name="Inactive input mapping", code="BADINPUT",
             rate=Decimal("15.0000"), treatment="standard",
             output_tax_account=accounts["2200"],
-            input_tax_account=accounts["1000"],
+            input_tax_account=accounts["1200"],
         )
+        accounts["1200"].__class__.objects.filter(pk=accounts["1200"].pk).update(is_active=False)
+        accounts["1200"].refresh_from_db()
         bill = SupplierBill(
             school=school, supplier=supplier, bill_number="BAD-TAX-001",
             description="Invalid tax mapping", expense_account=accounts["5000"],
