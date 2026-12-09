@@ -46,7 +46,7 @@ def configuration_dashboard(request, module_key=None):
 
     if request.method == "POST":
         key = request.POST.get("key", "")
-        definition = get_object_or_404(SettingDefinition, key=key, is_active=True)
+        definition = get_object_or_404(SettingDefinition, key=key, module_key=module.key if module else "", is_active=True)
         try:
             target_scope = request.POST.get("scope", "school")
             target_campus = None
