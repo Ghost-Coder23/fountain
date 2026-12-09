@@ -7,14 +7,36 @@ from core.models import ModuleDefinition, SchoolModule
 
 MODULE_NAVIGATION = {
     "students": [("Student directory", "academics:student_list"), ("Admissions", "academics:admission_list"), ("Enrol student", "academics:student_add")],
-    "academics": [("Academic years", "academics:academic_year_list"), ("Classes", "academics:class_level_list"), ("Subjects", "academics:subject_list"), ("Teachers", "academics:teacher_list")],
+    "academics": [("Academic management", "academics:management_dashboard"), ("Academic years", "academics:academic_year_list"), ("Classes & streams", "academics:class_section_list"), ("Class levels", "academics:class_level_list"), ("Subjects", "academics:subject_list"), ("Teachers", "academics:teacher_list"), ("Teacher assignments", "academics:teacher_assignment_list"), ("School calendar", "academics:academic_calendar")],
     "attendance": [("Attendance overview", "attendance:home"), ("Attendance reports", "attendance:report")],
     "examinations": [("Enter results", "results:result_entry"), ("Pending approvals", "results:pending_approvals"), ("Terms", "results:term_list"), ("Grade scales", "results:grade_scale_list")],
     "fees": [("Fees overview", "fees:home"), ("Invoices", "fees:invoice_list"), ("Fee structures", "fees:structure_list"), ("Expenses", "fees:expense_list")],
+    "basic-finance": [("Basic Accounting", "finance:basic_dashboard"), ("Cashbook", "finance:basic_transactions"), ("Record transaction", "finance:simple_transaction")],
+    "accounting": [("Accounting overview", "finance:accounting_dashboard"), ("Chart of accounts", "finance:accounts"), ("Journal entries", "finance:journals"), ("Trial balance", "finance:trial_balance"), ("Financial statements", "finance:financial_reports"), ("Bank reconciliation", "finance:bank_reconciliation"), ("Suppliers", "finance:suppliers"), ("Supplier bills", "finance:supplier_bills"), ("Tax settings", "finance:tax_settings"), ("Tax report", "finance:tax_report"), ("Opening balances", "finance:opening_balances"), ("Accounting periods", "finance:accounting_periods")],
     "timetable": [("Timetable overview", "timetable:dashboard"), ("Subjects", "timetable:subjects"), ("Teachers", "timetable:teachers"), ("Classes", "timetable:classes"), ("Timetables", "timetable:timetables")],
     "inventory": [("Inventory overview", "inventory:dashboard")],
     "communication": [("Messages", "messaging:list")],
     "notifications": [("Notifications", "notifications:list")],
+}
+
+
+NAV_ICONS = {
+    "Dashboard": "speedometer2", "Student directory": "people", "Admissions": "person-plus",
+    "Enrol student": "person-check", "Academic management": "mortarboard", "Academic years": "calendar3",
+    "Terms": "calendar-range", "Classes & streams": "collection", "Class levels": "diagram-3",
+    "Subjects": "book", "Subject offerings": "journal-bookmark", "Subject combinations": "layers",
+    "School calendar": "calendar-event", "Student progression": "graph-up-arrow", "Teachers": "person-workspace",
+    "Teacher assignments": "clipboard2-check", "Attendance overview": "calendar-check",
+    "Attendance reports": "clipboard-data", "Enter results": "pencil-square", "Pending approvals": "hourglass-split",
+    "Grade scales": "award", "Report Builder": "file-earmark-bar-graph", "Report layouts": "layout-text-window",
+    "Fees overview": "cash-coin", "Invoices": "receipt", "Fee structures": "list-check", "Expenses": "wallet2",
+    "Basic Accounting": "calculator", "Cashbook": "journal-text", "Record transaction": "plus-circle",
+    "Accounting overview": "bank", "Chart of accounts": "diagram-3", "Journal entries": "journal-richtext",
+    "Trial balance": "balance-scale", "Financial statements": "file-earmark-spreadsheet",
+    "Bank reconciliation": "arrow-left-right", "Suppliers": "truck", "Supplier bills": "file-earmark-text",
+    "Tax settings": "percent", "Tax report": "file-earmark-bar-graph", "Opening balances": "box-arrow-in-down",
+    "Accounting periods": "calendar2-range", "Timetable overview": "calendar-week", "Timetables": "calendar2-week",
+    "Inventory overview": "boxes", "Messages": "chat-dots", "Settings": "gear",
 }
 
 
@@ -50,18 +72,57 @@ def school_context(request):
             children = []
             for label, route_name in MODULE_NAVIGATION.get(module.key, []):
                 try:
-                    children.append({"label": label, "url": reverse(route_name)})
+                    children.append({"label": label, "url": reverse(route_name), "icon": NAV_ICONS.get(label, "circle")})
                 except NoReverseMatch:
                     continue
+            module_settings_url = reverse("configcenter:module_settings", kwargs={"module_key": module.key})
+            children.append({"label": "Settings", "url": module_settings_url, "icon": "gear"})
             sidebar_modules.append({
                 "module": module,
                 "children": children,
                 "url": children[0]["url"] if children else "/apps/",
             })
 
+    active_module_key = ""
+    match = getattr(request, "resolver_match", None)
+    namespace = getattr(match, "namespace", "") if match else ""
+    path = request.path
+    if namespace == "configcenter" and match and match.kwargs.get("module_key"):
+        active_module_key = match.kwargs["module_key"]
+    elif namespace == "finance":
+        active_module_key = "accounting" if path.startswith("/accounting/") else "basic-finance" if path.startswith("/finance/basic/") else ""
+    elif namespace == "fees":
+        active_module_key = "fees"
+    elif namespace == "academics":
+        active_module_key = "students" if path.startswith(("/students/", "/admissions/")) else "academics"
+    elif namespace == "attendance":
+        active_module_key = "attendance"
+    elif namespace == "results":
+        active_module_key = "examinations"
+    elif namespace == "timetable":
+        active_module_key = "timetable"
+    elif namespace == "inventory":
+        active_module_key = "inventory"
+    elif namespace in {"messaging", "communications"}:
+        active_module_key = "communication"
+    elif namespace == "notifications":
+        active_module_key = "notifications"
+    elif namespace == "analytics":
+        active_module_key = "reports"
+    elif namespace == "audittrail":
+        active_module_key = "audit"
+
+    active_sidebar_module = next(
+        (item for item in sidebar_modules if item["module"].key == active_module_key), None
+    )
+    if active_sidebar_module:
+        sidebar_modules = [active_sidebar_module]
+
     return {
         "school": school,
         "current_school": school,
         "school_role": school_role,
         "sidebar_modules": sidebar_modules,
+        "active_sidebar_module": active_sidebar_module,
+        "active_sidebar_module_key": active_module_key,
     }
