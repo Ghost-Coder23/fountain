@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from academics.models import AcademicYear, AdmissionApplication, ClassLevel, Student, StudentCampusEnrollment, ParentStudentLink
 from schools.models import Campus, School, SchoolUser
+from core.models import ModuleDefinition, SchoolModule
 
 
 class AdmissionsWorkflowTests(TestCase):
@@ -34,6 +35,14 @@ class AdmissionsWorkflowTests(TestCase):
         self.admin = User.objects.create_superuser(
             username="admissions-admin", email="admin@admissions.test",
             password="test-password",
+        )
+        self.students_module = ModuleDefinition.objects.create(
+            key="students", name="Students", app_label="academics",
+            is_core=True, category="academic",
+        )
+        SchoolModule.objects.create(
+            school=self.school, module=self.students_module,
+            is_installed=True, is_enabled=True,
         )
         SchoolUser.objects.create(
             user=self.admin, school=self.school, role="admin", is_active=True,
