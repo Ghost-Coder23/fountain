@@ -60,12 +60,12 @@
 <div class="app-filters" role="search" aria-label="Filter applications">
   <input class="app-filter app-filter-search" id="app-search" type="search" placeholder="Search applications…" aria-label="Search applications">
   <select class="app-filter" id="app-category" aria-label="Filter by category"><option value="">All categories</option>{% for category_value, category_label in category_choices %}<option value="{{ category_value }}">{{ category_label }}</option>{% endfor %}</select>
-  <select class="app-filter" id="app-state" aria-label="Filter by installation status"><option value="">All statuses</option><option value="active">Active</option><option value="installed">Installed · inactive</option><option value="available">Not installed</option></select>
+  <select class="app-filter" id="app-state" aria-label="Filter by installation status"><option value="">All statuses</option><option value="active">Active</option><option value="installed">Installed · inactive</option><option value="available">Not installed</option><option value="planned">Coming soon</option></select>
 </div>
 <p class="app-filter-count" id="app-filter-count" aria-live="polite"></p>
 <div class="app-grid" id="app-grid">
 {% for item in modules %}
-  <article class="app-card" data-module-key="{{ item.module.key }}" data-category="{{ item.module.category }}" data-state="{% if item.can_access %}active{% elif item.installation and item.installation.is_installed %}installed{% else %}available{% endif %}" data-search="{{ item.module.name|lower }} {{ item.module.description|lower }} {{ item.module.get_category_display|lower }} {{ item.module.tagline|lower }}">
+  <article class="app-card" data-module-key="{{ item.module.key }}" data-category="{{ item.module.category }}" data-state="{% if item.module.availability_status != 'available' %}planned{% elif item.can_access %}active{% elif item.installation and item.installation.is_installed %}installed{% else %}available{% endif %}" data-search="{{ item.module.name|lower }} {{ item.module.description|lower }} {{ item.module.get_category_display|lower }} {{ item.module.tagline|lower }}">
     {% url 'core:app_detail' item.module.key as app_detail_url %}
     {% include "core/_app_tile.html" with module=item.module item=item href=app_detail_url subtitle=item.status show_drag=True show_controls=True can_manage_modules=can_manage_modules %}
   </article>
