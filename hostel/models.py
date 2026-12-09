@@ -22,8 +22,12 @@ class HostelBuilding(models.Model):
     def clean(self):
         if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
             raise ValidationError({"campus": "Campus must belong to this school."})
-        if self.pk and not self.is_active and self.rooms.filter(is_active=True).exists():
-            raise ValidationError("Deactivate or move active rooms before deactivating this building.")
+        if self.pk:
+            previous = type(self).objects.only("campus_id").get(pk=self.pk)
+            if previous.campus_id != self.campus_id and self.rooms.exists():
+                raise ValidationError({"campus": "A building with rooms cannot be moved to another campus."})
+            if not self.is_active and self.rooms.filter(is_active=True).exists():
+                raise ValidationError("Deactivate active rooms before deactivating this building.")
 
     def save(self, *args, **kwargs):
         self.full_clean()
@@ -50,6 +54,9 @@ class HostelRoom(models.Model):
         if self.capacity is not None and self.capacity < 1:
             raise ValidationError({"capacity": "Room capacity must be at least one."})
         if self.pk:
+            previous = type(self).objects.only("building_id").get(pk=self.pk)
+            if previous.building_id != self.building_id and self.beds.exists():
+                raise ValidationError({"building": "A room with configured beds cannot be moved to another building."})
             existing_beds = self.beds.count()
             if self.capacity < existing_beds:
                 raise ValidationError({"capacity": "Room capacity cannot be lower than the number of configured beds."})
@@ -75,11 +82,22 @@ class HostelBed(models.Model):
         constraints = [models.UniqueConstraint(fields=("room", "bed_number"), name="unique_hostel_bed_number")]
 
     def clean(self):
-        if self.room_id and self.is_active and not self.pk:
-            if self.room.beds.filter(is_active=True).count() >= self.room.capacity:
+        if self.room_id and self.is_active:
+            active_beds = self.room.beds.filter(is_active=True)
+            if self.pk:
+                previous = type(self).objects.only("room_id", "is_active").get(pk=self.pk)
+                if previous.room_id != self.room_id and previous.is_active:
+                    active_beds = active_beds.exclude(pk=self.pk)
+                elif previous.room_id == self.room_id and previous.is_active:
+                    active_beds = active_beds.exclude(pk=self.pk)
+            if active_beds.count() >= self.room.capacity:
                 raise ValidationError({"room": "This room has reached its configured bed capacity."})
-        if self.pk and not self.is_active and self.allocations.filter(is_active=True).exists():
-            raise ValidationError("End the active student allocation before deactivating this bed.")
+        if self.pk:
+            previous = type(self).objects.only("room_id").get(pk=self.pk)
+            if previous.room_id != self.room_id and self.allocations.filter(is_active=True).exists():
+                raise ValidationError({"room": "A bed with an active resident cannot be moved."})
+            if not self.is_active and self.allocations.filter(is_active=True).exists():
+                raise ValidationError("End the active student allocation before deactivating this bed.")
 
     def save(self, *args, **kwargs):
         self.full_clean()
