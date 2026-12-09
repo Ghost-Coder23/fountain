@@ -176,7 +176,9 @@ def _queryset(report_type, school, filters, campus_ids=None):
             qs = qs.filter(date_joined__gte=date_from)
         if date_to:
             qs = qs.filter(date_joined__lte=date_to)
-        if campus_ids is not None:\n            qs = qs.filter(current_class__campus_id__in=campus_ids)\n        return qs.order_by('admission_number')
+        if campus_ids is not None:
+            qs = qs.filter(current_class__campus_id__in=campus_ids)
+        return qs.order_by('admission_number')
     if report_type == 'attendance':
         qs = AttendanceRecord.objects.filter(session__school=school).select_related(
             'student__user', 'session__class_section', 'session__marked_by__user'
@@ -185,7 +187,9 @@ def _queryset(report_type, school, filters, campus_ids=None):
             qs = qs.filter(session__date__gte=date_from)
         if date_to:
             qs = qs.filter(session__date__lte=date_to)
-        if campus_ids is not None:\n            qs = qs.filter(session__class_section__campus_id__in=campus_ids)\n        return qs.order_by('session__date', 'student__user__last_name')
+        if campus_ids is not None:
+            qs = qs.filter(session__class_section__campus_id__in=campus_ids)
+        return qs.order_by('session__date', 'student__user__last_name')
     if report_type == 'fee_invoices':
         qs = FeeInvoice.objects.filter(school=school, is_void=False).select_related(
             'student__user'
@@ -194,7 +198,9 @@ def _queryset(report_type, school, filters, campus_ids=None):
             qs = qs.filter(issued_date__gte=date_from)
         if date_to:
             qs = qs.filter(issued_date__lte=date_to)
-        if campus_ids is not None:\n            qs = qs.filter(student__current_class__campus_id__in=campus_ids)\n        return qs.order_by('-issued_date', 'invoice_number')
+        if campus_ids is not None:
+            qs = qs.filter(student__current_class__campus_id__in=campus_ids)
+        return qs.order_by('-issued_date', 'invoice_number')
     if report_type == 'results':
         qs = StudentResult.objects.filter(
             class_section__school=school, status__in=('approved', 'locked')
@@ -205,7 +211,9 @@ def _queryset(report_type, school, filters, campus_ids=None):
             qs = qs.filter(updated_at__date__gte=date_from)
         if date_to:
             qs = qs.filter(updated_at__date__lte=date_to)
-        if campus_ids is not None:\n            qs = qs.filter(class_section__campus_id__in=campus_ids)\n        return qs.order_by('-term__start_date', 'student__admission_number', 'subject__name')
+        if campus_ids is not None:
+            qs = qs.filter(class_section__campus_id__in=campus_ids)
+        return qs.order_by('-term__start_date', 'student__admission_number', 'subject__name')
     if report_type == 'fee_payments':
         qs = FeePayment.objects.filter(
             invoice__school=school, status='confirmed'
@@ -214,7 +222,9 @@ def _queryset(report_type, school, filters, campus_ids=None):
             qs = qs.filter(payment_date__date__gte=date_from)
         if date_to:
             qs = qs.filter(payment_date__date__lte=date_to)
-        if campus_ids is not None:\n            qs = qs.filter(invoice__student__current_class__campus_id__in=campus_ids)\n        return qs.order_by('-payment_date', 'invoice__invoice_number')
+        if campus_ids is not None:
+            qs = qs.filter(invoice__student__current_class__campus_id__in=campus_ids)
+        return qs.order_by('-payment_date', 'invoice__invoice_number')
     if report_type == 'transport_allocations':
         qs = StudentTransportAllocation.objects.filter(school=school).select_related(
             'student__user', 'route__vehicle', 'route__driver', 'pickup_stop', 'dropoff_stop'
