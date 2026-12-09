@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from datetime import date
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -125,7 +125,7 @@ def tax_settings(request):
             config.save()
             messages.success(request, "School tax settings saved.")
             return redirect("finance:tax_settings")
-        except (ValueError, ValidationError) as exc:
+        except (ValueError, InvalidOperation, ValidationError) as exc:
             messages.error(request, "; ".join(exc.messages) if hasattr(exc, "messages") else "Enter a valid tax rate.")
     return render(request, "finance/tax_settings.html", {
         "school": school, "config": config,
