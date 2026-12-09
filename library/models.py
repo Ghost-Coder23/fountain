@@ -103,3 +103,27 @@ class LibraryPolicy(models.Model):
         if self.renewal_extension_days<1: raise ValidationError({"renewal_extension_days":"Renewal extension must be at least one day."})
         if self.fine_per_day<0: raise ValidationError({"fine_per_day":"Fine cannot be negative."})
     def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
+
+class LibraryReservation(models.Model):
+    STATUS_CHOICES=[("pending","Waiting"),("ready","Ready for collection"),("fulfilled","Collected"),("cancelled","Cancelled"),("expired","Expired")]
+    school=models.ForeignKey(School,on_delete=models.CASCADE,related_name="library_reservations")
+    campus=models.ForeignKey(Campus,on_delete=models.PROTECT,related_name="library_reservations")
+    book=models.ForeignKey(LibraryBook,on_delete=models.PROTECT,related_name="reservations")
+    student=models.ForeignKey(Student,on_delete=models.PROTECT,related_name="library_reservations")
+    copy=models.ForeignKey(LibraryCopy,null=True,blank=True,on_delete=models.PROTECT,related_name="reservations")
+    requested_at=models.DateTimeField(auto_now_add=True)
+    ready_at=models.DateTimeField(null=True,blank=True)
+    expires_at=models.DateTimeField(null=True,blank=True)
+    fulfilled_at=models.DateTimeField(null=True,blank=True)
+    status=models.CharField(max_length=12,choices=STATUS_CHOICES,default="pending")
+    class Meta:
+        ordering=("requested_at",)
+        constraints=[models.UniqueConstraint(fields=("student","book"),condition=Q(status__in=("pending","ready")),name="one_active_library_reservation_per_student_book")]
+    def clean(self):
+        if self.campus_id and self.campus.school_id!=self.school_id: raise ValidationError({"campus":"Campus must belong to this school."})
+        if self.book_id and self.book.school_id!=self.school_id: raise ValidationError({"book":"Book must belong to this school."})
+        if self.student_id and self.student.school_id!=self.school_id: raise ValidationError({"student":"Student must belong to this school."})
+        if self.copy_id and (self.copy.school_id!=self.school_id or self.copy.campus_id!=self.campus_id or self.copy.book_id!=self.book_id): raise ValidationError({"copy":"Reserved copy must match the book, school and campus."})
+        if self.status in {"ready","fulfilled"} and not self.copy_id: raise ValidationError({"copy":"A ready or fulfilled reservation must reference a physical copy."})
+        if self.status=="fulfilled" and not self.fulfilled_at: raise ValidationError({"fulfilled_at":"Collected reservations need a collection timestamp."})
+    def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
