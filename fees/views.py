@@ -207,6 +207,15 @@ def quick_payment(request):
                         except Exception:
                             pass
 
+                    from configcenter.services import get_effective_setting
+                    allow_partial = bool(get_effective_setting(
+                        key="fees.allow_partial_payments", school=school
+                    )[0])
+                    if not allow_partial and amount < invoice.balance:
+                        raise ValueError(
+                            "Partial fee payments are disabled. Record the full outstanding invoice balance."
+                        )
+
                     # 2. Record Payment
                     # Convert date to datetime
                     import pytz
@@ -400,6 +409,16 @@ def record_payment(request, invoice_pk):
             payment.invoice = invoice
             payment.received_by = school_user
             payment.status = 'confirmed'
+            from configcenter.services import get_effective_setting
+            allow_partial = bool(get_effective_setting(
+                key="fees.allow_partial_payments", school=school
+            )[0])
+            if not allow_partial and payment.amount < invoice.balance:
+                messages.error(
+                    request,
+                    "Partial fee payments are disabled. Record the full outstanding invoice balance."
+                )
+                return redirect('fees:invoice_detail', pk=invoice_pk)
             payment.save()
             messages.success(request, f'Payment of {payment.currency} {payment.amount} recorded.')
             record_event(
