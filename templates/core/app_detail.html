@@ -81,7 +81,7 @@
       <div class="d-flex justify-content-between py-2 border-bottom small"><span class="text-secondary">Category</span><strong>{{ module.get_category_display }}</strong></div>
       <div class="d-flex justify-content-between py-2 border-bottom small"><span class="text-secondary">Version</span><strong>{{ module.version }}</strong></div>
       <div class="d-flex justify-content-between py-2 border-bottom small"><span class="text-secondary">Pricing</span><strong>{% if module.is_paid %}Paid{% else %}Included{% endif %}</strong></div>
-      <div class="d-flex justify-content-between py-2 small"><span class="text-secondary">School status</span><strong>{% if is_active %}Active{% elif installation.is_installed %}Installed{% else %}Not installed{% endif %}</strong></div>
+      <div class="d-flex justify-content-between py-2 small"><span class="text-secondary">School status</span><strong>{% if is_enabled %}Active{% elif is_installed %}Installed · inactive{% else %}Not installed{% endif %}</strong></div>
       {% if module.requires_subscription %}<div class="alert alert-warning small mt-3 mb-0">An active subscription entitlement is required.</div>{% endif %}
     </section>
   </div>
