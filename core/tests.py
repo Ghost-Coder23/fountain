@@ -39,7 +39,7 @@ class ModuleLifecycleTests(TestCase):
         self.assertTrue(record.is_installed)
         self.assertTrue(record.is_enabled)
 
-    def test_school_operations_and_lms_apps_are_registered_as_planned(self):
+    def test_school_operations_and_lms_apps_have_correct_availability(self):
         expected = {
             "transport", "hostel", "library", "lms", "assets-maintenance",
             "canteen", "health", "hr-payroll", "portals", "discipline",
@@ -48,11 +48,14 @@ class ModuleLifecycleTests(TestCase):
             key__in=expected
         ).values_list("key", flat=True))
         self.assertEqual(registered, expected)
-        for key in ("transport", "hostel"):
-            self.assertEqual(
-                ModuleDefinition.objects.get(key=key).availability_status,
-                "in_development",
-            )
+        self.assertEqual(
+            ModuleDefinition.objects.get(key="transport").availability_status,
+            "in_development",
+        )
+        self.assertEqual(
+            ModuleDefinition.objects.get(key="hostel").availability_status,
+            "available",
+        )
         self.assertFalse(ModuleDefinition.objects.filter(
             key__in=expected - {"transport", "hostel"}
         ).exclude(availability_status="planned").exists())
