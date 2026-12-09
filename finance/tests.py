@@ -339,3 +339,64 @@ class FinancialStatementPeriodTests(TestCase):
         )
         cash_balance = (cash_lines.aggregate(v=Sum("debit"))["v"] or Decimal("0")) - (cash_lines.aggregate(v=Sum("credit"))["v"] or Decimal("0"))
         self.assertEqual(cash_balance, Decimal("150.00"))
+
+
+class BasicCashbookViewTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from schools.models import SchoolUser
+        self.school = School.objects.create(
+            name="Cashbook View School", subdomain="cashbook-view-test",
+            email="cashbook@example.test", status="active",
+        )
+        self.user = get_user_model().objects.create_user(
+            username="cashbook-admin", password="test-password"
+        )
+        SchoolUser.objects.create(user=self.user, school=self.school, role="admin")
+        self.accounts = ensure_finance_setup(self.school)
+        self.journal = self.school.finance_journals.get(code="GEN")
+        self.client.force_login(self.user)
+
+    def test_cash_direction_filters_use_posted_cash_lines_and_reversal_audit(self):
+        from unittest.mock import patch
+        from django.urls import reverse
+
+        entry = post_entry(
+            school=self.school, journal=self.journal,
+            description="Tuition received", currency="USD",
+            lines=[
+                {"account": self.accounts["1000"], "debit": "100.00"},
+                {"account": self.accounts["4100"], "credit": "100.00"},
+            ],
+        )
+        reversal = reverse_entry(entry=entry, reason="Test reversal")
+
+        with patch("finance.module_views.get_default_school", return_value=self.school):
+            money_in = self.client.get(reverse("finance:basic_transactions"), {"kind": "money_in"})
+            money_out = self.client.get(reverse("finance:basic_transactions"), {"kind": "money_out"})
+            all_activity = self.client.get(reverse("finance:basic_transactions"))
+
+            self.assertEqual(money_in.status_code, 200)
+            self.assertEqual(money_out.status_code, 200)
+            self.assertEqual(all_activity.status_code, 200)
+            self.assertNotIn(entry.id, [item.id for item in money_in.context["entries"]])
+            self.assertIn(reversal.id, [item.id for item in money_out.context["entries"]])
+            self.assertIn(entry.id, [item.id for item in all_activity.context["entries"]])
+
+            detail = self.client.get(reverse(
+                "finance:basic_transaction_detail", kwargs={"entry_id": entry.id}
+            ))
+            self.assertEqual(detail.status_code, 200)
+            self.assertContains(detail, "This transaction has been reversed.")
+
+    def test_invalid_date_range_is_reported_and_returns_no_rows(self):
+        from unittest.mock import patch
+        from django.urls import reverse
+
+        with patch("finance.module_views.get_default_school", return_value=self.school):
+            response = self.client.get(reverse("finance:basic_transactions"), {
+                "start": "2026-12-10", "end": "2026-12-01",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["date_error"])
+        self.assertEqual(response.context["entries"].paginator.count, 0)
