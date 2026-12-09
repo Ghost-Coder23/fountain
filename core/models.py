@@ -38,6 +38,15 @@ class ModuleDefinition(models.Model):
     category = models.CharField(max_length=24, choices=CATEGORY_CHOICES, default="academic")
     icon = models.CharField(max_length=60, default="grid")
     version = models.CharField(max_length=30, default="1.0.0")
+    AVAILABILITY_CHOICES = [
+        ("available", "Available"),
+        ("in_development", "In development"),
+        ("planned", "Planned"),
+    ]
+    availability_status = models.CharField(
+        max_length=20, choices=AVAILABILITY_CHOICES, default="available",
+        help_text="Only available applications can be installed and activated by schools.",
+    )
     is_core = models.BooleanField(default=False)
     is_listed = models.BooleanField(default=True)
     is_paid = models.BooleanField(default=False)
