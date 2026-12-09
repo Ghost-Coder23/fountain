@@ -39,6 +39,20 @@ class ModuleLifecycleTests(TestCase):
         self.assertTrue(record.is_installed)
         self.assertTrue(record.is_enabled)
 
+    def test_roadmap_module_cannot_be_installed_or_activated(self):
+        planned = ModuleDefinition.objects.create(
+            key="planned-transport", name="Transport",
+            app_label="transport", category="operations",
+            availability_status="planned",
+        )
+        with self.assertRaises(ValidationError):
+            install_module(school=self.school, module_key=planned.key)
+        SchoolModule.objects.create(
+            school=self.school, module=planned, is_installed=True,
+        )
+        with self.assertRaises(ValidationError):
+            activate_module(school=self.school, module_key=planned.key)
+
     def test_paid_module_requires_entitlement(self):
         paid = ModuleDefinition.objects.create(
             key="accounting-pro", name="Accounting Pro",
