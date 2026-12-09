@@ -26,7 +26,7 @@ class LibraryBook(models.Model):
 
 class LibraryCopy(models.Model):
     CONDITION_CHOICES = [("new","New"),("good","Good"),("fair","Fair"),("damaged","Damaged")]
-    STATUS_CHOICES = [("available","Available"),("issued","On loan"),("lost","Lost"),("damaged","Damaged"),("withdrawn","Withdrawn")]
+    STATUS_CHOICES = [("available","Available"),("reserved","Reserved for collection"),("issued","On loan"),("lost","Lost"),("damaged","Damaged"),("withdrawn","Withdrawn")]
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="library_copies")
     campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="library_copies")
     book = models.ForeignKey(LibraryBook, on_delete=models.PROTECT, related_name="copies")
