@@ -8,8 +8,8 @@ from django.views.decorators.http import require_POST
 from core.utils import get_default_school
 from core.services import user_can_access_module
 from schools.models import Campus
-from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation
-from .forms import DriverForm, VehicleForm, RouteForm, RouteStopForm, AllocationForm
+from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, TransportRun, TransportRunAttendance
+from .forms import DriverForm, VehicleForm, RouteForm, RouteStopForm, AllocationForm, TransportRunForm, RunAttendanceForm
 
 
 def _school(request):
@@ -28,6 +28,7 @@ def dashboard(request):
         "school": school,
         "metrics": [("Vehicles", TransportVehicle.objects.filter(school=school).count()), ("Active drivers", TransportDriver.objects.filter(school=school, is_active=True).count()), ("Active routes", TransportRoute.objects.filter(school=school, is_active=True).count()), ("Students allocated", StudentTransportAllocation.objects.filter(school=school, is_active=True).count())],
         "routes": TransportRoute.objects.filter(school=school, is_active=True).select_related("campus", "vehicle", "driver").annotate(student_count=Count("allocations", filter=Q(allocations__is_active=True))),
+        "today_runs": TransportRun.objects.filter(school=school, service_date=timezone.localdate()).select_related("route", "route__driver", "route__vehicle"),
     }
     return render(request, "transport/dashboard.html", context)
 
@@ -214,3 +215,110 @@ def allocation_end(request, pk):
     obj.save()
     messages.success(request, "Student transport allocation ended.")
     return redirect("transport:allocations")
+
+
+@login_required
+def runs(request):
+    school = _school(request)
+    run_list = TransportRun.objects.filter(school=school).select_related("route", "route__vehicle", "route__driver", "campus")
+    selected_date = request.GET.get("date", "").strip()
+    if selected_date:
+        run_list = run_list.filter(service_date=selected_date)
+    return render(request, "transport/runs.html", {"runs": run_list[:200], "selected_date": selected_date})
+
+
+@login_required
+def run_add(request):
+    school = _school(request)
+    form = TransportRunForm(request.POST or None, school=school)
+    if request.method == "POST" and form.is_valid():
+        run = form.save(commit=False)
+        run.school = school
+        run.campus = run.route.campus
+        run.created_by = request.user
+        try:
+            run.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Daily trip sheet created.")
+            return redirect("transport:run_detail", pk=run.pk)
+    return render(request, "transport/form.html", {"form": form, "title": "Create daily trip sheet", "back_url": "transport:runs"})
+
+
+@login_required
+def run_detail(request, pk):
+    school = _school(request)
+    run = get_object_or_404(TransportRun.objects.select_related("route", "route__vehicle", "route__driver", "campus"), pk=pk, school=school)
+    allocations = StudentTransportAllocation.objects.filter(
+        school=school, route=run.route, is_active=True, start_date__lte=run.service_date,
+    ).filter(Q(end_date__isnull=True) | Q(end_date__gte=run.service_date)).select_related("student__user", "pickup_stop", "dropoff_stop")
+    records = {item.allocation_id: item for item in run.attendance.select_related("marked_by")}
+    rows = [{"allocation": allocation, "record": records.get(allocation.pk)} for allocation in allocations]
+    if request.method == "POST":
+        if run.status not in {"planned", "in_progress"}:
+            raise PermissionDenied("Attendance cannot be changed after a trip is completed or cancelled.")
+        allocation = get_object_or_404(allocations, pk=request.POST.get("allocation_id"))
+        form = RunAttendanceForm(request.POST)
+        if form.is_valid():
+            status = form.cleaned_data["status"]
+            invalid_direction = (run.direction == "pickup" and status == "dropped_off") or (run.direction == "dropoff" and status == "picked_up")
+            if invalid_direction:
+                form.add_error("status", "Choose a status appropriate for this trip direction.")
+            else:
+                TransportRunAttendance.objects.update_or_create(
+                    run=run, allocation=allocation,
+                    defaults={"status": status, "notes": form.cleaned_data["notes"], "marked_by": request.user},
+                )
+                messages.success(request, f"Journey status updated for {allocation.student}.")
+                return redirect("transport:run_detail", pk=run.pk)
+    else:
+        form = None
+    return render(request, "transport/run_detail.html", {"run": run, "rows": rows, "attendance_form": form})
+
+
+@login_required
+@require_POST
+def run_start(request, pk):
+    school = _school(request)
+    run = get_object_or_404(TransportRun.objects.select_related("route__vehicle", "route__driver"), pk=pk, school=school, status="planned")
+    if not run.route.is_active or not run.route.vehicle_id or run.route.vehicle.status != "available" or not run.route.driver_id or not run.route.driver.is_active:
+        messages.error(request, "This route needs an active driver and an available vehicle before the trip can start.")
+        return redirect("transport:run_detail", pk=run.pk)
+    run.status = "in_progress"
+    run.started_at = timezone.now()
+    run.save()
+    messages.success(request, "Trip marked as started.")
+    return redirect("transport:run_detail", pk=run.pk)
+
+
+@login_required
+@require_POST
+def run_complete(request, pk):
+    school = _school(request)
+    run = get_object_or_404(TransportRun, pk=pk, school=school, status="in_progress")
+    required_status = "picked_up" if run.direction == "pickup" else "dropped_off"
+    allocations = StudentTransportAllocation.objects.filter(
+        school=school, route=run.route, is_active=True, start_date__lte=run.service_date,
+    ).filter(Q(end_date__isnull=True) | Q(end_date__gte=run.service_date))
+    marked_ids = set(run.attendance.filter(status__in=[required_status, "absent"]).values_list("allocation_id", flat=True))
+    outstanding = allocations.exclude(pk__in=marked_ids).count()
+    if outstanding:
+        messages.error(request, f"Record the journey outcome for all students before completing this trip ({outstanding} unmarked).")
+        return redirect("transport:run_detail", pk=run.pk)
+    run.status = "completed"
+    run.completed_at = timezone.now()
+    run.save()
+    messages.success(request, "Trip completed.")
+    return redirect("transport:run_detail", pk=run.pk)
+
+
+@login_required
+@require_POST
+def run_cancel(request, pk):
+    school = _school(request)
+    run = get_object_or_404(TransportRun, pk=pk, school=school, status="planned")
+    run.status = "cancelled"
+    run.save()
+    messages.success(request, "Planned trip cancelled.")
+    return redirect("transport:runs")

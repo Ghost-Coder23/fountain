@@ -19,4 +19,10 @@ urlpatterns = [
     path("allocations/add/", views.allocation_add, name="allocation_add"),
     path("allocations/<int:pk>/edit/", views.allocation_edit, name="allocation_edit"),
     path("allocations/<int:pk>/end/", views.allocation_end, name="allocation_end"),
+    path("runs/", views.runs, name="runs"),
+    path("runs/add/", views.run_add, name="run_add"),
+    path("runs/<int:pk>/", views.run_detail, name="run_detail"),
+    path("runs/<int:pk>/start/", views.run_start, name="run_start"),
+    path("runs/<int:pk>/complete/", views.run_complete, name="run_complete"),
+    path("runs/<int:pk>/cancel/", views.run_cancel, name="run_cancel"),
 ]
