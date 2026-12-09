@@ -9,6 +9,11 @@
     <div class="col-md-4"><a class="card card-body border-0 shadow-sm text-decoration-none h-100" href="{% url 'hostel:rooms' %}"><i class="bi bi-door-open fs-4 text-primary mb-2"></i><strong>Rooms & beds</strong><span class="text-muted small">Manage room capacity and individual beds.</span></a></div>
     <div class="col-md-4"><a class="card card-body border-0 shadow-sm text-decoration-none h-100" href="{% url 'hostel:allocations' %}"><i class="bi bi-people fs-4 text-primary mb-2"></i><strong>Resident register</strong><span class="text-muted small">See current residents and allocation history.</span></a></div>
   </div>
+  <div class="row g-3 mb-4">
+    <div class="col-md-4"><a class="card card-body border-0 shadow-sm text-decoration-none h-100" href="{% url 'hostel:roll_calls' %}"><strong>Daily roll calls</strong><span class="text-muted small">Morning and evening resident attendance</span></a></div>
+    <div class="col-md-4"><a class="card card-body border-0 shadow-sm text-decoration-none h-100" href="{% url 'hostel:leave_passes' %}"><strong>Leave passes</strong><span class="text-muted small">Approve departures and record returns</span></a></div>
+    <div class="col-md-4"><a class="card card-body border-0 shadow-sm text-decoration-none h-100" href="{% url 'hostel:visitors' %}"><strong>Visitor register</strong><span class="text-muted small">Track visitor check-in and check-out</span></a></div>
+  </div>
   <div class="card border-0 shadow-sm"><div class="card-header bg-white"><strong>Boarding houses</strong></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>House</th><th>Campus</th><th>Gender policy</th><th>Rooms</th><th>Beds</th><th>Occupied</th></tr></thead><tbody>{% for item in buildings %}<tr><td class="fw-semibold">{{ item.name }}</td><td>{{ item.campus.name }}</td><td>{{ item.get_gender_policy_display }}</td><td>{{ item.room_count }}</td><td>{{ item.bed_count }}</td><td>{{ item.occupied_count }}</td></tr>{% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No boarding houses configured. Add your first building to get started.</td></tr>{% endfor %}</tbody></table></div></div>
 </div>
 {% endblock %}

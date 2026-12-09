@@ -17,4 +17,13 @@ urlpatterns = [
     path("allocations/add/", views.allocation_add, name="allocation_add"),
     path("allocations/<int:pk>/edit/", views.allocation_edit, name="allocation_edit"),
     path("allocations/<int:pk>/end/", views.allocation_end, name="allocation_end"),
+    path("roll-calls/", views.roll_calls, name="roll_calls"),
+    path("roll-calls/add/", views.roll_call_add, name="roll_call_add"),
+    path("roll-calls/<int:pk>/", views.roll_call_detail, name="roll_call_detail"),
+    path("leave-passes/", views.leave_passes, name="leave_passes"),
+    path("leave-passes/add/", views.leave_pass_add, name="leave_pass_add"),
+    path("leave-passes/<int:pk>/<str:action>/", views.leave_pass_action, name="leave_pass_action"),
+    path("visitors/", views.visitors, name="visitors"),
+    path("visitors/add/", views.visitor_add, name="visitor_add"),
+    path("visitors/<int:pk>/checkout/", views.visitor_checkout, name="visitor_checkout"),
 ]
