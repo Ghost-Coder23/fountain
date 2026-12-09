@@ -46,6 +46,7 @@ urlpatterns = [
     path('teachers/<uuid:pk>/edit/', views.TeacherUpdateView.as_view(), name='teacher_edit'),
     path('teachers/<uuid:pk>/delete/', views.TeacherDeleteView.as_view(), name='teacher_delete'),
     path('parents/', views.ParentListView.as_view(), name='parent_list'),
+    path('parents/invite/', views.invite_parent_account, name='parent_invite'),
     path('assignments/', views.TeacherAssignmentListView.as_view(), name='teacher_assignment_list'),
     path('assignments/add/', views.TeacherAssignmentCreateView.as_view(), name='teacher_assignment_add'),
     path('assignments/<uuid:pk>/edit/', views.TeacherAssignmentUpdateView.as_view(), name='teacher_assignment_edit'),
