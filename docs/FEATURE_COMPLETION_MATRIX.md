@@ -34,7 +34,7 @@ This matrix distinguishes catalogue availability from product completeness. A mo
 | Health & Clinic | Planned | Catalogue entry only | Clinic visits, incidents, medication records, consent, follow-up and strict access controls |
 | HR & Payroll | Planned | Catalogue entry only | Employee records, contracts, leave, attendance, payroll, payslips, statutory deductions and approvals |
 | Parent & Student Portal | Planned as a dedicated app | Limited parent-linked dashboard views already exist | Dedicated portals, authentication/onboarding, messaging, consent, documents, fee payments and mobile-first workflows |
-| Discipline & Safeguarding | Planned | Catalogue entry only | Incident intake, case management, interventions, referrals, confidentiality and safeguarding audit controls |
+| Discipline & Safeguarding | Available (restricted initial workflows) | Administrator/headteacher-only case register, school/campus/student integrity checks, severity and category tracking, intervention assignments limited to school members, resolution workflow and manual guardian-contact log | Guardian messaging integration, referral workflows, immutable safeguarding audit events, finer-grained safeguarding roles, retention policies, escalation automation and browser acceptance |
 
 ## Platform-wide work still required
 
