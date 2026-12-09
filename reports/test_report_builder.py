@@ -13,7 +13,7 @@ class ReportBuilderRegistryTests(SimpleTestCase):
     def test_supported_report_types_have_field_definitions(self):
         self.assertEqual(
             set(REPORTS),
-            {'students', 'attendance', 'fee_invoices', 'results', 'fee_payments', 'transport_allocations', 'hostel_residents', 'inventory_assets', 'transport_runs', 'hostel_roll_calls', 'hostel_leave_passes', 'hostel_visitors', 'library_copies', 'library_loans', 'hostel_inspections'},
+            {'students', 'attendance', 'fee_invoices', 'results', 'fee_payments', 'transport_allocations', 'hostel_residents', 'inventory_assets', 'transport_runs', 'hostel_roll_calls', 'hostel_leave_passes', 'hostel_visitors', 'library_copies', 'library_loans', 'hostel_inspections', 'transport_maintenance'},
         )
         for report_type, spec in REPORTS.items():
             self.assertTrue(spec['fields'], report_type)
