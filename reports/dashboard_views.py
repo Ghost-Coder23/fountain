@@ -271,5 +271,8 @@ def dashboard(request):
         "report_period_label": "Last 6 months",
         "transport_summary": transport_summary, "hostel_summary": hostel_summary,
         "inventory_summary": inventory_summary, "accounting_summary": accounting_summary,
+        "supplier_bill_summary": supplier_bill_summary,
+        "bank_reconciliation_summary": bank_reconciliation_summary,
+        "bank_reconciliation_rows": bank_reconciliation_rows,
         "can_view_accounting_summary": can_view_accounting_summary,
     })
