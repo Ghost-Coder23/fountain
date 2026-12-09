@@ -353,6 +353,9 @@ class BasicCashbookViewTests(TestCase):
             username="cashbook-admin", password="test-password"
         )
         SchoolUser.objects.create(user=self.user, school=self.school, role="headmaster")
+        from core.services import install_module, activate_module
+        install_module(school=self.school, module_key="basic-finance")
+        activate_module(school=self.school, module_key="basic-finance")
         self.accounts = ensure_finance_setup(self.school)
         self.journal = self.school.finance_journals.get(code="GEN")
         self.client.force_login(self.user)
@@ -418,6 +421,9 @@ class TrialBalanceCutoffTests(TestCase):
             username="trial-balance-admin", password="test-password"
         )
         SchoolUser.objects.create(user=self.user, school=self.school, role="headmaster")
+        from core.services import install_module, activate_module
+        install_module(school=self.school, module_key="accounting")
+        activate_module(school=self.school, module_key="accounting")
         self.accounts = ensure_finance_setup(self.school)
         self.journal = self.school.finance_journals.get(code="GEN")
         self.archived_income = Account.objects.create(
@@ -496,6 +502,9 @@ class FinancialStatementAccumulatedResultsTests(TestCase):
             username="accumulated-results-admin", password="test-password"
         )
         SchoolUser.objects.create(user=self.user, school=self.school, role="headmaster")
+        from core.services import install_module, activate_module
+        install_module(school=self.school, module_key="accounting")
+        activate_module(school=self.school, module_key="accounting")
         self.accounts = ensure_finance_setup(self.school)
         self.journal = self.school.finance_journals.get(code="GEN")
         self.client.force_login(self.user)
