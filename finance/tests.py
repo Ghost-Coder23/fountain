@@ -888,3 +888,166 @@ class OpeningBalanceAndTaxViewTests(TestCase):
         rate = self.school.tax_rates.get(code="TVAT")
         self.assertEqual(rate.input_tax_account.code, "1200")
         self.assertEqual(rate.output_tax_account.code, "2200")
+
+
+class TaxTransactionPostingTests(TestCase):
+    def setUp(self):
+        from .models import TaxRate
+        self.school = School.objects.create(
+            name="Tax Posting School", subdomain="tax-posting",
+            email="tax-posting@example.test", status="active",
+        )
+        self.accounts = ensure_finance_setup(self.school)
+        self.rate = TaxRate.objects.create(
+            school=self.school, name="Standard VAT", code="VAT15",
+            rate=Decimal("15.0000"), treatment="standard",
+            output_tax_account=self.accounts["2200"],
+            input_tax_account=self.accounts["1200"],
+        )
+
+    def _student(self):
+        from django.contrib.auth import get_user_model
+        from schools.models import SchoolUser
+        from academics.models import Student
+        user = get_user_model().objects.create_user(
+            username="tax-student", password="test-password"
+        )
+        member = SchoolUser.objects.create(user=user, school=self.school, role="student")
+        return Student.objects.create(
+            user=user, school=self.school, school_user=member,
+            admission_number="TAX-001", gender="M", address="Test address",
+        )
+
+    def test_tax_inclusive_fee_invoice_splits_output_tax_from_income(self):
+        from fees.models import FeeInvoice
+        invoice = FeeInvoice.objects.create(
+            school=self.school, student=self._student(),
+            invoice_number="TAX-FEE-001", amount=Decimal("115.00"),
+            currency="USD", tax_rate=self.rate,
+        )
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.tax_amount, Decimal("15.00"))
+        self.assertEqual(invoice.net_amount, Decimal("100.00"))
+        entry = JournalEntry.objects.get(
+            school=self.school, source="fee_invoice", source_object_id=str(invoice.pk)
+        )
+        self.assertEqual(entry.total_debit, Decimal("115.00"))
+        self.assertEqual(entry.total_credit, Decimal("115.00"))
+        self.assertEqual(entry.lines.get(account=self.accounts["4000"]).credit, Decimal("100.00"))
+        self.assertEqual(entry.lines.get(account=self.accounts["2200"]).credit, Decimal("15.00"))
+        self.assertEqual(entry.lines.get(account=self.accounts["1100"]).debit, Decimal("115.00"))
+
+    def test_tax_inclusive_supplier_bill_splits_input_tax_from_expense(self):
+        from .models import Supplier, SupplierBill
+        from .services import post_supplier_bill
+        supplier = Supplier.objects.create(school=self.school, name="Tax Test Supplier")
+        bill = SupplierBill(
+            school=self.school, supplier=supplier, bill_number="TAX-SUP-001",
+            description="Office supplies", expense_account=self.accounts["5000"],
+            amount=Decimal("115.00"), currency="USD", tax_rate=self.rate,
+        )
+        bill.full_clean()
+        bill.save()
+        self.assertEqual(bill.tax_amount, Decimal("15.00"))
+        self.assertEqual(bill.net_amount, Decimal("100.00"))
+        post_supplier_bill(bill=bill)
+        entry = bill.journal_entry
+        entry.refresh_from_db()
+        self.assertEqual(entry.total_debit, Decimal("115.00"))
+        self.assertEqual(entry.total_credit, Decimal("115.00"))
+        self.assertEqual(entry.lines.get(account=self.accounts["5000"]).debit, Decimal("100.00"))
+        self.assertEqual(entry.lines.get(account=self.accounts["1200"]).debit, Decimal("15.00"))
+        self.assertEqual(entry.lines.get(account=self.accounts["2000"]).credit, Decimal("115.00"))
+
+    def test_default_sales_and_purchase_rates_are_applied_only_when_registered(self):
+        from .models import TaxConfiguration, Supplier, SupplierBill
+        from fees.models import FeeInvoice
+        from .services import post_supplier_bill
+        TaxConfiguration.objects.create(
+            school=self.school, is_registered=True, basis="accrual",
+            default_sales_tax=self.rate, default_purchase_tax=self.rate,
+        )
+        invoice = FeeInvoice.objects.create(
+            school=self.school, student=self._student(),
+            invoice_number="TAX-DEFAULT-001", amount=Decimal("230.00"), currency="USD",
+        )
+        self.assertEqual(invoice.tax_rate_id, self.rate.pk)
+        self.assertEqual(invoice.tax_amount, Decimal("30.00"))
+        supplier = Supplier.objects.create(school=self.school, name="Default Tax Supplier")
+        bill = SupplierBill.objects.create(
+            school=self.school, supplier=supplier, bill_number="TAX-DEFAULT-BILL",
+            description="Equipment", expense_account=self.accounts["5000"],
+            amount=Decimal("230.00"), currency="USD",
+        )
+        self.assertEqual(bill.tax_rate_id, self.rate.pk)
+        self.assertEqual(bill.tax_amount, Decimal("30.00"))
+        post_supplier_bill(bill=bill)
+        self.assertEqual(bill.journal_entry.total_debit, Decimal("230.00"))
+
+    def test_cash_basis_tax_configuration_rejects_accrual_ledger_posting(self):
+        from .models import TaxConfiguration
+        from fees.models import FeeInvoice
+        TaxConfiguration.objects.create(
+            school=self.school, is_registered=True, basis="cash",
+            default_sales_tax=self.rate,
+        )
+        with self.assertRaisesMessage(ValidationError, "accrual tax basis"):
+            FeeInvoice.objects.create(
+                school=self.school, student=self._student(),
+                invoice_number="TAX-CASH-001", amount=Decimal("115.00"),
+                currency="USD", tax_rate=self.rate,
+            )
+
+
+class TaxReportViewTests(TestCase):
+    def test_tax_report_shows_tax_totals_by_sales_and_purchase(self):
+        from datetime import date
+        from unittest.mock import patch
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from schools.models import SchoolUser
+        from academics.models import Student
+        from fees.models import FeeInvoice
+        from .models import TaxRate, Supplier, SupplierBill
+        from .services import post_supplier_bill
+        school = School.objects.create(
+            name="Tax Report School", subdomain="tax-report",
+            email="tax-report@example.test", status="active",
+        )
+        user = get_user_model().objects.create_user(username="tax-report-admin", password="test")
+        SchoolUser.objects.create(user=user, school=school, role="headmaster")
+        accounts = ensure_finance_setup(school)
+        rate = TaxRate.objects.create(
+            school=school, name="Standard VAT", code="VAT15",
+            rate=Decimal("15.0000"), treatment="standard",
+            output_tax_account=accounts["2200"], input_tax_account=accounts["1200"],
+        )
+        student_user = get_user_model().objects.create_user(username="tax-report-student", password="test")
+        student_member = SchoolUser.objects.create(user=student_user, school=school, role="student")
+        student = Student.objects.create(
+            user=student_user, school=school, school_user=student_member,
+            admission_number="TR-001", gender="M", address="Test address",
+        )
+        today = date.today()
+        FeeInvoice.objects.create(
+            school=school, student=student, invoice_number="TR-FEE-001",
+            amount=Decimal("115.00"), currency="USD", issued_date=today, tax_rate=rate,
+        )
+        supplier = Supplier.objects.create(school=school, name="Report Supplier")
+        bill = SupplierBill.objects.create(
+            school=school, supplier=supplier, bill_number="TR-BILL-001",
+            description="Materials", issue_date=today, expense_account=accounts["5000"],
+            amount=Decimal("230.00"), currency="USD", tax_rate=rate,
+        )
+        post_supplier_bill(bill=bill)
+        client = self.client
+        client.force_login(user)
+        with patch("finance.views.get_default_school", return_value=school):
+            response = client.get(reverse("finance:tax_report"), {
+                "start": today.isoformat(), "end": today.isoformat(),
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Sales · Output tax")
+        self.assertContains(response, "Purchases · Input tax")
+        self.assertContains(response, "15.00")
+        self.assertContains(response, "30.00")
