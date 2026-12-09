@@ -1,6 +1,6 @@
 {% extends "base_academialink.html" %}
-{% block title %}Configuration Centre | AcademiaLink{% endblock %}
-{% block page_title %}Configuration Centre{% endblock %}
+{% block title %}{% if module %}{{ module.name }} settings | AcademiaLink{% else %}Configuration Centre | AcademiaLink{% endif %}{% endblock %}
+{% block page_title %}{% if module %}{{ module.name }} settings{% else %}Configuration Centre{% endif %}{% endblock %}
 {% block extra_css %}
 <style>
 .cfg-hero{background:linear-gradient(120deg,#172b4d,#31577f);color:#fff;border-radius:18px;padding:24px;margin-bottom:20px}.cfg-hero h1{font-size:1.55rem;font-weight:850;letter-spacing:-.04em;margin:0}.cfg-hero p{color:#c6d4e4;margin:7px 0 0;font-size:.86rem}
@@ -12,7 +12,8 @@
 </style>
 {% endblock %}
 {% block content %}
-<section class="cfg-hero"><div class="small text-white-50 fw-bold text-uppercase mb-2" style="letter-spacing:.14em">AcademiaLink · BC Labs</div><h1>Configuration Centre</h1><p>Control how your school works. Settings support platform defaults, school rules, campus overrides and personal preferences.</p></section>
+<section class="cfg-hero"><div class="d-flex align-items-center gap-3"><div class="rounded-3 bg-white bg-opacity-10 p-3"><i class="bi bi-{% if module %}{{ module.icon }}{% else %}sliders{% endif %} fs-2"></i></div><div><div class="small text-white-50 fw-bold text-uppercase mb-2" style="letter-spacing:.14em">AcademiaLink · BC Labs</div><h1>{% if module %}{{ module.name }} settings{% else %}Configuration Centre{% endif %}</h1><p>{% if module %}Configure {{ module.name }} without changing settings belonging to other applications.{% else %}Control platform-wide preferences. Each application keeps its own configuration workspace.{% endif %}</p></div></div></section>
+{% if module %}<div class="d-flex flex-wrap gap-2 mb-3"><a class="btn btn-sm btn-outline-secondary" href="{{ module_home_url|default:'/apps/' }}"><i class="bi bi-arrow-left me-1"></i>Back to {{ module.name }}</a>{% if module.key == "accounting" %}<a class="btn btn-sm btn-outline-primary" href="{% url 'finance:tax_settings' %}"><i class="bi bi-percent me-1"></i>Tax setup</a><a class="btn btn-sm btn-outline-primary" href="{% url 'finance:accounting_periods' %}"><i class="bi bi-calendar3 me-1"></i>Periods & closing</a><a class="btn btn-sm btn-outline-primary" href="{% url 'finance:opening_balances' %}"><i class="bi bi-box-arrow-in-down me-1"></i>Opening balances</a>{% elif module.key == "fees" %}<a class="btn btn-sm btn-outline-primary" href="{% url 'fees:structure_list' %}"><i class="bi bi-list-check me-1"></i>Fee structures</a><a class="btn btn-sm btn-outline-primary" href="{% url 'fees:invoice_list' %}"><i class="bi bi-receipt me-1"></i>Invoices</a>{% endif %}</div>{% endif %}
 <form method="get" class="cfg-toolbar">
   <label class="small fw-bold text-secondary" for="cfg-scope">Apply settings to</label>
   <select name="scope" id="cfg-scope" onchange="this.form.submit()"><option value="school" {% if scope == "school" %}selected{% endif %}>School-wide defaults</option><option value="campus" {% if scope == "campus" %}selected{% endif %}>Campus override</option><option value="user" {% if scope == "user" %}selected{% endif %}>My preferences</option></select>
@@ -37,6 +38,6 @@
   </article>
   {% endfor %}
 {% empty %}
-  <div class="bg-white border rounded-4 p-4 text-center text-secondary">No settings are registered for this scope yet.</div>
+  <div class="bg-white border rounded-4 p-4 text-center text-secondary">{% if module %}No additional controls have been registered for {{ module.name }} yet. Use the configuration tools above for its operational setup. Other applications have separate settings.{% else %}No platform-wide settings are registered for this scope yet.{% endif %}</div>
 {% endfor %}
 {% endblock %}
