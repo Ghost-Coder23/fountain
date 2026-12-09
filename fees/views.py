@@ -445,8 +445,25 @@ def edit_payment(request, payment_pk):
     if request.method == 'POST':
         form = FeePaymentForm(data=request.POST, instance=payment)
         if form.is_valid():
+            candidate = form.save(commit=False)
+            from configcenter.services import get_effective_setting
+            allow_partial = bool(get_effective_setting(
+                key="fees.allow_partial_payments", school=school
+            )[0])
+            outstanding_before_edit = payment.invoice.balance
+            if payment.status == "confirmed":
+                outstanding_before_edit += payment.applied_amount
+            if (
+                not allow_partial and candidate.status == "confirmed"
+                and candidate.amount < outstanding_before_edit
+            ):
+                messages.error(
+                    request,
+                    "Partial fee payments are disabled. The edited payment must settle the full outstanding invoice balance."
+                )
+                return redirect('fees:invoice_detail', pk=payment.invoice.pk)
             before = {field: getattr(payment, field, None) for field in ("amount", "currency", "method", "reference", "status")}
-            payment = form.save()
+            payment = candidate
             payment.received_by = school_user
             payment.save()
             payment.invoice.update_balance()
