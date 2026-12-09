@@ -42,6 +42,7 @@ class Lesson(models.Model):
     class Meta:
         ordering=("order","id")
         constraints=[models.UniqueConstraint(fields=("course","order"),name="unique_lms_lesson_order")]
+    def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
     @property
     def is_available(self): return self.is_published and (not self.release_at or self.release_at<=timezone.now())
 
@@ -58,6 +59,7 @@ class Assignment(models.Model):
     class Meta: ordering=("-due_at",)
     def clean(self):
         if self.max_score is not None and self.max_score<=0: raise ValidationError({"max_score":"Maximum score must be greater than zero."})
+    def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
 
 class Submission(models.Model):
     STATUS_CHOICES=[("submitted","Submitted"),("graded","Graded")]
