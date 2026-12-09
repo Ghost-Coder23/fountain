@@ -20,6 +20,9 @@ from academics.models import Student
 from attendance.models import AttendanceRecord
 from core.utils import get_default_school
 from fees.models import FeeInvoice, FeePayment
+from hostel.models import BoardingAllocation
+from inventory.models import AssetItem
+from transport.models import StudentTransportAllocation
 from results.models import StudentResult
 from schools.models import CampusUserAssignment, SchoolUser
 from .models import ReportDefinition
@@ -82,6 +85,46 @@ REPORTS = {
             'status': ('Approval Status', lambda x: x.get_status_display()),
         },
     },
+    'transport_allocations': {
+        'label': 'Transport Allocation Register',
+        'fields': {
+            'admission_number': ('Admission No.', lambda x: x.student.admission_number),
+            'student_name': ('Student', lambda x: x.student.user.get_full_name()),
+            'route': ('Route', lambda x: x.route.name),
+            'vehicle': ('Vehicle', lambda x: x.route.vehicle.registration_number if x.route.vehicle else ''),
+            'driver': ('Driver', lambda x: x.route.driver.name if x.route.driver else ''),
+            'pickup': ('Pickup Stop', lambda x: x.pickup_stop.name),
+            'dropoff': ('Drop-off Stop', lambda x: x.dropoff_stop.name),
+            'start_date': ('Start Date', lambda x: x.start_date),
+            'end_date': ('End Date', lambda x: x.end_date),
+            'status': ('Status', lambda x: 'Active' if x.is_active else 'Ended'),
+        },
+    },
+    'hostel_residents': {
+        'label': 'Hostel Resident Register',
+        'fields': {
+            'admission_number': ('Admission No.', lambda x: x.student.admission_number),
+            'student_name': ('Student', lambda x: x.student.user.get_full_name()),
+            'building': ('Boarding House', lambda x: x.bed.room.building.name),
+            'room': ('Room', lambda x: x.bed.room.name),
+            'bed': ('Bed', lambda x: x.bed.bed_number),
+            'start_date': ('Start Date', lambda x: x.start_date),
+            'end_date': ('End Date', lambda x: x.end_date),
+            'status': ('Status', lambda x: 'Resident' if x.is_active else 'Former resident'),
+        },
+    },
+    'inventory_assets': {
+        'label': 'Inventory & Assets Register',
+        'fields': {
+            'category': ('Category', lambda x: x.category.name),
+            'name': ('Asset / Item', lambda x: x.name),
+            'description': ('Description', lambda x: x.description),
+            'quantity': ('Quantity', lambda x: x.quantity),
+            'condition': ('Condition', lambda x: x.condition),
+            'location': ('Recorded Location', lambda x: x.location),
+            'date_added': ('Date Added', lambda x: x.date_added),
+        },
+    },
     'fee_payments': {
         'label': 'Fee Payments Register',
         'fields': {
@@ -133,7 +176,7 @@ def _queryset(report_type, school, filters, campus_ids=None):
             qs = qs.filter(date_joined__gte=date_from)
         if date_to:
             qs = qs.filter(date_joined__lte=date_to)
-        return qs.order_by('admission_number')
+        if campus_ids is not None:\n            qs = qs.filter(current_class__campus_id__in=campus_ids)\n        return qs.order_by('admission_number')
     if report_type == 'attendance':
         qs = AttendanceRecord.objects.filter(session__school=school).select_related(
             'student__user', 'session__class_section', 'session__marked_by__user'
@@ -142,7 +185,7 @@ def _queryset(report_type, school, filters, campus_ids=None):
             qs = qs.filter(session__date__gte=date_from)
         if date_to:
             qs = qs.filter(session__date__lte=date_to)
-        return qs.order_by('session__date', 'student__user__last_name')
+        if campus_ids is not None:\n            qs = qs.filter(session__class_section__campus_id__in=campus_ids)\n        return qs.order_by('session__date', 'student__user__last_name')
     if report_type == 'fee_invoices':
         qs = FeeInvoice.objects.filter(school=school, is_void=False).select_related(
             'student__user'
@@ -151,7 +194,7 @@ def _queryset(report_type, school, filters, campus_ids=None):
             qs = qs.filter(issued_date__gte=date_from)
         if date_to:
             qs = qs.filter(issued_date__lte=date_to)
-        return qs.order_by('-issued_date', 'invoice_number')
+        if campus_ids is not None:\n            qs = qs.filter(student__current_class__campus_id__in=campus_ids)\n        return qs.order_by('-issued_date', 'invoice_number')
     if report_type == 'results':
         qs = StudentResult.objects.filter(
             class_section__school=school, status__in=('approved', 'locked')
@@ -162,7 +205,7 @@ def _queryset(report_type, school, filters, campus_ids=None):
             qs = qs.filter(updated_at__date__gte=date_from)
         if date_to:
             qs = qs.filter(updated_at__date__lte=date_to)
-        return qs.order_by('-term__start_date', 'student__admission_number', 'subject__name')
+        if campus_ids is not None:\n            qs = qs.filter(class_section__campus_id__in=campus_ids)\n        return qs.order_by('-term__start_date', 'student__admission_number', 'subject__name')
     if report_type == 'fee_payments':
         qs = FeePayment.objects.filter(
             invoice__school=school, status='confirmed'
@@ -171,7 +214,40 @@ def _queryset(report_type, school, filters, campus_ids=None):
             qs = qs.filter(payment_date__date__gte=date_from)
         if date_to:
             qs = qs.filter(payment_date__date__lte=date_to)
-        return qs.order_by('-payment_date', 'invoice__invoice_number')
+        if campus_ids is not None:\n            qs = qs.filter(invoice__student__current_class__campus_id__in=campus_ids)\n        return qs.order_by('-payment_date', 'invoice__invoice_number')
+    if report_type == 'transport_allocations':
+        qs = StudentTransportAllocation.objects.filter(school=school).select_related(
+            'student__user', 'route__vehicle', 'route__driver', 'pickup_stop', 'dropoff_stop'
+        )
+        if date_from:
+            qs = qs.filter(start_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(start_date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        return qs.order_by('-start_date', 'student__admission_number')
+    if report_type == 'hostel_residents':
+        qs = BoardingAllocation.objects.filter(school=school).select_related(
+            'student__user', 'bed__room__building'
+        )
+        if date_from:
+            qs = qs.filter(start_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(start_date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        return qs.order_by('-start_date', 'student__admission_number')
+    if report_type == 'inventory_assets':
+        qs = AssetItem.objects.filter(school=school).select_related('category')
+        # Inventory records do not yet carry a campus FK. Keep this report admin-only
+        # until assets can be assigned to campuses without guessing from free-text location.
+        if campus_ids is not None:
+            return qs.none()
+        if date_from:
+            qs = qs.filter(date_added__gte=date_from)
+        if date_to:
+            qs = qs.filter(date_added__lte=date_to)
+        return qs.order_by('category__name', 'name')
     raise PermissionDenied("Unsupported report type.")
 
 
