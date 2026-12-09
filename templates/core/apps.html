@@ -12,9 +12,16 @@
   .app-card{position:relative;min-width:0;user-select:none}
   .app-card.dragging{opacity:.5;transform:scale(.985)}
   .app-card.drag-over .al-app-tile{border-color:#3978c5;box-shadow:0 0 0 2px rgba(57,120,197,.12);background:#f7faff}
-  .app-drag{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:24px;height:28px;border:0;border-radius:6px;background:transparent;color:#9aa8b8;cursor:grab;touch-action:none;padding:2px;z-index:2}
+  .app-drag{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:24px;height:28px;border:0;border-radius:6px;background:transparent;color:#9aa8b8;cursor:grab;touch-action:none;padding:2px;z-index:3}
   .app-drag:hover{background:#f1f5f9;color:#334155}
   .al-app-tile{padding-right:34px}
+  .al-app-tile-wrap.has-toggle .al-app-tile{padding-right:70px}
+  .al-app-tile-toggle-form{position:absolute;right:35px;top:50%;transform:translateY(-50%);margin:0;z-index:2}
+  .app-toggle{width:30px;height:18px;border:0;border-radius:99px;padding:3px;background:#cbd5e1;display:inline-flex;align-items:center;cursor:pointer;transition:background .18s ease}
+  .app-toggle[aria-pressed="true"]{background:#23865b}
+  .app-toggle:focus-visible{outline:3px solid rgba(57,120,197,.22);outline-offset:2px}
+  .app-toggle-knob{width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.22);transition:transform .18s ease}
+  .app-toggle[aria-pressed="true"] .app-toggle-knob{transform:translateX(12px)}
   .drag-hint{font-size:.72rem;color:#8492a6}
   .app-filters{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(2,minmax(150px,.7fr));gap:10px;margin:0 0 14px}
   .app-filter{height:40px;border:1px solid #e3e9f0;border-radius:9px;background:#fff;padding:0 12px;color:#334155;font-size:.82rem;min-width:0;outline:none;transition:border-color .15s ease,box-shadow .15s ease}
@@ -54,7 +61,7 @@
 {% for item in modules %}
   <article class="app-card" data-module-key="{{ item.module.key }}" data-category="{{ item.module.category }}" data-state="{% if item.can_access %}active{% elif item.installation and item.installation.is_installed %}installed{% else %}available{% endif %}" data-search="{{ item.module.name|lower }} {{ item.module.description|lower }} {{ item.module.get_category_display|lower }} {{ item.module.tagline|lower }}">
     {% url 'core:app_detail' item.module.key as app_detail_url %}
-    {% include "core/_app_tile.html" with module=item.module href=app_detail_url subtitle=item.status show_drag=True %}
+    {% include "core/_app_tile.html" with module=item.module item=item href=app_detail_url subtitle=item.status show_drag=True show_controls=True can_manage_modules=can_manage_modules %}
 {% empty %}
   <div class="bg-white border rounded-4 p-4 text-center"><i class="bi bi-grid fs-2 text-secondary"></i><h3 class="h6 fw-bold mt-2">No applications are currently available</h3><p class="small text-secondary mb-0">Contact BC Labs if you think an application should be listed.</p></div>
 {% endfor %}
