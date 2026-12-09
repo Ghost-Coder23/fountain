@@ -32,7 +32,7 @@ class LibraryIntegrityTests(TestCase):
   with self.assertRaises(ValidationError):
    LibraryLoan(school=self.school,campus=self.campus,copy=self.copy,student=self.student,due_at=date.today()+timedelta(days=6)).save()
  def test_overdue_state_changes_when_returned(self):
-  loan=LibraryLoan.objects.create(school=self.school,campus=self.campus,copy=self.copy,student=self.student,due_at=date.today()-timedelta(days=1))
+  loan=LibraryLoan.objects.create(school=self.school,campus=self.campus,copy=self.copy,student=self.student,issued_at=timezone.now()-timedelta(days=3),due_at=date.today()-timedelta(days=1))
   self.assertTrue(loan.is_overdue)
   loan.status="returned"; loan.returned_at=timezone.now(); loan.save()
   self.assertFalse(loan.is_overdue)
