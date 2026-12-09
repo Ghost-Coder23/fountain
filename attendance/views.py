@@ -327,3 +327,47 @@ def export_attendance(request, format="excel"):
         ])
     filename = f"attendance_{report_name}_{year}_{month}.xlsx" if format == "excel" else f"attendance_{report_name}_{year}_{month}.csv"
     return export_to_excel(data, headers, filename) if format == "excel" else export_to_csv(data, headers, filename)
+
+
+@login_required
+def parent_attendance(request, student_id):
+    """Read-only attendance history for a learner explicitly linked to this parent."""
+    from academics.models import ParentStudentLink
+
+    school = get_default_school()
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True, role="parent"
+    ).first()
+    if membership is None:
+        raise PermissionDenied("This attendance view is available to parent accounts only.")
+
+    link = ParentStudentLink.objects.filter(
+        school=school, parent=membership, student_id=student_id,
+        student__school=school, student__is_active=True, student__is_deleted=False,
+    ).select_related(
+        "student__user", "student__current_class", "student__current_class__campus"
+    ).first()
+    if link is None:
+        raise PermissionDenied("This learner is not linked to your parent account.")
+
+    student = link.student
+    records = list(AttendanceRecord.objects.filter(
+        student=student, session__school=school, session__is_finalized=True,
+    ).select_related(
+        "session", "session__class_section", "session__class_section__campus"
+    ).order_by("-session__date")[:60])
+
+    counts = {status: 0 for status, _label in AttendanceRecord.STATUS_CHOICES}
+    for record in records:
+        counts[record.status] = counts.get(record.status, 0) + 1
+    marked = len(records)
+    attended = counts.get("present", 0) + counts.get("late", 0)
+    percentage = round(attended / marked * 100, 1) if marked else None
+
+    return render(request, "attendance/parent_attendance.html", {
+        "student": student,
+        "attendance_records": records,
+        "attendance_counts": counts,
+        "attendance_total": marked,
+        "attendance_percentage": percentage,
+    })
