@@ -71,7 +71,6 @@ class AdmissionsWorkflowTests(TestCase):
     def _school_scope(self):
         return (
             patch("academics.views.get_default_school", return_value=self.school),
-            patch("core.module_access_middleware.get_default_school", return_value=self.school),
             patch(
                 "academics.views.get_accessible_campuses",
                 return_value=Campus.objects.filter(school=self.school),
@@ -181,7 +180,7 @@ class AdmissionsWorkflowTests(TestCase):
         )
         self.client.force_login(parent_user)
         scope, campuses = self._school_scope()
-        with scope, campuses:
+        with patch("core.module_access_middleware.get_default_school", return_value=self.school), scope, campuses:
             response = self.client.get(reverse("academics:student_detail", args=[student.pk]))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Amina Moyo")
@@ -209,7 +208,7 @@ class AdmissionsWorkflowTests(TestCase):
         )
         self.client.force_login(parent_user)
         scope, campuses = self._school_scope()
-        with scope, campuses:
+        with patch("core.module_access_middleware.get_default_school", return_value=self.school), scope, campuses:
             response = self.client.get(reverse("academics:student_detail", args=[student.pk]))
         self.assertEqual(response.status_code, 404)
 
