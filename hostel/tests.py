@@ -52,3 +52,12 @@ class HostelIntegrityTests(TestCase):
         invalid = BoardingAllocation(school=self.school, campus=other.campuses.get(code="MAIN"), student=self.student, bed=self.bed, start_date=date(2026, 1, 1))
         with self.assertRaises(ValidationError):
             invalid.save()
+
+    def test_boys_house_rejects_female_students(self):
+        User = get_user_model()
+        female_user = User.objects.create_user(username="boarder-female", password="test-pass")
+        membership = SchoolUser.objects.create(user=female_user, school=self.school, role="student")
+        female = Student.objects.create(user=female_user, school=self.school, school_user=membership, admission_number="BR-003", gender="F", address="")
+        allocation = BoardingAllocation(school=self.school, campus=self.campus, student=female, bed=self.bed, start_date=date(2026, 1, 1))
+        with self.assertRaises(ValidationError):
+            allocation.save()
