@@ -11,7 +11,9 @@ DEFAULT_ACCOUNTS = [
     ("1010", "Bank Account", "asset", True),
     ("1020", "Mobile Money and Gateway Clearing", "asset", True),
     ("1100", "Accounts Receivable", "asset", False),
+    ("1200", "Input VAT Recoverable", "asset", False),
     ("2000", "Accounts Payable", "liability", False),
+    ("2200", "Output VAT Payable", "liability", False),
     ("2100", "Student Credits and Advances", "liability", False),
     ("3000", "Opening Balances and Equity", "equity", False),
     ("3100", "Retained Earnings", "equity", False),
@@ -46,6 +48,69 @@ def ensure_finance_setup(school):
 
 
 @transaction.atomic
+@transaction.atomic
+def create_opening_balance_batch(*, school, opening_date, currency, lines, actor=None, note=""):
+    """Post a one-time, balanced opening trial balance for a school and currency."""
+    from .models import OpeningBalanceBatch
+    currency = (currency or "").upper()
+    if currency not in {"USD", "ZWG", "ZAR", "BWP"}:
+        raise ValidationError("Choose a supported opening-balance currency.")
+    if not lines or len(lines) < 2:
+        raise ValidationError("Enter at least two opening-balance accounts.")
+    if OpeningBalanceBatch.objects.select_for_update().filter(
+        school=school, currency=currency, opening_date=opening_date
+    ).exists():
+        raise ValidationError("An opening balance batch already exists for this school, currency and date.")
+    resolved, seen_accounts = [], set()
+    debit_total = Decimal("0.00")
+    credit_total = Decimal("0.00")
+    for row in lines:
+        account = row["account"]
+        debit = Decimal(str(row.get("debit") or 0)).quantize(Decimal("0.01"))
+        credit = Decimal(str(row.get("credit") or 0)).quantize(Decimal("0.01"))
+        if account.school_id != school.pk:
+            raise ValidationError("Every opening-balance account must belong to this school.")
+        if account.account_type not in {"asset", "liability", "equity"}:
+            raise ValidationError(f"{account.code} · {account.name} is not a balance-sheet account. Opening balances cannot be posted to income or expense accounts.")
+        if not account.is_active:
+            raise ValidationError(f"Account {account.code} is archived. Reactivate it before importing an opening balance.")
+        if account.pk in seen_accounts:
+            raise ValidationError(f"Account {account.code} appears more than once. Combine its opening balance into one line.")
+        seen_accounts.add(account.pk)
+        if debit < 0 or credit < 0 or (debit > 0 and credit > 0):
+            raise ValidationError("Each opening-balance line must have one non-negative debit or credit amount.")
+        if debit == 0 and credit == 0:
+            continue
+        resolved.append({"account": account, "debit": debit, "credit": credit, "description": "Imported opening balance"})
+        debit_total += debit
+        credit_total += credit
+    if len(resolved) < 2:
+        raise ValidationError("Enter at least two non-zero balance-sheet account balances.")
+    if debit_total <= 0 or debit_total != credit_total:
+        raise ValidationError(f"Opening balances are not balanced. Debits: {debit_total:.2f}; credits: {credit_total:.2f}. Correct the difference before importing.")
+    ensure_finance_setup(school)
+    journal = school.finance_journals.get(code="GEN")
+    entry = post_entry(
+        school=school, journal=journal, description="Opening balances import",
+        currency=currency, lines=resolved, actor=actor, entry_date=opening_date,
+        reference=f"OB-{opening_date:%Y%m%d}-{currency}", source="opening_balance",
+        source_object_id=f"{currency}:{opening_date.isoformat()}",
+    )
+    batch = OpeningBalanceBatch.objects.create(
+        school=school, currency=currency, opening_date=opening_date,
+        note=note[:240], journal_entry=entry, created_by=actor,
+    )
+    try:
+        from audittrail.services import record_event
+        record_event(school=school, actor=actor.user if actor else None, campus=None,
+                     action="create", module="accounting", obj=batch,
+                     summary=f"Imported {currency} opening balances dated {opening_date}",
+                     changes={"journal_entry": entry.pk, "debits": str(debit_total), "credits": str(credit_total), "account_count": len(resolved)})
+    except Exception:
+        pass
+    return batch
+
+
 def post_entry(*, school, journal, description, currency, lines, actor=None, campus=None, reference="", source="manual", source_object_id="", reverse_of=None, entry_date=None, allow_closed_period=False, allow_inactive_accounts=False):
     if journal.school_id != school.pk:
         raise ValidationError("Journal does not belong to this school.")
