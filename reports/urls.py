@@ -5,6 +5,7 @@ from . import views, export_views, report_builder_views
 app_name = 'reports'
 
 urlpatterns = [
+    path('', __import__('reports.dashboard_views', fromlist=['dashboard']).dashboard, name='dashboard'),
     path('builder/', report_builder_views.report_builder, name='builder'),
     path('builder/<int:pk>/excel/', report_builder_views.report_builder_excel, name='builder_excel'),
     path('builder/<int:pk>/pdf/', report_builder_views.report_builder_pdf, name='builder_pdf'),
