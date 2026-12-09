@@ -275,3 +275,76 @@ class HostelVisitorLog(models.Model):
     def save(self, *args, **kwargs):
         self.full_clean()
         return super().save(*args, **kwargs)
+
+class HostelInspection(models.Model):
+    STATUS_CHOICES = [("good", "Satisfactory"), ("attention", "Needs attention"), ("urgent", "Urgent action")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hostel_inspections")
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="hostel_inspections")
+    building = models.ForeignKey(HostelBuilding, on_delete=models.PROTECT, related_name="inspections")
+    room = models.ForeignKey(HostelRoom, null=True, blank=True, on_delete=models.PROTECT, related_name="inspections")
+    inspection_date = models.DateField(default=timezone.localdate)
+    overall_status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="good")
+    cleanliness = models.CharField(max_length=12, choices=STATUS_CHOICES, default="good")
+    safety = models.CharField(max_length=12, choices=STATUS_CHOICES, default="good")
+    maintenance = models.CharField(max_length=12, choices=STATUS_CHOICES, default="good")
+    notes = models.TextField(blank=True)
+    follow_up_required = models.BooleanField(default=False)
+    follow_up_due = models.DateField(null=True, blank=True)
+    inspected_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="hostel_inspections")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-inspection_date", "-created_at")
+
+    def clean(self):
+        if self.campus_id and self.campus.school_id != self.school_id:
+            raise ValidationError({"campus": "Campus must belong to this school."})
+        if self.building_id and (self.building.school_id != self.school_id or self.building.campus_id != self.campus_id):
+            raise ValidationError({"building": "Building must belong to the selected school and campus."})
+        if self.room_id and self.room.building_id != self.building_id:
+            raise ValidationError({"room": "Room must belong to the selected building."})
+        if self.follow_up_required and not self.follow_up_due:
+            raise ValidationError({"follow_up_due": "Set a due date for the required follow-up."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class HostelIncident(models.Model):
+    CATEGORY_CHOICES = [
+        ("medical", "Medical"), ("injury", "Injury"), ("behaviour", "Behaviour"),
+        ("safeguarding", "Safeguarding"), ("property", "Property / Damage"), ("other", "Other"),
+    ]
+    SEVERITY_CHOICES = [("low", "Low"), ("medium", "Medium"), ("high", "High"), ("critical", "Critical")]
+    STATUS_CHOICES = [("open", "Open"), ("in_review", "Under review"), ("resolved", "Resolved")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hostel_incidents")
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="hostel_incidents")
+    allocation = models.ForeignKey(BoardingAllocation, null=True, blank=True, on_delete=models.PROTECT, related_name="incidents")
+    category = models.CharField(max_length=16, choices=CATEGORY_CHOICES)
+    severity = models.CharField(max_length=12, choices=SEVERITY_CHOICES, default="low")
+    occurred_at = models.DateTimeField()
+    location = models.CharField(max_length=160, blank=True)
+    description = models.TextField()
+    immediate_action = models.TextField(blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="open")
+    restricted = models.BooleanField(default=False)
+    reported_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="reported_hostel_incidents")
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolution_notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-occurred_at",)
+
+    def clean(self):
+        if self.campus_id and self.campus.school_id != self.school_id:
+            raise ValidationError({"campus": "Campus must belong to this school."})
+        if self.allocation_id and (self.allocation.school_id != self.school_id or self.allocation.campus_id != self.campus_id):
+            raise ValidationError({"allocation": "Resident allocation must match this school and campus."})
+        if self.status == "resolved" and not self.resolved_at:
+            raise ValidationError({"resolved_at": "Resolved incidents need a resolution timestamp."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
