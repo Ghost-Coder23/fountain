@@ -1,0 +1,118 @@
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+from core.services import user_can_access_module
+from core.utils import get_default_school
+from schools.models import Campus, CampusUserAssignment, SchoolUser
+from .forms import LibraryBookForm, LibraryCopyForm, LibraryLoanForm
+from .models import LibraryBook, LibraryCopy, LibraryLoan
+
+def _scope(request):
+    school=get_default_school()
+    if not school or not user_can_access_module(user=request.user,school=school,module_key="library"):
+        raise PermissionDenied("Library is not active for this school or your role cannot access it.")
+    membership=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
+    campuses=Campus.objects.filter(school=school,is_active=True)
+    if not request.user.is_superuser:
+        if membership is None: raise PermissionDenied("You are not a member of this school.")
+        if membership.role not in {"admin","headmaster"}:
+            ids=CampusUserAssignment.objects.filter(school_user=membership,is_active=True).values_list("campus_id",flat=True)
+            campuses=campuses.filter(pk__in=ids)
+    return school,campuses
+
+@login_required
+def dashboard(request):
+    school,campuses=_scope(request)
+    copies=LibraryCopy.objects.filter(school=school,campus__in=campuses)
+    loans=LibraryLoan.objects.filter(school=school,campus__in=campuses)
+    metrics=[("Book titles",LibraryBook.objects.filter(school=school).count()),("Physical copies",copies.count()),
+      ("Currently on loan",loans.filter(status="issued").count()),("Overdue",loans.filter(status="issued",due_at__lt=timezone.localdate()).count())]
+    recent=loans.select_related("copy__book","student__user","campus").order_by("-issued_at")[:8]
+    return render(request,"library/dashboard.html",{"metrics":metrics,"recent_loans":recent})
+
+@login_required
+def books(request):
+    school,campuses=_scope(request)
+    items=LibraryBook.objects.filter(school=school).annotate(
+      copy_count=Count("copies",filter=Q(copies__campus__in=campuses),distinct=True),
+      available_count=Count("copies",filter=Q(copies__campus__in=campuses,copies__status="available"),distinct=True)
+    ).order_by("title")
+    return render(request,"library/books.html",{"books":items})
+
+@login_required
+def book_add(request):
+    school,_=_scope(request); form=LibraryBookForm(request.POST or None)
+    if request.method=="POST" and form.is_valid():
+        obj=form.save(commit=False); obj.school=school
+        try: obj.save()
+        except ValidationError as exc: form.add_error(None,exc)
+        else:
+            messages.success(request,"Book title added. Add physical copies before issuing.")
+            return redirect("library:books")
+    return render(request,"library/form.html",{"form":form,"title":"Add book title","back_url":"library:books"})
+
+@login_required
+def book_edit(request,pk):
+    school,_=_scope(request); obj=get_object_or_404(LibraryBook,pk=pk,school=school)
+    form=LibraryBookForm(request.POST or None,instance=obj)
+    if request.method=="POST" and form.is_valid():
+        try: form.save()
+        except ValidationError as exc: form.add_error(None,exc)
+        else:
+            messages.success(request,"Book details updated.")
+            return redirect("library:books")
+    return render(request,"library/form.html",{"form":form,"title":"Edit book title","back_url":"library:books"})
+
+@login_required
+def copy_add(request,book_pk):
+    school,campuses=_scope(request); book=get_object_or_404(LibraryBook,pk=book_pk,school=school)
+    form=LibraryCopyForm(request.POST or None,school=school,campuses=campuses)
+    if request.method=="POST" and form.is_valid():
+        obj=form.save(commit=False); obj.school=school; obj.book=book
+        try: obj.save()
+        except ValidationError as exc: form.add_error(None,exc)
+        else:
+            messages.success(request,f"Copy {obj.accession_number} added.")
+            return redirect("library:books")
+    return render(request,"library/form.html",{"form":form,"title":f"Add copy · {book.title}","back_url":"library:books"})
+
+@login_required
+def loans(request):
+    school,campuses=_scope(request)
+    items=LibraryLoan.objects.filter(school=school,campus__in=campuses).select_related("copy__book","student__user","campus")
+    return render(request,"library/loans.html",{"loans":items[:250]})
+
+@login_required
+def loan_add(request):
+    school,campuses=_scope(request); campus_ids=list(campuses.values_list("id",flat=True))
+    form=LibraryLoanForm(request.POST or None,school=school,campus_ids=campus_ids)
+    if request.method=="POST" and form.is_valid():
+        with transaction.atomic():
+            copy=LibraryCopy.objects.select_for_update().filter(pk=form.cleaned_data["copy"].pk,school=school,campus_id__in=campus_ids,status="available").first()
+            if copy is None: form.add_error("copy","This copy is no longer available.")
+            else:
+                loan=form.save(commit=False); loan.school=school; loan.campus=copy.campus; loan.issued_by=request.user
+                try: loan.save()
+                except ValidationError as exc: form.add_error(None,exc)
+                else:
+                    copy.status="issued"; copy.save()
+                    messages.success(request,"Book issued to student.")
+                    return redirect("library:loans")
+    return render(request,"library/form.html",{"form":form,"title":"Issue a book","back_url":"library:loans"})
+
+@login_required
+@require_POST
+def loan_return(request,pk):
+    school,campuses=_scope(request)
+    with transaction.atomic():
+        loan=get_object_or_404(LibraryLoan.objects.select_for_update().select_related("copy"),pk=pk,school=school,campus__in=campuses,status="issued")
+        copy=LibraryCopy.objects.select_for_update().get(pk=loan.copy_id)
+        loan.status="returned"; loan.returned_at=timezone.now(); loan.received_by=request.user; loan.save()
+        copy.status="available" if copy.condition!="damaged" else "damaged"; copy.save()
+    messages.success(request,"Book return recorded.")
+    return redirect("library:loans")
