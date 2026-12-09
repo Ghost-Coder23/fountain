@@ -184,16 +184,25 @@ def post_supplier_bill(*, bill, actor=None, campus=None):
         raise ValidationError("Choose an expense account for this supplier bill.")
     accounts = ensure_finance_setup(bill.school)
     journal = bill.school.finance_journals.get(code="GEN")
+    if bill.tax_amount and bill.tax_amount > 0:
+        tax_rate = bill.tax_rate
+        if not tax_rate or tax_rate.school_id != bill.school_id:
+            raise ValidationError("A valid school tax treatment is required for this taxed supplier bill.")
+        if tax_rate.treatment == "withholding" or not tax_rate.input_tax_account_id:
+            raise ValidationError("This supplier tax treatment has no supported input-tax control account.")
+        if tax_rate.input_tax_account.school_id != bill.school_id or tax_rate.input_tax_account.account_type != "asset":
+            raise ValidationError("The input-tax account must be an asset account belonging to this school.")
+    lines = [{"account": bill.expense_account, "debit": bill.net_amount}]
+    if bill.tax_amount and bill.tax_amount > 0:
+        lines.append({"account": bill.tax_rate.input_tax_account, "debit": bill.tax_amount})
+    lines.append({"account": accounts["2000"], "credit": bill.amount})
     entry = post_entry(
         school=bill.school, journal=journal,
         description=f"Supplier bill {bill.bill_number}: {bill.supplier.name}",
         currency=bill.currency, reference=bill.bill_number,
         source="supplier_bill", source_object_id=str(bill.pk),
         entry_date=bill.issue_date, actor=actor, campus=campus,
-        lines=[
-            {"account": bill.expense_account, "debit": bill.amount},
-            {"account": accounts["2000"], "credit": bill.amount},
-        ],
+        lines=lines,
     )
     SupplierBill.objects.filter(pk=bill.pk).update(
         status="posted", journal_entry=entry, posted_at=timezone.now(),
