@@ -5,12 +5,13 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from datetime import timedelta
 from django.views.decorators.http import require_POST
 from core.services import user_can_access_module
 from core.utils import get_default_school
 from schools.models import Campus, CampusUserAssignment, SchoolUser
-from .forms import LibraryBookForm, LibraryCopyForm, LibraryLoanForm, LibraryPolicyForm
-from .models import LibraryBook, LibraryCopy, LibraryLoan, LibraryPolicy
+from .forms import LibraryBookForm, LibraryCopyForm, LibraryLoanForm, LibraryPolicyForm, LibraryReservationForm
+from .models import LibraryBook, LibraryCopy, LibraryLoan, LibraryPolicy, LibraryReservation
 
 def _scope(request):
     school=get_default_school()
@@ -165,3 +166,86 @@ def loan_renew(request, pk):
             else:
                 messages.success(request, f"Loan renewed until {loan.due_at:%d %b %Y}.")
     return redirect("library:loans")
+
+@login_required
+def reservations(request):
+    school,campuses=_scope(request)
+    member=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
+    items=LibraryReservation.objects.filter(school=school,campus__in=campuses).select_related("book","student__user","campus","copy")
+    if member and member.role=="student":
+        items=items.filter(student__school_user=member)
+    return render(request,"library/reservations.html",{"reservations":items[:250],"can_manage":request.user.is_superuser or bool(member and member.role in {"admin","headmaster"})})
+
+
+@login_required
+def reservation_add(request):
+    school,campuses=_scope(request)
+    member=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
+    form=LibraryReservationForm(request.POST or None,school=school,campuses=campuses)
+    if member and member.role=="student":
+        student=Student.objects.filter(school=school,school_user=member,is_active=True).first()
+        if not student or not student.current_class_id:
+            raise PermissionDenied("Your current class and campus must be configured before reserving books.")
+        form.fields["student"].queryset=Student.objects.filter(pk=student.pk)
+        form.fields["campus"].queryset=campuses.filter(pk=student.current_class.campus_id)
+        form.initial.setdefault("student",student.pk)
+        form.initial.setdefault("campus",student.current_class.campus_id)
+    if request.method=="POST" and form.is_valid():
+        reservation=form.save(commit=False)
+        reservation.school=school
+        try: reservation.save()
+        except ValidationError as exc: form.add_error(None,exc)
+        else:
+            messages.success(request,"Book reservation added to the queue.")
+            return redirect("library:reservations")
+    return render(request,"library/form.html",{"form":form,"title":"Reserve a book","back_url":"library:reservations"})
+
+
+@login_required
+@require_POST
+def reservation_cancel(request,pk):
+    school,campuses=_scope(request)
+    member=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
+    with transaction.atomic():
+        reservation=get_object_or_404(LibraryReservation.objects.select_for_update(),pk=pk,school=school,campus__in=campuses,status__in=["pending","ready"])
+        if member and member.role=="student" and reservation.student.school_user_id!=member.pk:
+            raise PermissionDenied
+        if reservation.copy_id:
+            copy=LibraryCopy.objects.select_for_update().get(pk=reservation.copy_id)
+            copy.status="available" if copy.condition!="damaged" else "damaged"
+            copy.save()
+        reservation.status="cancelled"
+        reservation.save()
+    messages.success(request,"Reservation cancelled.")
+    return redirect("library:reservations")
+
+
+@login_required
+@require_POST
+def reservation_fulfill(request,pk):
+    school,campuses=_scope(request)
+    member=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
+    if not request.user.is_superuser and (not member or member.role not in {"admin","headmaster"}):
+        raise PermissionDenied("Only authorised library administrators can fulfil reservations.")
+    with transaction.atomic():
+        reservation=get_object_or_404(LibraryReservation.objects.select_for_update().select_related("copy","student"),pk=pk,school=school,campus__in=campuses,status="ready")
+        if reservation.expires_at and reservation.expires_at<timezone.now():
+            reservation.status="expired"
+            copy=LibraryCopy.objects.select_for_update().get(pk=reservation.copy_id)
+            copy.status="available"
+            copy.save()
+            reservation.save()
+            messages.error(request,"Collection window expired; the copy is available again.")
+            return redirect("library:reservations")
+        copy=LibraryCopy.objects.select_for_update().get(pk=reservation.copy_id,status="reserved")
+        policy,_=LibraryPolicy.objects.get_or_create(school=school)
+        due=timezone.localdate()+timedelta(days=policy.loan_period_days)
+        loan=LibraryLoan(school=school,campus=reservation.campus,copy=copy,student=reservation.student,due_at=due,issued_by=request.user)
+        loan.save()
+        copy.status="issued"
+        copy.save()
+        reservation.status="fulfilled"
+        reservation.fulfilled_at=timezone.now()
+        reservation.save()
+    messages.success(request,"Reserved book issued to the student.")
+    return redirect("library:reservations")
