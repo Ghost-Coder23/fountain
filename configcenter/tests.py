@@ -164,3 +164,17 @@ class ConfigurationCentreTests(TestCase):
         )
         self.assertTrue(all(child.get("icon") for child in context["sidebar_modules"][0]["children"]))
         self.assertEqual(context["sidebar_modules"][0]["children"][-1]["label"], "Settings")
+
+
+    def test_application_settings_are_registered_and_active(self):
+        expected = {
+            "students.show_inactive_by_default": "students",
+            "admissions.require_application_review": "students",
+            "academics.promote_requires_fee_clearance": "academics",
+            "examinations.require_result_approval": "examinations",
+            "fees.allow_partial_payments": "fees",
+        }
+        for key, module_key in expected.items():
+            definition = SettingDefinition.objects.get(key=key)
+            self.assertTrue(definition.is_active)
+            self.assertEqual(definition.module_key, module_key)
