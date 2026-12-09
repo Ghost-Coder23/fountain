@@ -141,6 +141,9 @@ class AdmissionsWorkflowTests(TestCase):
             admission_number="2027001", gender="F", address="Harare",
             parent_name="Tendai Moyo", parent_email="guardian@example.test",
         )
+        StudentCampusEnrollment.objects.create(
+            school=self.school, student=student, campus=self.campus,
+        )
         parent_user = get_user_model().objects.create_user(
             username="linked-parent", email="guardian@example.test",
             password="test-password", first_name="Tendai", last_name="Moyo",
@@ -170,6 +173,9 @@ class AdmissionsWorkflowTests(TestCase):
         student = Student.objects.create(
             user=student_user, school=self.school, school_user=student_membership,
             admission_number="2027002", gender="M", address="Harare",
+        )
+        StudentCampusEnrollment.objects.create(
+            school=self.school, student=student, campus=self.campus,
         )
         parent_user = get_user_model().objects.create_user(
             username="unlinked-parent", password="test-password",
