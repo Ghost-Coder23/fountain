@@ -108,7 +108,7 @@
 </div>
 <div class="mt-3 d-flex flex-wrap gap-2 student-profile-actions">
 {% if school_role == 'admin' or school_role == 'headmaster' %}<a href="{% url 'academics:student_academic_history' student.pk %}" class="btn btn-outline-primary">Academic history</a>{% endif %}
-{% if school_role == 'admin' or school_role == 'headmaster' or school_role == 'secretary' %}
+{% if school_role == 'admin' or school_role == 'headmaster' %}
 <a href="{% url 'academics:student_edit' student.pk %}" class="btn btn-warning">
 <i class="bi bi-pencil me-1"></i>Edit Student
 </a>
