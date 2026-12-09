@@ -20,9 +20,9 @@ from academics.models import Student
 from attendance.models import AttendanceRecord
 from core.utils import get_default_school
 from fees.models import FeeInvoice, FeePayment
-from hostel.models import BoardingAllocation
+from hostel.models import BoardingAllocation, HostelRollCallEntry, HostelLeavePass, HostelVisitorLog
 from inventory.models import AssetItem
-from transport.models import StudentTransportAllocation
+from transport.models import StudentTransportAllocation, TransportRun
 from results.models import StudentResult
 from schools.models import CampusUserAssignment, SchoolUser
 from .models import ReportDefinition
@@ -127,6 +127,59 @@ REPORTS = {
             'condition': ('Condition', lambda x: x.condition),
             'location': ('Recorded Location', lambda x: x.location),
             'date_added': ('Date Added', lambda x: x.date_added),
+        },
+    },
+    'transport_runs': {
+        'label': 'Daily Transport Run Register',
+        'fields': {
+            'date': ('Service Date', lambda x: x.service_date),
+            'route': ('Route', lambda x: x.route.name),
+            'direction': ('Direction', lambda x: x.get_direction_display()),
+            'vehicle': ('Vehicle', lambda x: x.route.vehicle.registration_number if x.route.vehicle else ''),
+            'driver': ('Driver', lambda x: x.route.driver.name if x.route.driver else ''),
+            'status': ('Trip Status', lambda x: x.get_status_display()),
+            'started_at': ('Departure', lambda x: x.started_at),
+            'completed_at': ('Arrival', lambda x: x.completed_at),
+        },
+    },
+    'hostel_roll_calls': {
+        'label': 'Hostel Roll Call Register',
+        'fields': {
+            'date': ('Date', lambda x: x.roll_call.date),
+            'campus': ('Campus', lambda x: x.roll_call.campus.name),
+            'session': ('Session', lambda x: x.roll_call.get_session_display()),
+            'admission_number': ('Admission No.', lambda x: x.allocation.student.admission_number),
+            'student_name': ('Resident', lambda x: x.allocation.student.user.get_full_name()),
+            'building': ('Building', lambda x: x.allocation.bed.room.building.name),
+            'room': ('Room', lambda x: x.allocation.bed.room.name),
+            'bed': ('Bed', lambda x: x.allocation.bed.bed_number),
+            'status': ('Attendance', lambda x: x.get_status_display()),
+            'notes': ('Notes', lambda x: x.notes),
+        },
+    },
+    'hostel_leave_passes': {
+        'label': 'Hostel Leave Pass Register',
+        'fields': {
+            'requested_at': ('Requested', lambda x: x.requested_at),
+            'admission_number': ('Admission No.', lambda x: x.allocation.student.admission_number),
+            'student_name': ('Resident', lambda x: x.allocation.student.user.get_full_name()),
+            'destination': ('Destination', lambda x: x.destination),
+            'reason': ('Reason', lambda x: x.reason),
+            'expected_return_at': ('Expected Return', lambda x: x.expected_return_at),
+            'actual_return_at': ('Actual Return', lambda x: x.actual_return_at),
+            'status': ('Pass Status', lambda x: x.get_status_display()),
+        },
+    },
+    'hostel_visitors': {
+        'label': 'Hostel Visitor Register',
+        'fields': {
+            'visitor_name': ('Visitor', lambda x: x.visitor_name),
+            'phone': ('Phone', lambda x: x.phone),
+            'campus': ('Campus', lambda x: x.campus.name),
+            'visiting_student': ('Visiting Resident', lambda x: x.visiting_student.user.get_full_name() if x.visiting_student else ''),
+            'purpose': ('Purpose', lambda x: x.purpose),
+            'checked_in_at': ('Check-in', lambda x: x.checked_in_at),
+            'checked_out_at': ('Check-out', lambda x: x.checked_out_at),
         },
     },
     'fee_payments': {
@@ -253,6 +306,46 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if campus_ids is not None:
             qs = qs.filter(campus_id__in=campus_ids)
         return qs.order_by('-start_date', 'student__admission_number')
+    if report_type == 'transport_runs':
+        qs = TransportRun.objects.filter(school=school).select_related('route__vehicle', 'route__driver', 'campus')
+        if date_from:
+            qs = qs.filter(service_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(service_date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        return qs.order_by('-service_date', 'route__name')
+    if report_type == 'hostel_roll_calls':
+        qs = HostelRollCallEntry.objects.filter(roll_call__school=school).select_related(
+            'roll_call__campus', 'allocation__student__user', 'allocation__bed__room__building'
+        )
+        if date_from:
+            qs = qs.filter(roll_call__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(roll_call__date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(roll_call__campus_id__in=campus_ids)
+        return qs.order_by('-roll_call__date', 'allocation__student__admission_number')
+    if report_type == 'hostel_leave_passes':
+        qs = HostelLeavePass.objects.filter(school=school).select_related(
+            'campus', 'allocation__student__user', 'approved_by'
+        )
+        if date_from:
+            qs = qs.filter(requested_at__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(requested_at__date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        return qs.order_by('-requested_at')
+    if report_type == 'hostel_visitors':
+        qs = HostelVisitorLog.objects.filter(school=school).select_related('campus', 'visiting_student__user')
+        if date_from:
+            qs = qs.filter(checked_in_at__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(checked_in_at__date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        return qs.order_by('-checked_in_at')
     if report_type == 'inventory_assets':
         qs = AssetItem.objects.filter(school=school, is_active=True).select_related('category', 'campus')
         if campus_ids is not None:
