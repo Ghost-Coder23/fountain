@@ -1,7 +1,7 @@
 from django import forms
 from academics.models import Student
 from schools.models import Campus
-from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation
+from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, VehicleMaintenance, TransportIncident
 
 
 class StyledModelForm(forms.ModelForm):
@@ -79,3 +79,29 @@ class RunAttendanceForm(forms.Form):
     from .models import TransportRunAttendance
     status = forms.ChoiceField(choices=TransportRunAttendance.STATUS_CHOICES, initial="pending")
     notes = forms.CharField(required=False, max_length=240, widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Optional note"}))
+
+class VehicleMaintenanceForm(StyledModelForm):
+    class Meta:
+        model = VehicleMaintenance
+        fields = ("campus", "vehicle", "service_type", "description", "vendor", "scheduled_date", "odometer", "cost", "notes")
+        widgets = {"scheduled_date": forms.DateInput(attrs={"type": "date"})}
+    def __init__(self, *args, **kwargs):
+        school = kwargs.pop("school")
+        super().__init__(*args, **kwargs)
+        self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+        self.fields["vehicle"].queryset = TransportVehicle.objects.filter(school=school)
+
+
+class TransportIncidentForm(StyledModelForm):
+    class Meta:
+        model = TransportIncident
+        fields = ("campus", "route", "run", "allocation", "category", "severity", "occurred_at", "location", "description", "immediate_action")
+        widgets = {"occurred_at": forms.DateTimeInput(attrs={"type": "datetime-local"}), "description": forms.Textarea(attrs={"rows": 4}), "immediate_action": forms.Textarea(attrs={"rows": 3})}
+    def __init__(self, *args, **kwargs):
+        school = kwargs.pop("school")
+        super().__init__(*args, **kwargs)
+        self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+        self.fields["route"].queryset = TransportRoute.objects.filter(school=school)
+        from .models import TransportRun
+        self.fields["run"].queryset = TransportRun.objects.filter(school=school)
+        self.fields["allocation"].queryset = StudentTransportAllocation.objects.filter(school=school).select_related("student__user", "route")
