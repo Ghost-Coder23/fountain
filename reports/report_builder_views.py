@@ -23,7 +23,7 @@ from fees.models import FeeInvoice, FeePayment
 from hostel.models import BoardingAllocation, HostelRollCallEntry, HostelLeavePass, HostelVisitorLog, HostelInspection
 from library.models import LibraryCopy, LibraryLoan, LibraryReservation
 from canteen.models import MealSale
-from inventory.models import AssetItem
+from inventory.models import AssetItem, AssetStocktakeLine
 from transport.models import StudentTransportAllocation, TransportRun, VehicleMaintenance
 from results.models import StudentResult
 from schools.models import CampusUserAssignment, SchoolUser
@@ -113,6 +113,20 @@ REPORTS = {
             'start_date': ('Start Date', lambda x: x.start_date),
             'end_date': ('End Date', lambda x: x.end_date),
             'status': ('Status', lambda x: 'Resident' if x.is_active else 'Former resident'),
+        },
+    },
+    'inventory_stocktakes': {
+        'label': 'Physical Stocktake Variance Register',
+        'fields': {
+            'stocktake_date': ('Stocktake Date', lambda x: x.stocktake.stocktake_date),
+            'campus': ('Campus', lambda x: x.stocktake.campus.name),
+            'asset': ('Asset', lambda x: x.asset.name),
+            'category': ('Category', lambda x: x.asset.category.name),
+            'system_quantity': ('System Quantity', lambda x: x.system_quantity),
+            'counted_quantity': ('Counted Quantity', lambda x: x.counted_quantity),
+            'variance': ('Variance', lambda x: x.variance),
+            'status': ('Stocktake Status', lambda x: x.stocktake.get_status_display()),
+            'notes': ('Notes', lambda x: x.notes),
         },
     },
     'inventory_assets': {
@@ -500,6 +514,17 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if campus_ids is not None:
             qs = qs.filter(campus_id__in=campus_ids)
         return qs.order_by('-checked_in_at')
+    if report_type == 'inventory_stocktakes':
+        qs = AssetStocktakeLine.objects.filter(stocktake__school=school).select_related(
+            'stocktake__campus', 'asset__category'
+        )
+        if campus_ids is not None:
+            qs = qs.filter(stocktake__campus_id__in=campus_ids)
+        if date_from:
+            qs = qs.filter(stocktake__stocktake_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(stocktake__stocktake_date__lte=date_to)
+        return qs.order_by('-stocktake__stocktake_date', 'asset__name')
     if report_type == 'inventory_assets':
         qs = AssetItem.objects.filter(school=school, is_active=True).select_related('category', 'campus')
         if campus_ids is not None:
