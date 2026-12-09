@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 from schools.models import Campus, School
 from academics.models import Student
 
@@ -234,8 +235,9 @@ class HostelLeavePass(models.Model):
             raise ValidationError({"campus": "Campus must belong to this school."})
         if self.allocation_id and (self.allocation.school_id != self.school_id or self.allocation.campus_id != self.campus_id):
             raise ValidationError({"allocation": "Resident allocation must match this school and campus."})
-        if self.expected_return_at and self.requested_at and self.expected_return_at <= self.requested_at:
-            raise ValidationError({"expected_return_at": "Expected return must be after the pass request."})
+        request_time = self.requested_at or timezone.now()
+        if self.expected_return_at and self.expected_return_at <= request_time:
+            raise ValidationError({"expected_return_at": "Expected return must be in the future."})
         if self.status == "returned" and not self.actual_return_at:
             raise ValidationError({"actual_return_at": "A returned pass needs an actual return time."})
         if self.actual_return_at and self.requested_at and self.actual_return_at < self.requested_at:
