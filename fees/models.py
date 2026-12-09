@@ -2,6 +2,7 @@
 Fees models - Fee structures, invoices, payments
 """
 from django.db import models
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 from schools.models import School, SchoolUser
 from academics.models import Student, AcademicYear, ClassLevel
@@ -70,6 +71,8 @@ class FeeInvoice(models.Model):
     billing_period_start = models.DateField(null=True, blank=True, db_index=True)
     invoice_number = models.CharField(max_length=50, unique=True)
     amount = models.DecimalField(max_digits=12, decimal_places=2)
+    tax_rate = models.ForeignKey('finance.TaxRate', null=True, blank=True, on_delete=models.PROTECT, related_name='fee_invoices')
+    tax_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
     currency = models.CharField(max_length=3, default='USD')
     amount_paid = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     balance = models.DecimalField(max_digits=12, decimal_places=2, default=0)
@@ -138,6 +141,31 @@ class FeeInvoice(models.Model):
                 end_date__gte=self.billing_period_start,
             ).first()
 
+    @property
+    def net_amount(self):
+        return max(self.amount - (self.tax_amount or Decimal("0.00")), Decimal("0.00"))
+
+    def _apply_tax(self):
+        if not self.tax_rate_id and self.school_id and self._state.adding:
+            config = getattr(self.school, "tax_configuration", None)
+            if config and config.is_registered and config.default_sales_tax_id:
+                self.tax_rate = config.default_sales_tax
+        if not self.tax_rate_id:
+            self.tax_amount = Decimal("0.00")
+            return
+        if self.tax_rate.school_id != self.school_id:
+            raise ValidationError("The selected tax treatment must belong to this school.")
+        if self.tax_rate.treatment == "withholding":
+            raise ValidationError("Withholding tax is not supported on fee invoices. Select a standard, zero-rated or exempt sales treatment.")
+        rate = self.tax_rate.rate or Decimal("0")
+        if rate < 0 or rate > 100:
+            raise ValidationError("The selected tax rate is invalid.")
+        denominator = Decimal("100") + rate
+        self.tax_amount = (
+            (self.amount * rate / denominator).quantize(Decimal("0.01"))
+            if rate and denominator else Decimal("0.00")
+        )
+
     def update_balance(self):
         """Recalculate amount_paid and balance from payments (use applied_amount)."""
         total_paid = self.payments.filter(status='confirmed').aggregate(
@@ -157,6 +185,7 @@ class FeeInvoice(models.Model):
 
     def save(self, *args, **kwargs):
         self.set_default_billing_period()
+        self._apply_tax()
         self.balance = self.amount - self.amount_paid
         if self.amount_paid >= self.amount:
             self.status = 'paid'
