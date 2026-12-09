@@ -3,7 +3,8 @@ from datetime import date
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError, PermissionDenied
-from django.db.models import Sum, Q
+from django.db.models import Sum, Q, F
+from django.db.models.functions import ExtractMonth
 from django.db import transaction
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
@@ -67,13 +68,35 @@ def basic_dashboard(request):
     income = lines.filter(account__account_type="income").aggregate(v=Sum("credit") - Sum("debit"))["v"] or Decimal("0")
     expenses = lines.filter(account__account_type="expense").aggregate(v=Sum("debit") - Sum("credit"))["v"] or Decimal("0")
     cash = lines.filter(account__is_cash_account=True).aggregate(v=Sum("debit")-Sum("credit"))["v"] or Decimal("0")
-    recent = entries.select_related("journal", "campus").prefetch_related("lines__account")[:8]
+    monthly_totals = {
+        row["month"]: row
+        for row in lines.annotate(month=ExtractMonth("entry__entry_date")).values("month").annotate(
+            income=Sum(F("credit") - F("debit"), filter=Q(account__account_type="income")),
+            expenses=Sum(F("debit") - F("credit"), filter=Q(account__account_type="expense")),
+        )
+    }
+    month_labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    month_chart = []
+    for month_number, month_label in enumerate(month_labels, 1):
+        totals = monthly_totals.get(month_number, {})
+        month_chart.append({
+            "label": month_label,
+            "income": totals.get("income") or Decimal("0.00"),
+            "expenses": totals.get("expenses") or Decimal("0.00"),
+        })
+    chart_peak = max(
+        [max(item["income"], item["expenses"]) for item in month_chart] or [Decimal("0.00")]
+    )
+    for item in month_chart:
+        item["income_width"] = float(item["income"] / chart_peak * 100) if chart_peak else 0
+        item["expenses_width"] = float(item["expenses"] / chart_peak * 100) if chart_peak else 0
+    recent = entries.select_related("journal", "campus").prefetch_related("lines__account").order_by("-entry_date", "-id")[:8]
     fee_invoices = FeeInvoice.objects.filter(school=school, currency=currency, is_void=False)
     fees_outstanding = fee_invoices.aggregate(v=Sum("balance"))["v"] or Decimal("0")
     unpaid_invoices = fee_invoices.filter(status__in=("unpaid", "partial", "overdue")).count()
     return render(request, "finance/basic_dashboard.html", {
         "school": school, "income": income, "expenses": expenses, "net": income-expenses,
-        "cash_movement": cash, "recent_entries": recent, "can_manage": _can_record_basic(membership, request.user),
+        "cash_movement": cash, "month_chart": month_chart, "recent_entries": recent, "can_manage": _can_record_basic(membership, request.user),
         "year": timezone.localdate().year, "currency": currency, "currencies": currencies,
         "fees_outstanding": fees_outstanding, "unpaid_invoices": unpaid_invoices,
     })
