@@ -12,9 +12,9 @@ from django.views.decorators.http import require_POST
 from django.forms import formset_factory
 from core.utils import get_default_school
 from schools.models import SchoolUser, CampusUserAssignment
-from .models import Account, Journal, JournalEntry, JournalLine, BankReconciliation, BankReconciliationItem, Supplier, SupplierBill, SupplierPayment, AccountingPeriod
+from .models import Account, Journal, JournalEntry, JournalLine, BankReconciliation, BankReconciliationItem, Supplier, SupplierBill, SupplierPayment, AccountingPeriod, OpeningBalanceBatch, TaxConfiguration, TaxRate
 from .forms import SimpleTransactionForm, AccountForm, JournalEntryForm, JournalLineForm, BankReconciliationForm, SupplierForm, SupplierBillForm, SupplierPaymentForm
-from .services import ensure_finance_setup, post_entry, reverse_entry, post_supplier_bill, pay_supplier_bill, reverse_supplier_payment, reverse_supplier_bill, close_accounting_period, reopen_accounting_period
+from .services import ensure_finance_setup, post_entry, reverse_entry, post_supplier_bill, pay_supplier_bill, reverse_supplier_payment, reverse_supplier_bill, close_accounting_period, reopen_accounting_period, create_opening_balance_batch
 from fees.models import FeeInvoice
 
 
@@ -46,6 +46,93 @@ def _campus_for_user(school, membership):
     assignment = CampusUserAssignment.objects.filter(school_user=membership, is_active=True).order_by("-is_primary", "campus__name").select_related("campus").first()
     return assignment.campus if assignment else school.campuses.filter(is_default=True, is_active=True).first()
 
+
+
+@login_required
+def opening_balances(request):
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can import opening balances.")
+    accounts = ensure_finance_setup(school)
+    if request.method == "POST":
+        try:
+            opening_date = date.fromisoformat(request.POST.get("opening_date", ""))
+            currency = request.POST.get("currency", "USD").upper()
+            note = request.POST.get("note", "").strip()
+            account_ids = request.POST.getlist("account")
+            debits = request.POST.getlist("debit")
+            credits = request.POST.getlist("credit")
+            lines = []
+            for index, account_id in enumerate(account_ids):
+                debit = debits[index] if index < len(debits) else "0"
+                credit = credits[index] if index < len(credits) else "0"
+                if not account_id and not debit and not credit:
+                    continue
+                if not account_id:
+                    raise ValidationError("Choose an account for every populated opening-balance line.")
+                account = Account.objects.get(pk=account_id, school=school)
+                lines.append({"account": account, "debit": debit or "0", "credit": credit or "0"})
+            batch = create_opening_balance_batch(
+                school=school, opening_date=opening_date, currency=currency,
+                lines=lines, actor=membership, note=note,
+            )
+            messages.success(request, f"Opening balances imported. Journal entry #{batch.journal_entry_id} is now posted and locked.")
+            return redirect("finance:opening_balances")
+        except (ValueError, Account.DoesNotExist, ValidationError) as exc:
+            messages.error(request, "; ".join(exc.messages) if hasattr(exc, "messages") else "Check the date and account selections.")
+    batches = OpeningBalanceBatch.objects.filter(school=school).select_related(
+        "journal_entry", "created_by__user"
+    )
+    return render(request, "finance/opening_balances.html", {
+        "school": school, "accounts": Account.objects.filter(
+            school=school, is_active=True, account_type__in=("asset", "liability", "equity")
+        ), "batches": batches, "today": timezone.localdate(),
+        "can_manage": _can_manage(membership, request.user),
+    })
+
+
+@login_required
+def tax_settings(request):
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can change tax settings.")
+    accounts = ensure_finance_setup(school)
+    config, _ = TaxConfiguration.objects.get_or_create(school=school)
+    if request.method == "POST":
+        try:
+            if request.POST.get("action") == "add_rate":
+                name = request.POST.get("name", "").strip()
+                code = request.POST.get("code", "").strip().upper()
+                rate = Decimal(request.POST.get("rate", "0"))
+                treatment = request.POST.get("treatment", "standard")
+                if not name or not code:
+                    raise ValidationError("Enter a tax name and unique code.")
+                TaxRate.objects.create(
+                    school=school, name=name, code=code, rate=rate, treatment=treatment,
+                    output_tax_account=accounts["2200"], input_tax_account=accounts["1200"],
+                )
+                messages.success(request, f"Tax treatment {code} was created.")
+                return redirect("finance:tax_settings")
+            config.is_registered = request.POST.get("is_registered") == "on"
+            config.tax_number = request.POST.get("tax_number", "").strip()
+            config.basis = request.POST.get("basis", "accrual")
+            sales_id = request.POST.get("default_sales_tax") or None
+            purchase_id = request.POST.get("default_purchase_tax") or None
+            config.default_sales_tax = TaxRate.objects.filter(school=school, is_active=True, pk=sales_id).first() if sales_id else None
+            config.default_purchase_tax = TaxRate.objects.filter(school=school, is_active=True, pk=purchase_id).first() if purchase_id else None
+            if config.basis not in {"accrual", "cash"}:
+                raise ValidationError("Choose a valid tax accounting basis.")
+            config.save()
+            messages.success(request, "School tax settings saved.")
+            return redirect("finance:tax_settings")
+        except (ValueError, ValidationError) as exc:
+            messages.error(request, "; ".join(exc.messages) if hasattr(exc, "messages") else "Enter a valid tax rate.")
+    return render(request, "finance/tax_settings.html", {
+        "school": school, "config": config,
+        "rates": TaxRate.objects.filter(school=school).select_related("output_tax_account", "input_tax_account"),
+        "active_rates": TaxRate.objects.filter(school=school, is_active=True),
+        "today": timezone.localdate(),
+    })
 
 
 @login_required
