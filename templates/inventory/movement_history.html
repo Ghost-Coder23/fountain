@@ -1,0 +1,5 @@
+{% extends 'base_dashboard.html' %}
+{% block title %}Movement history{% endblock %}
+{% block page_title %}Stock Movement History{% endblock %}
+{% block content %}<div class="d-flex justify-content-between align-items-center mb-3"><div><h2 class="h5 mb-1">{{ asset.name }}</h2><p class="text-muted small mb-0">Current quantity: {{ asset.quantity }}</p></div><a class="btn btn-primary" href="{% url 'inventory:movement' asset.pk %}">Record movement</a></div>
+<div class="card"><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Date</th><th>Movement</th><th>Quantity</th><th>Reference</th><th>Notes</th><th>Recorded by</th></tr></thead><tbody>{% for movement in movements %}<tr><td>{{ movement.created_at|date:"d M Y H:i" }}</td><td>{{ movement.get_movement_type_display }}</td><td>{{ movement.quantity }}</td><td>{{ movement.reference|default:"—" }}</td><td>{{ movement.notes|default:"—" }}</td><td>{{ movement.created_by|default:"—" }}</td></tr>{% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No movements recorded.</td></tr>{% endfor %}</tbody></table></div></div>{% endblock %}

@@ -3,10 +3,10 @@
 {% block page_title %}Inventory & Assets{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-  <div><h2 class="h5 fw-bold mb-1">Asset register</h2><p class="text-muted small mb-0">Assets are assigned to a campus and visible only within your campus access.</p></div>
+  <div><h2 class="h5 fw-bold mb-1">Asset register</h2><p class="text-muted small mb-0">Track campus assets, stock movements and current availability.</p></div>
   <div class="d-flex gap-2 flex-wrap">
-    <a href="{% url 'inventory:add_category' %}" class="btn btn-outline-primary">Add Asset Category</a>
-    <a href="{% url 'inventory:add_item' %}" class="btn btn-primary">Add Asset Item</a>
+    <a href="{% url 'inventory:add_category' %}" class="btn btn-outline-primary">Add category</a>
+    <a href="{% url 'inventory:add_item' %}" class="btn btn-primary">Add asset</a>
   </div>
 </div>
 <form method="get" class="mb-3" style="max-width:360px">
@@ -16,24 +16,27 @@
     {% for item in campuses %}<option value="{{ item.pk }}" {% if selected_campus and selected_campus.pk == item.pk %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
   </select>
 </form>
-<div class="row g-3">
-  <div class="col-lg-4">
-    <section class="card h-100"><div class="card-header fw-semibold">Categories</div><ul class="list-group list-group-flush">
-      {% for cat in categories %}<li class="list-group-item d-flex justify-content-between align-items-center">{{ cat.name }}<span class="badge bg-secondary">{{ cat.items.count }}</span></li>
-      {% empty %}<li class="list-group-item text-muted">No categories yet.</li>{% endfor %}
-    </ul></section>
-  </div>
-  <div class="col-lg-8">
-    <section class="card h-100"><div class="card-header fw-semibold">Assets <span class="text-muted fw-normal">({{ assets|length }})</span></div><div class="table-responsive">
-      <table class="table table-hover align-middle table-mobile-cards mb-0">
-        <thead><tr><th>Name</th><th>Category</th><th>Campus</th><th>Quantity</th><th>Condition</th><th>Location</th></tr></thead>
-        <tbody>{% for asset in assets %}<tr>
-          <td data-label="Name" class="fw-semibold">{{ asset.name }}</td><td data-label="Category">{{ asset.category.name }}</td>
-          <td data-label="Campus">{{ asset.campus.name }}</td><td data-label="Quantity">{{ asset.quantity }}</td>
-          <td data-label="Condition">{{ asset.condition|default:"—" }}</td><td data-label="Location">{{ asset.location|default:"—" }}</td>
-        </tr>{% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No assets recorded for this campus.</td></tr>{% endfor %}</tbody>
-      </table>
-    </div></section>
-  </div>
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Active assets</div><div class="fs-3 fw-bold">{{ asset_count }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Units on hand</div><div class="fs-3 fw-bold">{{ total_units }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Stock value</div><div class="fs-3 fw-bold">{{ stock_value|floatformat:2 }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Low-stock items</div><div class="fs-3 fw-bold {% if low_stock %}text-warning{% endif %}">{{ low_stock|length }}</div></div></div></div>
 </div>
+<div class="row g-3">
+  <div class="col-xl-8"><section class="card h-100"><div class="card-header fw-semibold">Assets</div><div class="table-responsive">
+    <table class="table table-hover align-middle table-mobile-cards mb-0"><thead><tr><th>Asset</th><th>Category</th><th>Campus</th><th>On hand</th><th>Condition</th><th>Actions</th></tr></thead><tbody>
+    {% for asset in assets %}<tr><td data-label="Asset"><span class="fw-semibold">{{ asset.name }}</span>{% if not asset.is_active %}<span class="badge bg-secondary ms-1">Archived</span>{% endif %}{% if asset.is_low_stock %}<div class="small text-warning">Low stock · minimum {{ asset.minimum_quantity }}</div>{% endif %}</td>
+    <td data-label="Category">{{ asset.category.name }}</td><td data-label="Campus">{{ asset.campus.name }}</td><td data-label="On hand">{{ asset.quantity }}</td><td data-label="Condition">{{ asset.condition|default:"—" }}</td>
+    <td data-label="Actions"><div class="d-flex gap-1 flex-wrap"><a class="btn btn-sm btn-outline-primary" href="{% url 'inventory:movement' asset.pk %}">Move stock</a><a class="btn btn-sm btn-outline-secondary" href="{% url 'inventory:edit_item' asset.pk %}">Edit</a><a class="btn btn-sm btn-link" href="{% url 'inventory:history' asset.pk %}">History</a></div></td></tr>
+    {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No assets recorded for this campus.</td></tr>{% endfor %}
+    </tbody></table></div></section></div>
+  <div class="col-xl-4"><section class="card h-100"><div class="card-header fw-semibold">Categories</div><ul class="list-group list-group-flush">
+    {% for cat in categories %}<li class="list-group-item d-flex justify-content-between align-items-center">{{ cat.name }}<span class="badge bg-secondary">{{ cat.items.count }}</span></li>
+    {% empty %}<li class="list-group-item text-muted">No categories yet.</li>{% endfor %}
+  </ul></section></div>
+</div>
+<section class="card mt-4"><div class="card-header fw-semibold">Recent stock activity</div><div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Date</th><th>Asset</th><th>Movement</th><th>Qty</th><th>Reference</th><th>Recorded by</th></tr></thead><tbody>
+{% for movement in movements %}<tr><td>{{ movement.created_at|date:"d M Y H:i" }}</td><td>{{ movement.asset.name }}</td><td>{{ movement.get_movement_type_display }}</td><td>{{ movement.quantity }}</td><td>{{ movement.reference|default:"—" }}</td><td>{{ movement.created_by|default:"—" }}</td></tr>
+{% empty %}<tr><td colspan="6" class="text-center text-muted py-3">No stock movements recorded yet.</td></tr>{% endfor %}
+</tbody></table></div></section>
 {% endblock %}

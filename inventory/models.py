@@ -1,4 +1,6 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 from schools.models import School, Campus
 from core.models import TenantManager
@@ -25,12 +27,15 @@ class AssetItem(models.Model):
     campus = models.ForeignKey(
         Campus, on_delete=models.PROTECT, related_name='inventory_assets'
     )
-    category = models.ForeignKey(AssetCategory, on_delete=models.CASCADE, related_name='items')
+    category = models.ForeignKey(AssetCategory, on_delete=models.PROTECT, related_name='items')
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     quantity = models.PositiveIntegerField(default=0)
+    minimum_quantity = models.PositiveIntegerField(default=0)
+    unit_cost = models.DecimalField(max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(0)])
     condition = models.CharField(max_length=50, blank=True)
     location = models.CharField(max_length=100, blank=True)
+    is_active = models.BooleanField(default=True)
     date_added = models.DateField(auto_now_add=True)
 
     objects = TenantManager()
@@ -50,5 +55,61 @@ class AssetItem(models.Model):
         self.full_clean()
         return super().save(*args, **kwargs)
 
+    @property
+    def is_low_stock(self):
+        return self.minimum_quantity > 0 and self.quantity <= self.minimum_quantity
+
+    @property
+    def stock_value(self):
+        return self.quantity * self.unit_cost
+
     def __str__(self):
         return f"{self.name} ({self.category.name})"
+
+
+class AssetMovement(models.Model):
+    class MovementType(models.TextChoices):
+        OPENING = "opening", "Opening balance"
+        RECEIPT = "receipt", "Stock received"
+        ISSUE = "issue", "Stock issued"
+        RETURN = "return", "Stock returned"
+        ADJUSTMENT_IN = "adjustment_in", "Positive adjustment"
+        ADJUSTMENT_OUT = "adjustment_out", "Negative adjustment"
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="asset_movements")
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="asset_movements")
+    asset = models.ForeignKey(AssetItem, on_delete=models.PROTECT, related_name="movements")
+    movement_type = models.CharField(max_length=20, choices=MovementType.choices)
+    quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    reference = models.CharField(max_length=100, blank=True)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = TenantManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [
+            models.Index(fields=["school", "campus", "created_at"], name="inv_move_scope_date_idx"),
+            models.Index(fields=["asset", "created_at"], name="inv_move_asset_date_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="inv_movement_quantity_positive"),
+        ]
+
+    def clean(self):
+        if self.asset_id and self.school_id and self.asset.school_id != self.school_id:
+            raise ValidationError({"asset": "Asset must belong to the selected school."})
+        if self.asset_id and self.campus_id and self.asset.campus_id != self.campus_id:
+            raise ValidationError({"campus": "Movement campus must match the asset campus."})
+        if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
+            raise ValidationError({"campus": "Campus must belong to the selected school."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.get_movement_type_display()} · {self.asset.name} · {self.quantity}"
