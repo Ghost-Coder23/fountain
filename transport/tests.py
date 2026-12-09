@@ -1,0 +1,49 @@
+from django.test import TestCase
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from schools.models import School, SchoolUser
+from .models import TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation
+from academics.models import Student
+
+
+class TransportIntegrityTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(name="Transport School", subdomain="transport-school", email="transport@example.com", status="active")
+        self.campus = self.school.campuses.get(code="MAIN")
+        User = get_user_model()
+        self.student_user = User.objects.create_user(username="transport-student", password="test-pass")
+        self.student_membership = SchoolUser.objects.create(user=self.student_user, school=self.school, role="student")
+        self.student = Student.objects.create(user=self.student_user, school=self.school, school_user=self.student_membership, admission_number="TR-001", gender="M", address="")
+        self.vehicle = TransportVehicle.objects.create(school=self.school, campus=self.campus, registration_number="ABC 123", capacity=1)
+        self.route = TransportRoute.objects.create(school=self.school, campus=self.campus, name="Town route", code="TOWN", vehicle=self.vehicle)
+        self.pickup = RouteStop.objects.create(route=self.route, name="Town centre", sequence=1)
+        self.dropoff = RouteStop.objects.create(route=self.route, name="School", sequence=2)
+
+    def test_vehicle_capacity_must_be_positive(self):
+        vehicle = TransportVehicle(school=self.school, campus=self.campus, registration_number="ZERO", capacity=0)
+        with self.assertRaises(ValidationError):
+            vehicle.save()
+
+    def test_student_cannot_be_allocated_twice(self):
+        StudentTransportAllocation.objects.create(school=self.school, campus=self.campus, student=self.student, route=self.route, pickup_stop=self.pickup, dropoff_stop=self.dropoff, start_date="2026-01-01")
+        duplicate = StudentTransportAllocation(school=self.school, campus=self.campus, student=self.student, route=self.route, pickup_stop=self.pickup, dropoff_stop=self.dropoff, start_date="2026-02-01")
+        with self.assertRaises(ValidationError):
+            duplicate.save()
+
+    def test_route_passenger_capacity_is_enforced(self):
+        StudentTransportAllocation.objects.create(school=self.school, campus=self.campus, student=self.student, route=self.route, pickup_stop=self.pickup, dropoff_stop=self.dropoff, start_date="2026-01-01")
+        User = get_user_model()
+        second_user = User.objects.create_user(username="transport-student-2", password="test-pass")
+        second_membership = SchoolUser.objects.create(user=second_user, school=self.school, role="student")
+        second_student = Student.objects.create(user=second_user, school=self.school, school_user=second_membership, admission_number="TR-002", gender="F", address="")
+        allocation = StudentTransportAllocation(school=self.school, campus=self.campus, student=second_student, route=self.route, pickup_stop=self.pickup, dropoff_stop=self.dropoff, start_date="2026-01-01")
+        with self.assertRaises(ValidationError):
+            allocation.save()
+
+    def test_route_cannot_use_another_schools_vehicle(self):
+        other_school = School.objects.create(name="Other School", subdomain="other-transport", email="other@example.com", status="active")
+        other_campus = other_school.campuses.get(code="MAIN")
+        other_vehicle = TransportVehicle.objects.create(school=other_school, campus=other_campus, registration_number="XYZ 987", capacity=12)
+        route = TransportRoute(school=self.school, campus=self.campus, name="Invalid route", code="BAD", vehicle=other_vehicle)
+        with self.assertRaises(ValidationError):
+            route.save()
