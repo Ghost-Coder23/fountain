@@ -107,6 +107,8 @@ def school_context(request):
         active_module_key = "inventory"
     elif namespace == "transport":
         active_module_key = "transport"
+    elif namespace == "hostel":
+        active_module_key = "hostel"
     elif namespace in {"messaging", "communications"}:
         active_module_key = "communication"
     elif namespace == "notifications":
