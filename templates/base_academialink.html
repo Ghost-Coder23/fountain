@@ -237,6 +237,67 @@
       .al-sidebar,.al-sidebar-overlay{transition:none!important}
     }
 
+    /* Unified responsive component layer for every installed application. */
+    :root{--al-sidebar:272px;--al-accent:#3978c5;--al-accent-soft:#edf4fc;--al-surface:#fff;--al-radius:14px}
+    .al-page{width:100%;overflow-x:clip}
+    .al-page .card,.al-page .modal-content,.al-page .offcanvas{border-radius:var(--al-radius)}
+    .al-page .card{overflow:hidden}
+    .al-page .card-header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .al-page .table-responsive{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+    .al-page .table{vertical-align:middle}
+    .al-page .btn,.al-page .form-control,.al-page .form-select{transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease,transform .16s ease}
+    .al-page .btn:active{transform:translateY(1px) scale(.985)}
+    .al-page .list-group-item{border-color:#edf1f5}
+    .al-page .nav-tabs{gap:4px;flex-wrap:wrap;border-color:#e5eaf1}
+    .al-page .nav-tabs .nav-link{border-radius:9px 9px 0 0;font-size:.84rem}
+    .al-page .pagination{gap:4px;flex-wrap:wrap}
+    .al-page .pagination .page-link{border-radius:8px;border-color:#e5eaf1;color:#365a82}
+    .al-page img,.al-page canvas,.al-page svg{max-width:100%}
+    .al-page pre,.al-page code{max-width:100%;overflow-x:auto}
+    .al-page .alert{overflow-wrap:anywhere}
+    @media(max-width:1024px){
+      .al-page .row{--bs-gutter-x:1rem}
+      .al-page .card-header{align-items:flex-start}
+    }
+    @media(max-width:820px){
+      .al-page{padding:18px 16px}
+      .al-page .container,.al-page .container-fluid{max-width:100%;padding-left:0;padding-right:0}
+      .al-page .row>[class*="col-"]{min-width:0}
+      .al-page .table{font-size:.82rem}
+      .al-page .form-control,.al-page .form-select{min-height:42px}
+      .al-page .btn{min-height:39px}
+      .al-page .btn-sm{min-height:35px}
+      .al-page .modal-dialog{max-width:calc(100vw - 28px);margin:14px auto}
+    }
+    @media(max-width:560px){
+      .al-page{padding:13px 12px 22px}
+      .al-page-heading h1,.al-page h1{font-size:1.28rem;line-height:1.25}
+      .al-page-heading p{font-size:.82rem}
+      .al-page .card{margin-bottom:12px}
+      .al-page .card-header{padding:12px 13px}
+      .al-page .card-body{padding:13px}
+      .al-page .table-responsive{border:1px solid #e5eaf1;border-radius:10px}
+      .al-page .table{min-width:640px}
+      .al-page .table thead th{padding:10px;font-size:.64rem}
+      .al-page .table tbody td{padding:10px;font-size:.79rem}
+      .al-page form .row>[class*="col-"]{margin-bottom:8px}
+      .al-page .form-label{font-size:.76rem}
+      .al-page .btn-group{display:flex;flex-wrap:wrap;gap:6px}
+      .al-page .btn-group>.btn{border-radius:8px!important}
+      .al-page .d-flex.justify-content-between{gap:10px;flex-wrap:wrap}
+      .al-page .modal-dialog{width:auto;max-width:calc(100vw - 20px);margin:10px}
+      .al-page .modal-content{max-height:calc(100dvh - 20px);overflow-y:auto}
+      .al-page .dropdown-menu{max-width:calc(100vw - 28px)}
+    }
+    @media(max-width:380px){
+      .al-page{padding-left:10px;padding-right:10px}
+      .al-page .table{min-width:590px}
+      .al-topbar-title{max-width:28vw}
+    }
+    @media(prefers-reduced-motion:reduce){
+      .al-page .btn,.al-page .form-control,.al-page .form-select{transition:none!important}
+    }
+
     {% block extra_css %}{% endblock %}
   </style>
 </head>
