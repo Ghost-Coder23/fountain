@@ -5,6 +5,7 @@ app_name = "finance"
 urlpatterns = [
     path("basic/", views.basic_dashboard, name="basic_dashboard"),
     path("basic/transactions/", module_views.basic_transactions, name="basic_transactions"),
+    path("basic/transactions/<int:entry_id>/", module_views.basic_transaction_detail, name="basic_transaction_detail"),
     path("basic/transactions/new/", views.simple_transaction, name="simple_transaction"),
     path("accounting/", module_views.accounting_dashboard, name="accounting_dashboard"),
     path("accounting/accounts/", views.account_list, name="accounts"),
