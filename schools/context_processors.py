@@ -90,7 +90,7 @@ def school_context(request):
     if namespace == "configcenter" and match and match.kwargs.get("module_key"):
         active_module_key = match.kwargs["module_key"]
     elif namespace == "finance":
-        active_module_key = "accounting" if path.startswith("/accounting/") else "basic-finance" if path.startswith("/finance/basic/") else ""
+        active_module_key = "accounting" if path.startswith("/finance/accounting/") else "basic-finance" if path.startswith("/finance/basic/") else ""
     elif namespace == "fees":
         active_module_key = "fees"
     elif namespace == "academics":
