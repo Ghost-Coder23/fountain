@@ -1,8 +1,9 @@
 from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
-from .models import Account, Journal, JournalEntry, JournalLine
+from .models import Account, Journal, JournalEntry, JournalLine, AccountingPeriod
 
 
 DEFAULT_ACCOUNTS = [
@@ -13,6 +14,7 @@ DEFAULT_ACCOUNTS = [
     ("2000", "Accounts Payable", "liability", False),
     ("2100", "Student Credits and Advances", "liability", False),
     ("3000", "Opening Balances and Equity", "equity", False),
+    ("3100", "Retained Earnings", "equity", False),
     ("4000", "School Fees and Tuition Income", "income", False),
     ("4100", "Other Income", "income", False),
     ("5000", "Staff and Operating Expenses", "expense", False),
@@ -44,9 +46,12 @@ def ensure_finance_setup(school):
 
 
 @transaction.atomic
-def post_entry(*, school, journal, description, currency, lines, actor=None, campus=None, reference="", source="manual", source_object_id="", reverse_of=None, entry_date=None):
+def post_entry(*, school, journal, description, currency, lines, actor=None, campus=None, reference="", source="manual", source_object_id="", reverse_of=None, entry_date=None, allow_closed_period=False):
     if journal.school_id != school.pk:
         raise ValidationError("Journal does not belong to this school.")
+    posting_date = entry_date or timezone.localdate()
+    if not allow_closed_period and AccountingPeriod.objects.filter(school=school, status="closed", start_date__lte=posting_date, end_date__gte=posting_date).exists():
+        raise ValidationError("This accounting period is closed. Ask an authorised finance administrator to reopen it before posting.")
     if len(lines) < 2:
         raise ValidationError("A journal entry needs at least two lines.")
     debit_total = Decimal("0.00")
@@ -67,7 +72,7 @@ def post_entry(*, school, journal, description, currency, lines, actor=None, cam
         school=school, campus=campus, journal=journal, description=description[:240],
         currency=currency.upper(), reference=reference[:80], source=source,
         created_by=actor, reversed_entry=reverse_of, source_object_id=source_object_id,
-        entry_date=entry_date or timezone.localdate(),
+        entry_date=posting_date,
     )
     for line in lines:
         JournalLine.objects.create(
@@ -89,7 +94,7 @@ def post_entry(*, school, journal, description, currency, lines, actor=None, cam
 
 
 @transaction.atomic
-def reverse_entry(*, entry, actor=None, reason=""):
+def reverse_entry(*, entry, actor=None, reason="", allow_closed_period=False, entry_date=None):
     if entry.status != "posted":
         raise ValidationError("Only posted entries can be reversed.")
     if entry.reversal_entries.exists():
@@ -100,7 +105,7 @@ def reverse_entry(*, entry, actor=None, reason=""):
                           description=f"Reversal of {entry.reference or entry.pk}: {reason}"[:240],
                           currency=entry.currency, lines=lines, actor=actor,
                           campus=entry.campus, reference=f"REV-{entry.reference or entry.pk}",
-                          source="reversal", reverse_of=entry)
+                          source="reversal", reverse_of=entry, entry_date=entry_date, allow_closed_period=allow_closed_period)
     JournalEntry.objects.filter(pk=entry.pk).update(status="reversed")
     return reversal
 
