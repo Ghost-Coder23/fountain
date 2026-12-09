@@ -228,16 +228,20 @@ def stocktake_post(request,pk):
             return redirect("inventory:stocktake_detail",pk=stocktake.pk)
         for line in lines:
             asset=AssetItem.objects.select_for_update().get(pk=line.asset_id)
-            variance=line.counted_quantity-asset.quantity
+            variance=line.counted_quantity-line.system_quantity
             if variance:
                 movement_type=AssetMovement.MovementType.ADJUSTMENT_IN if variance>0 else AssetMovement.MovementType.ADJUSTMENT_OUT
+                adjusted_quantity=asset.quantity+variance
+                if adjusted_quantity<0:
+                    messages.error(request,f"Stocktake variance would make {asset.name} quantity negative.")
+                    return redirect("inventory:stocktake_detail",pk=stocktake.pk)
                 AssetMovement.objects.create(
                     school=school,campus=asset.campus,asset=asset,movement_type=movement_type,
                     quantity=abs(variance),reference=f"ST-{stocktake.pk}",
-                    notes=f"Physical stocktake variance: system {asset.quantity}, counted {line.counted_quantity}.",
+                    notes=f"Physical count variance: snapshot {line.system_quantity}, counted {line.counted_quantity}.",
                     created_by=request.user,
                 )
-                asset.quantity=line.counted_quantity
+                asset.quantity=adjusted_quantity
                 asset.save(update_fields=["quantity"])
         stocktake.status="posted"
         stocktake.posted_at=timezone.now()
