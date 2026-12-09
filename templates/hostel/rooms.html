@@ -1,0 +1,5 @@
+{% extends "base_academialink.html" %}
+{% block title %}Rooms & beds · Hostel{% endblock %}
+{% block content %}<div class="container-fluid py-4">
+<div class="d-flex justify-content-between align-items-center mb-4"><div><h1 class="h3 mb-1">Rooms & beds</h1><p class="text-muted mb-0">Track capacity and available accommodation.</p></div><a class="btn btn-primary" href="{% url 'hostel:room_add' %}">Add room</a></div>
+<div class="card border-0 shadow-sm"><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Room</th><th>Building</th><th>Campus</th><th>Type</th><th>Capacity</th><th>Occupied</th><th>Beds</th></tr></thead><tbody>{% for item in rooms %}<tr><td class="fw-semibold">{{ item.name }}</td><td>{{ item.building.name }}</td><td>{{ item.building.campus.name }}</td><td>{{ item.get_room_type_display }}</td><td>{{ item.capacity }}</td><td>{{ item.occupied }}</td><td><a href="{% url 'hostel:bed_add' item.pk %}">Add bed</a></td></tr>{% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No rooms configured yet.</td></tr>{% endfor %}</tbody></table></div></div></div>{% endblock %}
