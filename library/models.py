@@ -1,0 +1,82 @@
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+from academics.models import Student
+from schools.models import Campus, School
+
+class LibraryBook(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="library_books")
+    title = models.CharField(max_length=240)
+    authors = models.CharField(max_length=240, blank=True)
+    isbn = models.CharField(max_length=24, blank=True)
+    publisher = models.CharField(max_length=160, blank=True)
+    category = models.CharField(max_length=100, blank=True)
+    edition = models.CharField(max_length=60, blank=True)
+    published_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    language = models.CharField(max_length=60, blank=True, default="English")
+    description = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    class Meta:
+        ordering = ("title", "authors")
+        constraints = [models.UniqueConstraint(fields=("school","isbn"), condition=~Q(isbn=""), name="unique_library_isbn_per_school")]
+    def __str__(self): return self.title
+
+class LibraryCopy(models.Model):
+    CONDITION_CHOICES = [("new","New"),("good","Good"),("fair","Fair"),("damaged","Damaged")]
+    STATUS_CHOICES = [("available","Available"),("issued","On loan"),("lost","Lost"),("damaged","Damaged"),("withdrawn","Withdrawn")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="library_copies")
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="library_copies")
+    book = models.ForeignKey(LibraryBook, on_delete=models.PROTECT, related_name="copies")
+    accession_number = models.CharField(max_length=50)
+    barcode = models.CharField(max_length=80, blank=True)
+    shelf_location = models.CharField(max_length=100, blank=True)
+    condition = models.CharField(max_length=12, choices=CONDITION_CHOICES, default="good")
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="available")
+    acquired_on = models.DateField(null=True, blank=True)
+    unit_cost = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        ordering = ("book__title","accession_number")
+        constraints = [
+            models.UniqueConstraint(fields=("school","accession_number"), name="unique_library_accession_per_school"),
+            models.UniqueConstraint(fields=("school","barcode"), condition=~Q(barcode=""), name="unique_library_barcode_per_school"),
+        ]
+    def clean(self):
+        if self.book_id and self.book.school_id != self.school_id: raise ValidationError({"book":"Book must belong to this school."})
+        if self.campus_id and self.campus.school_id != self.school_id: raise ValidationError({"campus":"Campus must belong to this school."})
+        if self.unit_cost is not None and self.unit_cost < 0: raise ValidationError({"unit_cost":"Cost cannot be negative."})
+    def save(self,*args,**kwargs):
+        self.full_clean()
+        return super().save(*args,**kwargs)
+    def __str__(self): return f"{self.book.title} · {self.accession_number}"
+
+class LibraryLoan(models.Model):
+    STATUS_CHOICES = [("issued","On loan"),("returned","Returned"),("lost","Lost")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="library_loans")
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="library_loans")
+    copy = models.ForeignKey(LibraryCopy, on_delete=models.PROTECT, related_name="loans")
+    student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name="library_loans")
+    issued_at = models.DateTimeField(default=timezone.now)
+    due_at = models.DateField()
+    returned_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="issued")
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL,null=True,blank=True,on_delete=models.SET_NULL,related_name="issued_library_loans")
+    received_by = models.ForeignKey(settings.AUTH_USER_MODEL,null=True,blank=True,on_delete=models.SET_NULL,related_name="received_library_loans")
+    notes = models.TextField(blank=True)
+    class Meta:
+        ordering = ("-issued_at",)
+        constraints = [models.UniqueConstraint(fields=("copy",), condition=Q(status="issued"), name="one_active_loan_per_library_copy")]
+    def clean(self):
+        if self.copy_id and (self.copy.school_id != self.school_id or self.copy.campus_id != self.campus_id): raise ValidationError({"copy":"Copy must belong to this school and campus."})
+        if self.student_id and self.student.school_id != self.school_id: raise ValidationError({"student":"Student must belong to this school."})
+        if self.due_at and self.issued_at and self.due_at < timezone.localdate(self.issued_at): raise ValidationError({"due_at":"Due date cannot be before issue date."})
+        if self.status == "returned" and not self.returned_at: raise ValidationError({"returned_at":"Returned loans need a return timestamp."})
+        if self.status == "issued" and self.returned_at: raise ValidationError({"returned_at":"Active loans cannot have a return timestamp."})
+    def save(self,*args,**kwargs):
+        self.full_clean()
+        return super().save(*args,**kwargs)
+    @property
+    def is_overdue(self): return self.status == "issued" and self.due_at < timezone.localdate()
