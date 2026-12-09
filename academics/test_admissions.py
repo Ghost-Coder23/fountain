@@ -147,6 +147,83 @@ class AdmissionsWorkflowTests(TestCase):
         ).exists())
 
 
+
+    @patch("academics.views.send_welcome_email")
+    def test_admin_can_invite_new_parent_and_link_selected_children(self, send_email):
+        student_user = get_user_model().objects.create_user(
+            username="invite-child", password="test-password",
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=self.school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=student_user, school=self.school, school_user=student_membership,
+            admission_number="2027010", gender="F", address="Harare",
+        )
+        self.client.force_login(self.admin)
+        with patch("academics.views.get_default_school", return_value=self.school):
+            response = self.client.post(
+                reverse("academics:parent_invite"),
+                {
+                    "first_name": "Rudo", "last_name": "Moyo",
+                    "email": "rudo.parent@example.test",
+                    "relationship": "guardian", "students": [str(student.pk)],
+                },
+            )
+        self.assertEqual(response.status_code, 302)
+        parent_user = get_user_model().objects.get(email="rudo.parent@example.test")
+        self.assertFalse(parent_user.has_usable_password())
+        parent_membership = SchoolUser.objects.get(
+            user=parent_user, school=self.school, role="parent", is_active=True,
+        )
+        self.assertTrue(ParentStudentLink.objects.filter(
+            parent=parent_membership, student=student, relationship="guardian",
+        ).exists())
+        send_email.assert_called_once()
+
+    @patch("academics.views.send_welcome_email")
+    def test_invite_can_add_existing_account_to_school_as_parent(self, send_email):
+        existing_user = get_user_model().objects.create_user(
+            username="existing-parent-global", email="global-parent@example.test",
+            password="existing-password", first_name="Tariro", last_name="Ncube",
+        )
+        self.client.force_login(self.admin)
+        with patch("academics.views.get_default_school", return_value=self.school):
+            response = self.client.post(
+                reverse("academics:parent_invite"),
+                {"first_name": "Tariro", "last_name": "Ncube",
+                 "email": "global-parent@example.test", "relationship": "parent"},
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(SchoolUser.objects.filter(
+            user=existing_user, school=self.school, role="parent", is_active=True,
+        ).exists())
+        self.assertTrue(existing_user.check_password("existing-password"))
+        send_email.assert_called_once()
+
+    def test_parent_invite_rejects_student_from_another_school(self):
+        student_user = get_user_model().objects.create_user(
+            username="foreign-invite-child", password="test-password",
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=self.other_school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=student_user, school=self.other_school, school_user=student_membership,
+            admission_number="2027999", gender="M", address="Harare",
+        )
+        self.client.force_login(self.admin)
+        with patch("academics.views.get_default_school", return_value=self.school):
+            response = self.client.post(
+                reverse("academics:parent_invite"),
+                {"first_name": "Foreign", "last_name": "Parent",
+                 "email": "foreign-parent@example.test", "students": [str(student.pk)]},
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(get_user_model().objects.filter(
+            email="foreign-parent@example.test"
+        ).exists())
+
     def test_admin_can_link_existing_parent_account_by_school_email(self):
         student_user = get_user_model().objects.create_user(
             username="guardian-managed-student", password="test-password",
