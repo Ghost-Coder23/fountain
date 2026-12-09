@@ -61,3 +61,31 @@ class HostelIntegrityTests(TestCase):
         allocation = BoardingAllocation(school=self.school, campus=self.campus, student=female, bed=self.bed, start_date=date(2026, 1, 1))
         with self.assertRaises(ValidationError):
             allocation.save()
+
+    def test_building_with_rooms_cannot_be_moved_to_another_campus(self):
+        from schools.models import Campus
+        second = Campus.objects.create(school=self.school, name="Second Campus", code="SECOND")
+        self.building.campus = second
+        with self.assertRaises(ValidationError):
+            self.building.save()
+
+    def test_room_with_beds_cannot_be_moved_to_another_building(self):
+        other = HostelBuilding.objects.create(school=self.school, campus=self.campus, name="Other House", code="OH")
+        self.room.building = other
+        with self.assertRaises(ValidationError):
+            self.room.save()
+
+    def test_bed_with_active_resident_cannot_be_moved(self):
+        BoardingAllocation.objects.create(school=self.school, campus=self.campus, student=self.student, bed=self.bed, start_date=date(2026, 1, 1))
+        other = HostelRoom.objects.create(building=self.building, name="Room 2", capacity=2)
+        self.bed.room = other
+        with self.assertRaises(ValidationError):
+            self.bed.save()
+
+    def test_ending_allocation_releases_bed_and_student_for_future_stay(self):
+        first = BoardingAllocation.objects.create(school=self.school, campus=self.campus, student=self.student, bed=self.bed, start_date=date(2026, 1, 1))
+        first.is_active = False
+        first.end_date = date(2026, 6, 1)
+        first.save()
+        next_stay = BoardingAllocation.objects.create(school=self.school, campus=self.campus, student=self.student, bed=self.bed, start_date=date(2026, 8, 1))
+        self.assertTrue(next_stay.is_active)
