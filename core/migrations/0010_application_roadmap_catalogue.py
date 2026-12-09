@@ -114,7 +114,7 @@ def seed_roadmap_modules(apps, schema_editor):
             key=item["key"],
             defaults={
                 **item,
-                "version": "planned",
+                "version": "0.1.0",
                 "availability_status": "planned",
                 "is_core": False,
                 "is_listed": True,
@@ -134,6 +134,17 @@ def seed_roadmap_modules(apps, schema_editor):
         module=created["lms"],
         dependency=ModuleDefinition.objects.get(key="academics"),
     )
+    for module_key, dependency_key in [
+        ("assets-maintenance", "inventory"),
+        ("canteen", "inventory"),
+        ("health", "students"),
+        ("discipline", "students"),
+        ("hr-payroll", "accounting"),
+    ]:
+        ModuleDependency.objects.get_or_create(
+            module=created[module_key],
+            dependency=ModuleDefinition.objects.get(key=dependency_key),
+        )
 
 
 class Migration(migrations.Migration):
