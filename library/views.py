@@ -225,6 +225,8 @@ def reservation_cancel(request,pk):
         reservation=get_object_or_404(LibraryReservation.objects.select_for_update(),pk=pk,school=school,campus__in=campuses,status__in=["pending","ready"])
         if member and member.role=="student" and reservation.student.school_user_id!=member.pk:
             raise PermissionDenied
+        if member and member.role not in {"student","admin","headmaster"}:
+            raise PermissionDenied
         if reservation.copy_id:
             copy=LibraryCopy.objects.select_for_update().get(pk=reservation.copy_id)
             copy.status="available" if copy.condition!="damaged" else "damaged"
@@ -247,7 +249,7 @@ def reservation_fulfill(request,pk):
         if reservation.expires_at and reservation.expires_at<timezone.now():
             reservation.status="expired"
             copy=LibraryCopy.objects.select_for_update().get(pk=reservation.copy_id)
-            copy.status="available"
+            copy.status="available" if copy.condition!="damaged" else "damaged"
             copy.save()
             reservation.save()
             messages.error(request,"Collection window expired; the copy is available again.")
