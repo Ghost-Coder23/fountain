@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied,ValidationError
 from django.shortcuts import get_object_or_404,redirect,render
@@ -43,6 +44,7 @@ def case_detail(request,pk):
  school,campuses=_scope(request)
  case=get_object_or_404(DisciplineCase.objects.select_related("student__user","campus","reported_by").prefetch_related("interventions__assigned_to"),pk=pk,school=school,campus__in=campuses)
  form=InterventionForm()
+ form.fields["assigned_to"].queryset=get_user_model().objects.filter(pk__in=SchoolUser.objects.filter(school=school,is_active=True).values_list("user_id",flat=True))
  return render(request,"discipline/detail.html",{"case":case,"intervention_form":form})
 
 @login_required
@@ -50,6 +52,7 @@ def intervention_add(request,pk):
  school,campuses=_scope(request)
  case=get_object_or_404(DisciplineCase,pk=pk,school=school,campus__in=campuses)
  form=InterventionForm(request.POST or None)
+ form.fields["assigned_to"].queryset=get_user_model().objects.filter(pk__in=SchoolUser.objects.filter(school=school,is_active=True).values_list("user_id",flat=True))
  if request.method=="POST" and form.is_valid():
   item=form.save(commit=False);item.case=case
   try:item.save()
@@ -68,4 +71,15 @@ def case_resolve(request,pk):
  try:case.save()
  except ValidationError as exc:messages.error(request," ".join(exc.messages))
  else:messages.success(request,"Case marked as resolved.")
+ return redirect("discipline:case_detail",pk=case.pk)
+
+@login_required
+@require_POST
+def guardian_contact_record(request,pk):
+ school,campuses=_scope(request)
+ case=get_object_or_404(DisciplineCase,pk=pk,school=school,campus__in=campuses)
+ case.guardian_notified=True
+ case.guardian_notified_at=timezone.now()
+ case.save()
+ messages.success(request,"Guardian contact recorded. This records contact only; it does not send a message.")
  return redirect("discipline:case_detail",pk=case.pk)
