@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 from unittest.mock import patch
+import unittest.mock
 
 from django.core.exceptions import PermissionDenied
 from django.test import SimpleTestCase
@@ -18,10 +19,12 @@ class ReportBuilderRegistryTests(SimpleTestCase):
             self.assertTrue(spec['fields'], report_type)
             self.assertTrue(all(callable(item[1]) for item in spec['fields'].values()))
 
-    def test_inventory_report_requires_school_wide_access_until_assets_have_campus(self):
+    @patch('reports.report_builder_views._queryset')
+    def test_inventory_report_respects_campus_scope(self, queryset):
+        queryset.return_value = []
         definition = ReportDefinition(report_type='inventory_assets', columns=[], filters={})
-        with self.assertRaises(PermissionDenied):
-            _rows(definition, SimpleNamespace(), campus_ids=[1])
+        _rows(definition, SimpleNamespace(), campus_ids=[1, 2])
+        queryset.assert_called_once_with('inventory_assets', unittest.mock.ANY, {}, campus_ids=[1, 2])
 
     @patch('reports.report_builder_views._queryset')
     def test_report_uses_only_selected_whitelisted_columns(self, queryset):

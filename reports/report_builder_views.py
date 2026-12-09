@@ -119,7 +119,11 @@ REPORTS = {
             'category': ('Category', lambda x: x.category.name),
             'name': ('Asset / Item', lambda x: x.name),
             'description': ('Description', lambda x: x.description),
-            'quantity': ('Quantity', lambda x: x.quantity),
+            'quantity': ('Quantity on Hand', lambda x: x.quantity),
+            'minimum_quantity': ('Reorder Level', lambda x: x.minimum_quantity),
+            'unit_cost': ('Unit Cost', lambda x: x.unit_cost),
+            'stock_value': ('Stock Value', lambda x: x.stock_value),
+            'is_low_stock': ('Low Stock', lambda x: 'Yes' if x.is_low_stock else 'No'),
             'condition': ('Condition', lambda x: x.condition),
             'location': ('Recorded Location', lambda x: x.location),
             'date_added': ('Date Added', lambda x: x.date_added),
@@ -248,11 +252,9 @@ def _queryset(report_type, school, filters, campus_ids=None):
             qs = qs.filter(campus_id__in=campus_ids)
         return qs.order_by('-start_date', 'student__admission_number')
     if report_type == 'inventory_assets':
-        qs = AssetItem.objects.filter(school=school).select_related('category')
-        # Inventory records do not yet carry a campus FK. Keep this report admin-only
-        # until assets can be assigned to campuses without guessing from free-text location.
+        qs = AssetItem.objects.filter(school=school, is_active=True).select_related('category', 'campus')
         if campus_ids is not None:
-            return qs.none()
+            qs = qs.filter(campus_id__in=campus_ids)
         if date_from:
             qs = qs.filter(date_added__gte=date_from)
         if date_to:
@@ -265,10 +267,6 @@ def _rows(definition, school, campus_ids=None):
     spec = REPORTS.get(definition.report_type)
     if not spec:
         raise PermissionDenied("Unsupported report type.")
-    if definition.report_type == 'inventory_assets' and campus_ids is not None:
-        raise PermissionDenied(
-            "Inventory records do not yet have campus assignments. Ask a school administrator to run this school-wide report."
-        )
     selected = [key for key in definition.columns if key in spec['fields']]
     if not selected:
         selected = list(spec['fields'])
