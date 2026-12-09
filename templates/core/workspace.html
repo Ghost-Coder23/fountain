@@ -108,6 +108,39 @@
 @media(max-width:650px){.dash-hero{padding:19px}.dash-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-kpis{gap:8px}}
 @media(prefers-reduced-motion:reduce){.dash-kpi,.dash-panel,.dash-action,.parent-child-card{transition:none!important}}
 
+/* Final dashboard composition: consistent navy/blue palette and compact information groups. */
+.dash-hero{background:radial-gradient(circle at 92% 5%,rgba(57,120,197,.11),transparent 31%),linear-gradient(115deg,#fff,#f7faff)}
+.dash-hero:after{border-color:rgba(57,120,197,.13);box-shadow:0 0 0 24px rgba(57,120,197,.025),0 0 0 52px rgba(57,120,197,.018)}
+.dash-pill{border-color:#e3eaf2;color:#52647b}
+.dash-pill i,.dash-kicker,.dash-panel-title i{color:#3978c5}
+.dash-btn{border-color:#dce6f1;color:#23466f}
+.dash-btn:hover{color:#173d68}
+.dash-btn.primary{background:linear-gradient(135deg,#285b91,#3978c5);border-color:#326eae;box-shadow:0 4px 12px rgba(42,94,150,.15)}
+.dash-btn.primary:hover{color:#fff;box-shadow:0 8px 18px rgba(42,94,150,.2)}
+.dash-panel,.dash-kpi{box-shadow:0 2px 10px rgba(20,40,68,.035)}
+.dash-panel-head{align-items:flex-start}
+.dash-actions{grid-template-columns:repeat(4,minmax(0,1fr))}
+.dash-action span:last-child{color:#23466f}
+.dash-empty{background:#f8fafd;border-color:#e1e9f2;color:#718096}
+@media(max-width:900px){.dash-grid{grid-template-columns:1fr}}
+@media(max-width:650px){
+ .dash-wrap{gap:11px}.dash-hero{padding:17px;border-radius:13px}
+ .dash-hero-actions{display:grid;grid-template-columns:1fr 1fr;width:100%}
+ .dash-btn{justify-content:center;padding:10px 9px}
+ .dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .dash-kpi{padding:11px;border-radius:11px}
+ .dash-kpi-icon{width:33px;height:33px}
+ .dash-kpi-value{font-size:1.25rem;margin-top:8px}
+ .dash-grid{gap:10px}.dash-panel{border-radius:12px}
+ .dash-panel-head{padding:12px 13px 9px}
+ .dash-panel-body{padding:3px 13px 13px}
+ .dash-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .dash-action{min-height:82px;padding:10px}
+ .dash-apps{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .dash-app-search{width:100%;max-width:170px}
+}
+@media(max-width:380px){.dash-apps{grid-template-columns:1fr}.dash-hero-actions{grid-template-columns:1fr}}
+
 </style>
 {% endblock %}
 {% block content %}
