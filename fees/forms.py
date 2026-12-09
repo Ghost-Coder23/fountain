@@ -58,6 +58,8 @@ class FeeInvoiceForm(forms.ModelForm):
             self.fields['term'].queryset = Term.objects.filter(academic_year__school=school)
             self.fields['tax_rate'].queryset = TaxRate.objects.filter(school=school, is_active=True, treatment__in=('standard', 'zero', 'exempt'))
             self.fields['tax_rate'].required = False
+            self.fields['tax_rate'].label = 'Sales tax treatment (optional)'
+            self.fields['tax_rate'].help_text = 'Invoice amount is tax-inclusive. Leave blank for no tax.'
             try:
                 tax_config = school.tax_configuration
                 if tax_config.is_registered and tax_config.default_sales_tax_id:
