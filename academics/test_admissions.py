@@ -146,6 +146,95 @@ class AdmissionsWorkflowTests(TestCase):
             school=self.school, relationship="guardian",
         ).exists())
 
+
+    def test_admin_can_link_existing_parent_account_by_school_email(self):
+        student_user = get_user_model().objects.create_user(
+            username="guardian-managed-student", password="test-password",
+            first_name="Munashe", last_name="Dube",
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=self.school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=student_user, school=self.school, school_user=student_membership,
+            admission_number="2027004", gender="M", address="Harare",
+        )
+        parent_user = get_user_model().objects.create_user(
+            username="guardian-managed-parent", email="managed-parent@example.test",
+            password="test-password", first_name="Grace", last_name="Dube",
+        )
+        SchoolUser.objects.create(
+            user=parent_user, school=self.school, role="parent", is_active=True,
+        )
+        self.client.force_login(self.admin)
+        with patch("academics.views.get_default_school", return_value=self.school):
+            response = self.client.post(
+                reverse("academics:student_parent_link", args=[student.pk]),
+                {"email": "MANAGED-PARENT@example.test", "relationship": "guardian"},
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(ParentStudentLink.objects.filter(
+            school=self.school, student=student,
+            parent__user=parent_user, relationship="guardian",
+        ).exists())
+
+    def test_linking_rejects_non_parent_or_cross_school_accounts(self):
+        student_user = get_user_model().objects.create_user(
+            username="guardian-security-student", password="test-password",
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=self.school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=student_user, school=self.school, school_user=student_membership,
+            admission_number="2027005", gender="F", address="Harare",
+        )
+        outsider = get_user_model().objects.create_user(
+            username="outsider-parent", email="outsider@example.test",
+            password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=outsider, school=self.other_school, role="parent", is_active=True,
+        )
+        self.client.force_login(self.admin)
+        with patch("academics.views.get_default_school", return_value=self.school):
+            response = self.client.post(
+                reverse("academics:student_parent_link", args=[student.pk]),
+                {"email": "outsider@example.test", "relationship": "parent"},
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(ParentStudentLink.objects.filter(student=student).exists())
+
+    def test_unlinking_removes_relationship_but_preserves_parent_account(self):
+        student_user = get_user_model().objects.create_user(
+            username="guardian-unlink-student", password="test-password",
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=self.school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=student_user, school=self.school, school_user=student_membership,
+            admission_number="2027006", gender="M", address="Harare",
+        )
+        parent_user = get_user_model().objects.create_user(
+            username="guardian-unlink-parent", email="unlink@example.test",
+            password="test-password",
+        )
+        parent_membership = SchoolUser.objects.create(
+            user=parent_user, school=self.school, role="parent", is_active=True,
+        )
+        link = ParentStudentLink.objects.create(
+            school=self.school, parent=parent_membership, student=student,
+        )
+        self.client.force_login(self.admin)
+        with patch("academics.views.get_default_school", return_value=self.school):
+            response = self.client.post(
+                reverse("academics:student_parent_unlink", args=[student.pk, link.pk])
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(ParentStudentLink.objects.filter(pk=link.pk).exists())
+        parent_membership.refresh_from_db()
+        self.assertTrue(parent_membership.is_active)
     def test_parent_can_only_open_a_linked_student_profile(self):
         student_user = get_user_model().objects.create_user(
             username="linked-student", email="learner@example.test",
