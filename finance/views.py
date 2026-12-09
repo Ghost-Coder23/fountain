@@ -78,7 +78,7 @@ def opening_balances(request):
             )
             messages.success(request, f"Opening balances imported. Journal entry #{batch.journal_entry_id} is now posted and locked.")
             return redirect("finance:opening_balances")
-        except (ValueError, Account.DoesNotExist, ValidationError) as exc:
+        except (ValueError, InvalidOperation, Account.DoesNotExist, ValidationError) as exc:
             messages.error(request, "; ".join(exc.messages) if hasattr(exc, "messages") else "Check the date and account selections.")
     batches = OpeningBalanceBatch.objects.filter(school=school).select_related(
         "journal_entry", "created_by__user"
