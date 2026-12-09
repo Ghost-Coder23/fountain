@@ -60,6 +60,7 @@ urlpatterns = [
     path('library/', include('library.urls')),
     path('lms/', include('lms.urls')),
     path('canteen/', include('canteen.urls')),
+    path('discipline/', include('discipline.urls')),
     path('offline-sync/', TemplateView.as_view(
     template_name='offline_sync.html'
 ), name='offline_sync'),
