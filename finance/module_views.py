@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Q, Sum, F
+from django.db.models import Q, Sum
 from django.shortcuts import render
 from django.utils import timezone
 
@@ -71,9 +71,9 @@ def basic_transactions(request):
     if kind not in {"all", "money_in", "money_out", "fees"}:
         kind = "all"
     if kind == "money_in":
-        entries = entries.filter(cash_in__gt=0)
+        entries = entries.filter(status="posted", cash_in__gt=0)
     elif kind == "money_out":
-        entries = entries.filter(cash_out__gt=0)
+        entries = entries.filter(status="posted", cash_out__gt=0)
     elif kind == "fees":
         entries = entries.filter(source__in=("fee_invoice", "fee_payment"))
 
