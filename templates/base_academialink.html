@@ -38,6 +38,9 @@
     .al-home-button{display:inline-flex;align-items:center;gap:7px;border:1px solid #dce6f1;background:#f8fbff;color:#23466f;border-radius:9px;padding:8px 11px;font-size:.8rem;font-weight:750;text-decoration:none;white-space:nowrap;transition:background .16s,border-color .16s,transform .16s}
     .al-home-button:hover{background:#edf4fc;border-color:#bfd2e8;color:#173d68}
     .al-home-button i{font-size:.9rem}
+    .al-apps-button{display:inline-flex;align-items:center;gap:8px;border:1px solid #dce6f1;background:#eef5fd;color:#23466f;border-radius:9px;padding:8px 12px;font-size:.82rem;font-weight:800;text-decoration:none;white-space:nowrap;transition:background .16s,border-color .16s,transform .16s}
+    .al-apps-button:hover{background:#e1edfa;border-color:#bfd2e8;color:#173d68;transform:translateY(-1px)}
+    .al-apps-button i{font-size:1rem}
     .al-nav details[open]>.al-subnav{animation:al-subnav-in .16s ease both}
     @keyframes al-subnav-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
     .al-subnav a.active{background:rgba(255,255,255,.1);color:#fff;font-weight:700;box-shadow:inset 2px 0 #a9c9ed}
@@ -344,6 +347,7 @@
       <div><div class="al-topbar-title">{% if active_sidebar_module %}<i class="bi bi-{{ active_sidebar_module.module.icon }} me-2 text-primary"></i>{% endif %}{% block page_title %}Workspace{% endblock %}</div><div class="al-topbar-meta">{{ school.name|default:"School workspace" }}</div></div>
     </div>
     <div class="d-flex align-items-center gap-3">
+      <a href="/apps/" class="al-apps-button" id="al-apps-button" aria-label="Open installed apps and app catalogue"><i class="bi bi-grid-3x3-gap-fill"></i><span>Apps</span></a>
       <a href="/notifications/" class="text-secondary fs-5" aria-label="Notifications"><i class="bi bi-bell"></i></a>
       <div class="al-user" title="{{ request.user.get_full_name|default:request.user.username }}">{{ request.user.username|slice:":1"|upper }}</div>
     </div>
