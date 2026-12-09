@@ -614,12 +614,12 @@ def tax_report(request):
         start_date, end_date, date_error = date(today.year, 1, 1), today, True
     sales = FeeInvoice.objects.filter(
         school=school, is_void=False, issued_date__gte=start_date,
-        issued_date__lte=end_date, tax_amount__gt=0, tax_rate__isnull=False,
+        issued_date__lte=end_date, tax_rate__isnull=False,
     ).select_related("tax_rate")
     purchases = SupplierBill.objects.filter(
         school=school, status__in=("posted", "partial", "paid"),
         issue_date__gte=start_date, issue_date__lte=end_date,
-        tax_amount__gt=0, tax_rate__isnull=False,
+        tax_rate__isnull=False,
     ).select_related("tax_rate")
     def group_tax(rows, date_field):
         grouped = {}
