@@ -107,6 +107,8 @@ def tax_settings(request):
                 treatment = request.POST.get("treatment", "standard")
                 if not name or not code:
                     raise ValidationError("Enter a tax name and unique code.")
+                if TaxRate.objects.filter(school=school, code=code).exists():
+                    raise ValidationError("A tax treatment with this code already exists.")
                 TaxRate.objects.create(
                     school=school, name=name, code=code, rate=rate, treatment=treatment,
                     output_tax_account=accounts["2200"], input_tax_account=accounts["1200"],
