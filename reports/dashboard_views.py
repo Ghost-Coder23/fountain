@@ -226,5 +226,8 @@ def dashboard(request):
         "attendance_total": attendance_total, "attendance_status": attendance_status,
         "invoice_status": invoice_status, "class_chart": class_chart,
         "performance_chart": performance_chart, "attendance_trend": attendance_trend,
-        "report_period_label": "Last 6 months",\n        "transport_summary": transport_summary, "hostel_summary": hostel_summary,\n        "inventory_summary": inventory_summary, "accounting_summary": accounting_summary,\n        "can_view_accounting_summary": can_view_accounting_summary,
+        "report_period_label": "Last 6 months",
+        "transport_summary": transport_summary, "hostel_summary": hostel_summary,
+        "inventory_summary": inventory_summary, "accounting_summary": accounting_summary,
+        "can_view_accounting_summary": can_view_accounting_summary,
     })
