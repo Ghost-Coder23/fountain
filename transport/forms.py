@@ -1,0 +1,62 @@
+from django import forms
+from academics.models import Student
+from schools.models import Campus
+from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation
+
+
+class StyledModelForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.setdefault("class", "form-control")
+
+
+class DriverForm(StyledModelForm):
+    class Meta:
+        model = TransportDriver
+        fields = ("campus", "name", "phone", "licence_number", "licence_expiry", "notes")
+        widgets = {"licence_expiry": forms.DateInput(attrs={"type": "date"})}
+
+
+class VehicleForm(StyledModelForm):
+    class Meta:
+        model = TransportVehicle
+        fields = ("campus", "registration_number", "make_model", "capacity", "status", "insurance_expiry", "licence_expiry", "notes")
+        widgets = {"insurance_expiry": forms.DateInput(attrs={"type": "date"}), "licence_expiry": forms.DateInput(attrs={"type": "date"})}
+
+
+class RouteForm(StyledModelForm):
+    class Meta:
+        model = TransportRoute
+        fields = ("campus", "name", "code", "description", "vehicle", "driver", "departure_time", "return_time", "is_active")
+        widgets = {"departure_time": forms.TimeInput(attrs={"type": "time"}), "return_time": forms.TimeInput(attrs={"type": "time"})}
+
+    def __init__(self, *args, **kwargs):
+        school = kwargs.pop("school")
+        super().__init__(*args, **kwargs)
+        self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+        self.fields["vehicle"].queryset = TransportVehicle.objects.filter(school=school)
+        self.fields["driver"].queryset = TransportDriver.objects.filter(school=school, is_active=True)
+
+
+class RouteStopForm(StyledModelForm):
+    class Meta:
+        model = RouteStop
+        fields = ("name", "sequence", "pickup_time", "dropoff_time")
+        widgets = {"pickup_time": forms.TimeInput(attrs={"type": "time"}), "dropoff_time": forms.TimeInput(attrs={"type": "time"})}
+
+
+class AllocationForm(StyledModelForm):
+    class Meta:
+        model = StudentTransportAllocation
+        fields = ("campus", "student", "route", "pickup_stop", "dropoff_stop", "start_date", "end_date", "notes")
+        widgets = {"start_date": forms.DateInput(attrs={"type": "date"}), "end_date": forms.DateInput(attrs={"type": "date"})}
+
+    def __init__(self, *args, **kwargs):
+        school = kwargs.pop("school")
+        super().__init__(*args, **kwargs)
+        self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+        self.fields["student"].queryset = Student.objects.filter(school=school, is_active=True, is_deleted=False).select_related("user")
+        self.fields["route"].queryset = TransportRoute.objects.filter(school=school, is_active=True).select_related("campus")
+        self.fields["pickup_stop"].queryset = RouteStop.objects.filter(route__school=school)
+        self.fields["dropoff_stop"].queryset = RouteStop.objects.filter(route__school=school)
