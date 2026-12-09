@@ -123,6 +123,7 @@ class LibraryReservation(models.Model):
         if self.campus_id and self.campus.school_id!=self.school_id: raise ValidationError({"campus":"Campus must belong to this school."})
         if self.book_id and self.book.school_id!=self.school_id: raise ValidationError({"book":"Book must belong to this school."})
         if self.student_id and self.student.school_id!=self.school_id: raise ValidationError({"student":"Student must belong to this school."})
+        if self.student_id and self.student.current_class_id and self.student.current_class.campus_id!=self.campus_id: raise ValidationError({"student":"Reservation campus must match the student current campus."})
         if self.copy_id and (self.copy.school_id!=self.school_id or self.copy.campus_id!=self.campus_id or self.copy.book_id!=self.book_id): raise ValidationError({"copy":"Reserved copy must match the book, school and campus."})
         if self.status in {"ready","fulfilled"} and not self.copy_id: raise ValidationError({"copy":"A ready or fulfilled reservation must reference a physical copy."})
         if self.status=="fulfilled" and not self.fulfilled_at: raise ValidationError({"fulfilled_at":"Collected reservations need a collection timestamp."})
