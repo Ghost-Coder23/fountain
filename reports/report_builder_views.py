@@ -188,6 +188,9 @@ REPORTS = {
             'due_at': ('Due Date', lambda x: x.due_at),
             'returned_at': ('Returned At', lambda x: x.returned_at),
             'status': ('Loan Status', lambda x: 'Overdue' if x.is_overdue else x.get_status_display()),
+            'renewal_count': ('Renewals', lambda x: x.renewal_count),
+            'overdue_days': ('Overdue Days', lambda x: x.overdue_days),
+            'estimated_fine': ('Estimated Fine', lambda x: x.estimated_fine),
         },
     },
     'transport_runs': {
