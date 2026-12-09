@@ -117,6 +117,72 @@ class JournalLine(models.Model):
         return super().delete(*args, **kwargs)
 
 
+class AccountingPeriod(models.Model):
+    PERIOD_TYPES = [
+        ("monthly", "Monthly"),
+        ("quarterly", "Quarterly"),
+        ("annual", "Financial year"),
+        ("custom", "Custom period"),
+    ]
+    STATUSES = [("open", "Open"), ("closed", "Closed")]
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="accounting_periods")
+    name = models.CharField(max_length=100)
+    period_type = models.CharField(max_length=12, choices=PERIOD_TYPES, default="monthly")
+    start_date = models.DateField()
+    end_date = models.DateField()
+    status = models.CharField(max_length=8, choices=STATUSES, default="open", db_index=True)
+    is_year_end = models.BooleanField(default=False)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(
+        SchoolUser, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="closed_accounting_periods",
+    )
+    reopened_at = models.DateTimeField(null=True, blank=True)
+    reopened_by = models.ForeignKey(
+        SchoolUser, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="reopened_accounting_periods",
+    )
+    closing_entry = models.ForeignKey(
+        "JournalEntry", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="accounting_period_closures",
+    )
+    close_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-start_date", "name")
+        constraints = [
+            models.UniqueConstraint(fields=("school", "name"), name="finance_unique_period_name"),
+            models.CheckConstraint(condition=models.Q(end_date__gte=models.F("start_date")), name="finance_period_valid_dates"),
+        ]
+
+    def clean(self):
+        if self.start_date and self.end_date and self.start_date > self.end_date:
+            raise ValidationError("The period end date must be on or after its start date.")
+        if self.period_type == "annual" and not self.is_year_end:
+            self.is_year_end = True
+        if self.is_year_end and self.period_type != "annual":
+            raise ValidationError("Only a financial-year period can perform a retained-earnings closing.")
+        if self.school_id and self.start_date and self.end_date:
+            overlaps = AccountingPeriod.objects.filter(
+                school_id=self.school_id,
+                start_date__lte=self.end_date,
+                end_date__gte=self.start_date,
+            )
+            if self.pk:
+                overlaps = overlaps.exclude(pk=self.pk)
+            if overlaps.exists():
+                raise ValidationError("Accounting periods for the same school cannot overlap.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.name} ({self.start_date} – {self.end_date})"
+
+
 class BankReconciliation(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="bank_reconciliations")
     account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="reconciliations")
