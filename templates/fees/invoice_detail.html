@@ -29,7 +29,8 @@
           <dt class="col-5">Billing Period</dt><dd class="col-7">{{ invoice.billing_period_label }}</dd>
           <dt class="col-5">Available Credit</dt><dd class="col-7 text-success">{{ invoice.currency }} {{ available_credit }}</dd>
           {% if invoice.term %}<dt class="col-5">Term</dt><dd class="col-7">{{ invoice.term.name }}</dd>{% endif %}
-          <dt class="col-5">Amount</dt><dd class="col-7 fw-bold"><span class="money-amount">{{ invoice.currency }} {{ invoice.amount }}</span></dd>
+          {% if invoice.tax_rate %}<dt class="col-5">Net fees</dt><dd class="col-7">{{ invoice.currency }} {{ invoice.net_amount|floatformat:2 }}</dd><dt class="col-5">Tax · {{ invoice.tax_rate.code }} ({{ invoice.tax_rate.rate }}%)</dt><dd class="col-7">{{ invoice.currency }} {{ invoice.tax_amount|floatformat:2 }}</dd>{% endif %}
+          <dt class="col-5">Invoice total</dt><dd class="col-7 fw-bold"><span class="money-amount">{{ invoice.currency }} {{ invoice.amount }}</span></dd>
           <dt class="col-5">Paid</dt><dd class="col-7 text-success fw-bold"><span class="money-amount">{{ invoice.currency }} {{ invoice.amount_paid }}</span></dd>
           <dt class="col-5">Balance</dt><dd class="col-7 {% if invoice.balance > 0 %}text-danger{% else %}text-success{% endif %} fw-bold"><span class="money-amount">{{ invoice.currency }} {{ invoice.balance }}</span></dd>
           <dt class="col-5">Status</dt><dd class="col-7"><span class="badge {% if invoice.status == 'paid' %}bg-success{% elif invoice.status == 'partial' %}bg-warning text-dark{% elif invoice.status == 'unpaid' or invoice.status == 'overdue' %}bg-danger{% else %}bg-secondary{% endif %}">{{ invoice.get_status_display }}</span></dd>
