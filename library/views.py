@@ -9,8 +9,8 @@ from django.views.decorators.http import require_POST
 from core.services import user_can_access_module
 from core.utils import get_default_school
 from schools.models import Campus, CampusUserAssignment, SchoolUser
-from .forms import LibraryBookForm, LibraryCopyForm, LibraryLoanForm
-from .models import LibraryBook, LibraryCopy, LibraryLoan
+from .forms import LibraryBookForm, LibraryCopyForm, LibraryLoanForm, LibraryPolicyForm
+from .models import LibraryBook, LibraryCopy, LibraryLoan, LibraryPolicy
 
 def _scope(request):
     school=get_default_school()
@@ -115,4 +115,51 @@ def loan_return(request,pk):
         loan.status="returned"; loan.returned_at=timezone.now(); loan.received_by=request.user; loan.save()
         copy.status="available" if copy.condition!="damaged" else "damaged"; copy.save()
     messages.success(request,"Book return recorded.")
+    return redirect("library:loans")
+
+@login_required
+def policy(request):
+    school, _ = _scope(request)
+    member = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
+    if not request.user.is_superuser and (not member or member.role not in {"admin", "headmaster"}):
+        raise PermissionDenied("Only school administrators can change Library policy.")
+    instance, _ = LibraryPolicy.objects.get_or_create(school=school)
+    form = LibraryPolicyForm(request.POST or None, instance=instance)
+    if request.method == "POST" and form.is_valid():
+        obj = form.save(commit=False)
+        obj.school = school
+        try:
+            obj.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Library loan policy updated.")
+            return redirect("library:dashboard")
+    return render(request, "library/form.html", {"form": form, "title": "Library policy", "back_url": "library:dashboard"})
+
+
+@login_required
+@require_POST
+def loan_renew(request, pk):
+    school, campuses = _scope(request)
+    with transaction.atomic():
+        loan = get_object_or_404(
+            LibraryLoan.objects.select_for_update(),
+            pk=pk, school=school, campus__in=campuses, status="issued",
+        )
+        policy, _ = LibraryPolicy.objects.get_or_create(school=school)
+        if loan.is_overdue:
+            messages.error(request, "Overdue loans must be returned before they can be renewed.")
+        elif loan.renewal_count >= policy.max_renewals:
+            messages.error(request, "This loan has reached the maximum number of renewals.")
+        else:
+            from datetime import timedelta
+            loan.due_at += timedelta(days=policy.renewal_extension_days)
+            loan.renewal_count += 1
+            try:
+                loan.save()
+            except ValidationError as exc:
+                messages.error(request, " ".join(exc.messages))
+            else:
+                messages.success(request, f"Loan renewed until {loan.due_at:%d %b %Y}.")
     return redirect("library:loans")
