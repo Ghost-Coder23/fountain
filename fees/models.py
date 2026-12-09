@@ -158,6 +158,8 @@ class FeeInvoice(models.Model):
         if self.tax_rate.treatment == "withholding":
             raise ValidationError("Withholding tax is not supported on fee invoices. Select a standard, zero-rated or exempt sales treatment.")
         rate = self.tax_rate.rate or Decimal("0")
+        if rate > 0 and (not self.tax_rate.output_tax_account_id or self.tax_rate.output_tax_account.school_id != self.school_id or self.tax_rate.output_tax_account.account_type != "liability"):
+            raise ValidationError("The selected sales tax treatment needs a liability control account from this school.")
         if rate < 0 or rate > 100:
             raise ValidationError("The selected tax rate is invalid.")
         denominator = Decimal("100") + rate
