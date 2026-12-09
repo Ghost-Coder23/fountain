@@ -19,7 +19,8 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 from academics.models import Student
 from attendance.models import AttendanceRecord
 from core.utils import get_default_school
-from fees.models import FeeInvoice
+from fees.models import FeeInvoice, FeePayment
+from results.models import StudentResult
 from schools.models import SchoolUser
 from .models import ReportDefinition
 
@@ -66,6 +67,36 @@ REPORTS = {
             'status': ('Status', lambda x: x.get_status_display()),
         },
     },
+    'results': {
+        'label': 'Academic Results Register',
+        'fields': {
+            'admission_number': ('Admission No.', lambda x: x.student.admission_number),
+            'student_name': ('Student Name', lambda x: x.student.user.get_full_name()),
+            'class': ('Class', lambda x: str(x.class_section)),
+            'term': ('Term', lambda x: x.term.name),
+            'subject': ('Subject', lambda x: x.subject.name),
+            'continuous_assessment': ('Continuous Assessment', lambda x: x.continuous_assessment),
+            'exam_score': ('Exam Score', lambda x: x.exam_score),
+            'total_score': ('Total Score', lambda x: x.total_score),
+            'grade': ('Grade', lambda x: x.grade),
+            'status': ('Approval Status', lambda x: x.get_status_display()),
+        },
+    },
+    'fee_payments': {
+        'label': 'Fee Payments Register',
+        'fields': {
+            'payment_date': ('Payment Date', lambda x: x.payment_date),
+            'invoice_number': ('Invoice No.', lambda x: x.invoice.invoice_number),
+            'admission_number': ('Admission No.', lambda x: x.invoice.student.admission_number),
+            'student_name': ('Student Name', lambda x: x.invoice.student.user.get_full_name()),
+            'amount': ('Amount Received', lambda x: x.amount),
+            'applied_amount': ('Applied to Invoice', lambda x: x.applied_amount),
+            'currency': ('Currency', lambda x: x.currency),
+            'method': ('Payment Method', lambda x: x.get_method_display()),
+            'reference': ('Reference', lambda x: x.reference),
+            'status': ('Payment Status', lambda x: x.get_status_display()),
+        },
+    },
 }
 
 
@@ -106,6 +137,26 @@ def _queryset(report_type, school, filters):
         if date_to:
             qs = qs.filter(issued_date__lte=date_to)
         return qs.order_by('-issued_date', 'invoice_number')
+    if report_type == 'results':
+        qs = StudentResult.objects.filter(
+            class_section__school=school, status__in=('approved', 'locked')
+        ).select_related(
+            'student__user', 'class_section', 'term', 'subject'
+        )
+        if date_from:
+            qs = qs.filter(updated_at__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(updated_at__date__lte=date_to)
+        return qs.order_by('-term__start_date', 'student__admission_number', 'subject__name')
+    if report_type == 'fee_payments':
+        qs = FeePayment.objects.filter(
+            invoice__school=school, status='confirmed'
+        ).select_related('invoice__student__user')
+        if date_from:
+            qs = qs.filter(payment_date__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(payment_date__date__lte=date_to)
+        return qs.order_by('-payment_date', 'invoice__invoice_number')
     raise PermissionDenied("Unsupported report type.")
 
 
