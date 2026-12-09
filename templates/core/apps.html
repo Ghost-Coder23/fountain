@@ -8,22 +8,13 @@
   .apps-hero:after{content:"";position:absolute;width:230px;height:230px;border:1px solid rgba(255,255,255,.12);border-radius:50%;right:7%;top:-95px;box-shadow:0 0 0 24px rgba(255,255,255,.035),0 0 0 50px rgba(255,255,255,.025)}
   .apps-hero>*{position:relative;z-index:1}
   .market-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:26px 0 16px}
-  .app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,225px),1fr));gap:12px;align-items:stretch}
-  .app-card{min-height:205px;height:100%;background:#fff;border:1px solid #e6eaf0;border-radius:12px;padding:13px 14px;display:flex;flex-direction:column;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
-  .app-card:hover{transform:translateY(-2px);border-color:#b9cce2;box-shadow:0 7px 18px rgba(15,35,60,.07)}
-  .app-card{position:relative;user-select:none}.app-card.dragging{opacity:.5;transform:scale(.985)}.app-card.drag-over{border:2px dashed #3978c5;background:#f4f8fd}
-  .app-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
-  .app-icon{height:42px;width:42px;flex:0 0 42px;border-radius:10px;background:#edf3fa;color:#23466f;display:grid;place-items:center;font-size:1.2rem}
-  .app-status{font-size:.64rem;font-weight:700;border-radius:99px;padding:4px 7px;background:#f1f5f9;color:#475569;white-space:nowrap}
-  .app-status.active{background:#e8f7ef;color:#167344}.app-status.locked{background:#fff4df;color:#946200}
-  .app-title{font-size:.91rem;font-weight:750;color:#172033;margin:0 0 4px;line-height:1.3}
-  .app-description{color:#718096;font-size:.76rem;line-height:1.42;min-height:2.15em;max-height:2.15em;overflow:hidden;margin:0 0 8px}
-  .app-publisher{font-size:.68rem;color:#8491a2}.app-publisher strong{color:#526174;font-weight:650}
-  .app-footer{margin-top:auto;padding-top:9px;border-top:1px solid #edf0f4;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px}
-  .app-category{font-size:.66rem;color:#8491a2;font-weight:600}
-  .app-actions{margin-left:auto}.app-actions form{display:inline}.app-actions .btn{font-size:.7rem;padding:.27rem .55rem;line-height:1.25} .app-toggle-form{display:inline-flex;align-items:center;gap:6px;margin:0}.app-toggle{width:38px;height:22px;border:0;border-radius:99px;padding:3px;background:#cbd5e1;display:inline-flex;align-items:center;cursor:pointer;transition:background .18s ease,box-shadow .18s ease}.app-toggle[aria-pressed="true"]{background:#23865b}.app-toggle:focus-visible{outline:3px solid rgba(57,120,197,.22);outline-offset:2px}.app-toggle-knob{width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.22);transition:transform .18s ease}.app-toggle[aria-pressed="true"] .app-toggle-knob{transform:translateX(16px)}.app-toggle-label{font-size:.68rem;font-weight:700;color:#64748b;min-width:22px}
-  .app-drag{border:0;background:transparent;color:#9aa8b8;cursor:grab;touch-action:none;padding:2px 4px;border-radius:6px}.app-drag:hover{background:#f1f5f9;color:#334155}
-  .role-access{border-top:1px solid #edf0f4;margin-top:10px;padding-top:9px}.role-access summary{font-size:.73rem;font-weight:700;color:#31577f;cursor:pointer}.role-access label{font-size:.73rem;color:#475569;display:flex;align-items:center;gap:7px;margin:.3rem 0}
+  .app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:10px;align-items:stretch}
+  .app-card{position:relative;min-width:0;user-select:none}
+  .app-card.dragging{opacity:.5;transform:scale(.985)}
+  .app-card.drag-over .al-app-tile{border-color:#3978c5;box-shadow:0 0 0 2px rgba(57,120,197,.12);background:#f7faff}
+  .app-drag{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:24px;height:28px;border:0;border-radius:6px;background:transparent;color:#9aa8b8;cursor:grab;touch-action:none;padding:2px;z-index:2}
+  .app-drag:hover{background:#f1f5f9;color:#334155}
+  .al-app-tile{padding-right:34px}
   .drag-hint{font-size:.72rem;color:#8492a6}
   .app-filters{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(2,minmax(150px,.7fr));gap:10px;margin:0 0 14px}
   .app-filter{height:40px;border:1px solid #e3e9f0;border-radius:9px;background:#fff;padding:0 12px;color:#334155;font-size:.82rem;min-width:0;outline:none;transition:border-color .15s ease,box-shadow .15s ease}
@@ -31,8 +22,8 @@
   .app-filter-count{font-size:.72rem;color:#8491a2;margin:0 0 12px}
   .app-card[hidden]{display:none!important}
   @media(max-width:680px){.app-filters{grid-template-columns:1fr 1fr}.app-filter-search{grid-column:1/-1}}
-  @media(max-width:575.98px){.app-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.app-card{padding:11px;min-height:196px}.app-footer{align-items:flex-start}.app-actions{width:100%;justify-content:flex-start}.app-description{font-size:.73rem}}
-  @media(max-width:380px){.app-grid{grid-template-columns:1fr}.app-card{min-height:0}}
+  @media(max-width:575.98px){.app-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.al-app-tile{padding:10px 30px 10px 10px;min-height:60px}.al-app-tile-icon{width:34px;height:34px;flex-basis:34px}}
+  @media(max-width:380px){.app-grid{grid-template-columns:1fr}}
 </style>
 {% endblock %}
 {% block content %}
@@ -62,53 +53,7 @@
 <div class="app-grid" id="app-grid">
 {% for item in modules %}
   <article class="app-card" data-module-key="{{ item.module.key }}" data-category="{{ item.module.category }}" data-state="{% if item.can_access %}active{% elif item.installation and item.installation.is_installed %}installed{% else %}available{% endif %}" data-search="{{ item.module.name|lower }} {{ item.module.description|lower }} {{ item.module.get_category_display|lower }} {{ item.module.tagline|lower }}">
-    <div class="app-top">
-      <div class="app-icon"><i class="bi bi-{{ item.module.icon }}"></i></div>
-      <div class="d-flex align-items-center gap-1">
-        <span class="app-status {% if item.can_access %}active{% elif item.module.requires_subscription and not item.can_access %}locked{% endif %}">{{ item.status }}</span>
-        <button type="button" class="app-drag" aria-label="Drag to reorder {{ item.module.name }}" title="Drag to reorder"><i class="bi bi-grip-vertical fs-5"></i></button>
-      </div>
-    </div>
-    <h3 class="app-title">{{ item.module.name }}</h3>
-    {% if item.module.tagline %}<div class="small fw-semibold text-primary mb-2">{{ item.module.tagline }}</div>{% endif %}
-    <p class="app-description">{{ item.module.description|default:"Explore this application to learn more about its capabilities." }}</p>
-    <div class="app-publisher">Published by <strong>{{ item.module.publisher|default:"BC Labs" }}</strong></div>
-    <div class="app-footer">
-      <span class="app-category">{{ item.module.get_category_display }}{% if item.module.version %} · v{{ item.module.version }}{% endif %}</span>
-      <div class="app-actions d-flex align-items-center gap-2">
-        <a class="btn btn-sm btn-light border" href="{% url 'core:app_detail' item.module.key %}">Details</a>
-        {% if can_manage_modules %}
-          {% if item.module.is_core %}
-            <span class="small fw-semibold text-secondary">Core</span>
-          {% elif item.module.requires_subscription and not item.installation.has_valid_entitlement %}
-            <button class="btn btn-sm btn-outline-secondary" type="button" disabled>Subscription</button>
-          {% elif not item.installation or not item.installation.is_installed %}
-            <form method="post" action="{% url 'core:install_module' item.module.key %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" type="submit">Install</button></form>
-          {% elif item.installation and item.installation.is_installed %}
-            <form class="app-toggle-form" method="post" action="{% if item.is_active %}{% url 'core:deactivate_module' item.module.key %}{% else %}{% url 'core:activate_module' item.module.key %}{% endif %}">
-              {% csrf_token %}
-              <button class="app-toggle" type="submit" role="switch" aria-checked="{% if item.is_active %}true{% else %}false{% endif %}" aria-pressed="{% if item.is_active %}true{% else %}false{% endif %}" aria-label="{% if item.is_active %}Deactivate{% else %}Activate{% endif %} {{ item.module.name }}" title="{% if item.is_active %}Turn app off{% else %}Turn app on{% endif %}"><span class="app-toggle-knob"></span></button>
-              <span class="app-toggle-label">{% if item.is_active %}On{% else %}Off{% endif %}</span>
-            </form>
-            {% if item.is_active and item.module.category != "finance" %}
-              <form method="post" action="{% url 'core:uninstall_module' item.module.key %}" onsubmit="return confirm('Uninstall this application from your school? Existing records will NOT be deleted.');">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Uninstall</button></form>
-            {% endif %}
-          {% endif %}
-        {% endif %}
-      </div>
-    </div>
-    {% if can_manage_modules and item.installation and item.installation.is_installed %}
-      <details class="role-access"><summary>Manage role access</summary>
-        <form method="post" action="{% url 'core:update_module_roles' item.module.key %}" class="mt-2">
-          {% csrf_token %}
-          <label><input type="checkbox" name="allow_all_roles" {% if not item.installation.allowed_roles %}checked{% endif %}> All active school members</label>
-          {% for role_value, role_label in role_choices %}<label><input type="checkbox" name="allowed_roles" value="{{ role_value }}" {% if role_value in item.installation.allowed_roles %}checked{% endif %}> {{ role_label }}</label>{% endfor %}
-          <button class="btn btn-sm btn-outline-primary mt-2" type="submit">Save access</button>
-        </form>
-      </details>
-    {% endif %}
-    {% if item.module.requires_subscription %}<div class="small text-secondary mt-3"><i class="bi bi-shield-lock me-1"></i>Subscription entitlement required</div>{% elif item.module.is_paid %}<div class="small text-secondary mt-3"><i class="bi bi-credit-card me-1"></i>Paid application</div>{% endif %}
-  </article>
+    {% include "core/_app_tile.html" with module=item.module href=item.module.key subtitle=item.status show_drag=True %}
 {% empty %}
   <div class="bg-white border rounded-4 p-4 text-center"><i class="bi bi-grid fs-2 text-secondary"></i><h3 class="h6 fw-bold mt-2">No applications are currently available</h3><p class="small text-secondary mb-0">Contact BC Labs if you think an application should be listed.</p></div>
 {% endfor %}
