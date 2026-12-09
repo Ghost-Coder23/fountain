@@ -56,7 +56,7 @@ class DoubleEntryLedgerTests(TestCase):
     def test_setup_is_idempotent(self):
         ensure_finance_setup(self.school)
         ensure_finance_setup(self.school)
-        self.assertEqual(self.school.finance_accounts.count(), 12)
+        self.assertEqual(self.school.finance_accounts.count(), 14)
         self.assertEqual(self.school.finance_journals.count(), 3)
 
 
@@ -755,3 +755,84 @@ class AccountingPeriodViewTests(TestCase):
             })
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "cannot overlap")
+
+
+class OpeningBalanceAndTaxTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Opening Balance School", subdomain="opening-balances",
+            email="opening-balances@example.test", status="active",
+        )
+        self.accounts = ensure_finance_setup(self.school)
+        self.journal = self.school.finance_journals.get(code="GEN")
+
+    def test_balanced_opening_batch_posts_once_and_is_auditable(self):
+        from datetime import date
+        from .models import OpeningBalanceBatch
+        from .services import create_opening_balance_batch
+        batch = create_opening_balance_batch(
+            school=self.school, opening_date=date(2026, 1, 1), currency="USD",
+            lines=[
+                {"account": self.accounts["1000"], "debit": "500.00", "credit": "0"},
+                {"account": self.accounts["1010"], "debit": "250.00", "credit": "0"},
+                {"account": self.accounts["2000"], "debit": "0", "credit": "150.00"},
+                {"account": self.accounts["3000"], "debit": "0", "credit": "600.00"},
+            ],
+            note="Migration from legacy ledger",
+        )
+        self.assertEqual(batch.journal_entry.status, "posted")
+        self.assertEqual(batch.journal_entry.source, "opening_balance")
+        self.assertEqual(batch.journal_entry.total_debit, Decimal("750.00"))
+        self.assertEqual(batch.journal_entry.total_credit, Decimal("750.00"))
+        self.assertEqual(OpeningBalanceBatch.objects.filter(school=self.school).count(), 1)
+        with self.assertRaises(ValidationError):
+            create_opening_balance_batch(
+                school=self.school, opening_date=date(2026, 1, 1), currency="USD",
+                lines=[
+                    {"account": self.accounts["1000"], "debit": "10.00", "credit": "0"},
+                    {"account": self.accounts["3000"], "debit": "0", "credit": "10.00"},
+                ],
+            )
+
+    def test_unbalanced_or_profit_and_loss_opening_import_is_rejected(self):
+        from datetime import date
+        from .services import create_opening_balance_batch
+        with self.assertRaisesMessage(ValidationError, "not balanced"):
+            create_opening_balance_batch(
+                school=self.school, opening_date=date(2026, 1, 1), currency="USD",
+                lines=[
+                    {"account": self.accounts["1000"], "debit": "100.00", "credit": "0"},
+                    {"account": self.accounts["3000"], "debit": "0", "credit": "90.00"},
+                ],
+            )
+        with self.assertRaisesMessage(ValidationError, "balance-sheet account"):
+            create_opening_balance_batch(
+                school=self.school, opening_date=date(2026, 1, 1), currency="USD",
+                lines=[
+                    {"account": self.accounts["1000"], "debit": "100.00", "credit": "0"},
+                    {"account": self.accounts["4000"], "debit": "0", "credit": "100.00"},
+                ],
+            )
+
+    def test_tax_rates_validate_tax_account_types_and_school_ownership(self):
+        from .models import TaxRate, TaxConfiguration
+        rate = TaxRate.objects.create(
+            school=self.school, name="Test standard tax", code="TST",
+            rate=Decimal("15.0000"), treatment="standard",
+            output_tax_account=self.accounts["2200"], input_tax_account=self.accounts["1200"],
+        )
+        config = TaxConfiguration.objects.create(
+            school=self.school, is_registered=True, tax_number="TEST-001",
+            basis="accrual", default_sales_tax=rate, default_purchase_tax=rate,
+        )
+        self.assertEqual(config.default_sales_tax_id, rate.pk)
+        with self.assertRaises(ValidationError):
+            TaxRate.objects.create(
+                school=self.school, name="Bad tax account", code="BAD",
+                rate=Decimal("15.0000"), output_tax_account=self.accounts["1000"],
+            )
+        with self.assertRaises(ValidationError):
+            TaxRate.objects.create(
+                school=self.school, name="Invalid exempt rate", code="EXEMPT_BAD",
+                rate=Decimal("5.0000"), treatment="exempt",
+            )
