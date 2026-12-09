@@ -1054,16 +1054,18 @@ class TaxReportViewTests(TestCase):
 
     def test_supplier_tax_requires_school_asset_control_account(self):
         from .models import Supplier, SupplierBill, TaxRate
-        supplier = Supplier.objects.create(school=self.school, name="Invalid Mapping Supplier")
+        school = School.objects.create(name="Bad Tax Map School", subdomain="bad-tax-map", email="bad-tax-map@example.test", status="active")
+        accounts = ensure_finance_setup(school)
+        supplier = Supplier.objects.create(school=school, name="Invalid Mapping Supplier")
         bad_rate = TaxRate.objects.create(
-            school=self.school, name="Invalid input mapping", code="BADINPUT",
+            school=school, name="Invalid input mapping", code="BADINPUT",
             rate=Decimal("15.0000"), treatment="standard",
-            output_tax_account=self.accounts["2200"],
-            input_tax_account=self.accounts["1000"],
+            output_tax_account=accounts["2200"],
+            input_tax_account=accounts["1000"],
         )
         bill = SupplierBill(
-            school=self.school, supplier=supplier, bill_number="BAD-TAX-001",
-            description="Invalid tax mapping", expense_account=self.accounts["5000"],
+            school=school, supplier=supplier, bill_number="BAD-TAX-001",
+            description="Invalid tax mapping", expense_account=accounts["5000"],
             amount=Decimal("115.00"), tax_rate=bad_rate,
         )
         with self.assertRaisesMessage(ValidationError, "active asset control account"):
