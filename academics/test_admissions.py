@@ -48,7 +48,11 @@ class AdmissionsWorkflowTests(TestCase):
             key="examinations",
             defaults={"name": "Examinations", "app_label": "results", "category": "academic"},
         )
-        for module in (self.students_module, self.fees_module, self.examinations_module):
+        self.attendance_module, _ = ModuleDefinition.objects.get_or_create(
+            key="attendance",
+            defaults={"name": "Attendance", "app_label": "attendance", "category": "operations"},
+        )
+        for module in (self.students_module, self.fees_module, self.examinations_module, self.attendance_module):
             SchoolModule.objects.update_or_create(
                 school=self.school, module=module,
                 defaults={"is_installed": True, "is_enabled": True},
@@ -413,6 +417,58 @@ class AdmissionsWorkflowTests(TestCase):
             )
         self.assertEqual(fee_response.status_code, 200)
         self.assertEqual(results_response.status_code, 200)
+
+    def test_parent_can_view_attendance_for_linked_child(self):
+        student_user = get_user_model().objects.create_user(
+            username="attendance-child", password="test-password",
+            first_name="Amina", last_name="Moyo",
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=self.school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=student_user, school=self.school, school_user=student_membership,
+            admission_number="2027011", gender="F", address="Harare",
+        )
+        parent_user = get_user_model().objects.create_user(
+            username="attendance-parent", password="test-password",
+        )
+        parent_membership = SchoolUser.objects.create(
+            user=parent_user, school=self.school, role="parent", is_active=True,
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=parent_membership, student=student,
+            relationship="guardian",
+        )
+        self.client.force_login(parent_user)
+        with patch("core.module_access_middleware.get_default_school", return_value=self.school), \\
+             patch("attendance.views.get_default_school", return_value=self.school):
+            response = self.client.get(reverse("attendance:parent_attendance", args=[student.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Amina Moyo")
+        self.assertContains(response, "Attendance history")
+
+    def test_parent_cannot_view_attendance_for_unlinked_child(self):
+        student_user = get_user_model().objects.create_user(
+            username="unlinked-attendance-child", password="test-password",
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=self.school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=student_user, school=self.school, school_user=student_membership,
+            admission_number="2027012", gender="M", address="Harare",
+        )
+        parent_user = get_user_model().objects.create_user(
+            username="unlinked-attendance-parent", password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=parent_user, school=self.school, role="parent", is_active=True,
+        )
+        self.client.force_login(parent_user)
+        with patch("core.module_access_middleware.get_default_school", return_value=self.school):
+            response = self.client.get(reverse("attendance:parent_attendance", args=[student.pk]))
+        self.assertEqual(response.status_code, 403)
 
     def test_only_admin_or_headmaster_can_review_applications(self):
         teacher = get_user_model().objects.create_user(
