@@ -628,7 +628,28 @@ def invoice_pdf(request, pk):
         ('PADDING', (0, 0), (-1, -1), 5),
     ]))
     story.append(t)
-    story.append(Spacer(1, 0.4*cm))
+    story.append(Spacer(1, 0.3*cm))
+    if invoice.tax_rate_id:
+        tax_rows = [
+            ['Fee breakdown', 'Amount'],
+            ['Net fees', f'{invoice.currency} {invoice.net_amount:.2f}'],
+            [f'{invoice.tax_rate.name} ({invoice.tax_rate.rate}%)', f'{invoice.currency} {invoice.tax_amount:.2f}'],
+            ['Invoice total', f'{invoice.currency} {invoice.amount:.2f}'],
+        ]
+        tax_table = Table(tax_rows, colWidths=[11*cm, 7*cm])
+        tax_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), theme),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('ALIGN', (1, 1), (1, -1), 'RIGHT'),
+            ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
+            ('LINEABOVE', (0, -1), (-1, -1), 0.8, colors.HexColor('#9ca3af')),
+            ('FONTSIZE', (0, 0), (-1, -1), 9),
+            ('PADDING', (0, 0), (-1, -1), 5),
+            ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor('#d1d5db')),
+        ]))
+        story.append(tax_table)
+        story.append(Spacer(1, 0.4*cm))
 
     payments = invoice.payments.filter(status='confirmed').order_by('-payment_date')
     if payments.exists():
