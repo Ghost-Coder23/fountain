@@ -1,0 +1,51 @@
+# AcademiaLink Feature Completion Matrix
+
+Last reviewed: 9 December 2026
+Working branch: `academialink`
+
+This matrix distinguishes catalogue availability from product completeness. A module marked "Available" can be installed, but that does not mean every feature in its long-term product scope is complete. The matrix is based on the current Django apps, URL routes, models, migrations and recent CI evidence; it is not a substitute for end-to-end browser acceptance testing with real school data.
+
+## Core modules
+
+| Module | Current implementation | Completion assessment | Remaining work |
+|---|---|---|---|
+| Students & Admissions | Student directory, profiles, create/edit, admissions review/enrolment, parent links, campus transfer, export and restore workflows | Operational foundation; needs acceptance testing | Full lifecycle testing, bulk import validation, document handling, guardian portal and advanced student history |
+| Academics | Academic years, class levels, sections, subjects, teacher assignments, subject offerings/combinations, calendar and progression | Broad foundation; needs workflow polish | End-to-end promotion/progression testing, curriculum configuration, primary/secondary-specific workflows and reporting |
+| Attendance | Session-based registers, marking, parent attendance view, reports and exports; settings controls | Operational foundation | Late/early departure workflows, leave/absence approvals, notifications, device/QR attendance and full mobile field testing |
+| Examinations & Results | Terms, grade scales, assessment components, result entry, approvals, student results, progression and report output | Broad foundation; needs end-to-end validation | Assessment weighting edge cases, missing-mark handling, bulk entry QA, report-card review and locked-term regression tests |
+| Fees | Fee structures, invoices, payments, credits, statements, receipts/PDF, expenses, bulk invoice generation and payment configuration | Broad foundation; accounting integration requires further reconciliation | Refund/credit lifecycle, payment gateway integrations, debtor ageing, reconciliation and full fees-to-ledger acceptance tests |
+| Basic Accounting | Cashbook, income/expense transactions, summaries, monthly chart and transaction detail | Operational foundation | Cash/bank reconciliation workflow, controls, role/campus permission review and end-to-end finance tests |
+| Full Accounting | Chart of accounts, journals, ledger, trial balance, financial statements, periods/closing, opening balances, suppliers/bills/payments, tax configuration/report and bank reconciliation | Substantial double-entry foundation; not yet a jurisdiction-certified accounting product | Tax automation on source documents, Zimbabwe tax rules and accountant validation, bank statement import/matching, full close/reopen and multi-currency acceptance tests |
+| Timetable | Teachers, subjects, classrooms, classes, periods, timetable creation, generation, publish/unpublish, clone, entries and conflict checks | Broad foundation | Complex scheduling constraints, usability polish, print/export, teacher/parent/student views and load testing |
+| Communication & Notifications | Direct messages, announcements, notifications and app settings | Partial-to-operational foundation | Delivery channels (email/SMS/WhatsApp), templates, delivery tracking, preferences, retries and notification centre UX |
+| Reports & Analytics | Existing dashboards, reporting and export functionality | Partial; varies by report | Standardised report builder, filters, scheduled delivery, export coverage, auditability and role-specific acceptance testing |
+| Inventory | Asset categories and asset records, quantity, condition, location and configuration controls | **Partially developed** | Edit/archive workflows, stock movements, stock counts, issue/return, suppliers/purchase orders, reorder levels, valuation and audit trail |
+
+## Operations and roadmap modules
+
+| Module | Catalogue status | Current implementation | Remaining work |
+|---|---|---|---|
+| Transport | In development | Vehicles, drivers, routes, stops, student allocations, edit workflows and capacity/assignment integrity checks | Route attendance, trip/run sheets, pickup/drop-off notifications, maintenance, incident handling, tracking integration and mobile driver workflow |
+| Hostel & Boarding | Available after the new availability migration passes CI | Buildings, rooms, beds, resident allocations, editing and stay-end lifecycle with capacity/gender/campus integrity | Roll calls, leave/pass management, visitor register, room inspections, welfare/incidents and boarding-specific operational reports. No automatic boarding-fee integration is intended. |
+| Library | Planned | Catalogue entry only | Book copies, acquisitions, barcodes, circulation, renewals, reservations, overdue processing, fines policy and reports |
+| Learning Management System | Planned | Catalogue entry only | Courses, lessons, content, assignments, quizzes, submissions, grading, progress and learner/teacher workflows |
+| Assets & Maintenance | Planned | Catalogue entry only; basic Inventory is separate | Asset lifecycle, work orders, maintenance schedules, service providers, costs and service history |
+| Canteen & Meals | Planned | Catalogue entry only | Menus, meal plans, meal sales, stock integration, dietary needs and kitchen operations |
+| Health & Clinic | Planned | Catalogue entry only | Clinic visits, incidents, medication records, consent, follow-up and strict access controls |
+| HR & Payroll | Planned | Catalogue entry only | Employee records, contracts, leave, attendance, payroll, payslips, statutory deductions and approvals |
+| Parent & Student Portal | Planned as a dedicated app | Limited parent-linked dashboard views already exist | Dedicated portals, authentication/onboarding, messaging, consent, documents, fee payments and mobile-first workflows |
+| Discipline & Safeguarding | Planned | Catalogue entry only | Incident intake, case management, interventions, referrals, confidentiality and safeguarding audit controls |
+
+## Platform-wide work still required
+
+- **Visual QA:** responsive browser checks at desktop, tablet and phone widths for every major workflow; CI does not prove visual quality.
+- **Mobile experience:** the product is being made responsive as a web application. A native Android/iOS application is not included in the current implementation.
+- **Developer Studio:** extension manifest validation, version history and submission foundations exist; a complete visual module builder, safe runtime, packaging, install/upgrade and rollback lifecycle remain unfinished.
+- **Marketplace:** catalogue, app availability, install/activate/deactivate controls and dependencies exist; full external extension execution, signing, compatibility testing, billing and publisher lifecycle need completion.
+- **Security and tenancy:** complete cross-school/campus permission testing, role matrix review, audit coverage and file-access checks remain required before production.
+- **Integrations:** production-ready email/SMS/WhatsApp, payment providers, bank feeds and external identity integrations require configuration and end-to-end verification.
+- **Operations:** production monitoring, backups/restore drills, background job reliability, performance/load tests and deployment acceptance remain separate from application CI.
+
+## Completion rule
+
+Do not call a module fully developed solely because it has a dashboard or appears in the Apps catalogue. A module should be promoted to production-ready only after its core workflows, permissions, tenant isolation, validation, audit trail, responsive UI, regression tests and browser acceptance checks pass.
