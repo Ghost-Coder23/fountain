@@ -140,3 +140,65 @@ def allocation_end(request, pk):
     obj.save()
     messages.success(request, "Boarding allocation ended. The record remains in history.")
     return redirect("hostel:allocations")
+
+
+
+@login_required
+def building_edit(request, pk):
+    school = _school(request)
+    item = get_object_or_404(HostelBuilding, pk=pk, school=school)
+    form = BuildingForm(request.POST or None, instance=item)
+    form.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+    return _save_form(request, form, "Hostel building", "hostel:buildings", "hostel:buildings", school=school)
+
+
+@login_required
+def room_edit(request, pk):
+    school = _school(request)
+    item = get_object_or_404(HostelRoom, pk=pk, building__school=school)
+    form = RoomForm(request.POST or None, instance=item)
+    form.fields["building"].queryset = HostelBuilding.objects.filter(school=school, is_active=True)
+    return _save_form(request, form, "Hostel room", "hostel:rooms", "hostel:rooms")
+
+
+@login_required
+def beds(request, room_pk):
+    school = _school(request)
+    room = get_object_or_404(HostelRoom, pk=room_pk, building__school=school)
+    items = room.beds.all().annotate(occupied=Count("allocations", filter=Q(allocations__is_active=True)))
+    return render(request, "hostel/beds.html", {"room": room, "beds": items})
+
+
+@login_required
+def bed_edit(request, pk):
+    school = _school(request)
+    item = get_object_or_404(HostelBed, pk=pk, room__building__school=school)
+    form = BedForm(request.POST or None, instance=item)
+    form.fields["room"].queryset = HostelRoom.objects.filter(building__school=school, is_active=True)
+    if request.method == "POST" and form.is_valid():
+        try:
+            bed = form.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, f"Bed {bed.bed_number} updated.")
+            return redirect("hostel:beds", room_pk=bed.room_id)
+    return render(request, "hostel/form.html", {"form": form, "title": f"Edit bed · {item.bed_number}", "back_url": "hostel:rooms"})
+
+
+@login_required
+def allocation_edit(request, pk):
+    school = _school(request)
+    item = get_object_or_404(BoardingAllocation, pk=pk, school=school, is_active=True)
+    form = AllocationForm(request.POST or None, instance=item, school=school)
+    if request.method == "POST" and form.is_valid():
+        obj = form.save(commit=False)
+        obj.school = school
+        try:
+            obj.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Boarding allocation updated.")
+            return redirect("hostel:allocations")
+    return render(request, "hostel/form.html", {"form": form, "title": "Edit boarding allocation", "back_url": "hostel:allocations"})
