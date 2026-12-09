@@ -610,7 +610,11 @@ def apps_catalogue(request):
     sidebar_modules = []
     for module in ModuleDefinition.objects.filter(is_listed=True):
         installation = installations.get(module.pk)
-        if installation is None:
+        if module.availability_status == "planned":
+            status = "Planned · coming soon"
+        elif module.availability_status == "in_development":
+            status = "In development"
+        elif installation is None:
             status = "Available"
         elif not installation.is_installed:
             status = "Not installed"
@@ -677,6 +681,9 @@ def install_school_module(request, module_key):
         raise PermissionDenied("Only authorised school administrators can install applications.")
 
     module = get_object_or_404(ModuleDefinition, key=module_key, is_listed=True)
+    if module.availability_status != "available":
+        messages.info(request, f"{module.name} is listed in the roadmap and is not yet available to install.")
+        return redirect("core:apps")
     try:
         installation = install_module(school=school, module_key=module.key, actor=request.user)
         record_event(school=school, actor=request.user, action="install", module=module.key, summary=f"Installed {module.name}", obj=installation, request=request)
@@ -694,6 +701,9 @@ def activate_school_module(request, module_key):
         raise PermissionDenied("Only authorised school administrators can activate applications.")
 
     module = get_object_or_404(ModuleDefinition, key=module_key, is_listed=True)
+    if module.availability_status != "available":
+        messages.info(request, f"{module.name} is still on the roadmap and cannot be activated yet.")
+        return redirect("core:apps")
     try:
         installation = activate_module(school=school, module_key=module.key, actor=request.user)
         record_event(school=school, actor=request.user, action="activate", module=module.key, summary=f"Activated {module.name}", obj=installation, request=request)
