@@ -17,6 +17,7 @@ MODULE_NAVIGATION = {
     "inventory": [("Inventory overview", "inventory:dashboard")],
     "communication": [("Messages", "messaging:list")],
     "notifications": [("Notifications", "notifications:list"), ("Announcements", "notifications:announcements")],
+    "transport": [("Transport overview", "transport:dashboard"), ("Routes & stops", "transport:routes"), ("Vehicles", "transport:vehicles"), ("Drivers", "transport:drivers"), ("Student allocations", "transport:allocations")],
 }
 
 
@@ -36,7 +37,7 @@ NAV_ICONS = {
     "Bank reconciliation": "arrow-left-right", "Suppliers": "truck", "Supplier bills": "file-earmark-text",
     "Tax settings": "percent", "Tax report": "file-earmark-bar-graph", "Opening balances": "box-arrow-in-down",
     "Accounting periods": "calendar2-range", "Timetable overview": "calendar-week", "Timetables": "calendar2-week",
-    "Inventory overview": "boxes", "Messages": "chat-dots", "Notifications": "bell", "Announcements": "megaphone", "Settings": "gear",
+    "Inventory overview": "boxes", "Transport overview": "bus-front", "Routes & stops": "signpost-split", "Vehicles": "bus-front", "Drivers": "person-badge", "Student allocations": "people", "Messages": "chat-dots", "Notifications": "bell", "Announcements": "megaphone", "Settings": "gear",
 }
 
 
@@ -103,6 +104,8 @@ def school_context(request):
         active_module_key = "timetable"
     elif namespace == "inventory":
         active_module_key = "inventory"
+    elif namespace == "transport":
+        active_module_key = "transport"
     elif namespace in {"messaging", "communications"}:
         active_module_key = "communication"
     elif namespace == "notifications":
