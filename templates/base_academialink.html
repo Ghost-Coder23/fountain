@@ -298,6 +298,20 @@
       .al-page .btn,.al-page .form-control,.al-page .form-select{transition:none!important}
     }
 
+    /* Global page transitions: content enters calmly; controls respond immediately. */
+    .al-page{animation:al-workspace-enter .32s cubic-bezier(.2,.7,.2,1) both}
+    @keyframes al-workspace-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    .al-page .card,.al-page .modal-content,.al-page .list-group-item,.al-page .table tbody tr{
+      transition:background-color .18s ease,border-color .18s ease,box-shadow .2s ease,transform .2s ease;
+    }
+    .al-page .card:hover{box-shadow:0 9px 22px rgba(20,40,68,.07)}
+    .al-page .btn,.al-page a,.al-page summary,.al-page .form-control,.al-page .form-select{
+      transition:color .16s ease,background-color .16s ease,border-color .16s ease,box-shadow .16s ease,transform .16s ease;
+    }
+    .al-page .btn:active{transform:scale(.975)}
+    .al-sidebar-overlay{transition:opacity .24s ease,visibility .24s ease}
+    @media(prefers-reduced-motion:reduce){.al-page{animation:none!important}.al-page *{transition:none!important}}
+
     {% block extra_css %}{% endblock %}
   </style>
 </head>
@@ -310,24 +324,9 @@
   <nav class="al-nav">
     <div class="al-nav-label">Workspace</div>
     <a href="/workspace/"><i class="bi bi-grid-1x2"></i><span>Dashboard</span></a>
-    {% if request.resolver_match.namespace != "core" or request.resolver_match.url_name != "apps" %}
-    <div class="al-nav-label">Applications</div>
-    {% for item in sidebar_modules %}
-      <details data-sidebar-app="{{ item.module.key }}">
-        <summary><i class="bi bi-{{ item.module.icon|default:'grid' }}"></i><span>{{ item.module.name }}</span><i class="bi bi-chevron-right chevron"></i></summary>
-        <div class="al-subnav">
-          {% for child in item.children %}
-            <a href="{{ child.url }}"><i class="bi bi-{{ child.icon|default:'circle' }}"></i><span>{{ child.label }}</span></a>
-          {% empty %}
-            <a href="{{ item.url }}"><span>Open {{ item.module.name }}</span></a>
-          {% endfor %}
-        </div>
-      </details>
-    {% endfor %}
-    {% endif %}
+    {# App navigation intentionally stays out of the sidebar. Open apps from the workspace catalogue. #}
   </nav>
   <div class="al-sidebar-bottom">
-    <a href="{% url 'core:apps' %}"{% if request.resolver_match.namespace == "core" and request.resolver_match.url_name == "apps" %} class="active" aria-current="page"{% endif %}><i class="bi bi-grid-3x3-gap"></i><span>Apps</span></a>
     {% if can_manage_modules %}<a href="{% url 'audittrail:dashboard' %}"{% if request.resolver_match.namespace == "audittrail" %} class="active" aria-current="page"{% endif %}><i class="bi bi-shield-check"></i><span>Audit Trail</span></a>{% endif %}
     {% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}
     <a href="/school/campuses/"><i class="bi bi-buildings"></i><span>Campuses</span></a>
@@ -403,20 +402,7 @@
     document.querySelectorAll(".al-sidebar a").forEach(link=>link.addEventListener("click",()=>{
       if(mobile.matches)body.classList.remove("al-nav-open","al-app-nav-open");
     }));
-    /* Keep the parent app expanded while viewing one of its related pages. */
-    const currentPath=window.location.pathname.replace(/\/$/,"")||"/";
-    document.querySelectorAll("[data-sidebar-app]").forEach(group=>{
-      const links=Array.from(group.querySelectorAll(".al-subnav a"));
-      const active=links.find(link=>{
-        const path=new URL(link.href,window.location.origin).pathname.replace(/\/$/,"")||"/";
-        return currentPath===path||currentPath.startsWith(path+"/");
-      });
-      if(active){
-        group.open=true;
-        active.classList.add("active");
-        active.setAttribute("aria-current","page");
-      }
-    });
+    /* Application navigation is intentionally not rendered in the sidebar. */
     if(mobile.addEventListener)mobile.addEventListener("change",syncMode);
     else mobile.addListener(syncMode);
   })();
