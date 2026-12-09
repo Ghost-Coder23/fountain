@@ -85,3 +85,41 @@ class ConfigurationCentreTests(TestCase):
             school=self.school, user=self.teacher,
             definition__key="workspace.show_ai_insights", value=False,
         ).exists())
+
+
+    def test_module_settings_are_isolated_to_the_selected_application(self):
+        from django.urls import reverse
+        from core.models import ModuleDefinition
+
+        ModuleDefinition.objects.create(
+            key="accounting", name="Full Accounting", app_label="finance",
+            category="finance", icon="bank",
+        )
+        accounting_setting = SettingDefinition.objects.create(
+            key="accounting.test_setting", module_key="accounting",
+            category="Accounting", label="Accounting-specific setting",
+            value_type="boolean", default_value=True,
+            allowed_scopes=["school"], allowed_roles=["admin"],
+        )
+        SettingDefinition.objects.create(
+            key="fees.test_setting", module_key="fees",
+            category="Fees", label="Fees-only setting",
+            value_type="boolean", default_value=False,
+            allowed_scopes=["school"], allowed_roles=["admin"],
+        )
+        self.client.force_login(self.admin)
+        response = self.client.get(
+            reverse("configcenter:module_settings", kwargs={"module_key": "accounting"})
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Accounting-specific setting")
+        self.assertNotContains(response, "Fees-only setting")
+        response = self.client.post(
+            reverse("configcenter:module_settings", kwargs={"module_key": "accounting"}),
+            {"key": accounting_setting.key, "scope": "school", "value": "false"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/settings/modules/accounting/", response.url)
+        self.assertTrue(SettingValue.objects.filter(
+            school=self.school, definition=accounting_setting, value=False
+        ).exists())
