@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Q, Sum
+from django.db.models import Q, Sum, F
 from django.shortcuts import render
 from django.utils import timezone
 
@@ -56,7 +56,10 @@ def basic_transactions(request):
     currency = _currency(request)
     entries = JournalEntry.objects.filter(
         school=school, currency=currency, status__in=("posted", "reversed")
-    ).select_related("journal", "campus").prefetch_related("lines__account")
+    ).select_related("journal", "campus").prefetch_related("lines__account").annotate(
+        cash_in=Sum("lines__debit", filter=Q(lines__account__is_cash_account=True)),
+        cash_out=Sum("lines__credit", filter=Q(lines__account__is_cash_account=True)),
+    )
     if membership and membership.role not in {"admin", "headmaster", "central_bursar"}:
         assigned_campuses = CampusUserAssignment.objects.filter(
             school_user=membership, is_active=True, role="bursar"
@@ -65,16 +68,12 @@ def basic_transactions(request):
             entries = entries.filter(Q(campus_id__in=assigned_campuses) | Q(campus__isnull=True))
 
     kind = request.GET.get("kind", "all")
+    if kind not in {"all", "money_in", "money_out", "fees"}:
+        kind = "all"
     if kind == "money_in":
-        entries = entries.filter(
-            Q(source__in=("basic_income", "fee_payment"))
-            | Q(lines__account__is_cash_account=True, lines__debit__gt=0)
-        ).distinct()
+        entries = entries.filter(cash_in__gt=0)
     elif kind == "money_out":
-        entries = entries.filter(
-            Q(source__in=("basic_expense", "supplier_payment"))
-            | Q(lines__account__is_cash_account=True, lines__credit__gt=0)
-        ).distinct()
+        entries = entries.filter(cash_out__gt=0)
     elif kind == "fees":
         entries = entries.filter(source__in=("fee_invoice", "fee_payment"))
 
