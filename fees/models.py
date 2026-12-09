@@ -153,6 +153,9 @@ class FeeInvoice(models.Model):
         if not self.tax_rate_id:
             self.tax_amount = Decimal("0.00")
             return
+        config = getattr(self.school, "tax_configuration", None)
+        if config and config.basis != "accrual":
+            raise ValidationError("Automated fee tax posting currently requires the accrual tax basis.")
         if self.tax_rate.school_id != self.school_id:
             raise ValidationError("The selected tax treatment must belong to this school.")
         if self.tax_rate.treatment == "withholding":
