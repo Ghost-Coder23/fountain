@@ -1,5 +1,5 @@
 {% load static %}
-<div class="al-app-tile-wrap">
+<div class="al-app-tile-wrap{% if show_controls and can_manage_modules and item.installation and item.installation.is_installed and not module.is_core %} has-toggle{% endif %}">
   <a class="al-app-tile" href="{{ href }}" aria-label="Open {{ module.name }}" data-dash-app>
     <svg class="al-app-tile-icon" viewBox="0 0 64 64" role="img" aria-label="{{ module.name }} icon">
       <use href="{% static 'icons/academialink-app-icons.svg' %}#{{ module.category }}"></use>
