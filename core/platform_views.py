@@ -132,7 +132,7 @@ def workspace_dashboard(request):
     """Role-aware school dashboard with live, school-scoped operational indicators."""
     from django.db.models import Sum
     from django.utils import timezone
-    from academics.models import Student
+    from academics.models import Student, ParentStudentLink
     from academics.models import AcademicYear, ClassSection
     from attendance.models import AttendanceRecord
     from fees.models import FeeInvoice
@@ -237,6 +237,38 @@ def workspace_dashboard(request):
         stats["fees_progress"] = round((total_collected / denominator) * 100) if denominator and len(currency_totals) == 1 else None
 
     role = membership.role if membership else "admin"
+    parent_children = []
+    if role == "parent" and membership:
+        linked_children = ParentStudentLink.objects.filter(
+            school=school,
+            parent=membership,
+            student__school=school,
+            student__is_active=True,
+            student__is_deleted=False,
+        ).select_related(
+            "student__user", "student__current_class",
+            "student__current_class__campus",
+        ).order_by("student__user__last_name", "student__user__first_name")
+        for link in linked_children:
+            child = link.student
+            child_item = {
+                "student": child,
+                "relationship": link.get_relationship_display(),
+                "profile_url": reverse("academics:student_detail", args=[child.pk]),
+                "fee_url": None,
+                "results_url": None,
+            }
+            if "fees" in active_keys:
+                try:
+                    child_item["fee_url"] = reverse("fees:student_statement", args=[child.pk])
+                except NoReverseMatch:
+                    pass
+            if "examinations" in active_keys:
+                try:
+                    child_item["results_url"] = reverse("results:student_results", args=[child.pk])
+                except NoReverseMatch:
+                    pass
+            parent_children.append(child_item)
     role_titles = {
         "admin": ("School administration", "Manage your school's daily operations from one place."),
         "headmaster": ("Headmaster overview", "Monitor academic progress and the daily running of your school."),
@@ -296,7 +328,7 @@ def workspace_dashboard(request):
         "school": school,
         "dashboard_role_title": role_title,
         "dashboard_role_description": role_description,
-        "dashboard_quick_actions": dashboard_quick_actions,
+        "dashboard_quick_actions": dashboard_quick_actions,\n        "parent_children": parent_children,
         "sidebar_modules": sidebar_modules,
         "active_modules": active_modules,
         "active_module_keys": sorted(active_keys),
