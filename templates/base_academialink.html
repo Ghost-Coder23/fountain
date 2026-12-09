@@ -274,11 +274,11 @@
       if(mobile.matches)body.classList.remove("al-nav-open","al-app-nav-open");
     }));
     /* Keep the parent app expanded while viewing one of its related pages. */
-    const currentPath=window.location.pathname.replace(/\\/$/,"")||"/";
+    const currentPath=window.location.pathname.replace(/\/$/,"")||"/";
     document.querySelectorAll("[data-sidebar-app]").forEach(group=>{
       const links=Array.from(group.querySelectorAll(".al-subnav a"));
       const active=links.find(link=>{
-        const path=new URL(link.href,window.location.origin).pathname.replace(/\\/$/,"")||"/";
+        const path=new URL(link.href,window.location.origin).pathname.replace(/\/$/,"")||"/";
         return currentPath===path||currentPath.startsWith(path+"/");
       });
       if(active){
