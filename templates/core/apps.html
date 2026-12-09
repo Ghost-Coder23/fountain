@@ -8,9 +8,13 @@
   .apps-hero:after{content:"";position:absolute;width:230px;height:230px;border:1px solid rgba(255,255,255,.12);border-radius:50%;right:7%;top:-95px;box-shadow:0 0 0 24px rgba(255,255,255,.035),0 0 0 50px rgba(255,255,255,.025)}
   .apps-hero>*{position:relative;z-index:1}
   .market-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:26px 0 16px}
-  .app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:10px;align-items:stretch}
+  .app-grid{display:grid;width:100%;grid-template-columns:repeat(auto-fill,minmax(min(100%,225px),1fr));gap:14px;align-items:stretch}
   .app-card{position:relative;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;user-select:none;transition:none}
   .app-card:hover{transform:none;box-shadow:none}
+  .app-card .al-app-tile-wrap{height:100%;transition:transform .2s ease,filter .2s ease}
+  .app-card:hover .al-app-tile-wrap{transform:translateY(-3px)}
+  .app-card .al-app-tile{height:100%;min-height:104px;border:1px solid #e6ebf2;border-radius:15px;background:#fff;box-shadow:0 3px 12px rgba(20,40,68,.035);transition:border-color .2s ease,box-shadow .2s ease}
+  .app-card:hover .al-app-tile{border-color:#cbd9e9;box-shadow:0 12px 24px rgba(20,40,68,.085)}
   .app-card.dragging{opacity:.5;transform:scale(.985)}
   .app-card.drag-over .al-app-tile{border-color:#3978c5;box-shadow:0 0 0 2px rgba(57,120,197,.12);background:#f7faff}
   .app-drag{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:24px;height:28px;border:0;border-radius:6px;background:transparent;color:#9aa8b8;cursor:grab;touch-action:none;padding:2px;z-index:3}
@@ -52,6 +56,7 @@
 <div class="market-toolbar">
   <div><h2 class="h5 fw-bold mb-1">Explore applications</h2><p class="text-secondary small mb-0">Open an app to read its features and publisher information before installing.</p></div>
   <div class="d-flex align-items-center gap-2"><span class="drag-hint"><i class="bi bi-grip-vertical me-1"></i>Drag cards to arrange your view</span></div>
+</div>
 <div class="app-filters" role="search" aria-label="Filter applications">
   <input class="app-filter app-filter-search" id="app-search" type="search" placeholder="Search applications…" aria-label="Search applications">
   <select class="app-filter" id="app-category" aria-label="Filter by category"><option value="">All categories</option>{% for category_value, category_label in category_choices %}<option value="{{ category_value }}">{{ category_label }}</option>{% endfor %}</select>
