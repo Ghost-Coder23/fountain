@@ -265,6 +265,10 @@ def _rows(definition, school, campus_ids=None):
     spec = REPORTS.get(definition.report_type)
     if not spec:
         raise PermissionDenied("Unsupported report type.")
+    if definition.report_type == 'inventory_assets' and campus_ids is not None:
+        raise PermissionDenied(
+            "Inventory records do not yet have campus assignments. Ask a school administrator to run this school-wide report."
+        )
     selected = [key for key in definition.columns if key in spec['fields']]
     if not selected:
         selected = list(spec['fields'])
