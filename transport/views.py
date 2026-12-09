@@ -8,9 +8,9 @@ from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 from core.utils import get_default_school
 from core.services import user_can_access_module
-from schools.models import Campus
-from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, TransportRun, TransportRunAttendance
-from .forms import DriverForm, VehicleForm, RouteForm, RouteStopForm, AllocationForm, TransportRunForm, RunAttendanceForm
+from schools.models import Campus, SchoolUser
+from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, TransportRun, TransportRunAttendance, VehicleMaintenance, TransportIncident
+from .forms import DriverForm, VehicleForm, RouteForm, RouteStopForm, AllocationForm, TransportRunForm, RunAttendanceForm, VehicleMaintenanceForm, TransportIncidentForm
 
 
 def _school(request):
@@ -324,3 +324,100 @@ def run_cancel(request, pk):
     run.save()
     messages.success(request, "Planned trip cancelled.")
     return redirect("transport:runs")
+
+def _require_transport_admin(request, school):
+    if request.user.is_superuser:
+        return None
+    member = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
+    if not member or member.role not in {"admin", "headmaster"}:
+        raise PermissionDenied("Only authorised school administrators can access vehicle maintenance and incident records.")
+    return member
+
+
+@login_required
+def maintenance_records(request):
+    school = _school(request)
+    _require_transport_admin(request, school)
+    items = VehicleMaintenance.objects.filter(school=school).select_related("campus", "vehicle", "created_by")
+    return render(request, "transport/maintenance.html", {"records": items[:200]})
+
+
+@login_required
+def maintenance_add(request):
+    school = _school(request)
+    _require_transport_admin(request, school)
+    form = VehicleMaintenanceForm(request.POST or None, school=school)
+    if request.method == "POST" and form.is_valid():
+        record = form.save(commit=False)
+        record.school = school
+        record.created_by = request.user
+        try:
+            record.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Vehicle maintenance scheduled.")
+            return redirect("transport:maintenance")
+    return render(request, "transport/form.html", {"form": form, "title": "Schedule vehicle maintenance", "back_url": "transport:maintenance"})
+
+
+@login_required
+@require_POST
+def maintenance_complete(request, pk):
+    school = _school(request)
+    _require_transport_admin(request, school)
+    record = get_object_or_404(VehicleMaintenance, pk=pk, school=school, status__in=["scheduled", "in_progress"])
+    record.status = "completed"
+    record.completed_date = timezone.localdate()
+    try:
+        record.save()
+    except ValidationError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Maintenance marked as completed.")
+    return redirect("transport:maintenance")
+
+
+@login_required
+def incidents(request):
+    school = _school(request)
+    _require_transport_admin(request, school)
+    items = TransportIncident.objects.filter(school=school).select_related("campus", "route", "run", "allocation__student__user", "reported_by")
+    return render(request, "transport/incidents.html", {"incidents": items[:200]})
+
+
+@login_required
+def incident_add(request):
+    school = _school(request)
+    _require_transport_admin(request, school)
+    form = TransportIncidentForm(request.POST or None, school=school)
+    if request.method == "POST" and form.is_valid():
+        incident = form.save(commit=False)
+        incident.school = school
+        incident.reported_by = request.user
+        try:
+            incident.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Transport incident recorded.")
+            return redirect("transport:incidents")
+    return render(request, "transport/form.html", {"form": form, "title": "Record transport incident", "back_url": "transport:incidents"})
+
+
+@login_required
+@require_POST
+def incident_resolve(request, pk):
+    school = _school(request)
+    _require_transport_admin(request, school)
+    incident = get_object_or_404(TransportIncident, pk=pk, school=school)
+    incident.status = "resolved"
+    incident.resolved_at = timezone.now()
+    incident.resolution_notes = request.POST.get("resolution_notes", "").strip()
+    try:
+        incident.save()
+    except ValidationError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Transport incident marked as resolved.")
+    return redirect("transport:incidents")
