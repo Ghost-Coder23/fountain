@@ -91,9 +91,14 @@ class ConfigurationCentreTests(TestCase):
         from django.urls import reverse
         from core.models import ModuleDefinition
 
-        ModuleDefinition.objects.get_or_create(
+        accounting_module, _ = ModuleDefinition.objects.get_or_create(
             key="accounting",
             defaults={"name": "Full Accounting", "app_label": "finance", "category": "finance", "icon": "bank"},
+        )
+        from core.models import SchoolModule
+        SchoolModule.objects.create(
+            school=self.school, module=accounting_module,
+            is_installed=True, is_enabled=True,
         )
         accounting_setting = SettingDefinition.objects.create(
             key="accounting.test_setting", module_key="accounting",
