@@ -92,13 +92,15 @@
       <div class="dash-meta">
         <span class="dash-pill"><i class="bi bi-buildings"></i>{{ school.name }}</span>
         {% if dashboard_stats.academic_year %}<span class="dash-pill"><i class="bi bi-calendar3"></i>{{ dashboard_stats.academic_year.name }} academic year</span>{% endif %}
-        <span class="dash-pill"><i class="bi bi-grid"></i>{{ active_modules|length }} applications available</span>
+        {% if school_role != "parent" %}<span class="dash-pill"><i class="bi bi-grid"></i>{{ active_modules|length }} applications available</span>{% endif %}
       </div>
     </div>
+    {% if school_role != "parent" %}
     <div class="dash-hero-actions">
       <a class="dash-btn" href="{% url 'core:apps' %}"><i class="bi bi-grid-3x3-gap"></i>Explore apps</a>
       <a class="dash-btn primary" href="#dashboard-quick-actions"><i class="bi bi-lightning-charge"></i>Quick actions <i class="bi bi-chevron-down"></i></a>
     </div>
+    {% endif %}
   </section>
 
   {% if school_role == "parent" %}
