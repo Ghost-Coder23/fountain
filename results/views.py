@@ -559,15 +559,28 @@ class StudentProceedView(TemplateView):
             ClassSection, id=target_class_id, school=school, campus__in=campuses
         )
 
+        from configcenter.services import get_effective_setting
+        require_fee_clearance = (
+            action == "proceed" and bool(get_effective_setting(
+                key="academics.promote_requires_fee_clearance", school=school
+            )[0])
+        )
+        from fees.models import FeeInvoice
         with transaction.atomic():
             students = Student.objects.filter(
                 id__in=student_ids, school=school
             ).select_related('current_class')
             moved = 0
             skipped = 0
+            fee_blocked = 0
 
             if action in {'proceed', 'repeat'}:
                 for student in students:
+                    if require_fee_clearance and FeeInvoice.objects.filter(
+                        school=school, student=student, is_void=False, balance__gt=0
+                    ).exists():
+                        fee_blocked += 1
+                        continue
                     current_enrollment = student.campus_enrollments.filter(is_current=True).first()
                     current_campus_id = (
                         current_enrollment.campus_id if current_enrollment
@@ -586,6 +599,8 @@ class StudentProceedView(TemplateView):
                     messages.success(request, f"Successfully set {moved} students to repeat in {target_class}.")
                 if skipped:
                     messages.warning(request, f"{skipped} student(s) were not moved because their current campus differs. Use the campus transfer process for cross-campus moves.")
+                if fee_blocked:
+                    messages.warning(request, f"{fee_blocked} student(s) were not promoted because they have outstanding fee balances. Resolve their balances or change the fee-clearance policy in Academics settings.")
             elif action == 'withdraw':
                 count = students.update(is_active=False)
                 messages.success(request, f"Successfully withdrew {count} students from the school.")
