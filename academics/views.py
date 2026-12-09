@@ -58,23 +58,31 @@ def _request_campus_scope(request):
 
 def _students_visible_to_request(request, campuses=None):
     school = get_default_school()
+    membership = None if request.user.is_superuser else SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+
+    if request.user.is_superuser:
+        return Student.objects.filter(school=school)
+    if membership is None:
+        return Student.objects.none()
+
+    # A verified parent-child link is the authority for parent visibility.
+    # Do not require a campus staff assignment for a parent to see their child.
+    if membership.role == 'parent':
+        return Student.objects.filter(
+            school=school,
+            parent_links__school=school,
+            parent_links__parent=membership,
+        ).distinct()
+
     campuses = campuses if campuses is not None else get_accessible_campuses(request.user, school)
     queryset = Student.objects.filter(school=school).filter(
         Q(campus_enrollments__is_current=True, campus_enrollments__campus__in=campuses)
         | Q(campus_enrollments__isnull=True, current_class__campus__in=campuses)
     ).distinct()
-    if request.user.is_superuser:
-        return queryset
-
-    membership = SchoolUser.objects.filter(
-        user=request.user, school=school, is_active=True
-    ).first()
-    if membership is None:
-        return queryset.none()
     if membership.role == 'student':
         return queryset.filter(school_user=membership)
-    if membership.role == 'parent':
-        return queryset.filter(parent_links__parent=membership).distinct()
     if membership.role == 'teacher':
         assigned_classes = TeacherSubjectAssignment.objects.filter(
             teacher=membership
