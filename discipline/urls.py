@@ -6,5 +6,6 @@ urlpatterns=[
  path("cases/add/",views.case_add,name="case_add"),
  path("cases/<int:pk>/",views.case_detail,name="case_detail"),
  path("cases/<int:pk>/resolve/",views.case_resolve,name="case_resolve"),
+ path("cases/<int:pk>/guardian-contact/",views.guardian_contact_record,name="guardian_contact_record"),
  path("cases/<int:pk>/interventions/add/",views.intervention_add,name="intervention_add"),
 ]
