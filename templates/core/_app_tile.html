@@ -10,5 +10,15 @@
     </span>
     {% if not show_drag %}<span class="al-app-tile-trailing" aria-hidden="true"><i class="bi bi-arrow-up-right"></i></span>{% endif %}
   </a>
+  {% if show_controls and can_manage_modules and item.installation and item.installation.is_installed and not module.is_core %}
+    {% if not module.requires_subscription or item.installation.has_valid_entitlement %}
+    <form class="al-app-tile-toggle-form" method="post" action="{% if item.is_active %}{% url 'core:deactivate_module' module.key %}{% else %}{% url 'core:activate_module' module.key %}{% endif %}">
+      {% csrf_token %}
+      <button class="app-toggle" type="submit" role="switch" aria-checked="{% if item.is_active %}true{% else %}false{% endif %}" aria-pressed="{% if item.is_active %}true{% else %}false{% endif %}" aria-label="{% if item.is_active %}Turn app off{% else %}Turn app on{% endif %}: {{ module.name }}" title="{% if item.is_active %}Turn app off{% else %}Turn app on{% endif %}">
+        <span class="app-toggle-knob"></span>
+      </button>
+    </form>
+    {% endif %}
+  {% endif %}
   {% if show_drag %}<button type="button" class="app-drag" aria-label="Drag to reorder {{ module.name }}" title="Drag to reorder"><i class="bi bi-grip-vertical"></i></button>{% endif %}
 </div>
