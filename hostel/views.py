@@ -7,7 +7,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from core.utils import get_default_school
 from core.services import user_can_access_module
-from schools.models import Campus
+from schools.models import Campus, SchoolUser
 from .models import HostelBuilding, HostelRoom, HostelBed, BoardingAllocation, HostelRollCall, HostelRollCallEntry, HostelLeavePass, HostelVisitorLog, HostelInspection, HostelIncident
 from .forms import BuildingForm, RoomForm, BedForm, AllocationForm, HostelRollCallForm, HostelLeavePassForm, HostelVisitorForm, HostelRollCallEntryForm, HostelInspectionForm, HostelIncidentForm
 
