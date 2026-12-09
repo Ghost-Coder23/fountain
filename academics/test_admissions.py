@@ -44,6 +44,20 @@ class AdmissionsWorkflowTests(TestCase):
             school=self.school, module=self.students_module,
             is_installed=True, is_enabled=True,
         )
+        self.fees_module = ModuleDefinition.objects.create(
+            key="fees", name="Fees", app_label="fees", category="finance",
+        )
+        self.examinations_module = ModuleDefinition.objects.create(
+            key="examinations", name="Examinations", app_label="results", category="academic",
+        )
+        SchoolModule.objects.create(
+            school=self.school, module=self.fees_module,
+            is_installed=True, is_enabled=True,
+        )
+        SchoolModule.objects.create(
+            school=self.school, module=self.examinations_module,
+            is_installed=True, is_enabled=True,
+        )
         SchoolUser.objects.create(
             user=self.admin, school=self.school, role="admin", is_active=True,
         )
@@ -57,6 +71,7 @@ class AdmissionsWorkflowTests(TestCase):
     def _school_scope(self):
         return (
             patch("academics.views.get_default_school", return_value=self.school),
+            patch("core.module_access_middleware.get_default_school", return_value=self.school),
             patch(
                 "academics.views.get_accessible_campuses",
                 return_value=Campus.objects.filter(school=self.school),
