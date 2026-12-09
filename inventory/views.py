@@ -37,6 +37,7 @@ def add_asset_item(request):
     school = get_default_school()
     if request.method == 'POST':
         form = AssetItemForm(request.POST)
+        form.fields['category'].queryset = AssetCategory.objects.filter(school=school)
         if form.is_valid():
             from configcenter.services import get_effective_setting
             require_location = bool(get_effective_setting(
