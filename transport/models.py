@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
@@ -266,3 +267,59 @@ class TransportRunAttendance(models.Model):
 
     def __str__(self):
         return f"{self.allocation.student} · {self.get_status_display()}"
+
+class VehicleMaintenance(models.Model):
+    STATUS_CHOICES = [("scheduled","Scheduled"),("in_progress","In progress"),("completed","Completed"),("cancelled","Cancelled")]
+    school = models.ForeignKey(School,on_delete=models.CASCADE,related_name="vehicle_maintenance")
+    campus = models.ForeignKey(Campus,on_delete=models.PROTECT,related_name="vehicle_maintenance")
+    vehicle = models.ForeignKey(TransportVehicle,on_delete=models.PROTECT,related_name="maintenance_records")
+    service_type = models.CharField(max_length=120)
+    description = models.TextField(blank=True)
+    vendor = models.CharField(max_length=160,blank=True)
+    scheduled_date = models.DateField()
+    completed_date = models.DateField(null=True,blank=True)
+    odometer = models.PositiveIntegerField(null=True,blank=True)
+    cost = models.DecimalField(max_digits=12,decimal_places=2,default=0)
+    status = models.CharField(max_length=16,choices=STATUS_CHOICES,default="scheduled")
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL,null=True,blank=True,on_delete=models.SET_NULL,related_name="created_vehicle_maintenance")
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        ordering=("-scheduled_date","-created_at")
+    def clean(self):
+        if self.campus_id and self.campus.school_id!=self.school_id: raise ValidationError({"campus":"Campus must belong to this school."})
+        if self.vehicle_id and (self.vehicle.school_id!=self.school_id or self.vehicle.campus_id!=self.campus_id): raise ValidationError({"vehicle":"Vehicle must belong to this school and campus."})
+        if self.cost is not None and self.cost<0: raise ValidationError({"cost":"Maintenance cost cannot be negative."})
+        if self.status=="completed" and not self.completed_date: raise ValidationError({"completed_date":"Completed maintenance needs a completion date."})
+        if self.completed_date and self.completed_date<self.scheduled_date: raise ValidationError({"completed_date":"Completion date cannot be before the scheduled date."})
+    def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
+
+
+class TransportIncident(models.Model):
+    CATEGORY_CHOICES=[("breakdown","Vehicle breakdown"),("accident","Accident"),("delay","Delay"),("behaviour","Student behaviour"),("medical","Medical"),("other","Other")]
+    SEVERITY_CHOICES=[("low","Low"),("medium","Medium"),("high","High"),("critical","Critical")]
+    STATUS_CHOICES=[("open","Open"),("in_review","Under review"),("resolved","Resolved")]
+    school=models.ForeignKey(School,on_delete=models.CASCADE,related_name="transport_incidents")
+    campus=models.ForeignKey(Campus,on_delete=models.PROTECT,related_name="transport_incidents")
+    route=models.ForeignKey(TransportRoute,on_delete=models.PROTECT,related_name="incidents")
+    run=models.ForeignKey("transport.TransportRun",null=True,blank=True,on_delete=models.SET_NULL,related_name="incidents")
+    allocation=models.ForeignKey(StudentTransportAllocation,null=True,blank=True,on_delete=models.PROTECT,related_name="incidents")
+    category=models.CharField(max_length=16,choices=CATEGORY_CHOICES)
+    severity=models.CharField(max_length=12,choices=SEVERITY_CHOICES,default="low")
+    occurred_at=models.DateTimeField()
+    location=models.CharField(max_length=160,blank=True)
+    description=models.TextField()
+    immediate_action=models.TextField(blank=True)
+    status=models.CharField(max_length=12,choices=STATUS_CHOICES,default="open")
+    reported_by=models.ForeignKey(settings.AUTH_USER_MODEL,null=True,blank=True,on_delete=models.SET_NULL,related_name="reported_transport_incidents")
+    resolved_at=models.DateTimeField(null=True,blank=True)
+    resolution_notes=models.TextField(blank=True)
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta: ordering=("-occurred_at",)
+    def clean(self):
+        if self.campus_id and self.campus.school_id!=self.school_id: raise ValidationError({"campus":"Campus must belong to this school."})
+        if self.route_id and (self.route.school_id!=self.school_id or self.route.campus_id!=self.campus_id): raise ValidationError({"route":"Route must belong to this school and campus."})
+        if self.run_id and (self.run.school_id!=self.school_id or self.run.campus_id!=self.campus_id or self.run.route_id!=self.route_id): raise ValidationError({"run":"Trip run must match the selected route, school and campus."})
+        if self.allocation_id and (self.allocation.school_id!=self.school_id or self.allocation.campus_id!=self.campus_id or self.allocation.route_id!=self.route_id): raise ValidationError({"allocation":"Student allocation must match the selected route, school and campus."})
+        if self.status=="resolved" and not self.resolved_at: raise ValidationError({"resolved_at":"Resolved incidents need a resolution timestamp."})
+    def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
