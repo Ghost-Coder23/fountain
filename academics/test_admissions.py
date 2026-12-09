@@ -161,15 +161,16 @@ class AdmissionsWorkflowTests(TestCase):
             admission_number="2027010", gender="F", address="Harare",
         )
         self.client.force_login(self.admin)
-        with patch("academics.views.get_default_school", return_value=self.school):
-            response = self.client.post(
-                reverse("academics:parent_invite"),
-                {
-                    "first_name": "Rudo", "last_name": "Moyo",
-                    "email": "rudo.parent@example.test",
-                    "relationship": "guardian", "students": [str(student.pk)],
-                },
-            )
+        with self.captureOnCommitCallbacks(execute=True):
+            with patch("academics.views.get_default_school", return_value=self.school):
+                response = self.client.post(
+                    reverse("academics:parent_invite"),
+                    {
+                        "first_name": "Rudo", "last_name": "Moyo",
+                        "email": "rudo.parent@example.test",
+                        "relationship": "guardian", "students": [str(student.pk)],
+                    },
+                )
         self.assertEqual(response.status_code, 302)
         parent_user = get_user_model().objects.get(email="rudo.parent@example.test")
         self.assertFalse(parent_user.has_usable_password())
@@ -188,12 +189,13 @@ class AdmissionsWorkflowTests(TestCase):
             password="existing-password", first_name="Tariro", last_name="Ncube",
         )
         self.client.force_login(self.admin)
-        with patch("academics.views.get_default_school", return_value=self.school):
-            response = self.client.post(
-                reverse("academics:parent_invite"),
-                {"first_name": "Tariro", "last_name": "Ncube",
-                 "email": "global-parent@example.test", "relationship": "parent"},
-            )
+        with self.captureOnCommitCallbacks(execute=True):
+            with patch("academics.views.get_default_school", return_value=self.school):
+                response = self.client.post(
+                    reverse("academics:parent_invite"),
+                    {"first_name": "Tariro", "last_name": "Ncube",
+                     "email": "global-parent@example.test", "relationship": "parent"},
+                )
         self.assertEqual(response.status_code, 302)
         self.assertTrue(SchoolUser.objects.filter(
             user=existing_user, school=self.school, role="parent", is_active=True,
