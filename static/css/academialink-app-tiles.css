@@ -1,0 +1,13 @@
+/* Shared application tiles used by the school dashboard and Marketplace. */
+.al-app-tile-wrap{position:relative;min-width:0}
+.al-app-tile{display:flex;align-items:center;gap:11px;min-width:0;min-height:62px;height:100%;padding:12px;border:1px solid #eceaf4;border-radius:12px;background:#fff;text-decoration:none;transition:transform .18s,border-color .18s,box-shadow .18s}
+.al-app-tile:hover{transform:translateY(-2px);border-color:#d7d1f6;box-shadow:0 7px 17px rgba(31,28,72,.055)}
+.al-app-tile:focus-visible{outline:3px solid rgba(96,69,232,.2);outline-offset:2px}
+.al-app-tile-icon{width:36px;height:36px;flex:0 0 36px;display:block;border-radius:10px;filter:drop-shadow(0 2px 3px rgba(25,35,60,.12))}
+.al-app-tile-copy{display:flex;flex-direction:column;min-width:0;flex:1}
+.al-app-tile-name{font-size:.77rem;font-weight:750;color:#2b2857;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-app-tile-meta{font-size:.66rem;color:#9295a7;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-app-tile-trailing{font-size:.75rem;color:#a2a5b4;margin-left:auto;flex:0 0 auto}
+.al-app-tile[hidden]{display:none}
+@media(max-width:575.98px){.al-app-tile{min-height:60px;padding:10px}.al-app-tile-icon{width:34px;height:34px;flex-basis:34px}}
+@media(prefers-reduced-motion:reduce){.al-app-tile{transition:none!important}}
