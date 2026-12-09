@@ -202,7 +202,7 @@
     {% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}
     <a href="/school/campuses/"><i class="bi bi-buildings"></i><span>Campuses</span></a>
     {% endif %}
-    {% if active_sidebar_module %}<a href="{% url 'configcenter:module_settings' module_key=active_sidebar_module.module.key %}" class="active"><i class="bi bi-gear"></i><span>{{ active_sidebar_module.module.name }} settings</span></a>{% else %}<a href="{% url 'configcenter:dashboard' %}"><i class="bi bi-gear"></i><span>Settings</span></a>{% endif %}
+    <a href="{% url 'configcenter:dashboard' %}"><i class="bi bi-gear"></i><span>Settings</span></a>
   </div>
 </aside>
 <div class="al-sidebar-overlay" id="al-sidebar-overlay"></div>
@@ -212,7 +212,7 @@
     <div class="al-topbar-leading">
       <button class="al-menu-toggle" id="al-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="true" title="Collapse navigation"><i class="bi bi-layout-sidebar-inset fs-5"></i></button>
       <a class="al-home-button" id="al-home-button" href="/workspace/" aria-label="Go to school dashboard"><i class="bi bi-house-door-fill"></i><span>Home</span></a>
-      <div><div class="al-topbar-title">{% block page_title %}Workspace{% endblock %}</div><div class="al-topbar-meta">{{ school.name|default:"School workspace" }}</div></div>
+      <div><div class="al-topbar-title">{% if active_sidebar_module %}<i class="bi bi-{{ active_sidebar_module.module.icon }} me-2 text-primary"></i>{% endif %}{% block page_title %}Workspace{% endblock %}</div><div class="al-topbar-meta">{{ school.name|default:"School workspace" }}</div></div>
     </div>
     <div class="d-flex align-items-center gap-3">
       <a href="/notifications/" class="text-secondary fs-5" aria-label="Notifications"><i class="bi bi-bell"></i></a>
