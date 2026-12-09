@@ -97,7 +97,7 @@ def configuration_dashboard(request, module_key=None):
     }
     try:
         module_home_url = reverse(module_home_routes[module.key]) if module else ""
-    except (KeyError, Exception):
+    except Exception:
         module_home_url = reverse("core:apps")
     return render(request, "configcenter/dashboard.html", {
         "school": school, "scope": scope, "campus": campus,
