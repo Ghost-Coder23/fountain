@@ -59,7 +59,7 @@ class TransportVehicle(models.Model):
         if self.pk and self.capacity:
             allocated = StudentTransportAllocation.objects.filter(route__vehicle=self, is_active=True).count()
             if allocated > self.capacity:
-                raise ValidationError({"capacity": f"This vehicle currently has {allocated} active student allocations."}
+                raise ValidationError({"capacity": f"This vehicle currently has {allocated} active student allocations."})
 
     def save(self, *args, **kwargs):
         self.full_clean()
