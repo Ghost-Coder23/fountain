@@ -18,6 +18,7 @@ MODULE_NAVIGATION = {
     "communication": [("Messages", "messaging:list")],
     "notifications": [("Notifications", "notifications:list"), ("Announcements", "notifications:announcements")],
     "transport": [("Transport overview", "transport:dashboard"), ("Routes & stops", "transport:routes"), ("Vehicles", "transport:vehicles"), ("Drivers", "transport:drivers"), ("Student allocations", "transport:allocations")],
+    "hostel": [("Hostel overview", "hostel:dashboard"), ("Boarding houses", "hostel:buildings"), ("Rooms & beds", "hostel:rooms"), ("Resident register", "hostel:allocations")],
 }
 
 
