@@ -1,0 +1,14 @@
+{% extends "base_academialink.html" %}
+{% block title %}Hostel & Boarding · AcademiaLink{% endblock %}
+{% block content %}
+<div class="container-fluid py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4"><div><p class="text-uppercase small text-primary fw-semibold mb-1">School operations</p><h1 class="h3 mb-1">Hostel & Boarding</h1><p class="text-muted mb-0">Accommodation, bed capacity and student residence management.</p></div><a class="btn btn-primary" href="{% url 'hostel:allocation_add' %}"><i class="bi bi-person-plus me-1"></i> Allocate a bed</a></div>
+  <div class="row g-3 mb-4">{% for label,value in metrics %}<div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">{{ label }}</div><div class="display-6 fw-semibold">{{ value }}</div></div></div></div>{% endfor %}</div>
+  <div class="row g-3 mb-4">
+    <div class="col-md-4"><a class="card card-body border-0 shadow-sm text-decoration-none h-100" href="{% url 'hostel:buildings' %}"><i class="bi bi-buildings fs-4 text-primary mb-2"></i><strong>Buildings / Houses</strong><span class="text-muted small">Organise boarding houses by campus and gender policy.</span></a></div>
+    <div class="col-md-4"><a class="card card-body border-0 shadow-sm text-decoration-none h-100" href="{% url 'hostel:rooms' %}"><i class="bi bi-door-open fs-4 text-primary mb-2"></i><strong>Rooms & beds</strong><span class="text-muted small">Manage room capacity and individual beds.</span></a></div>
+    <div class="col-md-4"><a class="card card-body border-0 shadow-sm text-decoration-none h-100" href="{% url 'hostel:allocations' %}"><i class="bi bi-people fs-4 text-primary mb-2"></i><strong>Resident register</strong><span class="text-muted small">See current residents and allocation history.</span></a></div>
+  </div>
+  <div class="card border-0 shadow-sm"><div class="card-header bg-white"><strong>Boarding houses</strong></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>House</th><th>Campus</th><th>Gender policy</th><th>Rooms</th><th>Beds</th><th>Occupied</th></tr></thead><tbody>{% for item in buildings %}<tr><td class="fw-semibold">{{ item.name }}</td><td>{{ item.campus.name }}</td><td>{{ item.get_gender_policy_display }}</td><td>{{ item.room_count }}</td><td>{{ item.bed_count }}</td><td>{{ item.occupied_count }}</td></tr>{% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No boarding houses configured. Add your first building to get started.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% endblock %}
