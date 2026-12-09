@@ -101,6 +101,9 @@ def basic_transactions(request):
     if end_date:
         entries = entries.filter(entry_date__lte=end_date)
 
+    date_error = bool(start_date and end_date and start_date > end_date)
+    if date_error:
+        entries = entries.none()
     page = Paginator(entries.order_by("-entry_date", "-id"), 25).get_page(
         request.GET.get("page")
     )
@@ -114,6 +117,30 @@ def basic_transactions(request):
         "start": start_value,
         "end": end_value,
         "can_manage": _can_record_basic(membership, request.user),
+    })
+
+
+@login_required
+def basic_transaction_detail(request, entry_id):
+    school, membership = _school_membership(request)
+    entry = JournalEntry.objects.filter(
+        school=school, pk=entry_id, status__in=("posted", "reversed")
+    ).select_related("journal", "campus", "created_by__user").prefetch_related(
+        "lines__account", "reversal_entries"
+    ).first()
+    if entry is None:
+        from django.http import Http404
+        raise Http404("Transaction not found.")
+    if membership and membership.role not in {"admin", "headmaster", "central_bursar"}:
+        assigned = CampusUserAssignment.objects.filter(
+            school_user=membership, is_active=True, role="bursar"
+        ).values_list("campus_id", flat=True)
+        if assigned and entry.campus_id not in assigned and entry.campus_id is not None:
+            raise PermissionDenied("You cannot view transactions for this campus.")
+    return render(request, "finance/basic_transaction_detail.html", {
+        "school": school, "entry": entry,
+        "lines": entry.lines.select_related("account").all(),
+        "can_manage": _can_manage(membership, request.user),
     })
 
 
