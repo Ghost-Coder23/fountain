@@ -82,6 +82,8 @@ class ReportDefinition(models.Model):
         ('transport_allocations', 'Transport Allocation Register'),
         ('hostel_residents', 'Hostel Resident Register'),
         ('inventory_assets', 'Inventory & Assets Register'),
+        ('library_copies', 'Library Copy Register'),
+        ('library_loans', 'Library Circulation Register'),
         ('transport_runs', 'Daily Transport Run Register'),
         ('hostel_roll_calls', 'Hostel Roll Call Register'),
         ('hostel_leave_passes', 'Hostel Leave Pass Register'),
