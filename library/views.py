@@ -33,7 +33,9 @@ def dashboard(request):
     metrics=[("Book titles",LibraryBook.objects.filter(school=school).count()),("Physical copies",copies.count()),
       ("Currently on loan",loans.filter(status="issued").count()),("Overdue",loans.filter(status="issued",due_at__lt=timezone.localdate()).count())]
     recent=loans.select_related("copy__book","student__user","campus").order_by("-issued_at")[:8]
-    return render(request,"library/dashboard.html",{"metrics":metrics,"recent_loans":recent})
+    member=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
+    can_manage_policy=request.user.is_superuser or bool(member and member.role in {"admin","headmaster"})
+    return render(request,"library/dashboard.html",{"metrics":metrics,"recent_loans":recent,"can_manage_policy":can_manage_policy})
 
 @login_required
 def books(request):
