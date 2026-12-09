@@ -25,4 +25,10 @@ urlpatterns = [
     path("runs/<int:pk>/start/", views.run_start, name="run_start"),
     path("runs/<int:pk>/complete/", views.run_complete, name="run_complete"),
     path("runs/<int:pk>/cancel/", views.run_cancel, name="run_cancel"),
+    path("maintenance/", views.maintenance_records, name="maintenance"),
+    path("maintenance/add/", views.maintenance_add, name="maintenance_add"),
+    path("maintenance/<int:pk>/complete/", views.maintenance_complete, name="maintenance_complete"),
+    path("incidents/", views.incidents, name="incidents"),
+    path("incidents/add/", views.incident_add, name="incident_add"),
+    path("incidents/<int:pk>/resolve/", views.incident_resolve, name="incident_resolve"),
 ]
