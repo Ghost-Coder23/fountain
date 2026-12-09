@@ -363,9 +363,17 @@ class AdmissionApplicationCreateView(SchoolRoleMixin, CreateView):
 
     def form_valid(self, form):
         school = get_default_school()
+        from configcenter.services import get_effective_setting
+        from django.utils import timezone
+        require_review = bool(get_effective_setting(
+            key="admissions.require_application_review", school=school
+        )[0])
         with transaction.atomic():
             form.instance.school = school
             form.instance.created_by = self.request.user
+            if not require_review:
+                form.instance.status = "accepted"
+                form.instance.reviewed_at = timezone.now()
             response = super().form_valid(form)
             log_activity(
                 school, self.request.user, "created admission application",
@@ -571,7 +579,14 @@ class StudentListView(ListView):
                 current_class__school=get_default_school(),
             )
 
-        status = self.request.GET.get('status', 'active')
+        if "status" in self.request.GET:
+            status = self.request.GET.get("status", "active")
+        else:
+            from configcenter.services import get_effective_setting
+            show_inactive = bool(get_effective_setting(
+                key="students.show_inactive_by_default", school=get_default_school()
+            )[0])
+            status = "all" if show_inactive else "active"
         if status == 'active':
             queryset = queryset.filter(is_active=True)
         elif status == 'inactive':
