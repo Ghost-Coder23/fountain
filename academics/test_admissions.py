@@ -128,6 +128,61 @@ class AdmissionsWorkflowTests(TestCase):
             school=self.school, relationship="guardian",
         ).exists())
 
+    def test_parent_can_only_open_a_linked_student_profile(self):
+        student_user = get_user_model().objects.create_user(
+            username="linked-student", email="learner@example.test",
+            password="test-password", first_name="Amina", last_name="Moyo",
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=self.school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=student_user, school=self.school, school_user=student_membership,
+            admission_number="2027001", gender="F", address="Harare",
+            parent_name="Tendai Moyo", parent_email="guardian@example.test",
+        )
+        parent_user = get_user_model().objects.create_user(
+            username="linked-parent", email="guardian@example.test",
+            password="test-password", first_name="Tendai", last_name="Moyo",
+        )
+        parent_membership = SchoolUser.objects.create(
+            user=parent_user, school=self.school, role="parent", is_active=True,
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=parent_membership, student=student,
+            relationship="guardian",
+        )
+        self.client.force_login(parent_user)
+        scope, campuses = self._school_scope()
+        with scope, campuses:
+            response = self.client.get(reverse("academics:student_detail", args=[student.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Amina Moyo")
+        self.assertNotContains(response, "Edit Student")
+
+    def test_parent_cannot_open_an_unlinked_student_profile(self):
+        student_user = get_user_model().objects.create_user(
+            username="unlinked-student", password="test-password",
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=self.school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=student_user, school=self.school, school_user=student_membership,
+            admission_number="2027002", gender="M", address="Harare",
+        )
+        parent_user = get_user_model().objects.create_user(
+            username="unlinked-parent", password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=parent_user, school=self.school, role="parent", is_active=True,
+        )
+        self.client.force_login(parent_user)
+        scope, campuses = self._school_scope()
+        with scope, campuses:
+            response = self.client.get(reverse("academics:student_detail", args=[student.pk]))
+        self.assertEqual(response.status_code, 404)
+
     def test_only_admin_or_headmaster_can_review_applications(self):
         teacher = get_user_model().objects.create_user(
             username="admissions-teacher", password="test-password",
