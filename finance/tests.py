@@ -1069,8 +1069,14 @@ class TaxReportViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Sales · Output tax")
         self.assertContains(response, "Purchases · Input tax")
+        self.assertContains(response, "Reconciled")
         self.assertContains(response, "15.00")
         self.assertContains(response, "30.00")
+        bucket = response.context["totals"]["USD"]
+        self.assertEqual(bucket["output_ledger"], Decimal("15.00"))
+        self.assertEqual(bucket["input_ledger"], Decimal("30.00"))
+        self.assertEqual(bucket["ledger_net_tax"], Decimal("-15.00"))
+        self.assertTrue(bucket["reconciled"])
 
     def test_supplier_tax_requires_school_asset_control_account(self):
         from .models import Supplier, SupplierBill, TaxRate
