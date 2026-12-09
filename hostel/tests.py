@@ -89,3 +89,52 @@ class HostelIntegrityTests(TestCase):
         first.save()
         next_stay = BoardingAllocation.objects.create(school=self.school, campus=self.campus, student=self.student, bed=self.bed, start_date=date(2026, 8, 1))
         self.assertTrue(next_stay.is_active)
+
+
+class HostelOperationsWorkflowTests(HostelIntegrityTests):
+    def test_roll_call_entry_must_match_resident_campus(self):
+        from .models import HostelRollCall, HostelRollCallEntry
+        roll_call = HostelRollCall.objects.create(school=self.school, campus=self.campus, date=date(2026, 12, 9), session="morning")
+        other = School.objects.create(name="Other roll call", subdomain="other-roll-call", email="roll@example.com")
+        other_campus = other.campuses.get(code="MAIN")
+        invalid = HostelRollCallEntry(roll_call=roll_call, allocation=BoardingAllocation.objects.create(
+            school=other, campus=other_campus,
+            student=Student.objects.create(
+                user=get_user_model().objects.create_user(username="other-boarder"),
+                school=other, admission_number="OTHER-1", gender="M", address=""
+            ),
+            bed=HostelBed.objects.create(
+                room=HostelRoom.objects.create(
+                    building=HostelBuilding.objects.create(school=other, campus=other_campus, name="Other", code="OTHER"),
+                    name="Room", capacity=1
+                ), bed_number="1"
+            ), start_date=date(2026, 1, 1)
+        ))
+        with self.assertRaises(ValidationError):
+            invalid.save()
+
+    def test_visitor_cannot_reference_student_from_another_school(self):
+        from .models import HostelVisitorLog
+        other = School.objects.create(name="Other visitor school", subdomain="other-visitor", email="visitor@example.com")
+        other_user = get_user_model().objects.create_user(username="visitor-other-student")
+        other_student = Student.objects.create(user=other_user, school=other, admission_number="VIS-1", gender="M", address="")
+        visitor = HostelVisitorLog(
+            school=self.school, campus=self.campus, visitor_name="Visitor",
+            purpose="Visit", checked_in_at="2026-12-09T10:00:00Z", visiting_student=other_student
+        )
+        with self.assertRaises(ValidationError):
+            visitor.save()
+
+    def test_leave_pass_cannot_be_assigned_to_another_school(self):
+        from .models import HostelLeavePass
+        invalid = HostelLeavePass(
+            school=self.school, campus=self.campus, allocation=BoardingAllocation(
+                school=self.school, campus=self.campus, student=self.student, bed=self.bed,
+                start_date=date(2026, 1, 1)
+            ), expected_return_at="2026-12-10T12:00:00Z",
+            destination="Home", reason="Family visit"
+        )
+        invalid.allocation.save()
+        invalid.campus = School.objects.create(name="Foreign", subdomain="foreign-pass", email="foreign@example.com").campuses.get(code="MAIN")
+        with self.assertRaises(ValidationError):
+            invalid.save()

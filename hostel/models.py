@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
@@ -156,3 +157,119 @@ class BoardingAllocation(models.Model):
 
     def __str__(self):
         return f"{self.student} · {self.bed}"
+
+
+class HostelRollCall(models.Model):
+    SESSION_CHOICES = [("morning", "Morning roll call"), ("evening", "Evening roll call")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hostel_roll_calls")
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="hostel_roll_calls")
+    date = models.DateField()
+    session = models.CharField(max_length=12, choices=SESSION_CHOICES)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-date", "session")
+        constraints = [models.UniqueConstraint(fields=("school", "campus", "date", "session"), name="unique_hostel_roll_call_session")]
+
+    def clean(self):
+        if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
+            raise ValidationError({"campus": "Campus must belong to this school."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.campus.name} · {self.date} · {self.get_session_display()}"
+
+
+class HostelRollCallEntry(models.Model):
+    STATUS_CHOICES = [("present", "Present"), ("absent", "Absent"), ("late", "Late"), ("excused", "Excused")]
+    roll_call = models.ForeignKey(HostelRollCall, on_delete=models.CASCADE, related_name="entries")
+    allocation = models.ForeignKey(BoardingAllocation, on_delete=models.PROTECT, related_name="roll_call_entries")
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="present")
+    notes = models.CharField(max_length=240, blank=True)
+    marked_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    marked_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("allocation__student__admission_number",)
+        constraints = [models.UniqueConstraint(fields=("roll_call", "allocation"), name="unique_hostel_roll_call_entry")]
+
+    def clean(self):
+        if self.roll_call_id and self.allocation_id:
+            allocation = self.allocation
+            if allocation.school_id != self.roll_call.school_id or allocation.campus_id != self.roll_call.campus_id:
+                raise ValidationError({"allocation": "Resident must belong to this roll call's school and campus."})
+            if allocation.start_date > self.roll_call.date or (allocation.end_date and allocation.end_date < self.roll_call.date):
+                raise ValidationError({"allocation": "Student was not boarding on the roll-call date."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class HostelLeavePass(models.Model):
+    STATUS_CHOICES = [("pending", "Pending approval"), ("approved", "Approved"), ("rejected", "Rejected"), ("out", "Checked out"), ("returned", "Returned")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hostel_leave_passes")
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="hostel_leave_passes")
+    allocation = models.ForeignKey(BoardingAllocation, on_delete=models.PROTECT, related_name="leave_passes")
+    requested_at = models.DateTimeField(auto_now_add=True)
+    expected_return_at = models.DateTimeField()
+    actual_return_at = models.DateTimeField(null=True, blank=True)
+    destination = models.CharField(max_length=160)
+    reason = models.CharField(max_length=240)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="pending")
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="approved_hostel_passes")
+    processed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="processed_hostel_passes")
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ("-requested_at",)
+
+    def clean(self):
+        if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
+            raise ValidationError({"campus": "Campus must belong to this school."})
+        if self.allocation_id and (self.allocation.school_id != self.school_id or self.allocation.campus_id != self.campus_id):
+            raise ValidationError({"allocation": "Resident allocation must match this school and campus."})
+        if self.expected_return_at and self.requested_at and self.expected_return_at <= self.requested_at:
+            raise ValidationError({"expected_return_at": "Expected return must be after the pass request."})
+        if self.status == "returned" and not self.actual_return_at:
+            raise ValidationError({"actual_return_at": "A returned pass needs an actual return time."})
+        if self.actual_return_at and self.requested_at and self.actual_return_at < self.requested_at:
+            raise ValidationError({"actual_return_at": "Return cannot be before the pass request."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class HostelVisitorLog(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hostel_visitors")
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="hostel_visitors")
+    visitor_name = models.CharField(max_length=160)
+    phone = models.CharField(max_length=30, blank=True)
+    identity_reference = models.CharField(max_length=80, blank=True)
+    visiting_student = models.ForeignKey(Student, null=True, blank=True, on_delete=models.SET_NULL, related_name="hostel_visits")
+    purpose = models.CharField(max_length=240)
+    checked_in_at = models.DateTimeField()
+    checked_out_at = models.DateTimeField(null=True, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ("-checked_in_at",)
+
+    def clean(self):
+        if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
+            raise ValidationError({"campus": "Campus must belong to this school."})
+        if self.visiting_student_id and self.visiting_student.school_id != self.school_id:
+            raise ValidationError({"visiting_student": "Student must belong to this school."})
+        if self.checked_out_at and self.checked_in_at and self.checked_out_at < self.checked_in_at:
+            raise ValidationError({"checked_out_at": "Check-out cannot be before check-in."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
