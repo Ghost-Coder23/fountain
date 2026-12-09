@@ -62,6 +62,7 @@
   <article class="app-card" data-module-key="{{ item.module.key }}" data-category="{{ item.module.category }}" data-state="{% if item.can_access %}active{% elif item.installation and item.installation.is_installed %}installed{% else %}available{% endif %}" data-search="{{ item.module.name|lower }} {{ item.module.description|lower }} {{ item.module.get_category_display|lower }} {{ item.module.tagline|lower }}">
     {% url 'core:app_detail' item.module.key as app_detail_url %}
     {% include "core/_app_tile.html" with module=item.module item=item href=app_detail_url subtitle=item.status show_drag=True show_controls=True can_manage_modules=can_manage_modules %}
+  </article>
 {% empty %}
   <div class="bg-white border rounded-4 p-4 text-center"><i class="bi bi-grid fs-2 text-secondary"></i><h3 class="h6 fw-bold mt-2">No applications are currently available</h3><p class="small text-secondary mb-0">Contact BC Labs if you think an application should be listed.</p></div>
 {% endfor %}
