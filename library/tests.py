@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.utils import timezone
 from academics.models import Student
 from schools.models import School,SchoolUser
-from .models import LibraryBook,LibraryCopy,LibraryLoan
+from .models import LibraryBook,LibraryCopy,LibraryLoan,LibraryPolicy
 
 class LibraryIntegrityTests(TestCase):
  def setUp(self):
@@ -36,3 +36,13 @@ class LibraryIntegrityTests(TestCase):
   self.assertTrue(loan.is_overdue)
   loan.status="returned"; loan.returned_at=timezone.now(); loan.save()
   self.assertFalse(loan.is_overdue)
+
+class LibraryPolicyTests(LibraryIntegrityTests):
+ def test_renewal_policy_controls_overdue_fine_calculation(self):
+  policy=LibraryPolicy.objects.create(school=self.school,fines_enabled=True,fine_per_day="1.50",max_renewals=2,renewal_extension_days=7)
+  loan=LibraryLoan.objects.create(school=self.school,campus=self.campus,copy=self.copy,student=self.student,issued_at=timezone.now()-timedelta(days=4),due_at=date.today()-timedelta(days=2))
+  self.assertEqual(loan.overdue_days,2)
+  self.assertEqual(loan.estimated_fine,policy.fine_per_day*2)
+ def test_negative_daily_fine_is_rejected(self):
+  with self.assertRaises(ValidationError):
+   LibraryPolicy(school=self.school,fines_enabled=True,fine_per_day="-0.10").save()
