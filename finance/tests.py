@@ -544,3 +544,125 @@ class FinancialStatementAccumulatedResultsTests(TestCase):
             })
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context["date_error"])
+
+
+
+class AccountingPeriodControlTests(TestCase):
+    def setUp(self):
+        from .models import AccountingPeriod
+        self.AccountingPeriod = AccountingPeriod
+        self.school = School.objects.create(
+            name="Period Control School", subdomain="period-control",
+            email="period-control@example.test", status="active",
+        )
+        self.accounts = ensure_finance_setup(self.school)
+        self.journal = self.school.finance_journals.get(code="GEN")
+
+    def _post_income_and_expense(self, currency, income, expense):
+        from datetime import date
+        post_entry(
+            school=self.school, journal=self.journal, description=f"{currency} income",
+            currency=currency, entry_date=date(2026, 6, 10),
+            lines=[
+                {"account": self.accounts["1000"], "debit": income},
+                {"account": self.accounts["4000"], "credit": income},
+            ],
+        )
+        post_entry(
+            school=self.school, journal=self.journal, description=f"{currency} expense",
+            currency=currency, entry_date=date(2026, 7, 10),
+            lines=[
+                {"account": self.accounts["5000"], "debit": expense},
+                {"account": self.accounts["1000"], "credit": expense},
+            ],
+        )
+
+    def test_annual_close_transfers_each_currency_and_reopen_reverses_closings(self):
+        from datetime import date
+        from .models import AccountingPeriodClosing
+        from .services import close_accounting_period, reopen_accounting_period
+
+        self._post_income_and_expense("USD", "100.00", "30.00")
+        self._post_income_and_expense("ZWG", "50.00", "70.00")
+        period = self.AccountingPeriod.objects.create(
+            school=self.school, name="FY 2026", period_type="annual",
+            start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+        )
+
+        close_accounting_period(period=period)
+        period.refresh_from_db()
+        closings = list(AccountingPeriodClosing.objects.filter(period=period).select_related("entry"))
+        self.assertEqual(period.status, "closed")
+        self.assertEqual({item.currency for item in closings}, {"USD", "ZWG"})
+        self.assertEqual({item.entry.currency for item in closings}, {"USD", "ZWG"})
+
+        for currency in ("USD", "ZWG"):
+            for code in ("4000", "5000"):
+                account_lines = JournalLine.objects.filter(
+                    account=self.accounts[code], entry__school=self.school,
+                    entry__currency=currency, entry__status__in=("posted", "reversed"),
+                    entry__entry_date__gte=date(2026, 1, 1), entry__entry_date__lte=date(2026, 12, 31),
+                )
+                debit = account_lines.aggregate(v=__import__("django").db.models.Sum("debit"))["v"] or Decimal("0.00")
+                credit = account_lines.aggregate(v=__import__("django").db.models.Sum("credit"))["v"] or Decimal("0.00")
+                self.assertEqual(debit, credit, f"{currency} P&L account {code} should close to zero")
+
+        with self.assertRaises(ValidationError):
+            post_entry(
+                school=self.school, journal=self.journal, description="Blocked late posting",
+                currency="USD", entry_date=date(2026, 8, 1),
+                lines=[
+                    {"account": self.accounts["1000"], "debit": "1.00"},
+                    {"account": self.accounts["4100"], "credit": "1.00"},
+                ],
+            )
+
+        reopen_accounting_period(period=period, reason="Approved correction")
+        period.refresh_from_db()
+        self.assertEqual(period.status, "open")
+        for closing in closings:
+            closing.entry.refresh_from_db()
+            self.assertEqual(closing.entry.status, "reversed")
+            self.assertTrue(closing.entry.reversal_entries.exists())
+
+        corrected = post_entry(
+            school=self.school, journal=self.journal, description="Correction after approved reopen",
+            currency="USD", entry_date=date(2026, 8, 1),
+            lines=[
+                {"account": self.accounts["1000"], "debit": "1.00"},
+                {"account": self.accounts["4100"], "credit": "1.00"},
+            ],
+        )
+        self.assertEqual(corrected.status, "posted")
+
+    def test_closed_month_blocks_posting_without_creating_year_end_entry(self):
+        from datetime import date
+        from .services import close_accounting_period
+
+        period = self.AccountingPeriod.objects.create(
+            school=self.school, name="June 2026", period_type="monthly",
+            start_date=date(2026, 6, 1), end_date=date(2026, 6, 30),
+        )
+        close_accounting_period(period=period)
+        self.assertFalse(period.closings.exists())
+        with self.assertRaises(ValidationError):
+            post_entry(
+                school=self.school, journal=self.journal, description="Closed month posting",
+                currency="USD", entry_date=date(2026, 6, 15),
+                lines=[
+                    {"account": self.accounts["1000"], "debit": "10.00"},
+                    {"account": self.accounts["4100"], "credit": "10.00"},
+                ],
+            )
+
+    def test_overlapping_periods_are_rejected(self):
+        from datetime import date
+        self.AccountingPeriod.objects.create(
+            school=self.school, name="First half", period_type="custom",
+            start_date=date(2026, 1, 1), end_date=date(2026, 6, 30),
+        )
+        with self.assertRaises(ValidationError):
+            self.AccountingPeriod.objects.create(
+                school=self.school, name="Overlapping second period", period_type="custom",
+                start_date=date(2026, 6, 1), end_date=date(2026, 12, 31),
+            )
