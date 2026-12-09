@@ -168,6 +168,20 @@
     .al-feedback-icon{font-size:1rem}
     @media(prefers-reduced-motion:reduce){.al-page-ready .al-page{animation:none}[data-al-reveal]{opacity:1;transform:none;transition:none}.al-page .dropdown-menu{animation:none}.al-feedback{transition:none}}
 
+    /* Navigation v2: expanded and readable by default; compact mode is user-controlled. */
+    :root{--al-sidebar:272px}
+    .al-sidebar{width:var(--al-sidebar);background:linear-gradient(180deg,#142b49 0%,#10243d 100%);box-shadow:8px 0 28px rgba(16,36,61,.10)}
+    .al-main{margin-left:var(--al-sidebar)}
+    .al-nav a,.al-nav summary{min-height:43px;padding:10px 13px;font-size:.86rem}
+    .al-nav a i,.al-nav summary i:first-child,.al-sidebar-bottom a i{width:19px;flex:0 0 19px;text-align:center;font-size:1rem}
+    .al-subnav a{min-height:36px;padding:8px 10px}
+    .al-sidebar-bottom a{min-height:41px;align-items:center}
+    .al-menu-toggle{box-shadow:0 2px 7px rgba(20,40,68,.06)}
+    body.al-sidebar-collapsed .al-nav a,body.al-sidebar-collapsed .al-nav summary,body.al-sidebar-collapsed .al-sidebar-bottom a{width:48px;margin:2px auto;min-height:43px}
+    body.al-sidebar-collapsed .al-nav a i,body.al-sidebar-collapsed .al-nav summary i:first-child,body.al-sidebar-collapsed .al-sidebar-bottom a i{width:auto;flex:0 0 auto}
+    @media(min-width:561px){.al-sidebar{transform:translateX(0)!important}.al-sidebar-overlay{display:none!important}}
+    @media(max-width:560px){.al-main{margin-left:0}.al-sidebar{width:272px}}
+
     {% block extra_css %}{% endblock %}
   </style>
 </head>
@@ -239,7 +253,7 @@
     const body=document.body;
     if(!toggle||!overlay)return;
     const mobile=window.matchMedia("(max-width: 560px)");
-    const storageKey="academialink.sidebar.collapsed";
+    const storageKey="academialink.sidebar.collapsed.v2";
     const appView=body.classList.contains("al-app-view");
     const setButtonState=(expanded,label)=>{
       toggle.setAttribute("aria-expanded",String(expanded));
