@@ -645,8 +645,46 @@ def tax_report(request):
     for row in purchase_rows:
         bucket = totals.setdefault(row["currency"], {"sales_tax": Decimal("0.00"), "purchase_tax": Decimal("0.00"), "net_tax": Decimal("0.00")})
         bucket["purchase_tax"] += row["tax"]
+    # Reconcile source documents against posted movements in the VAT control accounts.
+    output_account_ids = set(
+        TaxRate.objects.filter(school=school, output_tax_account__isnull=False)
+        .values_list("output_tax_account_id", flat=True)
+    )
+    input_account_ids = set(
+        TaxRate.objects.filter(school=school, input_tax_account__isnull=False)
+        .values_list("input_tax_account_id", flat=True)
+    )
+    control_account_ids = output_account_ids | input_account_ids
+    ledger_rows = JournalLine.objects.filter(
+        entry__school=school, entry__status="posted",
+        entry__entry_date__gte=start_date, entry__entry_date__lte=end_date,
+        account_id__in=control_account_ids,
+    ).values("entry__currency", "account_id").annotate(
+        debit_total=Sum("debit"), credit_total=Sum("credit")
+    )
+    for row in ledger_rows:
+        currency = row["entry__currency"]
+        bucket = totals.setdefault(currency, {
+            "sales_tax": Decimal("0.00"), "purchase_tax": Decimal("0.00"),
+            "net_tax": Decimal("0.00"),
+        })
+        debit_total = row["debit_total"] or Decimal("0.00")
+        credit_total = row["credit_total"] or Decimal("0.00")
+        if row["account_id"] in output_account_ids:
+            bucket["output_ledger"] = bucket.get("output_ledger", Decimal("0.00")) + credit_total - debit_total
+        if row["account_id"] in input_account_ids:
+            bucket["input_ledger"] = bucket.get("input_ledger", Decimal("0.00")) + debit_total - credit_total
     for bucket in totals.values():
+        bucket.setdefault("output_ledger", Decimal("0.00"))
+        bucket.setdefault("input_ledger", Decimal("0.00"))
         bucket["net_tax"] = bucket["sales_tax"] - bucket["purchase_tax"]
+        bucket["ledger_net_tax"] = bucket["output_ledger"] - bucket["input_ledger"]
+        bucket["output_variance"] = bucket["output_ledger"] - bucket["sales_tax"]
+        bucket["input_variance"] = bucket["input_ledger"] - bucket["purchase_tax"]
+        bucket["reconciled"] = (
+            abs(bucket["output_variance"]) <= Decimal("0.01")
+            and abs(bucket["input_variance"]) <= Decimal("0.01")
+        )
     return render(request, "finance/tax_report.html", {
         "school": school, "start_date": start_date, "end_date": end_date,
         "date_error": date_error, "sales_rows": sales_rows,
