@@ -1,8 +1,9 @@
 from django.test import TestCase
+from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from schools.models import School, SchoolUser
-from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation
+from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, VehicleMaintenance, TransportIncident
 from academics.models import Student
 
 
@@ -93,3 +94,39 @@ class TransportRunWorkflowTests(TransportIntegrityTests):
         record = TransportRunAttendance(run=run, allocation=allocation, status="picked_up")
         with self.assertRaises(ValidationError):
             record.save()
+
+class TransportMaintenanceIncidentTests(TransportIntegrityTests):
+    def test_maintenance_vehicle_must_match_school_and_campus(self):
+        other = School.objects.create(name="Other Fleet", subdomain="other-fleet", email="fleet@example.com")
+        record = VehicleMaintenance(
+            school=self.school, campus=self.campus, vehicle=TransportVehicle.objects.create(
+                school=other, campus=other.campuses.get(code="MAIN"),
+                registration_number="OTHER-1", capacity=10
+            ),
+            service_type="Oil service", scheduled_date="2026-12-20"
+        )
+        with self.assertRaises(ValidationError):
+            record.save()
+
+    def test_completed_maintenance_requires_completion_date(self):
+        record = VehicleMaintenance(
+            school=self.school, campus=self.campus, vehicle=self.vehicle,
+            service_type="Brake inspection", scheduled_date="2026-12-09",
+            status="completed"
+        )
+        with self.assertRaises(ValidationError):
+            record.save()
+
+    def test_transport_incident_route_must_match_campus(self):
+        other = School.objects.create(name="Other Route School", subdomain="other-route-school", email="route@example.com")
+        campus = other.campuses.get(code="MAIN")
+        vehicle = TransportVehicle.objects.create(school=other, campus=campus, registration_number="OTH-2", capacity=10)
+        driver = TransportDriver.objects.create(school=other, campus=campus, name="Other Driver", phone="0771111111", licence_number="OTH-DL")
+        route = TransportRoute.objects.create(school=other, campus=campus, name="Other route", code="OTHER", vehicle=vehicle, driver=driver)
+        incident = TransportIncident(
+            school=self.school, campus=self.campus, route=route,
+            category="breakdown", severity="high", occurred_at=timezone.now(),
+            description="Vehicle stopped unexpectedly."
+        )
+        with self.assertRaises(ValidationError):
+            incident.save()
