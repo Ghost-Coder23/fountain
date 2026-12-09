@@ -1,0 +1,33 @@
+from django import forms
+from .models import LearningCourse,Lesson,Assignment,Submission
+from academics.models import ClassSection,Subject
+from schools.models import Campus,SchoolUser
+
+class CourseForm(forms.ModelForm):
+ class Meta:
+  model=LearningCourse
+  fields=("campus","class_section","subject","teacher","title","code","description","is_published")
+ def __init__(self,*args,**kwargs):
+  school=kwargs.pop("school"); campuses=kwargs.pop("campuses")
+  super().__init__(*args,**kwargs)
+  self.fields["campus"].queryset=campuses
+  self.fields["class_section"].queryset=ClassSection.objects.filter(school=school,campus__in=campuses)
+  self.fields["subject"].queryset=Subject.objects.filter(school=school)
+  self.fields["teacher"].queryset=SchoolUser.objects.filter(school=school,is_active=True,role="teacher")
+
+class LessonForm(forms.ModelForm):
+ class Meta:
+  model=Lesson
+  fields=("title","content","resource","order","release_at","is_published")
+  widgets={"release_at":forms.DateTimeInput(attrs={"type":"datetime-local"})}
+
+class AssignmentForm(forms.ModelForm):
+ class Meta:
+  model=Assignment
+  fields=("title","instructions","due_at","max_score","allow_late_submissions","is_published")
+  widgets={"due_at":forms.DateTimeInput(attrs={"type":"datetime-local"})}
+
+class SubmissionForm(forms.ModelForm):
+ class Meta:
+  model=Submission
+  fields=("response_text","attachment")
