@@ -119,6 +119,10 @@ class BoardingAllocation(models.Model):
                 raise ValidationError({"bed": "Bed must belong to the selected school and campus."})
             if not building.is_active or not room.is_active or not self.bed.is_active:
                 raise ValidationError({"bed": "Only beds in active buildings and rooms can be allocated."})
+            if self.is_active and building.gender_policy == "boys" and self.student.gender != "M":
+                raise ValidationError({"student": "This boarding house is restricted to male students."})
+            if self.is_active and building.gender_policy == "girls" and self.student.gender != "F":
+                raise ValidationError({"student": "This boarding house is restricted to female students."})
             if self.is_active and self.end_date:
                 raise ValidationError({"end_date": "An active boarding allocation cannot have an end date."})
         if self.is_active and self.end_date:
