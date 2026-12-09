@@ -184,10 +184,10 @@
     <div class="al-nav-label">Applications</div>
     {% for item in sidebar_modules %}
       <details data-sidebar-app="{{ item.module.key }}">
-        <summary><i class="bi bi-{{ item.module.icon }}"></i><span>{{ item.module.name }}</span><i class="bi bi-chevron-right chevron"></i></summary>
+        <summary><i class="bi bi-{{ item.module.icon|default:'grid' }}"></i><span>{{ item.module.name }}</span><i class="bi bi-chevron-right chevron"></i></summary>
         <div class="al-subnav">
           {% for child in item.children %}
-            <a href="{{ child.url }}"><span>{{ child.label }}</span></a>
+            <a href="{{ child.url }}"><i class="bi bi-{{ child.icon|default:'circle' }}"></i><span>{{ child.label }}</span></a>
           {% empty %}
             <a href="{{ item.url }}"><span>Open {{ item.module.name }}</span></a>
           {% endfor %}
@@ -202,7 +202,7 @@
     {% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}
     <a href="/school/campuses/"><i class="bi bi-buildings"></i><span>Campuses</span></a>
     {% endif %}
-    <a href="{% url 'configcenter:dashboard' %}"><i class="bi bi-gear"></i><span>Settings</span></a>
+    {% if active_sidebar_module %}<a href="{% url 'configcenter:module_settings' module_key=active_sidebar_module.module.key %}" class="active"><i class="bi bi-gear"></i><span>{{ active_sidebar_module.module.name }} settings</span></a>{% else %}<a href="{% url 'configcenter:dashboard' %}"><i class="bi bi-gear"></i><span>Settings</span></a>{% endif %}
   </div>
 </aside>
 <div class="al-sidebar-overlay" id="al-sidebar-overlay"></div>
