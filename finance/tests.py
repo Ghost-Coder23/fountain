@@ -56,7 +56,7 @@ class DoubleEntryLedgerTests(TestCase):
     def test_setup_is_idempotent(self):
         ensure_finance_setup(self.school)
         ensure_finance_setup(self.school)
-        self.assertEqual(self.school.finance_accounts.count(), 11)
+        self.assertEqual(self.school.finance_accounts.count(), 12)
         self.assertEqual(self.school.finance_journals.count(), 3)
 
 
@@ -352,7 +352,7 @@ class BasicCashbookViewTests(TestCase):
         self.user = get_user_model().objects.create_user(
             username="cashbook-admin", password="test-password"
         )
-        SchoolUser.objects.create(user=self.user, school=self.school, role="admin")
+        SchoolUser.objects.create(user=self.user, school=self.school, role="headmaster")
         self.accounts = ensure_finance_setup(self.school)
         self.journal = self.school.finance_journals.get(code="GEN")
         self.client.force_login(self.user)
@@ -417,7 +417,7 @@ class TrialBalanceCutoffTests(TestCase):
         self.user = get_user_model().objects.create_user(
             username="trial-balance-admin", password="test-password"
         )
-        SchoolUser.objects.create(user=self.user, school=self.school, role="admin")
+        SchoolUser.objects.create(user=self.user, school=self.school, role="headmaster")
         self.accounts = ensure_finance_setup(self.school)
         self.journal = self.school.finance_journals.get(code="GEN")
         self.archived_income = Account.objects.create(
@@ -495,7 +495,7 @@ class FinancialStatementAccumulatedResultsTests(TestCase):
         self.user = get_user_model().objects.create_user(
             username="accumulated-results-admin", password="test-password"
         )
-        SchoolUser.objects.create(user=self.user, school=self.school, role="admin")
+        SchoolUser.objects.create(user=self.user, school=self.school, role="headmaster")
         self.accounts = ensure_finance_setup(self.school)
         self.journal = self.school.finance_journals.get(code="GEN")
         self.client.force_login(self.user)
