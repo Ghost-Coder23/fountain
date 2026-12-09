@@ -113,3 +113,45 @@ class AssetMovement(models.Model):
 
     def __str__(self):
         return f"{self.get_movement_type_display()} · {self.asset.name} · {self.quantity}"
+
+class AssetStocktake(models.Model):
+    STATUS_CHOICES=[("draft","Draft"),("posted","Posted")]
+    school=models.ForeignKey(School,on_delete=models.CASCADE,related_name="asset_stocktakes")
+    campus=models.ForeignKey(Campus,on_delete=models.PROTECT,related_name="asset_stocktakes")
+    stocktake_date=models.DateField()
+    status=models.CharField(max_length=12,choices=STATUS_CHOICES,default="draft")
+    notes=models.TextField(blank=True)
+    created_by=models.ForeignKey(settings.AUTH_USER_MODEL,null=True,blank=True,on_delete=models.SET_NULL,related_name="created_asset_stocktakes")
+    posted_at=models.DateTimeField(null=True,blank=True)
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta: ordering=("-stocktake_date","-created_at")
+    def clean(self):
+        if self.campus_id and self.campus.school_id!=self.school_id: raise ValidationError({"campus":"Campus must belong to this school."})
+        if self.status=="posted" and not self.posted_at: raise ValidationError({"posted_at":"Posted stocktakes need a posting timestamp."})
+    def save(self,*args,**kwargs):
+        if self.pk and AssetStocktake.objects.filter(pk=self.pk,status="posted").exists():
+            raise ValidationError("Posted stocktakes are immutable.")
+        self.full_clean()
+        return super().save(*args,**kwargs)
+
+
+class AssetStocktakeLine(models.Model):
+    stocktake=models.ForeignKey(AssetStocktake,on_delete=models.CASCADE,related_name="lines")
+    asset=models.ForeignKey(AssetItem,on_delete=models.PROTECT,related_name="stocktake_lines")
+    system_quantity=models.PositiveIntegerField()
+    counted_quantity=models.PositiveIntegerField(null=True,blank=True)
+    notes=models.CharField(max_length=240,blank=True)
+    class Meta:
+        ordering=("asset__category__name","asset__name")
+        constraints=[models.UniqueConstraint(fields=("stocktake","asset"),name="unique_asset_per_stocktake")]
+    @property
+    def variance(self):
+        return None if self.counted_quantity is None else self.counted_quantity-self.system_quantity
+    def clean(self):
+        if self.asset_id and self.stocktake_id and (self.asset.school_id!=self.stocktake.school_id or self.asset.campus_id!=self.stocktake.campus_id):
+            raise ValidationError({"asset":"Asset must belong to the stocktake school and campus."})
+        if self.stocktake_id and self.stocktake.status=="posted":
+            raise ValidationError("Posted stocktake lines are immutable.")
+    def save(self,*args,**kwargs):
+        self.full_clean()
+        return super().save(*args,**kwargs)
