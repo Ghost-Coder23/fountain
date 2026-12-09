@@ -36,28 +36,23 @@ class AdmissionsWorkflowTests(TestCase):
             username="admissions-admin", email="admin@admissions.test",
             password="test-password",
         )
-        self.students_module = ModuleDefinition.objects.create(
-            key="students", name="Students", app_label="academics",
-            is_core=True, category="academic",
+        self.students_module, _ = ModuleDefinition.objects.get_or_create(
+            key="students",
+            defaults={"name": "Students", "app_label": "academics", "is_core": True, "category": "academic"},
         )
-        SchoolModule.objects.create(
-            school=self.school, module=self.students_module,
-            is_installed=True, is_enabled=True,
+        self.fees_module, _ = ModuleDefinition.objects.get_or_create(
+            key="fees",
+            defaults={"name": "Fees", "app_label": "fees", "category": "finance"},
         )
-        self.fees_module = ModuleDefinition.objects.create(
-            key="fees", name="Fees", app_label="fees", category="finance",
+        self.examinations_module, _ = ModuleDefinition.objects.get_or_create(
+            key="examinations",
+            defaults={"name": "Examinations", "app_label": "results", "category": "academic"},
         )
-        self.examinations_module = ModuleDefinition.objects.create(
-            key="examinations", name="Examinations", app_label="results", category="academic",
-        )
-        SchoolModule.objects.create(
-            school=self.school, module=self.fees_module,
-            is_installed=True, is_enabled=True,
-        )
-        SchoolModule.objects.create(
-            school=self.school, module=self.examinations_module,
-            is_installed=True, is_enabled=True,
-        )
+        for module in (self.students_module, self.fees_module, self.examinations_module):
+            SchoolModule.objects.update_or_create(
+                school=self.school, module=module,
+                defaults={"is_installed": True, "is_enabled": True},
+            )
         SchoolUser.objects.create(
             user=self.admin, school=self.school, role="admin", is_active=True,
         )
