@@ -30,7 +30,7 @@ class Migration(migrations.Migration):
             name="HostelRollCallEntry",
             fields=[
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
-                ("status", models.CharField(choices=[("present", "Present"), ("absent", "Absent"), ("late", "Late"), ("excused", "Excused")], default="present", max_length=12)),
+                ("status", models.CharField(choices=[("unmarked", "Not marked"), ("present", "Present"), ("absent", "Absent"), ("late", "Late"), ("excused", "Excused")], default="unmarked", max_length=12)),
                 ("notes", models.CharField(blank=True, max_length=240)),
                 ("marked_at", models.DateTimeField(auto_now=True)),
                 ("allocation", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="roll_call_entries", to="hostel.boardingallocation")),

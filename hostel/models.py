@@ -186,10 +186,10 @@ class HostelRollCall(models.Model):
 
 
 class HostelRollCallEntry(models.Model):
-    STATUS_CHOICES = [("present", "Present"), ("absent", "Absent"), ("late", "Late"), ("excused", "Excused")]
+    STATUS_CHOICES = [("unmarked", "Not marked"), ("present", "Present"), ("absent", "Absent"), ("late", "Late"), ("excused", "Excused")]
     roll_call = models.ForeignKey(HostelRollCall, on_delete=models.CASCADE, related_name="entries")
     allocation = models.ForeignKey(BoardingAllocation, on_delete=models.PROTECT, related_name="roll_call_entries")
-    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="present")
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="unmarked")
     notes = models.CharField(max_length=240, blank=True)
     marked_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
     marked_at = models.DateTimeField(auto_now=True)

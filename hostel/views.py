@@ -213,6 +213,7 @@ def roll_calls(request):
         present_count=Count("entries", filter=Q(entries__status="present")),
         absent_count=Count("entries", filter=Q(entries__status="absent")),
         late_count=Count("entries", filter=Q(entries__status="late")),
+        unmarked_count=Count("entries", filter=Q(entries__status="unmarked")),
     )
     return render(request, "hostel/roll_calls.html", {"roll_calls": items[:100]})
 
