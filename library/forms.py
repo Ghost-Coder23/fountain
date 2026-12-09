@@ -1,7 +1,7 @@
 from django import forms
 from academics.models import Student
 from schools.models import Campus
-from .models import LibraryBook, LibraryCopy, LibraryLoan, LibraryPolicy
+from .models import LibraryBook, LibraryCopy, LibraryLoan, LibraryPolicy, LibraryReservation
 
 class LibraryBookForm(forms.ModelForm):
     class Meta:
@@ -34,3 +34,15 @@ class LibraryPolicyForm(forms.ModelForm):
     class Meta:
         model = LibraryPolicy
         fields = ("loan_period_days", "max_renewals", "renewal_extension_days", "fines_enabled", "fine_per_day")
+
+class LibraryReservationForm(forms.ModelForm):
+    class Meta:
+        model = LibraryReservation
+        fields = ("campus", "book", "student")
+    def __init__(self, *args, **kwargs):
+        school = kwargs.pop("school")
+        campuses = kwargs.pop("campuses")
+        super().__init__(*args, **kwargs)
+        self.fields["campus"].queryset = campuses
+        self.fields["book"].queryset = LibraryBook.objects.filter(school=school)
+        self.fields["student"].queryset = Student.objects.filter(school=school,is_active=True,is_deleted=False).select_related("user")
