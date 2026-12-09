@@ -3,7 +3,7 @@
 {% block page_title %}Opening balances{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"><div><div class="small text-uppercase text-primary fw-bold mb-2">Full Accounting · Migration tools</div><h1 class="h3 fw-bold mb-1">Import opening balances</h1><p class="text-secondary mb-0">Bring the school's existing balance-sheet trial balance into AcademiaLink as one auditable journal per currency.</p></div><a href="{% url 'finance:accounting_dashboard' %}" class="btn btn-outline-secondary">Back to accounting</a></div>
-<div class="alert alert-info"><strong>Before importing:</strong> use the balances from your previous accounting system on the same opening date. Debits must equal credits. Enter assets as debits and liabilities/equity as credits where they have normal balances. Do not enter income or expense accounts here.</div>
+<div class="alert alert-info"><strong>Before importing:</strong> use the balances from your previous accounting system on the same opening date. Debits must equal credits. Enter assets as debits and liabilities/equity as credits where they have normal balances. Do not enter income or expense accounts here. This workflow is best used at the start of a financial year; mid-year migrations need a separately reconciled year-to-date profit and loss transfer.</div>
 <div class="row g-3 mb-4">
 <div class="col-12 col-xl-8"><div class="card"><div class="card-header py-3 fw-semibold">Opening trial balance</div><div class="card-body">
 <form method="post" id="opening-balance-form">{% csrf_token %}
