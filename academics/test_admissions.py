@@ -441,8 +441,10 @@ class AdmissionsWorkflowTests(TestCase):
             relationship="guardian",
         )
         self.client.force_login(parent_user)
-        with patch("core.module_access_middleware.get_default_school", return_value=self.school), \\
-             patch("attendance.views.get_default_school", return_value=self.school):
+        with (
+            patch("core.module_access_middleware.get_default_school", return_value=self.school),
+            patch("attendance.views.get_default_school", return_value=self.school),
+        ):
             response = self.client.get(reverse("attendance:parent_attendance", args=[student.pk]))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Amina Moyo")
