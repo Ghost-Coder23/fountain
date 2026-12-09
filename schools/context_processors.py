@@ -72,13 +72,20 @@ def school_context(request):
             if not can_access:
                 continue
             children = []
+            used_icons = {module.icon} if module.icon else set()
+            fallback_icons = ["circle", "bookmark", "record-circle", "dot", "asterisk", "diamond"]
             for label, route_name in MODULE_NAVIGATION.get(module.key, []):
                 try:
-                    children.append({"label": label, "url": reverse(route_name), "icon": NAV_ICONS.get(label, "circle")})
+                    icon = NAV_ICONS.get(label, "circle")
+                    if icon in used_icons:
+                        icon = next((candidate for candidate in fallback_icons if candidate not in used_icons), "circle")
+                    used_icons.add(icon)
+                    children.append({"label": label, "url": reverse(route_name), "icon": icon})
                 except NoReverseMatch:
                     continue
             module_settings_url = reverse("configcenter:module_settings", kwargs={"module_key": module.key})
-            children.append({"label": "Settings", "url": module_settings_url, "icon": "gear"})
+            settings_icon = "gear" if "gear" not in used_icons else next((candidate for candidate in fallback_icons if candidate not in used_icons), "circle")
+            children.append({"label": "Settings", "url": module_settings_url, "icon": settings_icon})
             sidebar_modules.append({
                 "module": module,
                 "children": children,
