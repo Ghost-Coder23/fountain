@@ -362,6 +362,10 @@ class OpeningBalanceBatch(models.Model):
         if self.journal_entry_id and self.currency and self.journal_entry.currency != self.currency:
             raise ValidationError("The opening journal currency must match the batch currency.")
 
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
 
 class TaxRate(models.Model):
     TREATMENTS = [("standard", "Standard"), ("zero", "Zero-rated"), ("exempt", "Exempt"), ("withholding", "Withholding")]
