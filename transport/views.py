@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 from core.utils import get_default_school
 from core.services import user_can_access_module
 from schools.models import Campus
-from .models import TransportDriver, TransportVehicle, TransportRoute, StudentTransportAllocation
+from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation
 from .forms import DriverForm, VehicleForm, RouteForm, RouteStopForm, AllocationForm
 
 
@@ -210,7 +210,7 @@ def allocation_end(request, pk):
     school = _school(request)
     obj = get_object_or_404(StudentTransportAllocation, pk=pk, school=school, is_active=True)
     obj.is_active = False
-    obj.end_date = timezone.localdate()
+    obj.end_date = max(timezone.localdate(), obj.start_date)
     obj.save()
     messages.success(request, "Student transport allocation ended.")
     return redirect("transport:allocations")
