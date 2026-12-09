@@ -1085,6 +1085,7 @@ class TaxReportViewTests(TestCase):
         )
         accounts["1200"].__class__.objects.filter(pk=accounts["1200"].pk).update(is_active=False)
         accounts["1200"].refresh_from_db()
+        bad_rate.input_tax_account = accounts["1200"]
         bill = SupplierBill(
             school=school, supplier=supplier, bill_number="BAD-TAX-001",
             description="Invalid tax mapping", expense_account=accounts["5000"],
