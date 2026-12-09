@@ -171,6 +171,8 @@ class SupplierBillForm(forms.ModelForm):
         from .models import TaxRate
         self.fields["tax_rate"].queryset = TaxRate.objects.filter(school=school, is_active=True, treatment__in=("standard", "zero", "exempt"))
         self.fields["tax_rate"].required = False
+        self.fields["tax_rate"].label = "Purchase tax treatment (optional)"
+        self.fields["tax_rate"].help_text = "Bill amount is tax-inclusive. Leave blank when no recoverable tax is charged."
         try:
             tax_config = school.tax_configuration
             if tax_config.is_registered and tax_config.default_purchase_tax_id:
