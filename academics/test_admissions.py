@@ -212,6 +212,45 @@ class AdmissionsWorkflowTests(TestCase):
             response = self.client.get(reverse("academics:student_detail", args=[student.pk]))
         self.assertEqual(response.status_code, 404)
 
+    def test_parent_can_open_linked_child_fee_and_results_pages(self):
+        student_user = get_user_model().objects.create_user(
+            username="portal-student", password="test-password",
+            first_name="Amina", last_name="Moyo",
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=self.school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=student_user, school=self.school, school_user=student_membership,
+            admission_number="2027003", gender="F", address="Harare",
+        )
+        StudentCampusEnrollment.objects.create(
+            school=self.school, student=student, campus=self.campus,
+        )
+        parent_user = get_user_model().objects.create_user(
+            username="portal-parent", password="test-password",
+        )
+        parent_membership = SchoolUser.objects.create(
+            user=parent_user, school=self.school, role="parent", is_active=True,
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=parent_membership, student=student,
+            relationship="parent",
+        )
+        self.client.force_login(parent_user)
+        scope, campuses = self._school_scope()
+        with patch("core.module_access_middleware.get_default_school", return_value=self.school), \
+             patch("fees.views.get_default_school", return_value=self.school), \
+             patch("results.views.get_default_school", return_value=self.school), scope, campuses:
+            fee_response = self.client.get(
+                reverse("fees:student_statement", args=[student.pk])
+            )
+            results_response = self.client.get(
+                reverse("results:student_results", args=[student.pk])
+            )
+        self.assertEqual(fee_response.status_code, 200)
+        self.assertEqual(results_response.status_code, 200)
+
     def test_only_admin_or_headmaster_can_review_applications(self):
         teacher = get_user_model().objects.create_user(
             username="admissions-teacher", password="test-password",
