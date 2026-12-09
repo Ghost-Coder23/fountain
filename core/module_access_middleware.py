@@ -91,6 +91,14 @@ class ModuleAccessMiddleware:
         membership = SchoolUser.objects.select_related("custom_role").filter(
             user=request.user, school=school, is_active=True
         ).first()
+        # Parent access is deliberately limited to the linked-child directory
+        # and profile pages. All write, export and unrelated student routes stay
+        # behind the normal staff/module permission rules.
+        if membership and membership.role == "parent" and module_key == "students":
+            route_name = getattr(getattr(request, "resolver_match", None), "url_name", "")
+            if request.method.upper() != "GET" or route_name not in {"student_list", "student_detail"}:
+                raise PermissionDenied("Parents can only view student records linked to their account.")
+            return None
         if membership and membership.custom_role_id:
             permission_module = {
                 "timetable": "academics",
