@@ -100,8 +100,8 @@ class HostelOperationsWorkflowTests(HostelIntegrityTests):
         invalid = HostelRollCallEntry(roll_call=roll_call, allocation=BoardingAllocation.objects.create(
             school=other, campus=other_campus,
             student=Student.objects.create(
-                user=get_user_model().objects.create_user(username="other-boarder"),
-                school=other, admission_number="OTHER-1", gender="M", address=""
+                user=(other_user := get_user_model().objects.create_user(username="other-boarder")),
+                school=other, school_user=SchoolUser.objects.create(user=other_user, school=other, role="student"), admission_number="OTHER-1", gender="M", address=""
             ),
             bed=HostelBed.objects.create(
                 room=HostelRoom.objects.create(
@@ -117,7 +117,8 @@ class HostelOperationsWorkflowTests(HostelIntegrityTests):
         from .models import HostelVisitorLog
         other = School.objects.create(name="Other visitor school", subdomain="other-visitor", email="visitor@example.com")
         other_user = get_user_model().objects.create_user(username="visitor-other-student")
-        other_student = Student.objects.create(user=other_user, school=other, admission_number="VIS-1", gender="M", address="")
+        other_membership = SchoolUser.objects.create(user=other_user, school=other, role="student")
+        other_student = Student.objects.create(user=other_user, school=other, school_user=other_membership, admission_number="VIS-1", gender="M", address="")
         visitor = HostelVisitorLog(
             school=self.school, campus=self.campus, visitor_name="Visitor",
             purpose="Visit", checked_in_at="2026-12-09T10:00:00Z", visiting_student=other_student
