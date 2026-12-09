@@ -59,13 +59,15 @@ def course_detail(request,pk):
  manager=_can_manage(member,course) or request.user.is_superuser
  if member and member.role=="student":
   student=Student.objects.filter(school=school,school_user=member,is_active=True).first()
-  if not student or student.current_class_id!=course.class_section_id: raise PermissionDenied
+  if not student or student.current_class_id!=course.class_section_id or not course.is_published: raise PermissionDenied
  elif member and member.role=="teacher" and not manager: raise PermissionDenied
- lessons=course.lessons.all() if manager else course.lessons.filter(is_published=True)
+ lessons=course.lessons.all() if manager else course.lessons.filter(is_published=True).filter(Q(release_at__isnull=True)|Q(release_at__lte=timezone.now()))
  assignments=course.assignments.all() if manager else course.assignments.filter(is_published=True)
  student=Student.objects.filter(school=school,school_user=member,is_active=True).first() if member and member.role=="student" else None
  own_submissions={s.assignment_id:s for s in Submission.objects.filter(student=student,assignment__course=course)} if student else {}
- return render(request,"lms/course_detail.html",{"course":course,"lessons":lessons,"assignments":assignments,"manager":manager,"student":student,"own_submissions":own_submissions})
+ assignments=list(assignments.prefetch_related("submissions__student__user"))
+ for assignment in assignments: assignment.my_submission=own_submissions.get(assignment.pk)
+ return render(request,"lms/course_detail.html",{"course":course,"lessons":lessons,"assignments":assignments,"manager":manager,"student":student})
 
 @login_required
 def lesson_add(request,pk):
