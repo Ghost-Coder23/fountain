@@ -21,6 +21,7 @@ from attendance.models import AttendanceRecord
 from core.utils import get_default_school
 from fees.models import FeeInvoice, FeePayment
 from hostel.models import BoardingAllocation, HostelRollCallEntry, HostelLeavePass, HostelVisitorLog
+from library.models import LibraryCopy, LibraryLoan
 from inventory.models import AssetItem
 from transport.models import StudentTransportAllocation, TransportRun
 from results.models import StudentResult
@@ -127,6 +128,35 @@ REPORTS = {
             'condition': ('Condition', lambda x: x.condition),
             'location': ('Recorded Location', lambda x: x.location),
             'date_added': ('Date Added', lambda x: x.date_added),
+        },
+    },
+    'library_copies': {
+        'label': 'Library Copy Register',
+        'fields': {
+            'title': ('Book Title', lambda x: x.book.title),
+            'author': ('Author', lambda x: x.book.authors),
+            'accession_number': ('Accession No.', lambda x: x.accession_number),
+            'barcode': ('Barcode', lambda x: x.barcode),
+            'campus': ('Campus', lambda x: x.campus.name),
+            'shelf_location': ('Shelf', lambda x: x.shelf_location),
+            'condition': ('Condition', lambda x: x.get_condition_display()),
+            'status': ('Availability', lambda x: x.get_status_display()),
+            'unit_cost': ('Unit Cost', lambda x: x.unit_cost),
+            'acquired_on': ('Acquired On', lambda x: x.acquired_on),
+        },
+    },
+    'library_loans': {
+        'label': 'Library Circulation Register',
+        'fields': {
+            'title': ('Book Title', lambda x: x.copy.book.title),
+            'accession_number': ('Accession No.', lambda x: x.copy.accession_number),
+            'admission_number': ('Admission No.', lambda x: x.student.admission_number),
+            'student': ('Student', lambda x: x.student.user.get_full_name()),
+            'campus': ('Campus', lambda x: x.campus.name),
+            'issued_at': ('Issued At', lambda x: x.issued_at),
+            'due_at': ('Due Date', lambda x: x.due_at),
+            'returned_at': ('Returned At', lambda x: x.returned_at),
+            'status': ('Loan Status', lambda x: 'Overdue' if x.is_overdue else x.get_status_display()),
         },
     },
     'transport_runs': {
@@ -306,6 +336,26 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if campus_ids is not None:
             qs = qs.filter(campus_id__in=campus_ids)
         return qs.order_by('-start_date', 'student__admission_number')
+    if report_type == 'library_copies':
+        qs = LibraryCopy.objects.filter(school=school).select_related('book', 'campus')
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        if date_from:
+            qs = qs.filter(acquired_on__gte=date_from)
+        if date_to:
+            qs = qs.filter(acquired_on__lte=date_to)
+        return qs.order_by('campus__name', 'book__title', 'accession_number')
+    if report_type == 'library_loans':
+        qs = LibraryLoan.objects.filter(school=school).select_related(
+            'copy__book', 'student__user', 'campus'
+        )
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        if date_from:
+            qs = qs.filter(issued_at__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(issued_at__date__lte=date_to)
+        return qs.order_by('-issued_at', 'student__admission_number')
     if report_type == 'transport_runs':
         qs = TransportRun.objects.filter(school=school).select_related('route__vehicle', 'route__driver', 'campus')
         if date_from:
