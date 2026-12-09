@@ -6,12 +6,14 @@ from django.urls import reverse
 
 from core.utils import get_default_school
 from schools.models import SchoolUser
+from core.models import ModuleDefinition
+from core.services import user_can_access_module
 from .models import SettingDefinition
 from .services import setting_value_for_scope, update_setting
 
 
 @login_required
-def configuration_dashboard(request):
+def configuration_dashboard(request, module_key=None):
     school = get_default_school()
     if school is None:
         raise PermissionDenied("No school workspace is configured.")
@@ -21,6 +23,11 @@ def configuration_dashboard(request):
     if not membership and not request.user.is_superuser:
         raise PermissionDenied("You are not an active member of this school.")
 
+    module = None
+    if module_key:
+        module = get_object_or_404(ModuleDefinition, key=module_key, is_listed=True)
+        if not user_can_access_module(user=request.user, school=school, module_key=module.key):
+            raise PermissionDenied("You do not have access to this application's settings.")
     scope = request.GET.get("scope", "school")
     if membership and membership.role not in {"admin", "headmaster"} and scope == "school" and "scope" not in request.GET:
         scope = "user"
@@ -61,7 +68,7 @@ def configuration_dashboard(request):
             query += f"&campus={campus.pk}"
         return redirect(reverse("configcenter:dashboard") + query)
 
-    definitions = SettingDefinition.objects.filter(is_active=True)
+    definitions = SettingDefinition.objects.filter(is_active=True, module_key=module.key if module else "")
     if scope == "campus" and campus is None:
         definitions = definitions.none()
     if scope not in {"school", "campus", "user"}:
