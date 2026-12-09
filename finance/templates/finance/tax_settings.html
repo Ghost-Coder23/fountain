@@ -3,7 +3,7 @@
 {% block page_title %}Tax settings{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"><div><div class="small text-uppercase text-primary fw-bold mb-2">Full Accounting · Tax controls</div><h1 class="h3 fw-bold mb-1">Tax configuration</h1><p class="text-secondary mb-0">Set the school's tax registration details, accounting basis and tax treatments.</p></div><a href="{% url 'finance:accounting_dashboard' %}" class="btn btn-outline-secondary">Back to accounting</a></div>
-<div class="alert alert-warning"><strong>Important:</strong> tax rates and statutory treatment must be confirmed with the school's accountant and current ZIMRA guidance. Saving a rate here configures the tax register; it does not yet automatically calculate tax on fee invoices or supplier bills.</div>
+<div class="alert alert-warning"><strong>Important:</strong> tax rates and statutory treatment must be confirmed with the school's accountant and current ZIMRA guidance. Automated tax calculation and ledger posting are enabled on fee invoices and supplier bills using the accrual basis. Cash-basis tax recognition is not yet supported; use accrual until that workflow is available.</div>
 <div class="row g-3 mb-4">
 <div class="col-12 col-lg-5"><div class="card h-100"><div class="card-header py-3 fw-semibold">School tax profile</div><div class="card-body"><form method="post">{% csrf_token %}
 <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" role="switch" id="registered" name="is_registered" {% if config.is_registered %}checked{% endif %}><label class="form-check-label" for="registered">School is tax registered</label></div>
