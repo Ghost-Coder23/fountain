@@ -50,6 +50,36 @@
 </div>
 </div>
 
+{% if school_role == "admin" or school_role == "headmaster" %}
+<div class="card mt-3">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <strong>Parent account access</strong>
+    <span class="small text-muted">{{ student.parent_links.count }} linked</span>
+  </div>
+  <div class="card-body">
+    <p class="small text-muted mb-3">Link an existing parent account from this school. The email must belong to an active account with the Parent role. This does not create an account or grant access based on contact details alone.</p>
+    <form method="post" action="{% url 'academics:student_parent_link' student.pk %}" class="row g-2 align-items-end">
+      {% csrf_token %}
+      <div class="col-md-7">
+        <label class="form-label small fw-semibold" for="parent-account-email">Parent account email</label>
+        <input id="parent-account-email" class="form-control" type="email" name="email" required maxlength="254" placeholder="parent@example.com">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold" for="parent-relationship">Relationship</label>
+        <select id="parent-relationship" class="form-select" name="relationship">
+          <option value="parent">Parent</option>
+          <option value="guardian">Guardian</option>
+        </select>
+      </div>
+      <div class="col-md-2 d-grid">
+        <button class="btn btn-primary" type="submit"><i class="bi bi-link-45deg me-1"></i>Link account</button>
+      </div>
+    </form>
+    <div class="small text-muted mt-2">Removing a link revokes this parent's access to this child only; it never deletes the parent account.</div>
+  </div>
+</div>
+{% endif %}
+
 {% if student.parent_links.all and school_role != "parent" %}
 <div class="card">
 <div class="card-header">Linked Accounts</div>
@@ -58,16 +88,24 @@
 {% for link in student.parent_links.all %}
 <tr>
     <td class="px-3 py-2">
-        <strong>{{ link.parent.user.get_full_name }}</strong> ({{ link.relationship|title }})
+        <strong>{{ link.parent.user.get_full_name|default:link.parent.user.email }}</strong>
+        <span class="text-muted small">({{ link.relationship|title }})</span>
+        <div class="small text-muted">{{ link.parent.user.email }}</div>
     </td>
     <td class="text-end px-3">
         {% if request.user != link.parent.user %}
-        <a href="{% url 'messaging:start' link.parent.user.id %}" class="btn btn-sm btn-outline-info">
-            <i class="bi bi-chat-left-dots me-1"></i>Message
-        </a>
+        <a href="{% url 'messaging:start' link.parent.user.id %}" class="btn btn-sm btn-outline-info"><i class="bi bi-chat-left-dots me-1"></i>Message</a>
+        {% endif %}
+        {% if school_role == "admin" or school_role == "headmaster" %}
+        <form method="post" action="{% url 'academics:student_parent_unlink' student.pk link.pk %}" class="d-inline" onsubmit="return confirm('Remove this parent\'s access to this student? The parent account will remain active.');">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-link-45deg me-1"></i>Unlink</button>
+        </form>
         {% endif %}
     </td>
 </tr>
+{% empty %}
+<tr><td colspan="2" class="text-muted small text-center py-3">No parent accounts are linked yet.</td></tr>
 {% endfor %}
 </table>
 </div>
