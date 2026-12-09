@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="academic" viewBox="0 0 64 64">
+    <defs><linearGradient id="g-academic" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6c5ce7"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs>
+    <rect width="64" height="64" rx="17" fill="url(#g-academic)"/><path d="M12 23 32 13l20 10-20 10-20-10Z" fill="#fff" opacity=".98"/><path d="M20 28v12c7 6 17 6 24 0V28l-12 6-12-6Z" fill="#fff" opacity=".82"/><path d="M52 24v15" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="52" cy="42" r="3" fill="#fff"/>
+  </symbol>
+  <symbol id="finance" viewBox="0 0 64 64">
+    <defs><linearGradient id="g-finance" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#079b79"/><stop offset="1" stop-color="#36c99a"/></linearGradient></defs>
+    <rect width="64" height="64" rx="17" fill="url(#g-finance)"/><rect x="11" y="18" width="42" height="30" rx="7" fill="#fff"/><path d="M11 25h42" stroke="#079b79" stroke-width="3"/><path d="M39 32h14v10H39a5 5 0 0 1 0-10Z" fill="#d7f8ed"/><circle cx="43" cy="37" r="2" fill="#079b79"/><path d="m18 14 7-4 7 4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="administration" viewBox="0 0 64 64">
+    <defs><linearGradient id="g-admin" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#3978c5"/><stop offset="1" stop-color="#69a8ee"/></linearGradient></defs>
+    <rect width="64" height="64" rx="17" fill="url(#g-admin)"/><path d="m10 25 22-12 22 12H10Z" fill="#fff"/><path d="M14 28h36v22H14z" fill="#fff" opacity=".94"/><path d="M20 31v15m8-15v15m8-15v15m8-15v15" stroke="#3978c5" stroke-width="4" stroke-linecap="round"/><path d="M11 52h42" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="engagement" viewBox="0 0 64 64">
+    <defs><linearGradient id="g-engage" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d97732"/><stop offset="1" stop-color="#f4b15e"/></linearGradient></defs>
+    <rect width="64" height="64" rx="17" fill="url(#g-engage)"/><path d="M12 17h40a5 5 0 0 1 5 5v21a5 5 0 0 1-5 5H29L17 56v-8h-5a5 5 0 0 1-5-5V22a5 5 0 0 1 5-5Z" fill="#fff"/><path d="M19 29h26M19 37h18" stroke="#d97732" stroke-width="4" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="operations" viewBox="0 0 64 64">
+    <defs><linearGradient id="g-ops" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0e7490"/><stop offset="1" stop-color="#38b5c8"/></linearGradient></defs>
+    <rect width="64" height="64" rx="17" fill="url(#g-ops)"/><path d="m29 10 6 0 2 7 6 3 6-3 4 5-4 6 1 7 5 4-3 6-7-1-6 4-1 7h-7l-2-7-6-3-6 3-4-5 4-6-1-7-5-4 3-6 7 1 6-4 1-7Z" fill="#fff" opacity=".96"/><circle cx="32" cy="33" r="8" fill="#0e7490"/>
+  </symbol>
+  <symbol id="platform" viewBox="0 0 64 64">
+    <defs><linearGradient id="g-platform" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#596579"/><stop offset="1" stop-color="#8794a8"/></linearGradient></defs>
+    <rect width="64" height="64" rx="17" fill="url(#g-platform)"/><path d="m32 10 22 12-22 12-22-12 22-12Z" fill="#fff"/><path d="m13 31 19 10 19-10 3 7-22 13-22-13 3-7Z" fill="#fff" opacity=".86"/><path d="m19 43 13 7 13-7 6 5-19 11-19-11 6-5Z" fill="#fff" opacity=".68"/>
+  </symbol>
+</svg>
