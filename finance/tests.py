@@ -579,6 +579,7 @@ class AccountingPeriodControlTests(TestCase):
 
     def test_annual_close_transfers_each_currency_and_reopen_reverses_closings(self):
         from datetime import date
+        from django.db.models import Sum
         from .models import AccountingPeriodClosing
         from .services import close_accounting_period, reopen_accounting_period
 
@@ -603,8 +604,8 @@ class AccountingPeriodControlTests(TestCase):
                     entry__currency=currency, entry__status__in=("posted", "reversed"),
                     entry__entry_date__gte=date(2026, 1, 1), entry__entry_date__lte=date(2026, 12, 31),
                 )
-                debit = account_lines.aggregate(v=__import__("django").db.models.Sum("debit"))["v"] or Decimal("0.00")
-                credit = account_lines.aggregate(v=__import__("django").db.models.Sum("credit"))["v"] or Decimal("0.00")
+                debit = account_lines.aggregate(v=Sum("debit"))["v"] or Decimal("0.00")
+                credit = account_lines.aggregate(v=Sum("credit"))["v"] or Decimal("0.00")
                 self.assertEqual(debit, credit, f"{currency} P&L account {code} should close to zero")
 
         with self.assertRaises(ValidationError):
