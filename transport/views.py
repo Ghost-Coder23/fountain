@@ -4,6 +4,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 from core.utils import get_default_school
 from core.services import user_can_access_module
@@ -222,8 +223,9 @@ def runs(request):
     school = _school(request)
     run_list = TransportRun.objects.filter(school=school).select_related("route", "route__vehicle", "route__driver", "campus")
     selected_date = request.GET.get("date", "").strip()
-    if selected_date:
-        run_list = run_list.filter(service_date=selected_date)
+    parsed_date = parse_date(selected_date) if selected_date else None
+    if parsed_date:
+        run_list = run_list.filter(service_date=parsed_date)
     return render(request, "transport/runs.html", {"runs": run_list[:200], "selected_date": selected_date})
 
 
@@ -251,7 +253,7 @@ def run_detail(request, pk):
     school = _school(request)
     run = get_object_or_404(TransportRun.objects.select_related("route", "route__vehicle", "route__driver", "campus"), pk=pk, school=school)
     allocations = StudentTransportAllocation.objects.filter(
-        school=school, route=run.route, is_active=True, start_date__lte=run.service_date,
+        school=school, route=run.route, start_date__lte=run.service_date,
     ).filter(Q(end_date__isnull=True) | Q(end_date__gte=run.service_date)).select_related("student__user", "pickup_stop", "dropoff_stop")
     records = {item.allocation_id: item for item in run.attendance.select_related("marked_by")}
     rows = [{"allocation": allocation, "record": records.get(allocation.pk)} for allocation in allocations]
