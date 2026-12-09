@@ -152,7 +152,7 @@ def user_can_access_module(*, user, school, module_key):
     if installation is None or not installation.has_valid_entitlement:
         return False
     if membership.role == "parent":
-        if module_key not in {"students", "fees", "examinations"}:
+        if module_key not in {"students", "fees", "examinations", "attendance"}:
             return False
         from academics.models import ParentStudentLink
         return ParentStudentLink.objects.filter(
