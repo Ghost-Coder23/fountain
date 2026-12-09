@@ -226,15 +226,18 @@ def stocktake_post(request,pk):
         if not lines or any(line.counted_quantity is None for line in lines):
             messages.error(request,"Complete every physical count before posting this stocktake.")
             return redirect("inventory:stocktake_detail",pk=stocktake.pk)
+        adjustments=[]
         for line in lines:
             asset=AssetItem.objects.select_for_update().get(pk=line.asset_id)
             variance=line.counted_quantity-line.system_quantity
+            adjusted_quantity=asset.quantity+variance
+            if adjusted_quantity<0:
+                messages.error(request,f"Stocktake variance would make {asset.name} quantity negative.")
+                return redirect("inventory:stocktake_detail",pk=stocktake.pk)
+            adjustments.append((line,asset,variance,adjusted_quantity))
+        for line,asset,variance,adjusted_quantity in adjustments:
             if variance:
                 movement_type=AssetMovement.MovementType.ADJUSTMENT_IN if variance>0 else AssetMovement.MovementType.ADJUSTMENT_OUT
-                adjusted_quantity=asset.quantity+variance
-                if adjusted_quantity<0:
-                    messages.error(request,f"Stocktake variance would make {asset.name} quantity negative.")
-                    return redirect("inventory:stocktake_detail",pk=stocktake.pk)
                 AssetMovement.objects.create(
                     school=school,campus=asset.campus,asset=asset,movement_type=movement_type,
                     quantity=abs(variance),reference=f"ST-{stocktake.pk}",
