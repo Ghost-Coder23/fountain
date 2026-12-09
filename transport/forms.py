@@ -14,7 +14,7 @@ class StyledModelForm(forms.ModelForm):
 class DriverForm(StyledModelForm):
     class Meta:
         model = TransportDriver
-        fields = ("campus", "name", "phone", "licence_number", "licence_expiry", "notes")
+        fields = ("campus", "name", "phone", "licence_number", "licence_expiry", "is_active", "notes")
         widgets = {"licence_expiry": forms.DateInput(attrs={"type": "date"})}
 
 
