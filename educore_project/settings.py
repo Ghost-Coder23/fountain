@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "api",
     "timetable",
     "finance.apps.FinanceConfig",
+    "transport.apps.TransportConfig",
 ]
 
 MIDDLEWARE = [
