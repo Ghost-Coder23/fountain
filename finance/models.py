@@ -305,7 +305,7 @@ class SupplierBill(models.Model):
         if self.tax_rate.treatment == "withholding":
             raise ValidationError("Withholding tax is not supported on supplier bills. Select a standard, zero-rated or exempt purchase treatment.")
         rate = self.tax_rate.rate or Decimal("0")
-        if rate > 0 and (not self.tax_rate.input_tax_account_id or self.tax_rate.input_tax_account.school_id != self.school_id or self.tax_rate.input_tax_account.account_type != "asset"):
+        if rate > 0 and (not self.tax_rate.input_tax_account_id or self.tax_rate.input_tax_account.school_id != self.school_id or self.tax_rate.input_tax_account.account_type != "asset" or not self.tax_rate.input_tax_account.is_active):
             raise ValidationError("The selected purchase tax treatment needs an asset control account from this school.")
         denominator = Decimal("100") + rate
         self.tax_amount = ((self.amount * rate / denominator).quantize(Decimal("0.01")) if rate and denominator else Decimal("0.00"))
@@ -315,6 +315,18 @@ class SupplierBill(models.Model):
             raise ValidationError("The supplier must belong to this school.")
         if self.expense_account_id and self.school_id and self.expense_account.school_id != self.school_id:
             raise ValidationError("The expense account must belong to this school.")
+        if self.tax_rate_id:
+            if self.tax_rate.school_id != self.school_id:
+                raise ValidationError("The selected tax treatment must belong to this school.")
+            if self.tax_rate.treatment == "withholding":
+                raise ValidationError("Withholding tax is not supported on supplier bills.")
+            if self.tax_rate.rate > 0 and (
+                not self.tax_rate.input_tax_account_id
+                or self.tax_rate.input_tax_account.school_id != self.school_id
+                or self.tax_rate.input_tax_account.account_type != "asset"
+                or not self.tax_rate.input_tax_account.is_active
+            ):
+                raise ValidationError("The selected purchase tax treatment needs an active asset control account from this school.")
         if self.amount is not None and self.amount <= 0:
             raise ValidationError("Bill amount must be greater than zero.")
 
