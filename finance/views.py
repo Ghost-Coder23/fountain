@@ -601,6 +601,62 @@ def supplier_list(request):
 
 
 @login_required
+def tax_report(request):
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can view tax reports.")
+    today = timezone.localdate()
+    try:
+        start_date = date.fromisoformat(request.GET.get("start", f"{today.year}-01-01"))
+        end_date = date.fromisoformat(request.GET.get("end", today.isoformat()))
+        date_error = start_date > end_date
+    except (TypeError, ValueError):
+        start_date, end_date, date_error = date(today.year, 1, 1), today, True
+    sales = FeeInvoice.objects.filter(
+        school=school, is_void=False, issued_date__gte=start_date,
+        issued_date__lte=end_date, tax_amount__gt=0, tax_rate__isnull=False,
+    ).select_related("tax_rate")
+    purchases = SupplierBill.objects.filter(
+        school=school, status__in=("posted", "partial", "paid"),
+        issue_date__gte=start_date, issue_date__lte=end_date,
+        tax_amount__gt=0, tax_rate__isnull=False,
+    ).select_related("tax_rate")
+    def group_tax(rows, date_field):
+        grouped = {}
+        for row in rows:
+            key = (row.currency, row.tax_rate.code, row.tax_rate.name, str(row.tax_rate.rate))
+            item = grouped.setdefault(key, {
+                "currency": row.currency, "code": row.tax_rate.code,
+                "name": row.tax_rate.name, "rate": row.tax_rate.rate,
+                "net": Decimal("0.00"), "tax": Decimal("0.00"), "gross": Decimal("0.00"),
+                "documents": 0,
+            })
+            item["net"] += row.net_amount
+            item["tax"] += row.tax_amount
+            item["gross"] += row.amount
+            item["documents"] += 1
+        return sorted(grouped.values(), key=lambda item: (item["currency"], item["code"]))
+    sales_rows = group_tax(sales, "issued_date")
+    purchase_rows = group_tax(purchases, "issue_date")
+    totals = {}
+    for row in sales_rows:
+        bucket = totals.setdefault(row["currency"], {"sales_tax": Decimal("0.00"), "purchase_tax": Decimal("0.00"), "net_tax": Decimal("0.00")})
+        bucket["sales_tax"] += row["tax"]
+    for row in purchase_rows:
+        bucket = totals.setdefault(row["currency"], {"sales_tax": Decimal("0.00"), "purchase_tax": Decimal("0.00"), "net_tax": Decimal("0.00")})
+        bucket["purchase_tax"] += row["tax"]
+    for bucket in totals.values():
+        bucket["net_tax"] = bucket["sales_tax"] - bucket["purchase_tax"]
+    return render(request, "finance/tax_report.html", {
+        "school": school, "start_date": start_date, "end_date": end_date,
+        "date_error": date_error, "sales_rows": sales_rows,
+        "purchase_rows": purchase_rows, "totals": totals,
+        "sales_documents": sum(row["documents"] for row in sales_rows),
+        "purchase_documents": sum(row["documents"] for row in purchase_rows),
+    })
+
+
+@login_required
 def supplier_bills(request):
     school, membership = _context(request)
     bills = SupplierBill.objects.filter(school=school).select_related("supplier", "expense_account")
