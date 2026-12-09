@@ -22,6 +22,7 @@ from core.utils import get_default_school
 from fees.models import FeeInvoice, FeePayment
 from hostel.models import BoardingAllocation, HostelRollCallEntry, HostelLeavePass, HostelVisitorLog, HostelInspection
 from library.models import LibraryCopy, LibraryLoan
+from canteen.models import MealSale
 from inventory.models import AssetItem
 from transport.models import StudentTransportAllocation, TransportRun, VehicleMaintenance
 from results.models import StudentResult
@@ -128,6 +129,22 @@ REPORTS = {
             'condition': ('Condition', lambda x: x.condition),
             'location': ('Recorded Location', lambda x: x.location),
             'date_added': ('Date Added', lambda x: x.date_added),
+        },
+    },
+    'canteen_sales': {
+        'label': 'Canteen Sales Register',
+        'fields': {
+            'date': ('Sale Date', lambda x: x.sold_at),
+            'campus': ('Campus', lambda x: x.campus.name),
+            'menu_item': ('Menu Item', lambda x: x.menu_item.name),
+            'category': ('Category', lambda x: x.menu_item.category),
+            'student': ('Student', lambda x: x.student.user.get_full_name() if x.student else 'Walk-in'),
+            'admission_number': ('Admission No.', lambda x: x.student.admission_number if x.student else ''),
+            'quantity': ('Quantity', lambda x: x.quantity),
+            'unit_price': ('Unit Price', lambda x: x.unit_price),
+            'total': ('Sale Total', lambda x: x.total),
+            'payment_method': ('Payment Method', lambda x: x.get_payment_method_display()),
+            'cashier': ('Cashier', lambda x: x.sold_by.get_full_name() if x.sold_by else ''),
         },
     },
     'transport_maintenance': {
@@ -399,6 +416,17 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if date_to:
             qs = qs.filter(issued_at__date__lte=date_to)
         return qs.order_by('-issued_at', 'student__admission_number')
+    if report_type == 'canteen_sales':
+        qs = MealSale.objects.filter(school=school).select_related(
+            'campus', 'menu_item', 'student__user', 'sold_by'
+        )
+        if date_from:
+            qs = qs.filter(sold_at__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(sold_at__date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        return qs.order_by('-sold_at')
     if report_type == 'transport_maintenance':
         qs = VehicleMaintenance.objects.filter(school=school).select_related('campus', 'vehicle')
         if date_from:
