@@ -173,6 +173,13 @@ class ConfigurationCentreTests(TestCase):
             "academics.promote_requires_fee_clearance": "academics",
             "examinations.require_result_approval": "examinations",
             "fees.allow_partial_payments": "fees",
+            "timetable.prevent_teacher_double_booking": "timetable",
+            "timetable.prevent_room_double_booking": "timetable",
+            "timetable.require_teacher_subject_match": "timetable",
+            "inventory.require_asset_location": "inventory",
+            "inventory.require_asset_condition": "inventory",
+            "communication.allow_direct_messaging": "communication",
+            "notifications.allow_announcements": "notifications",
         }
         for key, module_key in expected.items():
             definition = SettingDefinition.objects.get(key=key)
