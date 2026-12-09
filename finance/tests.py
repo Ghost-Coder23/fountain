@@ -667,3 +667,30 @@ class AccountingPeriodControlTests(TestCase):
                 school=self.school, name="Overlapping second period", period_type="custom",
                 start_date=date(2026, 6, 1), end_date=date(2026, 12, 31),
             )
+
+
+    def test_annual_period_can_contain_monthly_period_and_close_after_month_lock(self):
+        from datetime import date
+        from .services import close_accounting_period
+
+        annual = self.AccountingPeriod.objects.create(
+            school=self.school, name="FY 2026 nested", period_type="annual",
+            start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+        )
+        december = self.AccountingPeriod.objects.create(
+            school=self.school, name="December 2026 nested", period_type="monthly",
+            start_date=date(2026, 12, 1), end_date=date(2026, 12, 31),
+        )
+        post_entry(
+            school=self.school, journal=self.journal, description="December tuition",
+            currency="USD", entry_date=date(2026, 12, 10),
+            lines=[
+                {"account": self.accounts["1000"], "debit": "20.00"},
+                {"account": self.accounts["4000"], "credit": "20.00"},
+            ],
+        )
+        close_accounting_period(period=december)
+        close_accounting_period(period=annual)
+        annual.refresh_from_db()
+        self.assertEqual(annual.status, "closed")
+        self.assertEqual(annual.closings.count(), 1)
