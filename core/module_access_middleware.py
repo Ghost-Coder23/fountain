@@ -94,12 +94,13 @@ class ModuleAccessMiddleware:
         # Parent access is deliberately limited to the linked-child directory
         # and profile pages. All write, export and unrelated student routes stay
         # behind the normal staff/module permission rules.
-        if membership and membership.role == "parent" and module_key in {"students", "fees", "examinations"}:
+        if membership and membership.role == "parent" and module_key in {"students", "fees", "examinations", "attendance"}:
             route_name = getattr(getattr(request, "resolver_match", None), "url_name", "")
             allowed_routes = {
                 "students": {"student_list", "student_detail"},
                 "fees": {"student_statement"},
                 "examinations": {"student_results"},
+                "attendance": {"parent_attendance"},
             }
             if request.method.upper() != "GET" or route_name not in allowed_routes[module_key]:
                 raise PermissionDenied("Parents can only view linked-child records and statements.")
