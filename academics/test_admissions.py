@@ -205,7 +205,7 @@ class AdmissionsWorkflowTests(TestCase):
         scope, campuses = self._school_scope()
         with patch("core.module_access_middleware.get_default_school", return_value=self.school), scope, campuses:
             response = self.client.get(reverse("academics:student_detail", args=[student.pk]))
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 403)
 
     def test_parent_can_open_linked_child_fee_and_results_pages(self):
         student_user = get_user_model().objects.create_user(
