@@ -54,6 +54,12 @@ class TransportVehicle(models.Model):
             raise ValidationError({"capacity": "Vehicle capacity must be at least one."})
         if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
             raise ValidationError("Vehicle campus must belong to this school.")
+        if self.pk and self.status != "available" and self.routes.filter(is_active=True).exists():
+            raise ValidationError("Reassign or deactivate this vehicle's active routes before changing its status.")
+        if self.pk and self.capacity:
+            allocated = StudentTransportAllocation.objects.filter(route__vehicle=self, is_active=True).count()
+            if allocated > self.capacity:
+                raise ValidationError({"capacity": f"This vehicle currently has {allocated} active student allocations."}
 
     def save(self, *args, **kwargs):
         self.full_clean()
@@ -87,6 +93,20 @@ class TransportRoute(models.Model):
             raise ValidationError("Route vehicle must belong to the same school and campus.")
         if self.driver_id and (self.driver.school_id != self.school_id or self.driver.campus_id != self.campus_id):
             raise ValidationError("Route driver must belong to the same school and campus.")
+        if self.vehicle_id and self.vehicle.status != "available" and self.is_active:
+            raise ValidationError("An active route requires a vehicle marked available.")
+        if self.driver_id and not self.driver.is_active and self.is_active:
+            raise ValidationError("An active route requires an active driver.")
+        if self.vehicle_id and self.is_active:
+            other = TransportRoute.objects.filter(vehicle=self.vehicle, is_active=True).exclude(pk=self.pk)
+            if other.exists():
+                raise ValidationError("This vehicle is already assigned to another active route.")
+        if self.driver_id and self.is_active:
+            other = TransportRoute.objects.filter(driver=self.driver, is_active=True).exclude(pk=self.pk)
+            if other.exists():
+                raise ValidationError("This driver is already assigned to another active route.")
+        if self.pk and not self.is_active and self.allocations.filter(is_active=True).exists():
+            raise ValidationError("End or reassign active student allocations before deactivating this route.")
 
     def save(self, *args, **kwargs):
         self.full_clean()
@@ -140,10 +160,12 @@ class StudentTransportAllocation(models.Model):
                 raise ValidationError("Pickup and drop-off stops must belong to the selected route.")
         if self.start_date and self.end_date and self.end_date < self.start_date:
             raise ValidationError({"end_date": "End date cannot be before start date."})
-        if self.pk and self.is_active:
+        if self.is_active:
             duplicate = StudentTransportAllocation.objects.filter(student_id=self.student_id, is_active=True).exclude(pk=self.pk)
             if duplicate.exists():
                 raise ValidationError("This student already has an active transport allocation.")
+        if self.route_id and self.is_active and not self.route.is_active:
+            raise ValidationError("Students can only be allocated to an active route.")
         if self.route_id and self.route.vehicle_id and self.is_active:
             active_count = StudentTransportAllocation.objects.filter(route=self.route, is_active=True).exclude(pk=self.pk).count()
             if active_count >= self.route.vehicle.capacity:
