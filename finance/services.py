@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
-from .models import Account, Journal, JournalEntry, JournalLine, AccountingPeriod
+from .models import Account, Journal, JournalEntry, JournalLine, AccountingPeriod, AccountingPeriodClosing
 
 
 DEFAULT_ACCOUNTS = [
@@ -46,7 +46,7 @@ def ensure_finance_setup(school):
 
 
 @transaction.atomic
-def post_entry(*, school, journal, description, currency, lines, actor=None, campus=None, reference="", source="manual", source_object_id="", reverse_of=None, entry_date=None, allow_closed_period=False):
+def post_entry(*, school, journal, description, currency, lines, actor=None, campus=None, reference="", source="manual", source_object_id="", reverse_of=None, entry_date=None, allow_closed_period=False, allow_inactive_accounts=False):
     if journal.school_id != school.pk:
         raise ValidationError("Journal does not belong to this school.")
     posting_date = entry_date or timezone.localdate()
@@ -60,7 +60,7 @@ def post_entry(*, school, journal, description, currency, lines, actor=None, cam
         account = line["account"]
         debit = Decimal(str(line.get("debit", 0))).quantize(Decimal("0.01"))
         credit = Decimal(str(line.get("credit", 0))).quantize(Decimal("0.01"))
-        if account.school_id != school.pk or not account.is_active:
+        if account.school_id != school.pk or (not account.is_active and not allow_inactive_accounts):
             raise ValidationError("Every account must be active and belong to this school.")
         if debit < 0 or credit < 0 or (debit > 0 and credit > 0) or (debit == 0 and credit == 0):
             raise ValidationError("Each line must contain one positive debit or credit amount.")
@@ -202,72 +202,90 @@ def reverse_supplier_bill(*, bill, actor=None, reason=""):
 
 @transaction.atomic
 def close_accounting_period(*, period, actor=None):
-    """Close a period; annual periods also transfer P&L balances to retained earnings."""
+    """Close a period and, for annual periods, close P&L accounts per currency."""
     period = AccountingPeriod.objects.select_for_update().select_related("school").get(pk=period.pk)
     if period.status != "open":
         raise ValidationError("This accounting period is already closed.")
-    closing_entry = None
+    closing_entries = []
     if period.is_year_end:
         accounts = ensure_finance_setup(period.school)
         retained_earnings = accounts["3100"]
         journal = period.school.finance_journals.get(code="GEN")
-        totals = JournalLine.objects.filter(
-            entry__school=period.school, entry__status__in=("posted", "reversed"),
-            entry__entry_date__gte=period.start_date, entry__entry_date__lte=period.end_date,
-            account__account_type__in=("income", "expense"),
-        ).values("account_id", "account__account_type").annotate(debit_total=Sum("debit"), credit_total=Sum("credit"))
-        lines = []
-        net_profit = Decimal("0.00")
-        for row in totals:
-            debit = row["debit_total"] or Decimal("0.00")
-            credit = row["credit_total"] or Decimal("0.00")
-            if row["account__account_type"] == "income":
-                balance = credit - debit
-                net_profit += balance
-            else:
-                balance = debit - credit
-                net_profit -= balance
-            if balance > 0:
+        currencies = JournalEntry.objects.filter(
+            school=period.school, status__in=("posted", "reversed"),
+            entry_date__gte=period.start_date, entry_date__lte=period.end_date,
+        ).values_list("currency", flat=True).distinct()
+        period.close_count += 1
+        for currency in currencies:
+            totals = JournalLine.objects.filter(
+                entry__school=period.school, entry__currency=currency,
+                entry__status__in=("posted", "reversed"),
+                entry__entry_date__gte=period.start_date, entry__entry_date__lte=period.end_date,
+                account__account_type__in=("income", "expense"),
+            ).values("account_id", "account__account_type").annotate(
+                debit_total=Sum("debit"), credit_total=Sum("credit"),
+            )
+            lines = []
+            net_profit = Decimal("0.00")
+            for row in totals:
+                debit = row["debit_total"] or Decimal("0.00")
+                credit = row["credit_total"] or Decimal("0.00")
                 if row["account__account_type"] == "income":
-                    lines.append({"account_id": row["account_id"], "debit": balance, "credit": Decimal("0.00")})
+                    balance = credit - debit
+                    net_profit += balance
                 else:
-                    lines.append({"account_id": row["account_id"], "debit": Decimal("0.00"), "credit": balance})
-            elif balance < 0:
-                reverse_balance = -balance
-                if row["account__account_type"] == "income":
-                    lines.append({"account_id": row["account_id"], "debit": Decimal("0.00"), "credit": reverse_balance})
-                else:
-                    lines.append({"account_id": row["account_id"], "debit": reverse_balance, "credit": Decimal("0.00")})
-        if net_profit > 0:
-            lines.append({"account": retained_earnings, "debit": Decimal("0.00"), "credit": net_profit})
-        elif net_profit < 0:
-            lines.append({"account": retained_earnings, "debit": -net_profit, "credit": Decimal("0.00")})
-        if lines:
-            resolved_lines = []
+                    balance = debit - credit
+                    net_profit -= balance
+                if balance > 0:
+                    if row["account__account_type"] == "income":
+                        lines.append({"account_id": row["account_id"], "debit": balance, "credit": Decimal("0.00")})
+                    else:
+                        lines.append({"account_id": row["account_id"], "debit": Decimal("0.00"), "credit": balance})
+                elif balance < 0:
+                    reverse_balance = -balance
+                    if row["account__account_type"] == "income":
+                        lines.append({"account_id": row["account_id"], "debit": Decimal("0.00"), "credit": reverse_balance})
+                    else:
+                        lines.append({"account_id": row["account_id"], "debit": reverse_balance, "credit": Decimal("0.00")})
+            if net_profit > 0:
+                lines.append({"account": retained_earnings, "debit": Decimal("0.00"), "credit": net_profit})
+            elif net_profit < 0:
+                lines.append({"account": retained_earnings, "debit": -net_profit, "credit": Decimal("0.00")})
+            if not lines:
+                continue
+            resolved = []
             for line in lines:
                 account = line["account"] if "account" in line else Account.objects.get(pk=line["account_id"], school=period.school)
-                resolved_lines.append({
+                resolved.append({
                     "account": account, "debit": line["debit"], "credit": line["credit"],
                     "description": "Year-end transfer to retained earnings" if account.pk == retained_earnings.pk else "Year-end P&L closing",
                 })
-            period.close_count += 1
-            closing_entry = post_entry(
+            entry = post_entry(
                 school=period.school, journal=journal, description=f"Year-end closing: {period.name}",
-                currency="USD", lines=resolved_lines, actor=actor,
-                reference=f"YE-{period.pk}-{period.close_count}", source="year_end_close",
-                source_object_id=f"{period.pk}:{period.close_count}", entry_date=period.end_date,
+                currency=currency, lines=resolved, actor=actor,
+                reference=f"YE-{period.pk}-{period.close_count}-{currency}",
+                source="year_end_close", source_object_id=f"{period.pk}:{period.close_count}:{currency}",
+                entry_date=period.end_date, allow_inactive_accounts=True,
             )
+            AccountingPeriodClosing.objects.create(
+                period=period, currency=currency, revision=period.close_count, entry=entry,
+            )
+            closing_entries.append(entry)
     period.status = "closed"
     period.closed_at = timezone.now()
     period.closed_by = actor
-    if closing_entry:
-        period.closing_entry = closing_entry
+    if closing_entries:
+        period.closing_entry = closing_entries[0]
     period.save(update_fields=["status", "closed_at", "closed_by", "closing_entry", "close_count"])
     try:
         from audittrail.services import record_event
-        record_event(school=period.school, actor=actor.user if actor else None, action="update", module="accounting", obj=period,
-                     summary=f"Closed accounting period {period.name}",
-                     changes={"status": "closed", "year_end": period.is_year_end, "closing_entry": closing_entry.pk if closing_entry else None})
+        record_event(
+            school=period.school, actor=actor.user if actor else None,
+            action="update", module="accounting", obj=period,
+            summary=f"Closed accounting period {period.name}",
+            changes={"status": "closed", "year_end": period.is_year_end,
+                     "closing_entries": [entry.pk for entry in closing_entries]},
+        )
     except Exception:
         pass
     return period
@@ -275,22 +293,32 @@ def close_accounting_period(*, period, actor=None):
 
 @transaction.atomic
 def reopen_accounting_period(*, period, actor=None, reason=""):
-    """Reopen a closed period and reverse its year-end closing journal if present."""
-    period = AccountingPeriod.objects.select_for_update().select_related("school", "closing_entry").get(pk=period.pk)
+    """Reopen a period and reverse every posted currency-specific year-end closing entry."""
+    period = AccountingPeriod.objects.select_for_update().select_related("school").get(pk=period.pk)
     if period.status != "closed":
         raise ValidationError("Only a closed accounting period can be reopened.")
-    if period.is_year_end and period.closing_entry_id and period.closing_entry.status == "posted":
-        reverse_entry(entry=period.closing_entry, actor=actor, reason=reason or f"Reopening {period.name}",
-                      allow_closed_period=True, entry_date=period.end_date)
+    reversals = []
+    if period.is_year_end:
+        closings = period.closings.select_related("entry").filter(entry__status="posted")
+        for closing in closings:
+            reversals.append(reverse_entry(
+                entry=closing.entry, actor=actor, reason=reason or f"Reopening {period.name}",
+                allow_closed_period=True, entry_date=period.end_date,
+            ))
     period.status = "open"
     period.reopened_at = timezone.now()
     period.reopened_by = actor
     period.save(update_fields=["status", "reopened_at", "reopened_by"])
     try:
         from audittrail.services import record_event
-        record_event(school=period.school, actor=actor.user if actor else None, action="update", module="accounting", obj=period,
-                     summary=f"Reopened accounting period {period.name}",
-                     changes={"status": "open", "reason": reason})
+        record_event(
+            school=period.school, actor=actor.user if actor else None,
+            action="update", module="accounting", obj=period,
+            summary=f"Reopened accounting period {period.name}",
+            changes={"status": "open", "reason": reason,
+                     "reversal_entries": [entry.pk for entry in reversals]},
+        )
     except Exception:
         pass
     return period
+
