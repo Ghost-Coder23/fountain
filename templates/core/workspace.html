@@ -257,19 +257,6 @@
     </div>
   </section>
 
-  <section class="dash-panel" data-al-reveal>
-    <div class="dash-panel-head"><div><h2 class="dash-panel-title"><i class="bi bi-grid-3x3-gap"></i>Your applications</h2><p class="dash-panel-sub">Open your school's installed applications</p></div><input class="dash-app-search" id="dash-app-search" type="search" placeholder="Find an app…" aria-label="Search applications"></div>
-    <div class="dash-panel-body">
-      <div class="dash-apps" id="dash-apps">
-        {% for item in active_modules %}
-        {% include "core/_app_tile.html" with module=item.module href=item.url subtitle="Available" %}
-        {% empty %}
-        <div class="dash-empty"><i class="bi bi-grid"></i>No applications are active yet. Visit the Apps catalogue to get started.</div>
-        {% endfor %}
-      </div>
-      <div class="dash-empty mt-3" id="dash-app-empty" hidden>No applications match your search.</div>
-    </div>
-  </section>
 </div>
   {% endif %}
 {% endblock %}
@@ -287,8 +274,6 @@
     const tick=now=>{const progress=Math.min(1,(now-start)/duration);const eased=1-Math.pow(1-progress,3);el.textContent=Math.round(target*eased).toLocaleString();if(progress<1)requestAnimationFrame(tick);};
     el.textContent="0";requestAnimationFrame(tick);
   });
-  const search=document.getElementById("dash-app-search"),apps=[...document.querySelectorAll("[data-dash-app]")],empty=document.getElementById("dash-app-empty");
-  search?.addEventListener("input",()=>{const q=search.value.trim().toLowerCase();let visible=0;apps.forEach(app=>{const match=app.innerText.toLowerCase().includes(q);app.hidden=!match;if(match)visible++;});if(empty)empty.hidden=!q||visible>0;});
 })();
 </script>
 {% endblock %}
