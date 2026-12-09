@@ -75,6 +75,7 @@
 .dash-app-search{width:min(230px,45vw);min-height:34px;padding:7px 10px;border:1px solid #e4e2ee;border-radius:9px;font-size:.75rem;outline:none}
 .dash-app-search:focus{border-color:#9888ef;box-shadow:0 0 0 3px rgba(96,69,232,.1)}
 .dash-app[hidden]{display:none}
+.parent-child-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,285px),1fr));gap:12px}.parent-child-card{padding:17px;border:1px solid #e9e7f1;border-radius:14px;background:linear-gradient(145deg,#fff,#fbfaff);transition:transform .2s,border-color .2s,box-shadow .2s}.parent-child-card:hover{transform:translateY(-3px);border-color:#d8d1f7;box-shadow:0 10px 22px rgba(31,28,72,.07)}.parent-child-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.parent-child-avatar{width:43px;height:43px;display:grid;place-items:center;border-radius:13px;background:#eeeaff;color:#6045e8;font-weight:800}.parent-child-status{font-size:.68rem;font-weight:700;color:#15966b}.parent-child-status i{margin-right:4px}.parent-child-card h3{margin:13px 0 2px;font-size:.98rem;font-weight:800;color:#211f4c}.parent-child-admission{margin:0;color:#9295a7;font-size:.7rem}.parent-child-meta{display:grid;gap:8px;margin:14px 0;padding:12px 0;border-top:1px solid #eeedf4;border-bottom:1px solid #eeedf4}.parent-child-meta span{display:flex;align-items:center;gap:8px;color:#626780;font-size:.75rem}.parent-child-meta i{color:#7564d7}.parent-child-actions{display:flex;flex-wrap:wrap;gap:7px}.parent-child-actions .dash-btn{padding:8px 10px;font-size:.7rem}.parent-child-actions .dash-btn.primary{color:#fff}
 @media(max-width:1100px){.dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-grid{grid-template-columns:1fr}}
 @media(max-width:650px){.dash-hero{align-items:flex-start;flex-direction:column;padding:21px}.dash-hero-actions{width:100%}.dash-kpis{gap:9px}.dash-kpi{padding:13px}.dash-kpi-value{font-size:1.3rem}.dash-attendance{gap:14px}.dash-ring{width:118px;height:118px;flex-basis:118px}.dash-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-panel-head{padding:14px}.dash-panel-body{padding:4px 14px 14px}}
 @media(max-width:390px){.dash-kpis{grid-template-columns:1fr 1fr}.dash-attendance{align-items:flex-start;flex-direction:column}.dash-legend{width:100%}}
@@ -100,6 +101,25 @@
     </div>
   </section>
 
+  {% if school_role == "parent" %}
+  <section class="dash-panel" data-al-reveal>
+    <div class="dash-panel-head"><div><h2 class="dash-panel-title"><i class="bi bi-people"></i>My children</h2><p class="dash-panel-sub">Only students linked to your parent account are shown here.</p></div><span class="dash-panel-link">{{ parent_children|length }} linked</span></div>
+    <div class="dash-panel-body">
+      {% if parent_children %}
+      <div class="parent-child-grid">
+        {% for item in parent_children %}
+        <article class="parent-child-card" data-al-reveal>
+          <div class="parent-child-top"><span class="parent-child-avatar">{{ item.student.user.first_name|first|upper }}{{ item.student.user.last_name|first|upper }}</span><span class="parent-child-status"><i class="bi bi-check-circle-fill"></i> Enrolled</span></div>
+          <h3>{{ item.student.user.get_full_name }}</h3><p class="parent-child-admission">Admission {{ item.student.admission_number }}</p>
+          <div class="parent-child-meta"><span><i class="bi bi-mortarboard"></i>{{ item.student.current_class|default:"Class not assigned" }}</span><span><i class="bi bi-building"></i>{% if item.student.current_class and item.student.current_class.campus %}{{ item.student.current_class.campus.name }}{% else %}Campus not assigned{% endif %}</span></div>
+          <div class="parent-child-actions"><a class="dash-btn primary" href="{{ item.profile_url }}"><i class="bi bi-person-lines-fill"></i> Student overview</a>{% if item.fee_url %}<a class="dash-btn" href="{{ item.fee_url }}"><i class="bi bi-receipt"></i> Fees</a>{% endif %}{% if item.results_url %}<a class="dash-btn" href="{{ item.results_url }}"><i class="bi bi-award"></i> Results</a>{% endif %}</div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}<div class="dash-empty"><i class="bi bi-person-plus"></i>No students are linked to your parent account yet. Please contact the school office to verify and connect your child.</div>{% endif %}
+    </div>
+  </section>
+  {% else %}
   <section class="dash-kpis" aria-label="School statistics">
     <article class="dash-kpi" data-al-reveal>
       <div class="dash-kpi-top"><span class="dash-kpi-label">Active students</span><span class="dash-kpi-icon blue"><i class="bi bi-people"></i></span></div>
@@ -190,6 +210,7 @@
     </div>
   </section>
 </div>
+  {% endif %}
 {% endblock %}
 {% block extra_js %}
 <script>
