@@ -422,7 +422,7 @@ class TrialBalanceCutoffTests(TestCase):
         self.journal = self.school.finance_journals.get(code="GEN")
         self.archived_income = Account.objects.create(
             school=self.school, code="4900", name="Archived income account",
-            account_type="income", is_active=False,
+            account_type="income", is_active=True,
         )
         self.client.force_login(self.user)
 
@@ -440,6 +440,8 @@ class TrialBalanceCutoffTests(TestCase):
                 {"account": self.archived_income, "credit": "150.00"},
             ],
         )
+        Account = type(self.archived_income)
+        Account.objects.filter(pk=self.archived_income.pk).update(is_active=False)
         post_entry(
             school=self.school, journal=self.journal,
             description="Later expense", currency="USD",
