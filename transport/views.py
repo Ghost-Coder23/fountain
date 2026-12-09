@@ -301,7 +301,7 @@ def run_complete(request, pk):
     run = get_object_or_404(TransportRun, pk=pk, school=school, status="in_progress")
     required_status = "picked_up" if run.direction == "pickup" else "dropped_off"
     allocations = StudentTransportAllocation.objects.filter(
-        school=school, route=run.route, is_active=True, start_date__lte=run.service_date,
+        school=school, route=run.route, start_date__lte=run.service_date,
     ).filter(Q(end_date__isnull=True) | Q(end_date__gte=run.service_date))
     marked_ids = set(run.attendance.filter(status__in=[required_status, "absent"]).values_list("allocation_id", flat=True))
     outstanding = allocations.exclude(pk__in=marked_ids).count()
