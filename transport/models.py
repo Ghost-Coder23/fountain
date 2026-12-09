@@ -23,6 +23,8 @@ class TransportDriver(models.Model):
     def clean(self):
         if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
             raise ValidationError("Driver campus must belong to this school.")
+        if self.pk and not self.is_active and self.routes.filter(is_active=True).exists():
+            raise ValidationError("Reassign or deactivate this driver's active routes before deactivating the driver.")
 
     def save(self, *args, **kwargs):
         self.full_clean()
