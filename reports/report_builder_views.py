@@ -21,7 +21,7 @@ from attendance.models import AttendanceRecord
 from core.utils import get_default_school
 from fees.models import FeeInvoice, FeePayment
 from results.models import StudentResult
-from schools.models import SchoolUser
+from schools.models import CampusUserAssignment, SchoolUser
 from .models import ReportDefinition
 
 
@@ -109,7 +109,22 @@ def _school_for_user(request):
     return school
 
 
-def _queryset(report_type, school, filters):
+def _accessible_campus_ids(request, school):
+    if request.user.is_superuser:
+        return None
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if membership is None:
+        raise PermissionDenied("You do not have access to this school's reports.")
+    if membership.role in {"admin", "headmaster"}:
+        return None
+    return list(CampusUserAssignment.objects.filter(
+        school_user=membership, is_active=True
+    ).values_list("campus_id", flat=True))
+
+
+def _queryset(report_type, school, filters, campus_ids=None):
     date_from = parse_date(filters.get('date_from', '') or '')
     date_to = parse_date(filters.get('date_to', '') or '')
     if report_type == 'students':
@@ -160,7 +175,7 @@ def _queryset(report_type, school, filters):
     raise PermissionDenied("Unsupported report type.")
 
 
-def _rows(definition, school):
+def _rows(definition, school, campus_ids=None):
     spec = REPORTS.get(definition.report_type)
     if not spec:
         raise PermissionDenied("Unsupported report type.")
@@ -169,7 +184,7 @@ def _rows(definition, school):
         selected = list(spec['fields'])
     labels = [spec['fields'][key][0] for key in selected]
     rows = []
-    for obj in _queryset(definition.report_type, school, definition.filters)[:10000]:
+    for obj in _queryset(definition.report_type, school, definition.filters, campus_ids=campus_ids)[:10000]:
         rows.append([spec['fields'][key][1](obj) for key in selected])
     return labels, rows
 
@@ -236,7 +251,7 @@ def report_builder(request):
             school=school, name='Student Register', report_type='students',
             columns=list(REPORTS['students']['fields']), filters={},
         )
-    labels, rows = _rows(selected_definition, school)
+    labels, rows = _rows(selected_definition, school, campus_ids=_accessible_campus_ids(request, school))
     spec = REPORTS[selected_definition.report_type]
     field_choices = [
         {'key': key, 'label': value[0], 'checked': key in selected_definition.columns}
@@ -253,7 +268,7 @@ def report_builder(request):
 def _get_saved_report(request, pk):
     school = _school_for_user(request)
     definition = get_object_or_404(ReportDefinition, pk=pk, school=school)
-    headers, rows = _rows(definition, school)
+    headers, rows = _rows(definition, school, campus_ids=_accessible_campus_ids(request, school))
     return school, definition, headers, rows
 
 
