@@ -1,0 +1,38 @@
+from datetime import date,timedelta
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+from django.utils import timezone
+from academics.models import Student
+from schools.models import School,SchoolUser
+from .models import LibraryBook,LibraryCopy,LibraryLoan
+
+class LibraryIntegrityTests(TestCase):
+ def setUp(self):
+  self.school=School.objects.create(name="Library School",subdomain="library-school",email="library@example.com")
+  self.campus=self.school.campuses.get(code="MAIN")
+  self.user=get_user_model().objects.create_user(username="library-student")
+  self.membership=SchoolUser.objects.create(user=self.user,school=self.school,role="student")
+  self.student=Student.objects.create(user=self.user,school=self.school,school_user=self.membership,admission_number="LIB-001",gender="F",address="")
+  self.book=LibraryBook.objects.create(school=self.school,title="Mathematics",isbn="9780000000001")
+  self.copy=LibraryCopy.objects.create(school=self.school,campus=self.campus,book=self.book,accession_number="LIB-0001")
+ def test_copy_cannot_cross_school(self):
+  other=School.objects.create(name="Other",subdomain="other-library",email="other@example.com")
+  with self.assertRaises(ValidationError):
+   LibraryCopy(school=other,campus=other.campuses.get(code="MAIN"),book=self.book,accession_number="X-1").save()
+ def test_loan_cannot_reference_student_from_other_school(self):
+  other=School.objects.create(name="Other Student",subdomain="other-student",email="student@example.com")
+  user=get_user_model().objects.create_user(username="other-student")
+  member=SchoolUser.objects.create(user=user,school=other,role="student")
+  student=Student.objects.create(user=user,school=other,school_user=member,admission_number="OTHER-1",gender="M",address="")
+  with self.assertRaises(ValidationError):
+   LibraryLoan(school=self.school,campus=self.campus,copy=self.copy,student=student,due_at=date.today()+timedelta(days=5)).save()
+ def test_only_one_active_loan_per_copy(self):
+  LibraryLoan.objects.create(school=self.school,campus=self.campus,copy=self.copy,student=self.student,due_at=date.today()+timedelta(days=5))
+  with self.assertRaises(ValidationError):
+   LibraryLoan(school=self.school,campus=self.campus,copy=self.copy,student=self.student,due_at=date.today()+timedelta(days=6)).save()
+ def test_overdue_state_changes_when_returned(self):
+  loan=LibraryLoan.objects.create(school=self.school,campus=self.campus,copy=self.copy,student=self.student,due_at=date.today()-timedelta(days=1))
+  self.assertTrue(loan.is_overdue)
+  loan.status="returned"; loan.returned_at=timezone.now(); loan.save()
+  self.assertFalse(loan.is_overdue)
