@@ -1,14 +1,21 @@
-from datetime import date, timedelta
+from datetime import date
+
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Avg, Count, Sum
+from django.db.models import Avg, Count, Sum, Q
+from django.utils import timezone
+
 from django.shortcuts import render
 
 from academics.models import Student
 from attendance.models import AttendanceRecord
 from core.utils import get_default_school
 from fees.models import FeeInvoice
+from finance.models import JournalLine
+from hostel.models import BoardingAllocation, HostelBed
+from inventory.models import AssetItem
+from transport.models import StudentTransportAllocation, TransportRoute, TransportVehicle
 from results.models import StudentResult
 from schools.models import CampusUserAssignment, SchoolUser
 
@@ -41,7 +48,7 @@ def _report_scope(request):
 def dashboard(request):
     """School-scoped visual reporting overview."""
     school, membership, campuses, campus, assigned_ids = _report_scope(request)
-    today = date.today()
+    today = timezone.localdate()
 
     students = Student.objects.filter(school=school, is_active=True)
     attendance = AttendanceRecord.objects.filter(session__school=school)
@@ -137,6 +144,80 @@ def dashboard(request):
             "count": total,
         })
 
+    # Operational snapshots follow the same campus scope as the main dashboard.
+    transport_allocations = StudentTransportAllocation.objects.filter(school=school, is_active=True)
+    active_routes = TransportRoute.objects.filter(school=school, is_active=True)
+    available_vehicles = TransportVehicle.objects.filter(school=school, status="available")
+    hostel_allocations = BoardingAllocation.objects.filter(school=school, is_active=True)
+    active_beds = HostelBed.objects.filter(
+        room__building__school=school, is_active=True,
+        room__is_active=True, room__building__is_active=True,
+    )
+    if membership and membership.role not in {"admin", "headmaster"} and not request.user.is_superuser:
+        transport_allocations = transport_allocations.filter(campus_id__in=assigned_ids)
+        active_routes = active_routes.filter(campus_id__in=assigned_ids)
+        available_vehicles = available_vehicles.filter(campus_id__in=assigned_ids)
+        hostel_allocations = hostel_allocations.filter(campus_id__in=assigned_ids)
+        active_beds = active_beds.filter(room__building__campus_id__in=assigned_ids)
+    if campus:
+        transport_allocations = transport_allocations.filter(campus=campus)
+        active_routes = active_routes.filter(campus=campus)
+        available_vehicles = available_vehicles.filter(campus=campus)
+        hostel_allocations = hostel_allocations.filter(campus=campus)
+        active_beds = active_beds.filter(room__building__campus=campus)
+
+    occupied_beds = hostel_allocations.count()
+    hostel_capacity = active_beds.count()
+    transport_summary = {
+        "active_students": transport_allocations.count(),
+        "active_routes": active_routes.count(),
+        "available_vehicles": available_vehicles.count(),
+    }
+    hostel_summary = {
+        "residents": occupied_beds,
+        "active_beds": hostel_capacity,
+        "vacant_beds": max(hostel_capacity - occupied_beds, 0),
+        "occupancy_percent": round(occupied_beds * 100 / hostel_capacity, 1) if hostel_capacity else 0,
+    }
+
+    # Inventory has no campus FK yet. Only school-wide administrators see its totals.
+    can_view_schoolwide_inventory = bool(
+        request.user.is_superuser or (membership and membership.role in {"admin", "headmaster"})
+    )
+    inventory_summary = None
+    if can_view_schoolwide_inventory:
+        assets = AssetItem.objects.filter(school=school)
+        inventory_summary = {
+            "items": assets.count(),
+            "units": assets.aggregate(value=Sum("quantity"))["value"] or 0,
+            "categories": assets.values("category_id").distinct().count(),
+            "damaged": assets.filter(condition__icontains="damaged").count(),
+        }
+
+    # Financial performance is shown per currency, never converted or combined.
+    can_view_accounting_summary = bool(
+        request.user.is_superuser or (
+            membership and membership.role in {"admin", "headmaster", "central_bursar"}
+        )
+    )
+    accounting_summary = []
+    if can_view_accounting_summary:
+        journal_lines = JournalLine.objects.filter(
+            entry__school=school, entry__status__in=("posted", "reversed"),
+            entry__entry_date__gte=date(today.year, 1, 1), entry__entry_date__lte=today,
+        )
+        if membership and membership.role not in {"admin", "headmaster", "central_bursar"} and not request.user.is_superuser:
+            journal_lines = journal_lines.none()
+        if campus:
+            journal_lines = journal_lines.filter(entry__campus=campus)
+        accounting_summary = list(journal_lines.values("entry__currency").annotate(
+            income=Sum("credit", filter=Q(account__account_type="income")) - Sum("debit", filter=Q(account__account_type="income")),
+            expenses=Sum("debit", filter=Q(account__account_type="expense")) - Sum("credit", filter=Q(account__account_type="expense")),
+            cash_movement=Sum("debit", filter=Q(account__is_cash_account=True)) - Sum("credit", filter=Q(account__is_cash_account=True)),
+        ).order_by("entry__currency"))
+        for item in accounting_summary:
+            item["net_result"] = (item["income"] or 0) - (item["expenses"] or 0)
+
     return render(request, "reports/dashboard.html", {
         "school": school, "campuses": campuses, "selected_campus": campus,
         "total_students": total_students, "total_invoices": total_invoices,
@@ -145,5 +226,5 @@ def dashboard(request):
         "attendance_total": attendance_total, "attendance_status": attendance_status,
         "invoice_status": invoice_status, "class_chart": class_chart,
         "performance_chart": performance_chart, "attendance_trend": attendance_trend,
-        "report_period_label": "Last 6 months",
+        "report_period_label": "Last 6 months",\n        "transport_summary": transport_summary, "hostel_summary": hostel_summary,\n        "inventory_summary": inventory_summary, "accounting_summary": accounting_summary,\n        "can_view_accounting_summary": can_view_accounting_summary,
     })
