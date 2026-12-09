@@ -39,6 +39,19 @@ class ModuleLifecycleTests(TestCase):
         self.assertTrue(record.is_installed)
         self.assertTrue(record.is_enabled)
 
+    def test_school_operations_and_lms_apps_are_registered_as_planned(self):
+        expected = {
+            "transport", "hostel", "library", "lms", "assets-maintenance",
+            "canteen", "health", "hr-payroll", "portals", "discipline",
+        }
+        registered = set(ModuleDefinition.objects.filter(
+            key__in=expected
+        ).values_list("key", flat=True))
+        self.assertEqual(registered, expected)
+        self.assertFalse(ModuleDefinition.objects.filter(
+            key__in=expected
+        ).exclude(availability_status="planned").exists())
+
     def test_roadmap_module_cannot_be_installed_or_activated(self):
         planned = ModuleDefinition.objects.create(
             key="planned-transport", name="Transport",
