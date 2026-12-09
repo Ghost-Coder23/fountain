@@ -295,7 +295,7 @@ class SupplierBill(models.Model):
     def _apply_tax(self):
         if not self.tax_rate_id and self.school_id and self._state.adding:
             config = getattr(self.school, "tax_configuration", None)
-            if config and config.is_registered and config.default_purchase_tax_id:
+            if config and config.is_registered and config.default_purchase_tax_id and config.default_purchase_tax.is_active:
                 self.tax_rate = config.default_purchase_tax
         if not self.tax_rate_id:
             self.tax_amount = Decimal("0.00")
@@ -305,6 +305,8 @@ class SupplierBill(models.Model):
             raise ValidationError("Automated supplier tax posting currently requires the accrual tax basis.")
         if self.tax_rate.school_id != self.school_id:
             raise ValidationError("The selected tax treatment must belong to this school.")
+        if self._state.adding and not self.tax_rate.is_active:
+            raise ValidationError("Choose an active purchase tax treatment.")
         if self.tax_rate.treatment == "withholding":
             raise ValidationError("Withholding tax is not supported on supplier bills. Select a standard, zero-rated or exempt purchase treatment.")
         rate = self.tax_rate.rate or Decimal("0")
@@ -435,6 +437,16 @@ class TaxRate(models.Model):
 
     def save(self, *args, **kwargs):
         self.full_clean()
+        if self.pk:
+            previous = TaxRate.objects.filter(pk=self.pk).values(
+                "name", "code", "rate", "treatment",
+                "output_tax_account_id", "input_tax_account_id",
+            ).first()
+            if previous:
+                immutable_fields = ("name", "code", "rate", "treatment", "output_tax_account_id", "input_tax_account_id")
+                changed = any(previous[field] != getattr(self, field) for field in immutable_fields)
+                if changed and (self.fee_invoices.exists() or self.supplier_bills.exists()):
+                    raise ValidationError("A tax treatment already used on invoices or bills cannot be edited. Create a new rate and archive the old one.")
         return super().save(*args, **kwargs)
 
 
