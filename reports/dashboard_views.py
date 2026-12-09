@@ -1,9 +1,10 @@
-from datetime import date
+from datetime import date, timedelta
+from decimal import Decimal
 
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Avg, Count, Sum, Q
+from django.db.models import Avg, Count, Sum, Q, F
 from django.utils import timezone
 
 from django.shortcuts import render
@@ -12,7 +13,7 @@ from academics.models import Student
 from attendance.models import AttendanceRecord
 from core.utils import get_default_school
 from fees.models import FeeInvoice
-from finance.models import JournalLine
+from finance.models import JournalLine, BankReconciliation, SupplierBill
 from hostel.models import BoardingAllocation, HostelBed
 from inventory.models import AssetItem
 from transport.models import StudentTransportAllocation, TransportRoute, TransportVehicle
@@ -180,34 +181,32 @@ def dashboard(request):
         "occupancy_percent": round(occupied_beds * 100 / hostel_capacity, 1) if hostel_capacity else 0,
     }
 
-    # Inventory has no campus FK yet. Only school-wide administrators see its totals.
-    can_view_schoolwide_inventory = bool(
-        request.user.is_superuser or (membership and membership.role in {"admin", "headmaster"})
-    )
-    inventory_summary = None
-    if can_view_schoolwide_inventory:
-        assets = AssetItem.objects.filter(school=school)
-        inventory_summary = {
-            "items": assets.count(),
-            "units": assets.aggregate(value=Sum("quantity"))["value"] or 0,
-            "categories": assets.values("category_id").distinct().count(),
-            "damaged": assets.filter(condition__icontains="damaged").count(),
-        }
+    # Inventory records now have mandatory campus ownership and follow the user's campus scope.
+    assets = AssetItem.objects.filter(school=school, campus_id__in=assigned_ids)
+    if campus:
+        assets = assets.filter(campus=campus)
+    inventory_summary = {
+        "items": assets.count(),
+        "units": assets.aggregate(value=Sum("quantity"))["value"] or 0,
+        "categories": assets.values("category_id").distinct().count(),
+        "damaged": assets.filter(condition__icontains="damaged").count(),
+    }
 
-    # Financial performance is shown per currency, never converted or combined.
+    # Finance role is restricted to authorised school finance managers.
     can_view_accounting_summary = bool(
         request.user.is_superuser or (
             membership and membership.role in {"admin", "headmaster", "central_bursar"}
         )
     )
     accounting_summary = []
+    supplier_bill_summary = []
+    bank_reconciliation_summary = []
+    bank_reconciliation_rows = []
     if can_view_accounting_summary:
         journal_lines = JournalLine.objects.filter(
             entry__school=school, entry__status__in=("posted", "reversed"),
             entry__entry_date__gte=date(today.year, 1, 1), entry__entry_date__lte=today,
         )
-        if membership and membership.role not in {"admin", "headmaster", "central_bursar"} and not request.user.is_superuser:
-            journal_lines = journal_lines.none()
         if campus:
             journal_lines = journal_lines.filter(entry__campus=campus)
         accounting_summary = list(journal_lines.values("entry__currency").annotate(
@@ -217,6 +216,49 @@ def dashboard(request):
         ).order_by("entry__currency"))
         for item in accounting_summary:
             item["net_result"] = (item["income"] or 0) - (item["expenses"] or 0)
+
+        # Supplier bills and bank reconciliations are currently school-wide records
+        # (neither model carries a campus FK), so do not imply campus-level figures.
+        open_bills = SupplierBill.objects.filter(
+            school=school, status__in=("posted", "partial"), amount__gt=F("paid_amount")
+        )
+        supplier_bill_summary = list(open_bills.values("currency").annotate(
+            open_bills=Count("id"),
+            outstanding=Sum(F("amount") - F("paid_amount")),
+            overdue_bills=Count("id", filter=Q(due_date__lt=today)),
+            overdue_amount=Sum(
+                F("amount") - F("paid_amount"), filter=Q(due_date__lt=today)
+            ),
+        ).order_by("currency"))
+
+        reconciliation_totals = {}
+        reconciliation_records = BankReconciliation.objects.filter(
+            school=school
+        ).select_related("account").order_by("-period_end", "-id")[:20]
+        for reconciliation in reconciliation_records:
+            difference = reconciliation.difference
+            currency = reconciliation.currency
+            bucket = reconciliation_totals.setdefault(currency, {
+                "currency": currency, "checked": 0, "matched": 0,
+                "needs_review": 0, "net_difference": Decimal("0.00"),
+            })
+            bucket["checked"] += 1
+            if abs(difference) <= Decimal("0.01"):
+                bucket["matched"] += 1
+            else:
+                bucket["needs_review"] += 1
+            bucket["net_difference"] += difference
+            if len(bank_reconciliation_rows) < 6:
+                bank_reconciliation_rows.append({
+                    "account": reconciliation.account.name,
+                    "currency": currency,
+                    "period_end": reconciliation.period_end,
+                    "statement_balance": reconciliation.statement_balance,
+                    "calculated_balance": reconciliation.calculated_closing_balance,
+                    "difference": difference,
+                    "matched": abs(difference) <= Decimal("0.01"),
+                })
+        bank_reconciliation_summary = list(reconciliation_totals.values())
 
     return render(request, "reports/dashboard.html", {
         "school": school, "campuses": campuses, "selected_campus": campus,
