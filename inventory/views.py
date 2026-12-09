@@ -2,12 +2,13 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.utils import timezone
 from django.db.models import Sum, F, DecimalField, ExpressionWrapper
 from django.shortcuts import get_object_or_404, redirect, render
 from core.utils import get_default_school
 from schools.models import SchoolUser, CampusUserAssignment
-from .forms import AssetCategoryForm, AssetItemForm, AssetDetailsForm, AssetMovementForm
-from .models import AssetCategory, AssetItem, AssetMovement
+from .forms import AssetCategoryForm, AssetItemForm, AssetDetailsForm, AssetMovementForm, AssetStocktakeForm
+from .models import AssetCategory, AssetItem, AssetMovement, AssetStocktake, AssetStocktakeLine
 
 
 def _inventory_scope(request):
@@ -157,3 +158,88 @@ def asset_movement_history(request, pk):
     asset = _scoped_asset(request, pk, campuses)
     movements = asset.movements.select_related('created_by')
     return render(request, 'inventory/movement_history.html', {'asset': asset, 'movements': movements})
+
+@login_required
+def stocktakes(request):
+    school, membership, campuses, selected = _inventory_scope(request)
+    items=AssetStocktake.objects.filter(school=school,campus__in=campuses).select_related("campus","created_by")
+    if selected:
+        items=items.filter(campus=selected)
+    return render(request,"inventory/stocktakes.html",{"stocktakes":items[:100]})
+
+
+@login_required
+def stocktake_start(request):
+    school,membership,campuses,selected=_inventory_scope(request)
+    form=AssetStocktakeForm(request.POST or None,campuses=campuses,initial={"campus":selected.pk if selected else None,"stocktake_date":timezone.localdate()})
+    if request.method=="POST" and form.is_valid():
+        with transaction.atomic():
+            stocktake=form.save(commit=False)
+            stocktake.school=school
+            stocktake.created_by=request.user
+            stocktake.save()
+            assets=AssetItem.objects.filter(school=school,campus=stocktake.campus,is_active=True)
+            AssetStocktakeLine.objects.bulk_create([
+                AssetStocktakeLine(stocktake=stocktake,asset=asset,system_quantity=asset.quantity,counted_quantity=asset.quantity)
+                for asset in assets
+            ])
+        messages.success(request,"Physical stocktake created with current system quantities prefilled.")
+        return redirect("inventory:stocktake_detail",pk=stocktake.pk)
+    return render(request,"inventory/stocktake_form.html",{"form":form})
+
+
+@login_required
+def stocktake_detail(request,pk):
+    school,membership,campuses,selected=_inventory_scope(request)
+    stocktake=get_object_or_404(AssetStocktake.objects.select_related("campus"),pk=pk,school=school,campus__in=campuses)
+    lines=stocktake.lines.select_related("asset","asset__category")
+    if request.method=="POST" and stocktake.status=="draft":
+        errors=[]
+        for line in lines:
+            raw=request.POST.get(f"counted_{line.pk}","").strip()
+            try:
+                counted=int(raw)
+                if counted<0: raise ValueError
+            except (TypeError,ValueError):
+                errors.append(f"Enter a valid non-negative count for {line.asset.name}.")
+                continue
+            line.counted_quantity=counted
+            line.notes=request.POST.get(f"notes_{line.pk}","").strip()[:240]
+            try: line.save()
+            except ValidationError as exc: errors.extend(exc.messages)
+        if errors:
+            for error in errors: messages.error(request,error)
+        else:
+            messages.success(request,"Physical counts saved. Review variances before posting.")
+            return redirect("inventory:stocktake_detail",pk=stocktake.pk)
+    return render(request,"inventory/stocktake_detail.html",{"stocktake":stocktake,"lines":lines})
+
+
+@login_required
+@require_POST
+def stocktake_post(request,pk):
+    school,membership,campuses,selected=_inventory_scope(request)
+    with transaction.atomic():
+        stocktake=get_object_or_404(AssetStocktake.objects.select_for_update(),pk=pk,school=school,campus__in=campuses,status="draft")
+        lines=list(stocktake.lines.select_related("asset").select_for_update())
+        if not lines or any(line.counted_quantity is None for line in lines):
+            messages.error(request,"Complete every physical count before posting this stocktake.")
+            return redirect("inventory:stocktake_detail",pk=stocktake.pk)
+        for line in lines:
+            asset=AssetItem.objects.select_for_update().get(pk=line.asset_id)
+            variance=line.counted_quantity-asset.quantity
+            if variance:
+                movement_type=AssetMovement.MovementType.ADJUSTMENT_IN if variance>0 else AssetMovement.MovementType.ADJUSTMENT_OUT
+                AssetMovement.objects.create(
+                    school=school,campus=asset.campus,asset=asset,movement_type=movement_type,
+                    quantity=abs(variance),reference=f"ST-{stocktake.pk}",
+                    notes=f"Physical stocktake variance: system {asset.quantity}, counted {line.counted_quantity}.",
+                    created_by=request.user,
+                )
+                asset.quantity=line.counted_quantity
+                asset.save(update_fields=["quantity"])
+        stocktake.status="posted"
+        stocktake.posted_at=timezone.now()
+        stocktake.save()
+    messages.success(request,"Stocktake posted. Variances have been written to the movement ledger.")
+    return redirect("inventory:stocktake_detail",pk=stocktake.pk)
