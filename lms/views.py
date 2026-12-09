@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied,ValidationError
 from django.shortcuts import get_object_or_404,redirect,render
 from django.utils import timezone
+from django.db.models import Q
 from django.views.decorators.http import require_POST
 from academics.models import Student
 from core.services import user_can_access_module
@@ -33,7 +34,7 @@ def dashboard(request):
  if member and member.role=="teacher": courses=courses.filter(teacher=member)
  elif member and member.role=="student":
   student=Student.objects.filter(school=school,school_user=member,is_active=True).first()
-  courses=courses.filter(class_section_id=student.current_class_id) if student and student.current_class_id else courses.none()
+  courses=courses.filter(class_section_id=student.current_class_id,is_published=True) if student and student.current_class_id else courses.none()
  elif member and member.role not in {"admin","headmaster"}: courses=courses.none()
  return render(request,"lms/dashboard.html",{"courses":courses,"can_create":bool(request.user.is_superuser or member and member.role in {"admin","headmaster"})})
 
