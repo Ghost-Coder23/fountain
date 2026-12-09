@@ -94,10 +94,24 @@ class ModuleAccessMiddleware:
         # Parent access is deliberately limited to the linked-child directory
         # and profile pages. All write, export and unrelated student routes stay
         # behind the normal staff/module permission rules.
-        if membership and membership.role == "parent" and module_key == "students":
+        if membership and membership.role == "parent" and module_key in {"students", "fees", "examinations"}:
             route_name = getattr(getattr(request, "resolver_match", None), "url_name", "")
-            if request.method.upper() != "GET" or route_name not in {"student_list", "student_detail"}:
-                raise PermissionDenied("Parents can only view student records linked to their account.")
+            allowed_routes = {
+                "students": {"student_list", "student_detail"},
+                "fees": {"student_statement"},
+                "examinations": {"student_results"},
+            }
+            if request.method.upper() != "GET" or route_name not in allowed_routes[module_key]:
+                raise PermissionDenied("Parents can only view linked-child records and statements.")
+            if route_name != "student_list":
+                from academics.models import ParentStudentLink
+                student_id = view_kwargs.get("student_id") or view_kwargs.get("pk")
+                if not student_id or not ParentStudentLink.objects.filter(
+                    school=school, parent=membership, student_id=student_id,
+                    student__school=school, student__is_active=True,
+                    student__is_deleted=False,
+                ).exists():
+                    raise PermissionDenied("This record is not linked to your parent account.")
             return None
         if membership and membership.custom_role_id:
             permission_module = {
