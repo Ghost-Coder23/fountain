@@ -196,25 +196,64 @@ def journal_create(request):
 
 @login_required
 def trial_balance(request):
+    """Show cumulative debit/credit balances as at a selected accounting date."""
     school, membership = _context(request)
     ensure_finance_setup(school)
     currency = request.GET.get("currency", "USD").upper()
     if currency not in {"USD", "ZWG", "ZAR", "BWP"}:
         currency = "USD"
-    accounts = Account.objects.filter(school=school, is_active=True).order_by("code")
+
+    today = timezone.localdate()
+    as_at_value = request.GET.get("as_at", today.isoformat()).strip()
+    date_error = False
+    try:
+        as_at = date.fromisoformat(as_at_value)
+    except (TypeError, ValueError):
+        as_at = today
+        as_at_value = today.isoformat()
+        date_error = True
+
+    # Include archived accounts when they still carry a balance. Omitting them
+    # would make a historical trial balance incomplete after an account is retired.
+    accounts = Account.objects.filter(school=school).order_by("code")
     rows, total_debit, total_credit = [], Decimal("0.00"), Decimal("0.00")
     for account in accounts:
-        lines = JournalLine.objects.filter(account=account, entry__currency=currency, entry__status__in=("posted", "reversed"))
-        debit = (lines.aggregate(v=Sum("debit"))["v"] or Decimal("0")) - (lines.aggregate(v=Sum("credit"))["v"] or Decimal("0"))
-        if debit >= 0:
-            dr, cr = debit, Decimal("0")
+        lines = JournalLine.objects.filter(
+            account=account,
+            entry__school=school,
+            entry__currency=currency,
+            entry__status__in=("posted", "reversed"),
+            entry__entry_date__lte=as_at,
+        )
+        debit_total = lines.aggregate(value=Sum("debit"))["value"] or Decimal("0.00")
+        credit_total = lines.aggregate(value=Sum("credit"))["value"] or Decimal("0.00")
+        net_debit = debit_total - credit_total
+        if net_debit >= 0:
+            debit_balance, credit_balance = net_debit, Decimal("0.00")
         else:
-            dr, cr = Decimal("0"), -debit
-        if dr or cr:
-            rows.append({"account": account, "debit": dr, "credit": cr})
-            total_debit += dr; total_credit += cr
-    return render(request, "finance/trial_balance.html", {"rows": rows, "total_debit": total_debit, "total_credit": total_credit, "school": school, "currency": currency})
+            debit_balance, credit_balance = Decimal("0.00"), -net_debit
+        if debit_balance or credit_balance:
+            rows.append({
+                "account": account,
+                "debit": debit_balance,
+                "credit": credit_balance,
+            })
+            total_debit += debit_balance
+            total_credit += credit_balance
 
+    difference = total_debit - total_credit
+    return render(request, "finance/trial_balance.html", {
+        "rows": rows,
+        "total_debit": total_debit,
+        "total_credit": total_credit,
+        "difference": difference,
+        "is_balanced": difference == Decimal("0.00"),
+        "school": school,
+        "currency": currency,
+        "as_at": as_at,
+        "as_at_value": as_at_value,
+        "date_error": date_error,
+    })
 
 @login_required
 def ledger(request, account_id):
