@@ -116,6 +116,7 @@ def basic_transactions(request):
         "query": query,
         "start": start_value,
         "end": end_value,
+        "date_error": date_error,
         "can_manage": _can_record_basic(membership, request.user),
     })
 
