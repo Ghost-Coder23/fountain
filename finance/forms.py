@@ -157,7 +157,7 @@ class SupplierForm(forms.ModelForm):
 class SupplierBillForm(forms.ModelForm):
     class Meta:
         model = SupplierBill
-        fields = ("supplier", "bill_number", "issue_date", "due_date", "currency", "description", "expense_account", "amount")
+        fields = ("supplier", "bill_number", "issue_date", "due_date", "currency", "description", "expense_account", "amount", "tax_rate")
         widgets = {
             "issue_date": forms.DateInput(attrs={"type": "date"}),
             "due_date": forms.DateInput(attrs={"type": "date"}),
@@ -168,9 +168,18 @@ class SupplierBillForm(forms.ModelForm):
         self.school = school
         self.fields["supplier"].queryset = Supplier.objects.filter(school=school, is_active=True)
         self.fields["expense_account"].queryset = Account.objects.filter(school=school, account_type="expense", is_active=True)
+        from .models import TaxRate
+        self.fields["tax_rate"].queryset = TaxRate.objects.filter(school=school, is_active=True, treatment__in=("standard", "zero", "exempt"))
+        self.fields["tax_rate"].required = False
+        try:
+            tax_config = school.tax_configuration
+            if tax_config.is_registered and tax_config.default_purchase_tax_id:
+                self.fields["tax_rate"].initial = tax_config.default_purchase_tax_id
+        except Exception:
+            pass
         for field in self.fields.values():
             field.widget.attrs.update({"class": "form-control"})
-        for name in ("supplier", "currency", "expense_account"):
+        for name in ("supplier", "currency", "expense_account", "tax_rate"):
             self.fields[name].widget.attrs["class"] = "form-select"
 
     def clean(self):
