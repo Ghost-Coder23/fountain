@@ -341,6 +341,12 @@ class ResultEntryView(TemplateView):
             academic_year__campus=class_section.campus,
         ) if term_id and class_section else None
 
+        from configcenter.services import get_effective_setting
+        require_approval = bool(get_effective_setting(
+            key="examinations.require_result_approval", school=school
+        )[0])
+        final_status = "submitted" if require_approval else "approved"
+
         with transaction.atomic():
             for key, value in request.POST.items():
                 if key.startswith('ca_'):
@@ -379,7 +385,9 @@ class ResultEntryView(TemplateView):
                             grade_scales = GradeScale.objects.filter(school=school, education_stage="other").order_by('-min_score')
                         result.assign_grade(grade_scales)
 
-                        result.status = 'submitted'
+                        result.status = final_status
+                        if not require_approval:
+                            result.approved_by = school_user
                         result.save()
                     except (StudentResult.DoesNotExist, ValueError):
                         continue
@@ -390,13 +398,17 @@ class ResultEntryView(TemplateView):
                 class_section_id=class_id,
                 subject_id=subject_id,
                 term_id=term_id,
-                status='submitted'
+                status=final_status
             ).order_by('-total_score')
             for i, r in enumerate(sub_results, 1):
                 r.position = i
                 r.save(update_fields=['position'])
 
-        messages.success(request, 'Results submitted! Pending headmaster approval.')
+        messages.success(
+            request,
+            "Results submitted for headmaster approval." if require_approval
+            else "Results submitted and approved automatically under the school policy."
+        )
         log_activity(school, request.user, 'submitted results', 'StudentResult', '', f"Submitted results for {subject.name} - {class_section}")
         return redirect(f"{request.path}?class={class_id}&subject={subject_id}&term={term_id}")
 
