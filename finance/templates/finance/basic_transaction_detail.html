@@ -1,0 +1,39 @@
+{% extends "base_academialink.html" %}
+{% block title %}Transaction {{ entry.reference|default:entry.id }} · Basic Accounting{% endblock %}
+{% block page_title %}Transaction details{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div>
+    <a href="{% url 'finance:basic_transactions' %}" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Back to cashbook</a>
+    <div class="d-flex align-items-center gap-2 mt-2">
+      <h1 class="h3 fw-bold mb-0">{{ entry.description }}</h1>
+      <span class="badge {% if entry.status == 'reversed' %}text-bg-warning{% else %}text-bg-success{% endif %}">{{ entry.get_status_display }}</span>
+    </div>
+    <p class="text-secondary mb-0 mt-1">{{ entry.reference|default:"No reference" }} · {{ entry.entry_date|date:"d M Y" }} · {{ entry.journal.name }}</p>
+  </div>
+  <div class="text-end">
+    <div class="small text-secondary">Transaction total</div>
+    <div class="h4 fw-bold mb-0">{{ entry.currency }} {{ entry.total_debit|floatformat:2 }}</div>
+  </div>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-12 col-md-4"><div class="card h-100"><div class="card-body"><div class="small text-secondary">Campus</div><div class="fw-semibold mt-1">{{ entry.campus.name|default:"School-wide" }}</div></div></div></div>
+  <div class="col-12 col-md-4"><div class="card h-100"><div class="card-body"><div class="small text-secondary">Transaction source</div><div class="fw-semibold mt-1">{{ entry.get_source_display|default:entry.source|title }}</div></div></div></div>
+  <div class="col-12 col-md-4"><div class="card h-100"><div class="card-body"><div class="small text-secondary">Created</div><div class="fw-semibold mt-1">{{ entry.created_at|date:"d M Y, H:i" }}</div></div></div></div>
+</div>
+<div class="card mb-4">
+  <div class="card-header bg-transparent py-3"><div class="fw-bold">Accounting breakdown</div><div class="small text-secondary">The debit and credit lines that make up this transaction.</div></div>
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th>Account</th><th>Description</th><th class="text-end">Debit</th><th class="text-end">Credit</th></tr></thead>
+    <tbody>{% for line in lines %}
+      <tr><td><div class="fw-semibold">{{ line.account.name }}</div><small class="text-secondary">{{ line.account.code }}</small></td><td>{{ line.description|default:"—" }}</td><td class="text-end">{{ entry.currency }} {{ line.debit|floatformat:2 }}</td><td class="text-end">{{ entry.currency }} {{ line.credit|floatformat:2 }}</td></tr>
+    {% empty %}<tr><td colspan="4" class="text-center text-secondary py-4">No accounting lines were found.</td></tr>{% endfor %}</tbody>
+    <tfoot><tr class="fw-bold"><td colspan="2">Total</td><td class="text-end">{{ entry.currency }} {{ entry.total_debit|floatformat:2 }}</td><td class="text-end">{{ entry.currency }} {{ entry.total_credit|floatformat:2 }}</td></tr></tfoot>
+  </table></div>
+</div>
+{% if entry.status == "reversed" %}
+<div class="alert alert-warning"><div class="fw-semibold">This transaction has been reversed.</div><div class="small">It remains visible for audit history and is excluded from current posted cashbook activity.</div>
+  {% for reversal in entry.reversal_entries.all %}<div class="mt-2"><a href="{% url 'finance:basic_transaction_detail' reversal.id %}">View reversal entry #{{ reversal.id }}</a> · {{ reversal.entry_date|date:"d M Y" }}</div>{% empty %}<div class="small mt-1">No linked reversal entry is available.</div>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}
