@@ -275,6 +275,8 @@ class SupplierBill(models.Model):
     description = models.CharField(max_length=240)
     expense_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="supplier_bills")
     amount = models.DecimalField(max_digits=16, decimal_places=2)
+    tax_rate = models.ForeignKey("TaxRate", null=True, blank=True, on_delete=models.PROTECT, related_name="supplier_bills")
+    tax_amount = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal("0.00"))
     paid_amount = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal("0.00"))
     status = models.CharField(max_length=12, choices=STATUSES, default="draft", db_index=True)
     journal_entry = models.ForeignKey(JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="supplier_bills")
@@ -286,6 +288,26 @@ class SupplierBill(models.Model):
         ordering = ("-issue_date", "-id")
         constraints = [models.UniqueConstraint(fields=("school", "supplier", "bill_number"), name="finance_unique_supplier_bill_number")]
 
+    @property
+    def net_amount(self):
+        return max(self.amount - (self.tax_amount or Decimal("0.00")), Decimal("0.00"))
+
+    def _apply_tax(self):
+        if not self.tax_rate_id and self.school_id and self._state.adding:
+            config = getattr(self.school, "tax_configuration", None)
+            if config and config.is_registered and config.default_purchase_tax_id:
+                self.tax_rate = config.default_purchase_tax
+        if not self.tax_rate_id:
+            self.tax_amount = Decimal("0.00")
+            return
+        if self.tax_rate.school_id != self.school_id:
+            raise ValidationError("The selected tax treatment must belong to this school.")
+        if self.tax_rate.treatment == "withholding":
+            raise ValidationError("Withholding tax is not supported on supplier bills. Select a standard, zero-rated or exempt purchase treatment.")
+        rate = self.tax_rate.rate or Decimal("0")
+        denominator = Decimal("100") + rate
+        self.tax_amount = ((self.amount * rate / denominator).quantize(Decimal("0.01")) if rate and denominator else Decimal("0.00"))
+
     def clean(self):
         if self.supplier_id and self.school_id and self.supplier.school_id != self.school_id:
             raise ValidationError("The supplier must belong to this school.")
@@ -295,6 +317,7 @@ class SupplierBill(models.Model):
             raise ValidationError("Bill amount must be greater than zero.")
 
     def save(self, *args, **kwargs):
+        self._apply_tax()
         if self.pk and SupplierBill.objects.filter(pk=self.pk, status__in=("posted", "partial", "paid", "reversed")).exists():
             raise ValidationError("Posted supplier bills are locked. Use a reversal or adjustment.")
         return super().save(*args, **kwargs)
