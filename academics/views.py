@@ -878,17 +878,115 @@ class TeacherListView(ListView):
 
 
 @method_decorator(login_required, name='dispatch')
-class ParentListView(ListView):
+class ParentListView(SchoolRoleMixin, ListView):
     model = SchoolUser
     template_name = 'academics/parent_list.html'
     context_object_name = 'parents'
+    required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
         return SchoolUser.objects.filter(
             school=get_default_school(),
             role='parent',
-            is_active=True
-        ).select_related('user').prefetch_related('child_links__student')
+        ).select_related('user').prefetch_related('child_links__student').order_by(
+            'user__first_name', 'user__last_name', 'user__email'
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['students'] = Student.objects.filter(
+            school=get_default_school(), is_active=True, is_deleted=False
+        ).select_related('user').order_by('user__last_name', 'user__first_name')
+        return context
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def invite_parent_account(request):
+    """Create or add a parent membership, link selected children and email activation."""
+    school = get_default_school()
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if not request.user.is_superuser and (
+        membership is None or membership.role not in ('admin', 'headmaster')
+    ):
+        return HttpResponseForbidden("Only school administrators can invite parent accounts.")
+
+    email = request.POST.get('email', '').strip()
+    first_name = request.POST.get('first_name', '').strip()
+    last_name = request.POST.get('last_name', '').strip()
+    relationship = request.POST.get('relationship', 'parent').strip()
+    student_ids = request.POST.getlist('students')
+    if not email or not first_name or not last_name:
+        messages.error(request, "Enter the parent's first name, last name and email address.")
+        return redirect('academics:parent_list')
+    if relationship not in dict(ParentStudentLink.RELATIONSHIP_CHOICES):
+        messages.error(request, "Choose a valid parent or guardian relationship.")
+        return redirect('academics:parent_list')
+
+    students = Student.objects.filter(
+        school=school, is_active=True, is_deleted=False, pk__in=student_ids
+    )
+    if students.count() != len(set(student_ids)):
+        messages.error(request, "One or more selected students are invalid for this school.")
+        return redirect('academics:parent_list')
+
+    user = User.objects.filter(email__iexact=email).first()
+    is_new_user = user is None
+    if user is None:
+        user = User.objects.create_user(
+            username=email, email=email, first_name=first_name,
+            last_name=last_name,
+        )
+        user.set_unusable_password()
+        user.save(update_fields=['password'])
+    else:
+        if not user.email:
+            user.email = email
+        if not user.first_name:
+            user.first_name = first_name
+        if not user.last_name:
+            user.last_name = last_name
+        user.save(update_fields=['email', 'first_name', 'last_name'])
+
+    existing_membership = SchoolUser.objects.filter(user=user, school=school).first()
+    if existing_membership and existing_membership.role != 'parent':
+        messages.error(request, "This account already has a different role in this school.")
+        return redirect('academics:parent_list')
+    if existing_membership and existing_membership.is_active:
+        messages.warning(request, "This person already has an active parent account. Use the student profile to link another child.")
+        return redirect('academics:parent_list')
+    if existing_membership:
+        existing_membership.role = 'parent'
+        existing_membership.is_active = True
+        existing_membership.save(update_fields=['role', 'is_active', 'updated_at'])
+        parent_membership = existing_membership
+    else:
+        parent_membership = SchoolUser.objects.create(
+            user=user, school=school, role='parent', is_active=True,
+        )
+
+    for student in students:
+        ParentStudentLink.objects.get_or_create(
+            school=school, parent=parent_membership, student=student,
+            defaults={'relationship': relationship},
+        )
+
+    log_activity(
+        school, request.user, 'invited parent account', 'SchoolUser',
+        parent_membership.pk,
+        f"Invited {user.email} and linked {students.count()} student(s).",
+    )
+    transaction.on_commit(
+        lambda: send_welcome_email(request, user, school, is_new_user=True)
+    )
+    messages.success(
+        request,
+        f"Parent account prepared for {user.email}. An activation email has been queued."
+    )
+    return redirect('academics:parent_list')
 
 
 @method_decorator(login_required, name='dispatch')
