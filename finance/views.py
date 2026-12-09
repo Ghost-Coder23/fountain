@@ -348,7 +348,7 @@ def financial_reports(request):
         "date_error": date_error, "profit_loss": profit_loss, "balance_sheet": balance_sheet,
         "total_income": total_income, "total_expenses": total_expenses, "net_profit": net_profit,
         "cash_movement": cash_movement, "total_assets": total_assets, "total_liabilities": total_liabilities,
-        "total_equity": total_equity, "accumulated_results": accumulated_results,
+        "total_equity": total_equity, "equity_account_total": equity_accounts, "accumulated_results": accumulated_results,
         "balance_difference": balance_difference, "balance_sheet_balanced": balance_difference == Decimal("0.00"),
     })
 
