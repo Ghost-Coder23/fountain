@@ -77,6 +77,8 @@ class ReportDefinition(models.Model):
         ('students', 'Student Register'),
         ('attendance', 'Attendance Register'),
         ('fee_invoices', 'Fee Invoice Register'),
+        ('results', 'Academic Results Register'),
+        ('fee_payments', 'Fee Payments Register'),
     ]
     school = models.ForeignKey('schools.School', on_delete=models.CASCADE, related_name='saved_reports')
     name = models.CharField(max_length=120)
