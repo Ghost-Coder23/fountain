@@ -342,3 +342,74 @@ class SupplierPayment(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValidationError("Supplier payments cannot be deleted. Reverse the payment instead.")
+
+class OpeningBalanceBatch(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="opening_balance_batches")
+    currency = models.CharField(max_length=3)
+    opening_date = models.DateField()
+    note = models.CharField(max_length=240, blank=True)
+    journal_entry = models.OneToOneField(JournalEntry, on_delete=models.PROTECT, related_name="opening_balance_batch")
+    created_by = models.ForeignKey(SchoolUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="opening_balance_batches")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-opening_date", "-id")
+        constraints = [models.UniqueConstraint(fields=("school", "currency", "opening_date"), name="finance_unique_opening_batch")]
+
+    def clean(self):
+        if self.journal_entry_id and self.school_id and self.journal_entry.school_id != self.school_id:
+            raise ValidationError("The opening journal must belong to the same school.")
+        if self.journal_entry_id and self.currency and self.journal_entry.currency != self.currency:
+            raise ValidationError("The opening journal currency must match the batch currency.")
+
+
+class TaxRate(models.Model):
+    TREATMENTS = [("standard", "Standard"), ("zero", "Zero-rated"), ("exempt", "Exempt"), ("withholding", "Withholding")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="tax_rates")
+    name = models.CharField(max_length=100)
+    code = models.CharField(max_length=20)
+    rate = models.DecimalField(max_digits=7, decimal_places=4)
+    treatment = models.CharField(max_length=16, choices=TREATMENTS, default="standard")
+    output_tax_account = models.ForeignKey(Account, null=True, blank=True, on_delete=models.PROTECT, related_name="output_tax_rates")
+    input_tax_account = models.ForeignKey(Account, null=True, blank=True, on_delete=models.PROTECT, related_name="input_tax_rates")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name",)
+        constraints = [models.UniqueConstraint(fields=("school", "code"), name="finance_unique_tax_rate_code")]
+
+    def clean(self):
+        if self.rate is not None and (self.rate < 0 or self.rate > 100):
+            raise ValidationError("Tax rate must be between 0 and 100.")
+        if self.output_tax_account_id and (self.output_tax_account.school_id != self.school_id or self.output_tax_account.account_type != "liability"):
+            raise ValidationError("Output tax must use a liability account from this school.")
+        if self.input_tax_account_id and (self.input_tax_account.school_id != self.school_id or self.input_tax_account.account_type != "asset"):
+            raise ValidationError("Input tax must use an asset account from this school.")
+        if self.treatment in {"zero", "exempt"} and self.rate != 0:
+            raise ValidationError("Zero-rated and exempt tax treatments must have a zero rate.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class TaxConfiguration(models.Model):
+    BASIS = [("accrual", "Accrual"), ("cash", "Cash")]
+    school = models.OneToOneField(School, on_delete=models.CASCADE, related_name="tax_configuration")
+    is_registered = models.BooleanField(default=False)
+    tax_number = models.CharField(max_length=60, blank=True)
+    basis = models.CharField(max_length=12, choices=BASIS, default="accrual")
+    default_sales_tax = models.ForeignKey(TaxRate, null=True, blank=True, on_delete=models.SET_NULL, related_name="default_for_sales_schools")
+    default_purchase_tax = models.ForeignKey(TaxRate, null=True, blank=True, on_delete=models.SET_NULL, related_name="default_for_purchase_schools")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def clean(self):
+        for field in ("default_sales_tax", "default_purchase_tax"):
+            rate = getattr(self, field)
+            if rate and rate.school_id != self.school_id:
+                raise ValidationError("Default tax rates must belong to this school.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
