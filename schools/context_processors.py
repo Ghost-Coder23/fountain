@@ -38,7 +38,7 @@ NAV_ICONS = {
     "Bank reconciliation": "arrow-left-right", "Suppliers": "truck", "Supplier bills": "file-earmark-text",
     "Tax settings": "percent", "Tax report": "file-earmark-bar-graph", "Opening balances": "box-arrow-in-down",
     "Accounting periods": "calendar2-range", "Timetable overview": "calendar-week", "Timetables": "calendar2-week",
-    "Inventory overview": "boxes", "Transport overview": "bus-front", "Routes & stops": "signpost-split", "Vehicles": "bus-front", "Drivers": "person-badge", "Student allocations": "people", "Hostel overview": "buildings", "Boarding houses": "building", "Rooms & beds": "door-open", "Resident register": "people", "Messages": "chat-dots", "Notifications": "bell", "Announcements": "megaphone", "Settings": "gear",
+    "Inventory overview": "boxes", "Transport overview": "signpost-split", "Routes & stops": "map", "Vehicles": "truck-front", "Drivers": "person-vcard", "Student allocations": "person-lines-fill", "Hostel overview": "house-gear", "Boarding houses": "house", "Rooms & beds": "grid-3x3-gap", "Resident register": "person-badge", "Messages": "chat-dots", "Notifications": "bell", "Announcements": "megaphone", "Settings": "gear",
 }
 
 
