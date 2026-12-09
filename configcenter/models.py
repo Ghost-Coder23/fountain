@@ -12,6 +12,7 @@ class SettingDefinition(models.Model):
         ("choice", "Selection"),
     ]
     key = models.SlugField(max_length=120, unique=True)
+    module_key = models.SlugField(max_length=80, blank=True, default="", db_index=True, help_text="Owning application. Empty means platform-wide.")
     category = models.CharField(max_length=60, db_index=True)
     label = models.CharField(max_length=160)
     description = models.TextField(blank=True)
