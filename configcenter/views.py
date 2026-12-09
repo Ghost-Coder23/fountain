@@ -66,7 +66,8 @@ def configuration_dashboard(request, module_key=None):
         query = f"?scope={scope}"
         if campus:
             query += f"&campus={campus.pk}"
-        return redirect(reverse("configcenter:dashboard") + query)
+        target = reverse("configcenter:module_settings", kwargs={"module_key": module.key}) if module else reverse("configcenter:dashboard")
+        return redirect(target + query)
 
     definitions = SettingDefinition.objects.filter(is_active=True, module_key=module.key if module else "")
     if scope == "campus" and campus is None:
