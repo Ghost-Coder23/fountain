@@ -100,7 +100,7 @@ def configuration_dashboard(request, module_key=None):
         "accounting": "finance:accounting_dashboard", "timetable": "timetable:dashboard",
         "inventory": "inventory:dashboard", "communication": "messaging:list",
         "notifications": "notifications:list", "reports": "analytics:dashboard",
-        "audit": "audittrail:dashboard",
+        "audit": "audittrail:dashboard", "hostel": "hostel:dashboard",
     }
     try:
         module_home_url = reverse(module_home_routes[module.key]) if module else ""
