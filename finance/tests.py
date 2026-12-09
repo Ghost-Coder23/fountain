@@ -1016,6 +1016,9 @@ class TaxReportViewTests(TestCase):
         )
         user = get_user_model().objects.create_user(username="tax-report-admin", password="test")
         SchoolUser.objects.create(user=user, school=school, role="headmaster")
+        from core.services import install_module, activate_module
+        install_module(school=school, module_key="accounting")
+        activate_module(school=school, module_key="accounting")
         accounts = ensure_finance_setup(school)
         rate = TaxRate.objects.create(
             school=school, name="Standard VAT", code="VAT15",
