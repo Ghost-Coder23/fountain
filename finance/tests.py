@@ -1051,3 +1051,20 @@ class TaxReportViewTests(TestCase):
         self.assertContains(response, "Purchases · Input tax")
         self.assertContains(response, "15.00")
         self.assertContains(response, "30.00")
+
+    def test_supplier_tax_requires_school_asset_control_account(self):
+        from .models import Supplier, SupplierBill, TaxRate
+        supplier = Supplier.objects.create(school=self.school, name="Invalid Mapping Supplier")
+        bad_rate = TaxRate.objects.create(
+            school=self.school, name="Invalid input mapping", code="BADINPUT",
+            rate=Decimal("15.0000"), treatment="standard",
+            output_tax_account=self.accounts["2200"],
+            input_tax_account=self.accounts["1000"],
+        )
+        bill = SupplierBill(
+            school=self.school, supplier=supplier, bill_number="BAD-TAX-001",
+            description="Invalid tax mapping", expense_account=self.accounts["5000"],
+            amount=Decimal("115.00"), tax_rate=bad_rate,
+        )
+        with self.assertRaisesMessage(ValidationError, "active asset control account"):
+            bill.full_clean()
