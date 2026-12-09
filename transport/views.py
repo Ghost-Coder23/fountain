@@ -3,6 +3,8 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
 from core.utils import get_default_school
 from core.services import user_can_access_module
 from schools.models import Campus
@@ -33,7 +35,7 @@ def dashboard(request):
 @login_required
 def drivers(request):
     school = _school(request)
-    items = [{"cells": [x.name, x.phone, x.campus.name, x.licence_number or "—", "Active" if x.is_active else "Inactive"]} for x in TransportDriver.objects.filter(school=school).select_related("campus")]
+    items = [{"object": x, "cells": [x.name, x.phone, x.campus.name, x.licence_number or "—", "Active" if x.is_active else "Inactive"]} for x in TransportDriver.objects.filter(school=school).select_related("campus")]
     return render(request, "transport/list.html", {"title": "Drivers", "items": items, "add_url": "transport:driver_add", "columns": ["Driver", "Phone", "Campus", "Licence", "Status"]})
 
 
@@ -51,7 +53,7 @@ def driver_add(request):
 @login_required
 def vehicles(request):
     school = _school(request)
-    items = [{"cells": [x.registration_number, x.make_model or "—", x.capacity, x.get_status_display(), x.campus.name]} for x in TransportVehicle.objects.filter(school=school).select_related("campus")]
+    items = [{"object": x, "cells": [x.registration_number, x.make_model or "—", x.capacity, x.get_status_display(), x.campus.name]} for x in TransportVehicle.objects.filter(school=school).select_related("campus")]
     return render(request, "transport/list.html", {"title": "Vehicles", "items": items, "add_url": "transport:vehicle_add", "columns": ["Registration", "Make / model", "Seats", "Status", "Campus"]})
 
 
@@ -119,3 +121,96 @@ def allocation_add(request):
         else:
             messages.success(request, "Student allocated to the transport route."); return redirect("transport:allocations")
     return render(request, "transport/form.html", {"form": form, "title": "Allocate student", "back_url": "transport:allocations"})
+
+@login_required
+def driver_edit(request, pk):
+    school = _school(request)
+    obj = get_object_or_404(TransportDriver, pk=pk, school=school)
+    form = DriverForm(request.POST or None, instance=obj)
+    form.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+    if request.method == "POST" and form.is_valid():
+        try:
+            form.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Driver updated.")
+            return redirect("transport:drivers")
+    return render(request, "transport/form.html", {"form": form, "title": "Edit driver", "back_url": "transport:drivers"})
+
+
+@login_required
+def vehicle_edit(request, pk):
+    school = _school(request)
+    obj = get_object_or_404(TransportVehicle, pk=pk, school=school)
+    form = VehicleForm(request.POST or None, instance=obj)
+    form.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+    if request.method == "POST" and form.is_valid():
+        try:
+            form.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Vehicle updated.")
+            return redirect("transport:vehicles")
+    return render(request, "transport/form.html", {"form": form, "title": "Edit vehicle", "back_url": "transport:vehicles"})
+
+
+@login_required
+def route_edit(request, pk):
+    school = _school(request)
+    obj = get_object_or_404(TransportRoute, pk=pk, school=school)
+    form = RouteForm(request.POST or None, instance=obj, school=school)
+    if request.method == "POST" and form.is_valid():
+        try:
+            form.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Route updated.")
+            return redirect("transport:routes")
+    return render(request, "transport/form.html", {"form": form, "title": "Edit route", "back_url": "transport:routes"})
+
+
+@login_required
+def stop_edit(request, pk):
+    school = _school(request)
+    obj = get_object_or_404(RouteStop, pk=pk, route__school=school)
+    form = RouteStopForm(request.POST or None, instance=obj)
+    if request.method == "POST" and form.is_valid():
+        try:
+            form.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Route stop updated.")
+            return redirect("transport:routes")
+    return render(request, "transport/form.html", {"form": form, "title": "Edit stop", "back_url": "transport:routes"})
+
+
+@login_required
+def allocation_edit(request, pk):
+    school = _school(request)
+    obj = get_object_or_404(StudentTransportAllocation, pk=pk, school=school)
+    form = AllocationForm(request.POST or None, instance=obj, school=school)
+    if request.method == "POST" and form.is_valid():
+        try:
+            form.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Student allocation updated.")
+            return redirect("transport:allocations")
+    return render(request, "transport/form.html", {"form": form, "title": "Edit student allocation", "back_url": "transport:allocations"})
+
+
+@login_required
+@require_POST
+def allocation_end(request, pk):
+    school = _school(request)
+    obj = get_object_or_404(StudentTransportAllocation, pk=pk, school=school, is_active=True)
+    obj.is_active = False
+    obj.end_date = timezone.localdate()
+    obj.save()
+    messages.success(request, "Student transport allocation ended.")
+    return redirect("transport:allocations")
