@@ -82,6 +82,7 @@ class ReportDefinition(models.Model):
         ('transport_allocations', 'Transport Allocation Register'),
         ('hostel_residents', 'Hostel Resident Register'),
         ('inventory_assets', 'Inventory & Assets Register'),
+        ('inventory_stocktakes', 'Physical Stocktake Variance Register'),
         ('library_copies', 'Library Copy Register'),
         ('library_loans', 'Library Circulation Register'),
         ('library_reservations', 'Library Reservations Register'),
