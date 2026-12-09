@@ -703,3 +703,55 @@ class AccountingPeriodControlTests(TestCase):
         annual.refresh_from_db()
         self.assertEqual(annual.status, "closed")
         self.assertEqual(annual.closings.count(), 1)
+
+
+
+class AccountingPeriodViewTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from schools.models import SchoolUser
+        from core.services import install_module, activate_module
+        self.school = School.objects.create(
+            name="Period View School", subdomain="period-view",
+            email="period-view@example.test", status="active",
+        )
+        self.user = get_user_model().objects.create_user(
+            username="period-view-admin", password="test-password"
+        )
+        SchoolUser.objects.create(user=self.user, school=self.school, role="headmaster")
+        install_module(school=self.school, module_key="accounting")
+        activate_module(school=self.school, module_key="accounting")
+        self.client.force_login(self.user)
+
+    def test_period_register_renders_and_creates_financial_year(self):
+        from unittest.mock import patch
+        from django.urls import reverse
+        with patch("finance.views.get_default_school", return_value=self.school):
+            response = self.client.get(reverse("finance:accounting_periods"))
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "Accounting periods")
+            created = self.client.post(reverse("finance:accounting_periods"), {
+                "name": "FY 2027", "period_type": "annual",
+                "start_date": "2027-01-01", "end_date": "2027-12-31",
+            })
+        self.assertEqual(created.status_code, 302)
+        period = self.school.accounting_periods.get(name="FY 2027")
+        self.assertTrue(period.is_year_end)
+        self.assertEqual(period.status, "open")
+
+    def test_overlapping_period_error_is_shown_in_register(self):
+        from datetime import date
+        from unittest.mock import patch
+        from django.urls import reverse
+        from .models import AccountingPeriod
+        AccountingPeriod.objects.create(
+            school=self.school, name="FY 2027 existing", period_type="annual",
+            start_date=date(2027, 1, 1), end_date=date(2027, 12, 31),
+        )
+        with patch("finance.views.get_default_school", return_value=self.school):
+            response = self.client.post(reverse("finance:accounting_periods"), {
+                "name": "FY 2027 overlap", "period_type": "annual",
+                "start_date": "2027-06-01", "end_date": "2028-05-31",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "cannot overlap")
