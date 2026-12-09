@@ -6,6 +6,7 @@ from django.db.models import Q
 from .models import Conversation, Message
 from schools.models import SchoolUser
 from django.http import JsonResponse
+from django.contrib import messages
 
 @login_required
 def conversation_list(request):
@@ -27,6 +28,14 @@ def chat_view(request, conversation_id):
     conversation = get_object_or_404(Conversation, id=conversation_id, participants=request.user)
     
     if request.method == 'POST':
+        from configcenter.services import get_effective_setting
+        if not bool(get_effective_setting(
+            key="communication.allow_direct_messaging", school=conversation.school
+        )[0]):
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'error', 'error': 'Direct messaging is disabled by the school.'}, status=403)
+            messages.error(request, "Direct messaging is disabled by the school.")
+            return redirect('messaging:list')
         body = request.POST.get('body')
         if body:
             Message.objects.create(
@@ -58,7 +67,13 @@ def chat_view(request, conversation_id):
 def start_conversation(request, user_id):
     """Start or resume a conversation with a specific user"""
     other_user = get_object_or_404(User, id=user_id)
-    
+    from configcenter.services import get_effective_setting
+    if not bool(get_effective_setting(
+        key="communication.allow_direct_messaging", school=get_default_school()
+    )[0]):
+        messages.error(request, "Direct messaging is disabled by the school.")
+        return redirect('messaging:list')
+
     # Check if a conversation already exists between these two in this school
     conversation = Conversation.objects.filter(
         school=get_default_school(),
