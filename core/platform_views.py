@@ -764,6 +764,9 @@ def app_detail(request, module_key):
     return render(request, "core/app_detail.html", {
         "school": school, "module": module, "installation": installation,
         "can_manage_modules": can_manage, "is_active": can_access,
+        "is_enabled": bool(installation and installation.is_installed and installation.is_enabled and installation.has_valid_entitlement),
+        "is_installed": bool(installation and installation.is_installed),
+        "role_choices": SchoolUser.ROLE_CHOICES,
     })
 
 
