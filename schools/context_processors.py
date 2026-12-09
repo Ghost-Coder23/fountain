@@ -16,7 +16,7 @@ MODULE_NAVIGATION = {
     "timetable": [("Timetable overview", "timetable:dashboard"), ("Subjects", "timetable:subjects"), ("Teachers", "timetable:teachers"), ("Classes", "timetable:classes"), ("Timetables", "timetable:timetables")],
     "inventory": [("Inventory overview", "inventory:dashboard")],
     "communication": [("Messages", "messaging:list")],
-    "notifications": [("Notifications", "notifications:list")],
+    "notifications": [("Notifications", "notifications:list"), ("Announcements", "notifications:announcements")],
 }
 
 
@@ -36,7 +36,7 @@ NAV_ICONS = {
     "Bank reconciliation": "arrow-left-right", "Suppliers": "truck", "Supplier bills": "file-earmark-text",
     "Tax settings": "percent", "Tax report": "file-earmark-bar-graph", "Opening balances": "box-arrow-in-down",
     "Accounting periods": "calendar2-range", "Timetable overview": "calendar-week", "Timetables": "calendar2-week",
-    "Inventory overview": "boxes", "Messages": "chat-dots", "Settings": "gear",
+    "Inventory overview": "boxes", "Messages": "chat-dots", "Notifications": "bell", "Announcements": "megaphone", "Settings": "gear",
 }
 
 
