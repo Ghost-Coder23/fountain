@@ -2,7 +2,7 @@ from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from schools.models import School, SchoolUser
-from .models import TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation
+from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation
 from academics.models import Student
 
 
@@ -15,7 +15,8 @@ class TransportIntegrityTests(TestCase):
         self.student_membership = SchoolUser.objects.create(user=self.student_user, school=self.school, role="student")
         self.student = Student.objects.create(user=self.student_user, school=self.school, school_user=self.student_membership, admission_number="TR-001", gender="M", address="")
         self.vehicle = TransportVehicle.objects.create(school=self.school, campus=self.campus, registration_number="ABC 123", capacity=1)
-        self.route = TransportRoute.objects.create(school=self.school, campus=self.campus, name="Town route", code="TOWN", vehicle=self.vehicle)
+        self.driver = TransportDriver.objects.create(school=self.school, campus=self.campus, name="Test Driver", phone="0770000000", licence_number="DL-001")
+        self.route = TransportRoute.objects.create(school=self.school, campus=self.campus, name="Town route", code="TOWN", vehicle=self.vehicle, driver=self.driver)
         self.pickup = RouteStop.objects.create(route=self.route, name="Town centre", sequence=1)
         self.dropoff = RouteStop.objects.create(route=self.route, name="School", sequence=2)
 
@@ -47,3 +48,20 @@ class TransportIntegrityTests(TestCase):
         route = TransportRoute(school=self.school, campus=self.campus, name="Invalid route", code="BAD", vehicle=other_vehicle)
         with self.assertRaises(ValidationError):
             route.save()
+
+    def test_vehicle_cannot_be_assigned_to_two_active_routes(self):
+        other = TransportRoute(school=self.school, campus=self.campus, name="Second route", code="SECOND", vehicle=self.vehicle)
+        with self.assertRaises(ValidationError):
+            other.save()
+
+    def test_driver_cannot_be_assigned_to_two_active_routes(self):
+        other_vehicle = TransportVehicle.objects.create(school=self.school, campus=self.campus, registration_number="DEF 456", capacity=10)
+        other = TransportRoute(school=self.school, campus=self.campus, name="Second route", code="SECOND", vehicle=other_vehicle, driver=self.driver)
+        with self.assertRaises(ValidationError):
+            other.save()
+
+    def test_route_cannot_be_deactivated_with_active_allocations(self):
+        StudentTransportAllocation.objects.create(school=self.school, campus=self.campus, student=self.student, route=self.route, pickup_stop=self.pickup, dropoff_stop=self.dropoff, start_date="2026-01-01")
+        self.route.is_active = False
+        with self.assertRaises(ValidationError):
+            self.route.save()
