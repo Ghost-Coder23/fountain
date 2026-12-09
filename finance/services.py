@@ -265,7 +265,7 @@ def close_accounting_period(*, period, actor=None):
                 currency=currency, lines=resolved, actor=actor,
                 reference=f"YE-{period.pk}-{period.close_count}-{currency}",
                 source="year_end_close", source_object_id=f"{period.pk}:{period.close_count}:{currency}",
-                entry_date=period.end_date, allow_inactive_accounts=True,
+                entry_date=period.end_date, allow_closed_period=True, allow_inactive_accounts=True,
             )
             AccountingPeriodClosing.objects.create(
                 period=period, currency=currency, revision=period.close_count, entry=entry,
