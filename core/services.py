@@ -151,6 +151,14 @@ def user_can_access_module(*, user, school, module_key):
     ).first()
     if installation is None or not installation.has_valid_entitlement:
         return False
+    if membership.role == "parent":
+        if module_key != "students":
+            return False
+        from academics.models import ParentStudentLink
+        return ParentStudentLink.objects.filter(
+            school=school, parent=membership, student__school=school,
+            student__is_active=True, student__is_deleted=False,
+        ).exists()
     if membership.role in {"admin", "headmaster"}:
         return True
     if membership.custom_role_id:
