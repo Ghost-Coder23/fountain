@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.utils import timezone
 from academics.models import Student
 from schools.models import School,SchoolUser
-from .models import LibraryBook,LibraryCopy,LibraryLoan,LibraryPolicy
+from .models import LibraryBook,LibraryCopy,LibraryLoan,LibraryPolicy,LibraryReservation
 
 class LibraryIntegrityTests(TestCase):
  def setUp(self):
@@ -46,3 +46,13 @@ class LibraryPolicyTests(LibraryIntegrityTests):
  def test_negative_daily_fine_is_rejected(self):
   with self.assertRaises(ValidationError):
    LibraryPolicy(school=self.school,fines_enabled=True,fine_per_day="-0.10").save()
+
+class LibraryReservationTests(LibraryIntegrityTests):
+ def test_student_cannot_hold_duplicate_active_reservation_for_same_book(self):
+  LibraryReservation.objects.create(school=self.school,campus=self.campus,book=self.book,student=self.student)
+  with self.assertRaises(ValidationError):
+   LibraryReservation.objects.create(school=self.school,campus=self.campus,book=self.book,student=self.student)
+ def test_ready_reservation_requires_a_physical_copy(self):
+  reservation=LibraryReservation(school=self.school,campus=self.campus,book=self.book,student=self.student,status="ready")
+  with self.assertRaises(ValidationError):
+   reservation.save()
