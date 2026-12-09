@@ -86,3 +86,33 @@ class HostelRollCallEntryForm(forms.Form):
     from .models import HostelRollCallEntry
     status = forms.ChoiceField(choices=HostelRollCallEntry.STATUS_CHOICES)
     notes = forms.CharField(required=False, max_length=240, widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Optional note"}))
+
+class HostelInspectionForm(StyledForm):
+    class Meta:
+        from .models import HostelInspection
+        model = HostelInspection
+        fields = ("campus", "building", "room", "inspection_date", "overall_status", "cleanliness", "safety", "maintenance", "notes", "follow_up_required", "follow_up_due")
+        widgets = {"inspection_date": forms.DateInput(attrs={"type": "date"}), "follow_up_due": forms.DateInput(attrs={"type": "date"})}
+
+    def __init__(self, *args, **kwargs):
+        school = kwargs.pop("school")
+        super().__init__(*args, **kwargs)
+        from .models import HostelBuilding, HostelRoom
+        self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+        self.fields["building"].queryset = HostelBuilding.objects.filter(school=school, is_active=True)
+        self.fields["room"].queryset = HostelRoom.objects.filter(building__school=school, is_active=True)
+
+
+class HostelIncidentForm(StyledForm):
+    class Meta:
+        from .models import HostelIncident
+        model = HostelIncident
+        fields = ("campus", "allocation", "category", "severity", "occurred_at", "location", "description", "immediate_action", "restricted")
+        widgets = {"occurred_at": forms.DateTimeInput(attrs={"type": "datetime-local"}), "description": forms.Textarea(attrs={"rows": 4}), "immediate_action": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, **kwargs):
+        school = kwargs.pop("school")
+        super().__init__(*args, **kwargs)
+        from .models import BoardingAllocation
+        self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+        self.fields["allocation"].queryset = BoardingAllocation.objects.filter(school=school, is_active=True).select_related("student__user", "campus")
