@@ -50,9 +50,9 @@ class HostelRoom(models.Model):
         if self.capacity is not None and self.capacity < 1:
             raise ValidationError({"capacity": "Room capacity must be at least one."})
         if self.pk:
-            occupied = self.beds.filter(allocations__is_active=True).count()
-            if self.capacity < occupied:
-                raise ValidationError({"capacity": "Room capacity cannot be lower than its active bed allocations."})
+            existing_beds = self.beds.count()
+            if self.capacity < existing_beds:
+                raise ValidationError({"capacity": "Room capacity cannot be lower than the number of configured beds."})
             if not self.is_active and self.beds.filter(is_active=True).exists():
                 raise ValidationError("Deactivate the beds before deactivating this room.")
 
@@ -75,6 +75,9 @@ class HostelBed(models.Model):
         constraints = [models.UniqueConstraint(fields=("room", "bed_number"), name="unique_hostel_bed_number")]
 
     def clean(self):
+        if self.room_id and self.is_active and not self.pk:
+            if self.room.beds.filter(is_active=True).count() >= self.room.capacity:
+                raise ValidationError({"room": "This room has reached its configured bed capacity."})
         if self.pk and not self.is_active and self.allocations.filter(is_active=True).exists():
             raise ValidationError("End the active student allocation before deactivating this bed.")
 
