@@ -677,15 +677,16 @@ def supplier_bill_create(request):
     if request.method == "POST" and form.is_valid():
         bill = form.save(commit=False)
         bill.created_by = membership
-        bill.full_clean()
-        bill.save()
         try:
+            bill.full_clean()
+            bill.save()
             post_supplier_bill(bill=bill, actor=membership, campus=_campus_for_user(school, membership))
             messages.success(request, "Supplier bill posted to Accounts Payable.")
             return redirect("finance:supplier_bill_detail", bill_id=bill.pk)
         except ValidationError as exc:
-            bill.delete()
-            form.add_error(None, exc.message)
+            if bill.pk and bill.status == "draft":
+                bill.delete()
+            form.add_error(None, exc.message if hasattr(exc, "message") else "; ".join(exc.messages))
     return render(request, "finance/supplier_bill_form.html", {"school": school, "form": form})
 
 
