@@ -273,72 +273,84 @@ def ledger(request, account_id):
 
 @login_required
 def financial_reports(request):
+    """Period P&L and cumulative statement of financial position."""
     school, membership = _context(request)
     ensure_finance_setup(school)
     currency = request.GET.get("currency", "USD").upper()
     if currency not in {"USD", "ZWG", "ZAR", "BWP"}:
         currency = "USD"
     today = timezone.localdate()
+    date_error = False
     try:
         end_date = date.fromisoformat(request.GET.get("end", today.isoformat()))
     except (TypeError, ValueError):
         end_date = today
+        date_error = True
     try:
         start_date = date.fromisoformat(request.GET.get("start", date(end_date.year, 1, 1).isoformat()))
     except (TypeError, ValueError):
         start_date = date(end_date.year, 1, 1)
+        date_error = True
     if start_date > end_date:
         start_date = date(end_date.year, 1, 1)
-    accounts = Account.objects.filter(school=school, is_active=True).order_by("code")
+        date_error = True
+    # Keep inactive accounts in historical statements when they still have balances.
+    accounts = Account.objects.filter(school=school).order_by("code")
     profit_loss, balance_sheet = [], []
     total_income = Decimal("0.00")
     total_expenses = Decimal("0.00")
     cash_movement = Decimal("0.00")
+    total_assets = Decimal("0.00")
+    total_liabilities = Decimal("0.00")
+    statuses = ("posted", "reversed")
     for account in accounts:
-        period_lines = JournalLine.objects.filter(
-            account=account, entry__school=school, entry__currency=currency,
-            entry__status__in=("posted", "reversed"),
-            entry__entry_date__gte=start_date, entry__entry_date__lte=end_date,
-        )
-        period_debit = period_lines.aggregate(v=Sum("debit"))["v"] or Decimal("0")
-        period_credit = period_lines.aggregate(v=Sum("credit"))["v"] or Decimal("0")
+        period_lines = JournalLine.objects.filter(account=account, entry__school=school, entry__currency=currency, entry__status__in=statuses, entry__entry_date__gte=start_date, entry__entry_date__lte=end_date)
+        totals = period_lines.aggregate(debit=Sum("debit"), credit=Sum("credit"))
+        debit = totals["debit"] or Decimal("0.00")
+        credit = totals["credit"] or Decimal("0.00")
         if account.account_type == "income":
-            value = period_credit - period_debit
+            value = credit - debit
             if value:
                 profit_loss.append({"account": account, "amount": value})
                 total_income += value
         elif account.account_type == "expense":
-            value = period_debit - period_credit
+            value = debit - credit
             if value:
                 profit_loss.append({"account": account, "amount": -value})
                 total_expenses += value
         if account.is_cash_account:
-            cash_movement += period_debit - period_credit
-        balance_lines = JournalLine.objects.filter(
-            account=account, entry__school=school, entry__currency=currency,
-            entry__status__in=("posted", "reversed"), entry__entry_date__lte=end_date,
-        )
-        dr = balance_lines.aggregate(v=Sum("debit"))["v"] or Decimal("0")
-        cr = balance_lines.aggregate(v=Sum("credit"))["v"] or Decimal("0")
-        if account.account_type == "asset":
-            value = dr - cr
-        elif account.account_type in ("liability", "equity"):
-            value = cr - dr
-        else:
-            continue
-        if value:
-            balance_sheet.append({"account": account, "amount": value})
+            cash_movement += debit - credit
+        if account.account_type in ("asset", "liability", "equity"):
+            cumulative = JournalLine.objects.filter(account=account, entry__school=school, entry__currency=currency, entry__status__in=statuses, entry__entry_date__lte=end_date).aggregate(debit=Sum("debit"), credit=Sum("credit"))
+            dr = cumulative["debit"] or Decimal("0.00")
+            cr = cumulative["credit"] or Decimal("0.00")
+            value = dr - cr if account.account_type == "asset" else cr - dr
+            if value:
+                balance_sheet.append({"account": account, "amount": value})
+                if account.account_type == "asset":
+                    total_assets += value
+                elif account.account_type == "liability":
+                    total_liabilities += value
+    # Unclosed income/expense accounts represent cumulative results since inception.
+    results = JournalLine.objects.filter(entry__school=school, entry__currency=currency, entry__status__in=statuses, entry__entry_date__lte=end_date).aggregate(
+        income_credit=Sum("credit", filter=Q(account__account_type="income")),
+        income_debit=Sum("debit", filter=Q(account__account_type="income")),
+        expense_debit=Sum("debit", filter=Q(account__account_type="expense")),
+        expense_credit=Sum("credit", filter=Q(account__account_type="expense")),
+    )
+    accumulated_results = (results["income_credit"] or Decimal("0.00")) - (results["income_debit"] or Decimal("0.00")) - (results["expense_debit"] or Decimal("0.00")) + (results["expense_credit"] or Decimal("0.00"))
     net_profit = total_income - total_expenses
+    equity_accounts = sum((row["amount"] for row in balance_sheet if row["account"].account_type == "equity"), Decimal("0.00"))
+    total_equity = equity_accounts + accumulated_results
+    balance_difference = total_assets - total_liabilities - total_equity
     return render(request, "finance/financial_reports.html", {
         "school": school, "currency": currency, "start_date": start_date, "end_date": end_date,
-        "profit_loss": profit_loss, "balance_sheet": balance_sheet,
-        "total_income": total_income, "total_expenses": total_expenses,
-        "net_profit": net_profit, "cash_movement": cash_movement,
-        "total_assets": sum((r["amount"] for r in balance_sheet if r["account"].account_type == "asset"), Decimal("0")),
-        "total_liabilities": sum((r["amount"] for r in balance_sheet if r["account"].account_type == "liability"), Decimal("0")),
-        "total_equity": sum((r["amount"] for r in balance_sheet if r["account"].account_type == "equity"), Decimal("0")) + net_profit,
+        "date_error": date_error, "profit_loss": profit_loss, "balance_sheet": balance_sheet,
+        "total_income": total_income, "total_expenses": total_expenses, "net_profit": net_profit,
+        "cash_movement": cash_movement, "total_assets": total_assets, "total_liabilities": total_liabilities,
+        "total_equity": total_equity, "accumulated_results": accumulated_results,
+        "balance_difference": balance_difference, "balance_sheet_balanced": balance_difference == Decimal("0.00"),
     })
-
 
 @login_required
 def bank_reconciliation(request):
