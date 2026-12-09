@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     "hostel.apps.HostelConfig",
     "library.apps.LibraryConfig",
     "lms.apps.LMSConfig",
+    "canteen.apps.CanteenConfig",
 ]
 
 MIDDLEWARE = [
