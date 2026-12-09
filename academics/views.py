@@ -678,8 +678,6 @@ class StudentCreateView(SchoolRoleMixin, CreateView):
         return response
 
 
-@method_decorator(login_required, name='dispatch')
-
 @login_required
 @require_POST
 @transaction.atomic
