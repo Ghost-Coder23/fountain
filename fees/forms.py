@@ -6,6 +6,7 @@ import pytz
 from .models import FeeStructure, FeeInvoice, FeePayment, PaymentConfig, Expense, ExpenseCategory
 from academics.models import ClassLevel, AcademicYear
 from results.models import Term
+from finance.models import TaxRate
 
 
 class FeeStructureForm(forms.ModelForm):
@@ -34,7 +35,7 @@ class FeeStructureForm(forms.ModelForm):
 class FeeInvoiceForm(forms.ModelForm):
     class Meta:
         model = FeeInvoice
-        fields = ['student', 'fee_structure', 'academic_year', 'term', 'billing_month', 'billing_year', 'amount', 'currency', 'due_date', 'notes']
+        fields = ['student', 'fee_structure', 'academic_year', 'term', 'billing_month', 'billing_year', 'amount', 'currency', 'tax_rate', 'due_date', 'notes']
         labels = {
             'billing_month': 'Billing Month',
             'billing_year': 'Billing Year',
@@ -55,6 +56,14 @@ class FeeInvoiceForm(forms.ModelForm):
             self.fields['fee_structure'].queryset = FeeStructure.objects.filter(school=school)
             self.fields['academic_year'].queryset = AcademicYear.objects.filter(school=school)
             self.fields['term'].queryset = Term.objects.filter(academic_year__school=school)
+            self.fields['tax_rate'].queryset = TaxRate.objects.filter(school=school, is_active=True, treatment__in=('standard', 'zero', 'exempt'))
+            self.fields['tax_rate'].required = False
+            try:
+                tax_config = school.tax_configuration
+                if tax_config.is_registered and tax_config.default_sales_tax_id:
+                    self.fields['tax_rate'].initial = tax_config.default_sales_tax_id
+            except Exception:
+                pass
             self.fields['fee_structure'].required = False
             self.fields['academic_year'].required = False
             self.fields['term'].required = False
