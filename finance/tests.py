@@ -999,6 +999,23 @@ class TaxTransactionPostingTests(TestCase):
             )
 
 
+    def test_tax_rate_cannot_be_changed_after_a_document_uses_it(self):
+        from fees.models import FeeInvoice
+        invoice = FeeInvoice.objects.create(
+            school=self.school, student=self._student(),
+            invoice_number="TAX-LOCK-001", amount=Decimal("115.00"),
+            currency="USD", tax_rate=self.rate,
+        )
+        self.assertEqual(invoice.tax_amount, Decimal("15.00"))
+        self.rate.rate = Decimal("16.0000")
+        with self.assertRaisesMessage(ValidationError, "cannot be edited"):
+            self.rate.save()
+        self.rate.refresh_from_db()
+        self.rate.is_active = False
+        self.rate.save()
+        self.assertFalse(self.rate.is_active)
+
+
 class TaxReportViewTests(TestCase):
     def test_tax_report_shows_tax_totals_by_sales_and_purchase(self):
         from datetime import date
