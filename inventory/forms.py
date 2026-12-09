@@ -42,3 +42,16 @@ class AssetMovementForm(forms.ModelForm):
             (key, label) for key, label in AssetMovement.MovementType.choices
             if key != AssetMovement.MovementType.OPENING
         ]
+from django import forms
+from schools.models import Campus
+from .models import AssetStocktake
+
+class AssetStocktakeForm(forms.ModelForm):
+    class Meta:
+        model=AssetStocktake
+        fields=("campus","stocktake_date","notes")
+        widgets={"stocktake_date":forms.DateInput(attrs={"type":"date"}),"notes":forms.Textarea(attrs={"rows":2})}
+    def __init__(self,*args,**kwargs):
+        campuses=kwargs.pop("campuses")
+        super().__init__(*args,**kwargs)
+        self.fields["campus"].queryset=campuses
