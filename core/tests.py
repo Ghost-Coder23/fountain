@@ -26,7 +26,7 @@ class ModuleLifecycleTests(TestCase):
             is_core=False, category="academic",
         )
         self.library = ModuleDefinition.objects.create(
-            key="library", name="Library", app_label="library",
+            key="test-library", name="Library", app_label="library",
             category="operations",
         )
         ModuleDependency.objects.create(module=self.library, dependency=self.students)
@@ -76,19 +76,19 @@ class ModuleLifecycleTests(TestCase):
             install_module(school=self.school, module_key=paid.key)
 
     def test_dependency_must_be_enabled_before_activation(self):
-        install_module(school=self.school, module_key="library", actor=self.user)
+        install_module(school=self.school, module_key="test-library", actor=self.user)
         with self.assertRaises(ValidationError):
-            activate_module(school=self.school, module_key="library")
+            activate_module(school=self.school, module_key="test-library")
 
     def test_deactivation_preserves_installation_and_blocks_dependents(self):
         install_module(school=self.school, module_key="test-students")
         activate_module(school=self.school, module_key="test-students")
-        install_module(school=self.school, module_key="library")
-        activate_module(school=self.school, module_key="library")
+        install_module(school=self.school, module_key="test-library")
+        activate_module(school=self.school, module_key="test-library")
         with self.assertRaises(ValidationError):
             deactivate_module(school=self.school, module_key="test-students")
 
-        deactivate_module(school=self.school, module_key="library")
+        deactivate_module(school=self.school, module_key="test-library")
         students = deactivate_module(school=self.school, module_key="test-students")
         self.assertTrue(students.is_installed)
         self.assertFalse(students.is_enabled)
@@ -161,10 +161,10 @@ class ModuleLifecycleTests(TestCase):
         # The library requires Students to be active before it can be activated.
         install_module(school=self.school, module_key="test-students", actor=self.user)
         activate_module(school=self.school, module_key="test-students", actor=self.user)
-        record = install_module(school=self.school, module_key="library", actor=self.user)
-        activate_module(school=self.school, module_key="library", actor=self.user)
+        record = install_module(school=self.school, module_key="test-library", actor=self.user)
+        activate_module(school=self.school, module_key="test-library", actor=self.user)
         installed_at = record.installed_at
-        result = uninstall_module(school=self.school, module_key="library")
+        result = uninstall_module(school=self.school, module_key="test-library")
         result.refresh_from_db()
         self.assertFalse(result.is_installed)
         self.assertFalse(result.is_enabled)
@@ -173,7 +173,7 @@ class ModuleLifecycleTests(TestCase):
 
     def test_uninstall_requires_dependent_apps_to_be_uninstalled_first(self):
         install_module(school=self.school, module_key="test-students")
-        install_module(school=self.school, module_key="library")
+        install_module(school=self.school, module_key="test-library")
         with self.assertRaises(ValidationError):
             uninstall_module(school=self.school, module_key="test-students")
 
