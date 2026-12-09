@@ -183,6 +183,20 @@ class AccountingPeriod(models.Model):
         return f"{self.name} ({self.start_date} – {self.end_date})"
 
 
+class AccountingPeriodClosing(models.Model):
+    period = models.ForeignKey(AccountingPeriod, on_delete=models.CASCADE, related_name="closings")
+    currency = models.CharField(max_length=3)
+    revision = models.PositiveIntegerField(default=1)
+    entry = models.ForeignKey(JournalEntry, on_delete=models.PROTECT, related_name="period_closing_records")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("currency", "revision")
+        constraints = [
+            models.UniqueConstraint(fields=("period", "currency", "revision"), name="finance_unique_period_closing_revision"),
+        ]
+
+
 class BankReconciliation(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="bank_reconciliations")
     account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="reconciliations")
