@@ -1,22 +1,6 @@
 {% extends "base_academialink.html" %}
 {% load static %}
-{% block title %}{{ module.name }} | AcademiaLink Apps{% if can_manage_modules and is_installed %}
-<section class="detail-panel mt-4">
-  <h2 class="h6 fw-bold mb-1">Role access</h2>
-  <p class="small text-secondary mb-3">Choose which school roles can open this application. Existing records are not affected.</p>
-  <form method="post" action="{% url 'core:update_module_roles' module.key %}">
-    {% csrf_token %}
-    <div class="row g-2">
-      <div class="col-12 col-md-6"><label class="d-flex align-items-center gap-2 small"><input type="checkbox" name="allow_all_roles" {% if not installation.allowed_roles %}checked{% endif %}> All active school members</label></div>
-      {% for role_value, role_label in role_choices %}
-      <div class="col-12 col-md-6"><label class="d-flex align-items-center gap-2 small"><input type="checkbox" name="allowed_roles" value="{{ role_value }}" {% if role_value in installation.allowed_roles %}checked{% endif %}> {{ role_label }}</label></div>
-      {% endfor %}
-    </div>
-    <button class="btn btn-outline-primary btn-sm mt-3" type="submit">Save role access</button>
-  </form>
-</section>
-{% endif %}
-{% endblock %}
+{% block title %}{{ module.name }} | AcademiaLink Apps{% endblock %}
 {% block page_title %}Application details{% endblock %}
 {% block extra_css %}
 <style>
@@ -102,4 +86,20 @@
     </section>
   </div>
 </div>
+{% if can_manage_modules and is_installed %}
+<section class="detail-panel mt-4">
+  <h2 class="h6 fw-bold mb-1">Role access</h2>
+  <p class="small text-secondary mb-3">Choose which school roles can open this application. Existing records are not affected.</p>
+  <form method="post" action="{% url 'core:update_module_roles' module.key %}">
+    {% csrf_token %}
+    <div class="row g-2">
+      <div class="col-12 col-md-6"><label class="d-flex align-items-center gap-2 small"><input type="checkbox" name="allow_all_roles" {% if not installation.allowed_roles %}checked{% endif %}> All active school members</label></div>
+      {% for role_value, role_label in role_choices %}
+      <div class="col-12 col-md-6"><label class="d-flex align-items-center gap-2 small"><input type="checkbox" name="allowed_roles" value="{{ role_value }}" {% if role_value in installation.allowed_roles %}checked{% endif %}> {{ role_label }}</label></div>
+      {% endfor %}
+    </div>
+    <button class="btn btn-outline-primary btn-sm mt-3" type="submit">Save role access</button>
+  </form>
+</section>
+{% endif %}
 {% endblock %}
