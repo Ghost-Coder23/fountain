@@ -1,65 +1,37 @@
-{% extends 'base_dashboard.html' %}
-{% block title %}Parents — {{ current_school.name }}{% endblock %}
-{% block page_title %}Parents Directory{% endblock %}
+{% extends 'base_academialink.html' %}
+{% block title %}Parents & Guardians — {{ current_school.name }}{% endblock %}
+{% block page_title %}Parents & Guardians{% endblock %}
+{% block extra_css %}
+<style>
+.parent-page{display:grid;gap:16px}.parent-hero{display:flex;justify-content:space-between;align-items:end;gap:14px}.parent-hero h2{font-size:1.3rem;font-weight:800;letter-spacing:-.04em;color:#172b4d;margin:4px 0}.parent-hero p{font-size:.8rem;color:#718096;margin:0}.parent-eyebrow{font-size:.65rem;letter-spacing:.13em;font-weight:850;color:#3978c5}.parent-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,.7fr);gap:14px;align-items:start}.parent-card{background:#fff;border:1px solid #e7ebf1;border-radius:13px;overflow:hidden}.parent-card-head{padding:14px 16px;border-bottom:1px solid #edf0f4;font-size:.86rem;font-weight:800;color:#243653}.parent-table{margin:0;min-width:480px}.parent-table th{font-size:.67rem;text-transform:uppercase;letter-spacing:.06em;color:#718096;background:#f8fafc;padding:11px 14px}.parent-table td{padding:12px 14px;vertical-align:middle;font-size:.78rem}.parent-avatar{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#eef2ff;color:#4355a5;font-size:.75rem;font-weight:850}.parent-name{font-weight:750;color:#243653}.parent-email{font-size:.69rem;color:#718096}.parent-child{display:inline-flex;margin:2px;padding:3px 7px;border-radius:6px;background:#f1f5f9;color:#52627a;font-size:.67rem}.parent-form{padding:15px;display:grid;gap:10px}.parent-form label{font-size:.72rem;font-weight:750;color:#46566f;margin-bottom:4px}.parent-form .form-control,.parent-form .form-select{font-size:.8rem;border-radius:8px;border-color:#dce4ee;min-height:38px}.parent-form .form-text{font-size:.68rem;color:#8290a3}.parent-student-select{min-height:115px!important}.parent-submit{border:0;border-radius:9px;padding:10px 13px;background:linear-gradient(110deg,#344f91,#6255b8);color:#fff;font-size:.78rem;font-weight:750;transition:transform .18s ease,box-shadow .18s ease}.parent-submit:hover{transform:translateY(-2px);box-shadow:0 8px 18px #4355b533}.parent-empty{padding:30px;text-align:center;color:#718096;font-size:.8rem}@media(max-width:850px){.parent-layout{grid-template-columns:1fr}}@media(max-width:600px){.parent-hero{align-items:start;flex-direction:column}}@media(prefers-reduced-motion:reduce){.parent-submit{transition:none}}
+</style>
+{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-  <h4 class="mb-0">
-    <i class="bi bi-people-fill me-2 text-primary"></i>Parents Directory ({{ parents|length }})
-  </h4>
-</div>
-
-<div class="card">
-  <div class="card-body p-0">
-    <div class="table-responsive">
-      <table class="table table-hover mb-0 table-mobile-cards">
-        <thead class="table-light">
-          <tr>
-            <th>Name</th>
-            <th>Email</th>
-            <th>Children</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for parent in parents %}
-          <tr>
-            <td data-label="Name">
-              <div>
-                <strong>{{ parent.user.get_full_name }}</strong>
-                <div class="small text-muted">@{{ parent.user.username }}</div>
-              </div>
-            </td>
-            <td data-label="Email">{{ parent.user.email }}</td>
-            <td data-label="Children">
-              {% for link in parent.child_links.all %}
-                <span class="badge bg-light text-dark mb-1">
-                  <i class="bi bi-person me-1"></i>{{ link.student.user.get_full_name }}
-                </span>
-              {% empty %}
-                <span class="text-muted small">No children linked</span>
-              {% endfor %}
-            </td>
-            <td data-label="Actions">
-              <div class="btn-group btn-group-sm">
-                {% if request.user != parent.user %}
-                <a href="{% url 'messaging:start' parent.user.id %}" class="btn btn-outline-info">
-                  <i class="bi bi-chat-left-dots me-1"></i>Message
-                </a>
-                {% endif %}
-              </div>
-            </td>
-          </tr>
-          {% empty %}
-          <tr>
-            <td colspan="4" class="text-center py-5 text-muted">
-              <i class="bi bi-people fs-1 d-block mb-3"></i>
-              No parent accounts found.
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
+<div class="parent-page">
+ <div class="parent-hero"><div><div class="parent-eyebrow">SCHOOL COMMUNITY</div><h2>Parent accounts</h2><p>Invite parents and guardians, and connect them to their learners.</p></div><span class="small text-muted">{{ parents|length }} account{{ parents|length|pluralize }}</span></div>
+ <div class="parent-layout">
+  <section class="parent-card">
+   <div class="parent-card-head">Parents & guardians <span class="float-end small text-muted fw-normal">Account directory</span></div>
+   {% if parents %}<div class="table-responsive"><table class="table table-hover parent-table"><thead><tr><th>Parent</th><th>Linked learners</th><th>Status</th></tr></thead><tbody>
+   {% for parent in parents %}<tr>
+    <td><div class="d-flex align-items-center gap-2"><div class="parent-avatar">{{ parent.user.first_name|first|default:parent.user.email|first|upper }}{{ parent.user.last_name|first|upper }}</div><div><div class="parent-name">{{ parent.user.get_full_name|default:parent.user.email }}</div><div class="parent-email">{{ parent.user.email }}</div></div></div></td>
+    <td>{% for link in parent.child_links.all %}<span class="parent-child">{{ link.student.user.get_full_name|default:link.student.admission_number }}</span>{% empty %}<span class="small text-muted">No learners linked</span>{% endfor %}</td>
+    <td>{% if parent.is_active %}<span class="badge rounded-pill text-bg-success">Active</span>{% else %}<span class="badge rounded-pill text-bg-secondary">Inactive</span>{% endif %}</td>
+   </tr>{% endfor %}</tbody></table></div>
+   {% else %}<div class="parent-empty"><i class="bi bi-people fs-3 d-block mb-2"></i>No parent accounts yet. Invite your first parent here.</div>{% endif %}
+  </section>
+  <section class="parent-card">
+   <div class="parent-card-head">Invite a parent <i class="bi bi-person-plus text-primary float-end"></i></div>
+   <p class="small text-muted px-3 pt-3 mb-0">A secure password setup link will be emailed to the parent.</p>
+   <form class="parent-form" method="post" action="{% url 'academics:parent_invite' %}">{% csrf_token %}
+    <div><label for="parent-first">First name</label><input class="form-control" id="parent-first" name="first_name" required maxlength="150" autocomplete="given-name"></div>
+    <div><label for="parent-last">Last name</label><input class="form-control" id="parent-last" name="last_name" required maxlength="150" autocomplete="family-name"></div>
+    <div><label for="parent-email">Email address</label><input class="form-control" id="parent-email" name="email" type="email" required maxlength="254" autocomplete="email"><div class="form-text">Used to sign in and receive the activation link.</div></div>
+    <div><label for="parent-relation">Relationship</label><select class="form-select" id="parent-relation" name="relationship"><option value="parent">Parent</option><option value="guardian">Guardian</option></select></div>
+    <div><label for="parent-students">Link learners (optional)</label><select class="form-select parent-student-select" id="parent-students" name="students" multiple>{% for student in students %}<option value="{{ student.pk }}">{{ student.user.get_full_name|default:student.admission_number }} · {{ student.admission_number }}</option>{% endfor %}</select><div class="form-text">Hold Ctrl (Windows) or Command (Mac) to select multiple learners.</div></div>
+    <button class="parent-submit" type="submit"><i class="bi bi-envelope-arrow-up me-1"></i>Create account & send invite</button>
+   </form>
+  </section>
+ </div>
 </div>
 {% endblock %}
