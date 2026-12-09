@@ -192,3 +192,77 @@ class StudentTransportAllocation(models.Model):
 
     def __str__(self):
         return f"{self.student} · {self.route}"
+
+
+class TransportRun(models.Model):
+    DIRECTION_CHOICES = [("pickup", "Morning pickup"), ("dropoff", "Afternoon drop-off")]
+    STATUS_CHOICES = [("planned", "Planned"), ("in_progress", "In progress"), ("completed", "Completed"), ("cancelled", "Cancelled")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="transport_runs")
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="transport_runs")
+    route = models.ForeignKey(TransportRoute, on_delete=models.PROTECT, related_name="runs")
+    service_date = models.DateField()
+    direction = models.CharField(max_length=12, choices=DIRECTION_CHOICES)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="planned")
+    started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    odometer_start = models.PositiveIntegerField(null=True, blank=True)
+    odometer_end = models.PositiveIntegerField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey("auth.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="created_transport_runs")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-service_date", "direction", "route__name")
+        constraints = [models.UniqueConstraint(fields=("route", "service_date", "direction"), name="unique_transport_run_per_route_day_direction")]
+
+    def clean(self):
+        if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
+            raise ValidationError({"campus": "Run campus must belong to this school."})
+        if self.route_id and (self.route.school_id != self.school_id or self.route.campus_id != self.campus_id):
+            raise ValidationError({"route": "Run route must belong to the selected school and campus."})
+        if self.status in {"in_progress", "completed"} and not self.started_at:
+            raise ValidationError({"started_at": "A trip must have a start time before it can be underway or completed."})
+        if self.status == "completed" and not self.completed_at:
+            raise ValidationError({"completed_at": "A completed trip requires an arrival time."})
+        if self.completed_at and self.started_at and self.completed_at < self.started_at:
+            raise ValidationError({"completed_at": "Arrival cannot be earlier than departure."})
+        if self.odometer_start is not None and self.odometer_end is not None and self.odometer_end < self.odometer_start:
+            raise ValidationError({"odometer_end": "Ending odometer cannot be lower than the starting reading."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.route.name} · {self.service_date} · {self.get_direction_display()}"
+
+
+class TransportRunAttendance(models.Model):
+    STATUS_CHOICES = [("pending", "Not marked"), ("picked_up", "Picked up"), ("dropped_off", "Dropped off"), ("absent", "Absent")]
+    run = models.ForeignKey(TransportRun, on_delete=models.CASCADE, related_name="attendance")
+    allocation = models.ForeignKey(StudentTransportAllocation, on_delete=models.PROTECT, related_name="run_attendance")
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="pending")
+    notes = models.CharField(max_length=240, blank=True)
+    marked_by = models.ForeignKey("auth.User", null=True, blank=True, on_delete=models.SET_NULL)
+    marked_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("allocation__student__admission_number",)
+        constraints = [models.UniqueConstraint(fields=("run", "allocation"), name="unique_transport_run_student_attendance")]
+
+    def clean(self):
+        if self.run_id and self.allocation_id:
+            allocation = self.allocation
+            if allocation.school_id != self.run.school_id or allocation.campus_id != self.run.campus_id or allocation.route_id != self.run.route_id:
+                raise ValidationError({"allocation": "Student allocation must belong to this run's school, campus and route."})
+            if allocation.start_date and self.run.service_date < allocation.start_date:
+                raise ValidationError({"allocation": "Student was not allocated to this route on the trip date."})
+            if allocation.end_date and self.run.service_date > allocation.end_date:
+                raise ValidationError({"allocation": "Student allocation had ended before this trip date."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.allocation.student} · {self.get_status_display()}"

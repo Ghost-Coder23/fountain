@@ -60,3 +60,22 @@ class AllocationForm(StyledModelForm):
         self.fields["route"].queryset = TransportRoute.objects.filter(school=school, is_active=True).select_related("campus")
         self.fields["pickup_stop"].queryset = RouteStop.objects.filter(route__school=school)
         self.fields["dropoff_stop"].queryset = RouteStop.objects.filter(route__school=school)
+
+
+class TransportRunForm(StyledModelForm):
+    class Meta:
+        from .models import TransportRun
+        model = TransportRun
+        fields = ("route", "service_date", "direction", "notes")
+        widgets = {"service_date": forms.DateInput(attrs={"type": "date"})}
+
+    def __init__(self, *args, **kwargs):
+        school = kwargs.pop("school")
+        super().__init__(*args, **kwargs)
+        self.fields["route"].queryset = TransportRoute.objects.filter(school=school, is_active=True).select_related("campus")
+
+
+class RunAttendanceForm(forms.Form):
+    from .models import TransportRunAttendance
+    status = forms.ChoiceField(choices=TransportRunAttendance.STATUS_CHOICES, initial="pending")
+    notes = forms.CharField(required=False, max_length=240, widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Optional note"}))

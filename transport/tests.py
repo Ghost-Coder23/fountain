@@ -65,3 +65,31 @@ class TransportIntegrityTests(TestCase):
         self.route.is_active = False
         with self.assertRaises(ValidationError):
             self.route.save()
+
+
+class TransportRunWorkflowTests(TransportIntegrityTests):
+    def test_run_must_match_route_campus(self):
+        from .models import TransportRun
+        other_school = School.objects.create(name="Other run school", subdomain="other-run-school", email="run@example.com")
+        run = TransportRun(school=self.school, campus=other_school.campuses.get(code="MAIN"), route=self.route, service_date="2026-12-09", direction="pickup")
+        with self.assertRaises(ValidationError):
+            run.save()
+
+    def test_run_cannot_be_completed_without_start_and_arrival(self):
+        from .models import TransportRun
+        run = TransportRun(school=self.school, campus=self.campus, route=self.route, service_date="2026-12-09", direction="pickup", status="completed")
+        with self.assertRaises(ValidationError):
+            run.save()
+
+    def test_attendance_must_match_run_route(self):
+        from .models import TransportRun, TransportRunAttendance
+        run = TransportRun.objects.create(school=self.school, campus=self.campus, route=self.route, service_date="2026-12-09", direction="pickup")
+        other_vehicle = TransportVehicle.objects.create(school=self.school, campus=self.campus, registration_number="OTHER 1", capacity=5)
+        other_driver = TransportDriver.objects.create(school=self.school, campus=self.campus, name="Other Driver", phone="0770000001", licence_number="DL-OTHER")
+        other_route = TransportRoute.objects.create(school=self.school, campus=self.campus, name="Other", code="OTHER", vehicle=other_vehicle, driver=other_driver)
+        other_pickup = RouteStop.objects.create(route=other_route, name="Start", sequence=1)
+        other_dropoff = RouteStop.objects.create(route=other_route, name="End", sequence=2)
+        allocation = StudentTransportAllocation.objects.create(school=self.school, campus=self.campus, student=self.student, route=other_route, pickup_stop=other_pickup, dropoff_stop=other_dropoff, start_date="2026-01-01")
+        record = TransportRunAttendance(run=run, allocation=allocation, status="picked_up")
+        with self.assertRaises(ValidationError):
+            record.save()
