@@ -56,3 +56,46 @@ class InventoryCampusOwnershipTests(TestCase):
             quantity=12,
         )
         self.assertEqual(asset.campus, self.campus)
+
+
+class AssetMovementLedgerTests(InventoryCampusOwnershipTests):
+    def setUp(self):
+        super().setUp()
+        self.asset = AssetItem.objects.create(
+            school=self.school, campus=self.campus, category=self.category,
+            name="Science microscope", quantity=8, minimum_quantity=2,
+            unit_cost="125.50",
+        )
+
+    def test_movement_is_bound_to_asset_school_and_campus(self):
+        from inventory.models import AssetMovement
+        movement = AssetMovement(
+            school=self.school, campus=self.campus, asset=self.asset,
+            movement_type=AssetMovement.MovementType.RECEIPT, quantity=3,
+        )
+        movement.full_clean()
+        self.assertEqual(movement.asset.school_id, movement.school_id)
+
+    def test_movement_rejects_cross_campus_asset(self):
+        from inventory.models import AssetMovement
+        movement = AssetMovement(
+            school=self.school, campus=self.other_school.campuses.get(is_default=True),
+            asset=self.asset, movement_type=AssetMovement.MovementType.ISSUE, quantity=1,
+        )
+        with self.assertRaises(ValidationError):
+            movement.full_clean()
+
+    def test_movement_quantity_must_be_positive(self):
+        from inventory.models import AssetMovement
+        movement = AssetMovement(
+            school=self.school, campus=self.campus, asset=self.asset,
+            movement_type=AssetMovement.MovementType.RECEIPT, quantity=0,
+        )
+        with self.assertRaises(ValidationError):
+            movement.full_clean()
+
+    def test_low_stock_and_valuation_are_derived_from_current_quantity(self):
+        self.assertFalse(self.asset.is_low_stock)
+        self.assertEqual(self.asset.stock_value, 1004)
+        self.asset.quantity = 2
+        self.assertTrue(self.asset.is_low_stock)
