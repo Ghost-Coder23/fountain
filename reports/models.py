@@ -84,6 +84,7 @@ class ReportDefinition(models.Model):
         ('inventory_assets', 'Inventory & Assets Register'),
         ('library_copies', 'Library Copy Register'),
         ('library_loans', 'Library Circulation Register'),
+        ('library_reservations', 'Library Reservations Register'),
         ('transport_runs', 'Daily Transport Run Register'),
         ('transport_maintenance', 'Vehicle Maintenance Register'),
         ('canteen_sales', 'Canteen Sales Register'),
