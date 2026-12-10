@@ -1,6 +1,6 @@
 # AcademiaLink Feature Completion Matrix
 
-Last reviewed: 9 December 2026
+Last reviewed: 10 December 2026
 Working branch: `academialink`
 
 This matrix distinguishes catalogue availability from product completeness. A module marked "Available" can be installed, but that does not mean every feature in its long-term product scope is complete. The matrix is based on the current Django apps, URL routes, models, migrations and recent CI evidence; it is not a substitute for end-to-end browser acceptance testing with real school data.
