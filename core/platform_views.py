@@ -100,6 +100,8 @@ MODULE_NAVIGATION = {
     "lms": [("Learning overview", "lms:dashboard")],
     "canteen": [("Canteen overview", "canteen:dashboard"), ("Menu", "canteen:menu"), ("Sales", "canteen:sales")],
     "discipline": [("Discipline overview", "discipline:dashboard"), ("Record a case", "discipline:case_add")],
+    "transport": [("Transport overview", "transport:dashboard"), ("Routes & stops", "transport:routes"), ("Vehicles", "transport:vehicles"), ("Drivers", "transport:drivers"), ("Student allocations", "transport:allocations"), ("Daily runs", "transport:runs"), ("Maintenance", "transport:maintenance"), ("Incidents", "transport:incidents")],
+    "hostel": [("Hostel overview", "hostel:dashboard"), ("Boarding houses", "hostel:buildings"), ("Rooms & beds", "hostel:rooms"), ("Resident register", "hostel:allocations"), ("Roll calls", "hostel:roll_calls"), ("Leave passes", "hostel:leave_passes"), ("Visitors", "hostel:visitors"), ("Inspections", "hostel:inspections"), ("Welfare incidents", "hostel:incidents")],
     "audit": [("Audit Trail", "audittrail:dashboard")],
     "communication": [("Messages", "messaging:list")],
     "notifications": [("Notifications", "notifications:list"), ("Announcements", "notifications:announcements")],
