@@ -66,7 +66,7 @@
     {% for item in modules %}
       <article class="al-marketplace-card" data-category="{{ item.module.category }}" data-state="{% if item.module.availability_status != 'available' %}planned{% elif item.can_access %}active{% elif item.installation and item.installation.is_installed %}installed{% else %}available{% endif %}" data-search="{{ item.module.name|lower }} {{ item.module.description|lower }} {{ item.module.get_category_display|lower }} {{ item.module.tagline|lower }}">
         {% url 'core:app_detail' item.module.key as app_detail_url %}
-        {% include "core/_app_tile.html" with module=item.module item=item href=app_detail_url subtitle=item.status show_drag=False show_controls=False %}
+        {% include "core/_app_tile.html" with module=item.module item=item href=app_detail_url subtitle=item.status show_drag=False show_controls=True %}
       </article>
     {% empty %}
       <div class="al-marketplace-empty"><i class="bi bi-grid-3x3-gap"></i>No applications are currently available. Contact BC Labs if you think an application should be listed.</div>
