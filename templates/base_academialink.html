@@ -401,8 +401,13 @@
         setButtonState(body.classList.contains("al-nav-open"),"Toggle navigation");
       }else{
         body.classList.remove("al-nav-open");
+        /* App workspaces always open with their own contextual navigation visible.
+           The workspace may remember a compact preference, but an opened app must
+           not inherit that collapsed state and appear unchanged. */
         let collapsed=false;
-        try{collapsed=localStorage.getItem(storageKey)==="true"}catch(error){}
+        if(!appView){
+          try{collapsed=localStorage.getItem(storageKey)==="true"}catch(error){}
+        }
         body.classList.toggle("al-sidebar-collapsed",collapsed);
         setButtonState(!collapsed,collapsed?"Expand navigation":"Collapse navigation");
       }
@@ -422,7 +427,7 @@
     document.querySelectorAll(".al-sidebar a").forEach(link=>link.addEventListener("click",()=>{
       if(mobile.matches)body.classList.remove("al-nav-open","al-app-nav-open");
     }));
-    /* Application navigation is intentionally not rendered in the sidebar. */
+    /* App pages render only the active app navigation supplied by school_context. */
     if(mobile.addEventListener)mobile.addEventListener("change",syncMode);
     else mobile.addListener(syncMode);
   })();
