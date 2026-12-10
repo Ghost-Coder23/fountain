@@ -32,3 +32,9 @@ class CartSaleForm(forms.Form):
         ).select_related("user")
         for field in self.fields.values():
             field.widget.attrs.setdefault("class", "form-select" if isinstance(field.widget, forms.Select) else "form-control")
+
+from .models import MealSaleRefund
+class MealSaleRefundForm(forms.ModelForm):
+ class Meta:
+  model=MealSaleRefund
+  fields=("amount","reason","refund_method")
