@@ -4,8 +4,13 @@
 {% block page_title %}Attendance insights{% endblock %}
 {% block extra_css %}
 <style>
-.rep-hero{background:linear-gradient(120deg,#142d4d,#285b91);color:#fff;border-radius:16px;padding:22px 25px}
-.rep-kpi{border:1px solid #e6ebf2;border-radius:13px;background:#fff;padding:15px;height:100%}
+/* Report header and metrics follow the same light card language as the dashboard. */
+.rep-hero{background:#fff;color:#26364b;border:1px solid #e7ebf1;border-radius:14px;padding:22px 24px;box-shadow:0 3px 14px rgba(20,40,68,.03)}
+.rep-hero .text-white-50{color:#718096!important}
+.rep-hero .btn-outline-light{color:#326da8;border-color:#d8e5f2;background:#f5f9fd}
+.rep-hero .btn-outline-light:hover{background:#eaf2fa;color:#285b91;border-color:#cbdced}
+.rep-kpi{border:1px solid #e7ebf1;border-radius:13px;background:#fff;padding:15px;height:100%;box-shadow:0 3px 14px rgba(20,40,68,.03);transition:border-color .18s ease,box-shadow .18s ease}
+.rep-kpi:hover{border-color:#d5e0ec;box-shadow:0 8px 22px rgba(20,40,68,.06)}
 .rep-kpi small{font-size:.7rem;color:#718096;text-transform:uppercase;letter-spacing:.07em;font-weight:800}
 .rep-kpi strong{display:block;font-size:1.5rem;margin-top:5px}
 .rep-matrix th{white-space:nowrap;font-size:.72rem}.rep-matrix td{font-size:.8rem;white-space:nowrap}
