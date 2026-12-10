@@ -382,7 +382,6 @@ def purchase_order_receive(request,pk):
         if not received_any:
             messages.error(request,"Enter at least one quantity received.")
             return redirect("library:purchase_order_detail",pk=pk)
-        lines=list(order.lines.all())
         order.status="received" if all(line.received_quantity==line.quantity for line in lines) else "partial"
         order.save()
     messages.success(request,"Received copies were accessioned and added to the campus catalogue.")
