@@ -173,6 +173,8 @@ class LibraryPurchaseOrderLine(models.Model):
     received_quantity=models.PositiveIntegerField(default=0)
     unit_cost=models.DecimalField(max_digits=12,decimal_places=2)
     class Meta: ordering=("id",)
+    @property
+    def remaining_quantity(self): return max(self.quantity-self.received_quantity,0)
     def clean(self):
         if self.purchase_order_id and self.book_id and self.book.school_id!=self.purchase_order.school_id: raise ValidationError({"book":"Book must belong to this school."})
         if self.quantity<1: raise ValidationError({"quantity":"Order at least one copy."})
