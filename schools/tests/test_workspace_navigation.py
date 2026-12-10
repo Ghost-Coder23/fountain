@@ -1,7 +1,9 @@
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase
+from django.urls import NoReverseMatch, reverse
 
 from core.models import ModuleDefinition, SchoolModule
+from core.platform_views import MODULE_NAVIGATION
 from schools.context_processors import school_context
 from schools.models import School, SchoolRole, SchoolUser
 
@@ -70,3 +72,21 @@ class WorkspaceNavigationPermissionTests(TestCase):
         self.membership.save(update_fields=["custom_role"])
 
         self.assertNotIn("fees", self.visible_module_keys())
+
+
+
+class ModuleNavigationRouteTests(TestCase):
+    def test_every_catalogue_navigation_target_resolves(self):
+        unresolved = []
+        for module_key, entries in MODULE_NAVIGATION.items():
+            for label, route_name in entries:
+                try:
+                    reverse(route_name)
+                except NoReverseMatch:
+                    unresolved.append(f"{module_key}: {label} -> {route_name}")
+
+        self.assertEqual(
+            unresolved,
+            [],
+            "Every app catalogue/sidebar destination must resolve to a real URL.",
+        )
