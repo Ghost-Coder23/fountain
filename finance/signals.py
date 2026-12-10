@@ -20,33 +20,64 @@ def remember_payment_state(sender, instance, **kwargs):
             raise ValidationError("A confirmed payment cannot be downgraded. Reverse it instead.")
 
 
+@receiver(pre_save, sender=FeeInvoice)
+def remember_fee_invoice_state(sender, instance, **kwargs):
+    instance._finance_previous_values = None
+    if instance.pk:
+        instance._finance_previous_values = FeeInvoice.objects.filter(pk=instance.pk).values(
+            "amount", "tax_amount", "currency", "tax_rate_id", "issued_date",
+            "invoice_number", "school_id", "is_void",
+        ).first()
+
+
 @receiver(post_save, sender=FeeInvoice)
 def sync_fee_invoice(sender, instance, created, **kwargs):
     existing = JournalEntry.objects.filter(
         school=instance.school, source="fee_invoice",
         source_object_id=str(instance.pk), status="posted",
-    ).first()
-    if created and not instance.is_void and existing is None:
-        accounts = ensure_finance_setup(instance.school)
-        journal = instance.school.finance_journals.get(code="GEN")
-        post_entry(
-            school=instance.school, journal=journal,
-            description=f"Fee invoice {instance.invoice_number}",
-            currency=instance.currency, reference=instance.invoice_number,
-            source="fee_invoice", source_object_id=str(instance.pk),
-            entry_date=instance.issued_date,
-            lines=[
-                {"account": accounts["1100"], "debit": instance.amount},
-                *([{"account": instance.tax_rate.output_tax_account, "credit": instance.tax_amount}]
-                  if instance.tax_amount and instance.tax_amount > 0 else []),
-                {"account": accounts["4000"], "credit": instance.net_amount},
-            ],
+    ).order_by("-id").first()
+    previous = getattr(instance, "_finance_previous_values", None)
+    changed = bool(previous and any(
+        str(previous.get(field)) != str(getattr(instance, field))
+        for field in (
+            "amount", "tax_amount", "currency", "tax_rate_id",
+            "issued_date", "invoice_number", "school_id",
         )
-    elif instance.is_void and existing is not None:
+    ))
+
+    if instance.is_void:
+        if existing is not None:
+            reverse_entry(
+                entry=existing, actor=instance.voided_by,
+                reason=instance.void_reason or "Invoice voided",
+            )
+        return
+
+    if changed and existing is not None:
         reverse_entry(
-            entry=existing, actor=instance.voided_by,
-            reason=instance.void_reason or "Invoice voided",
+            entry=existing, actor=instance.created_by,
+            reason="Fee invoice details amended; corrected posting follows.",
         )
+        existing = None
+
+    if existing is not None:
+        return
+
+    accounts = ensure_finance_setup(instance.school)
+    journal = instance.school.finance_journals.get(code="GEN")
+    post_entry(
+        school=instance.school, journal=journal,
+        description=f"Fee invoice {instance.invoice_number}",
+        currency=instance.currency, reference=instance.invoice_number,
+        source="fee_invoice", source_object_id=str(instance.pk),
+        entry_date=instance.issued_date, actor=instance.created_by,
+        lines=[
+            {"account": accounts["1100"], "debit": instance.amount},
+            *([{"account": instance.tax_rate.output_tax_account, "credit": instance.tax_amount}]
+              if instance.tax_amount and instance.tax_amount > 0 else []),
+            {"account": accounts["4000"], "credit": instance.net_amount},
+        ],
+    )
 
 
 @receiver(post_save, sender=FeePayment)
