@@ -337,6 +337,7 @@ class AdmissionApplication(SyncBaseModel):
     academic_year = models.ForeignKey(AcademicYear, on_delete=models.PROTECT, related_name="admission_applications")
     class_level = models.ForeignKey(ClassLevel, on_delete=models.PROTECT, null=True, blank=True, related_name="admission_applications")
     application_number = models.CharField(max_length=60, unique=True, blank=True)
+    tracking_token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     first_name = models.CharField(max_length=100)
     last_name = models.CharField(max_length=100)
     date_of_birth = models.DateField(null=True, blank=True)
@@ -406,3 +407,44 @@ from .academic_extensions import (  # noqa: E402,F401
     SubjectCombination,
     SubjectCombinationSubject,
 )
+
+
+
+def admission_document_upload_path(instance, filename):
+    return f"admissions/{instance.application.school_id}/{instance.application_id}/{filename}"
+
+
+class AdmissionDocument(SyncBaseModel):
+    """Private supporting document attached to an admission application."""
+
+    application = models.ForeignKey(
+        AdmissionApplication, on_delete=models.CASCADE, related_name="documents"
+    )
+    file = models.FileField(
+        upload_to=admission_document_upload_path,
+        validators=[models.FileExtensionValidator(allowed_extensions=["pdf", "jpg", "jpeg", "png"])],
+    )
+    original_name = models.CharField(max_length=255)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    objects = TenantManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        ordering = ["uploaded_at", "pk"]
+
+    def clean(self):
+        super().clean()
+        if self.file and self.file.size > 5 * 1024 * 1024:
+            raise ValidationError("Each admission document must be 5 MB or smaller.")
+        if self.application_id and self.application.is_deleted:
+            raise ValidationError("Documents cannot be added to a deleted application.")
+
+    def save(self, *args, **kwargs):
+        if self.file and not self.original_name:
+            self.original_name = self.file.name.rsplit("/", 1)[-1][:255]
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.original_name} — {self.application.application_number}"

@@ -9,7 +9,8 @@ from django.core.exceptions import ValidationError
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
 from django.contrib.auth.models import User
-from django.http import JsonResponse, HttpResponseForbidden
+from django.http import JsonResponse, HttpResponseForbidden, FileResponse, Http404
+from django.core.cache import cache
 from django.views.decorators.http import require_GET, require_POST
 from django.utils.html import escape
 from django.db.models import Q, Count
@@ -1421,3 +1422,123 @@ def student_autocomplete(request):
             label = f"{s.user.get_full_name()} — {s.admission_number}"
             results.append({"id": str(s.id), "label": escape(label)})
     return JsonResponse(results, safe=False)
+
+
+
+def _public_admissions_school(school_slug):
+    from schools.models import School
+    return get_object_or_404(
+        School,
+        subdomain=school_slug,
+        status="active",
+        is_deleted=False,
+    )
+
+
+def public_admission_apply(request, school_slug):
+    """Unauthenticated school-branded admissions application form."""
+    from .forms import PublicAdmissionApplicationForm
+    from .models import AdmissionDocument
+    school = _public_admissions_school(school_slug)
+    if request.method == "POST":
+        import hashlib
+        ip = request.META.get("REMOTE_ADDR", "unknown")
+        fingerprint = hashlib.sha256(f"{school.pk}:{ip}".encode()).hexdigest()
+        throttle_key = f"public-admissions:{fingerprint}"
+        if not cache.add(throttle_key, 1, timeout=900):
+            try:
+                cache.incr(throttle_key)
+            except ValueError:
+                cache.set(throttle_key, 1, timeout=900)
+        if cache.get(throttle_key, 0) > 8:
+            return render(request, "academics/public_admission_apply.html", {
+                "school": school,
+                "form": PublicAdmissionApplicationForm(school=school),
+                "rate_limited": True,
+            }, status=429)
+
+        form = PublicAdmissionApplicationForm(
+            school=school, data=request.POST, files=request.FILES
+        )
+        if form.is_valid():
+            with transaction.atomic():
+                application = form.save(commit=False)
+                application.school = school
+                application.created_by = None
+                application.status = "submitted"
+                application.save()
+                for uploaded in form.cleaned_data.get("documents", []):
+                    AdmissionDocument.objects.create(
+                        application=application,
+                        file=uploaded,
+                        original_name=uploaded.name[:255],
+                    )
+            return redirect(
+                "academics:public_admission_submitted",
+                school_slug=school.subdomain,
+                tracking_token=application.tracking_token,
+            )
+    else:
+        form = PublicAdmissionApplicationForm(school=school)
+    return render(request, "academics/public_admission_apply.html", {
+        "school": school,
+        "form": form,
+    })
+
+
+def public_admission_submitted(request, school_slug, tracking_token):
+    school = _public_admissions_school(school_slug)
+    application = get_object_or_404(
+        AdmissionApplication,
+        school=school,
+        tracking_token=tracking_token,
+        is_deleted=False,
+    )
+    return render(request, "academics/public_admission_submitted.html", {
+        "school": school,
+        "application": application,
+    })
+
+
+def public_admission_status(request, school_slug, tracking_token):
+    """A high-entropy tracking link exposes status only, never internal review notes."""
+    school = _public_admissions_school(school_slug)
+    application = get_object_or_404(
+        AdmissionApplication,
+        school=school,
+        tracking_token=tracking_token,
+        is_deleted=False,
+    )
+    return render(request, "academics/public_admission_status.html", {
+        "school": school,
+        "application": application,
+    })
+
+
+@login_required
+def admission_document_download(request, pk, document_id):
+    school = get_default_school()
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if not request.user.is_superuser and (
+        membership is None or membership.role not in ("admin", "headmaster", "secretary")
+    ):
+        return HttpResponseForbidden("You are not allowed to access admission documents.")
+    campuses = get_accessible_campuses(request.user, school)
+    document = get_object_or_404(
+        AdmissionDocument.objects.select_related("application"),
+        pk=document_id,
+        application_id=pk,
+        application__school=school,
+        application__campus__in=campuses,
+        application__is_deleted=False,
+    )
+    try:
+        return FileResponse(
+            document.file.open("rb"),
+            as_attachment=True,
+            filename=document.original_name,
+        )
+    except (FileNotFoundError, ValueError):
+        raise Http404("The uploaded document is no longer available.")

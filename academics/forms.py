@@ -278,3 +278,55 @@ class TeacherAssignmentForm(forms.ModelForm):
                 ) if class_section else AcademicYear.objects.none()
             else:
                 self.fields['academic_year'].queryset = AcademicYear.objects.filter(school=school)
+
+
+
+class MultipleFileInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleFileField(forms.FileField):
+    """Validate each uploaded file independently."""
+
+    widget = MultipleFileInput
+
+    def clean(self, data, initial=None):
+        if not data:
+            return []
+        files = data if isinstance(data, (list, tuple)) else [data]
+        cleaned = []
+        for uploaded in files:
+            item = super().clean(uploaded, initial)
+            if item.size > 5 * 1024 * 1024:
+                raise ValidationError(f"{item.name} is larger than the 5 MB limit.")
+            extension = item.name.rsplit(".", 1)[-1].lower() if "." in item.name else ""
+            if extension not in {"pdf", "jpg", "jpeg", "png"}:
+                raise ValidationError(f"{item.name}: upload a PDF, JPG or PNG file.")
+            cleaned.append(item)
+        return cleaned
+
+
+class PublicAdmissionApplicationForm(AdmissionApplicationForm):
+    documents = MultipleFileField(
+        required=False,
+        help_text="Optional: upload birth certificate, previous school report or other supporting documents. PDF, JPG or PNG; max 5 MB each.",
+    )
+
+    class Meta(AdmissionApplicationForm.Meta):
+        fields = AdmissionApplicationForm.Meta.fields
+
+    def __init__(self, *, school, **kwargs):
+        super().__init__(school=school, **kwargs)
+        self.fields["campus"].queryset = Campus.objects.filter(
+            school=school, is_active=True
+        ).order_by("name")
+        self.fields["academic_year"].queryset = AcademicYear.objects.filter(
+            school=school, campus__is_active=True
+        ).order_by("-start_date")
+        self.fields["class_level"].queryset = ClassLevel.objects.filter(
+            school=school
+        ).order_by("order", "name")
+        self.fields["documents"].widget.attrs.update({
+            "class": "form-control",
+            "accept": ".pdf,.jpg,.jpeg,.png",
+        })
