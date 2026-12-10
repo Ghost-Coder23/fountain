@@ -87,7 +87,9 @@ class CanteenPointOfSaleTests(TestCase):
    "menu_item":[self.first.pk,self.second.pk],"quantity":["2","1"],
   })
   self.assertRedirects(response,reverse("canteen:sales"))
-  self.assertEqual(account.balance,Decimal("2.75"))
+  self.assertEqual(account.balance,Decimal("3.75"))
+  debits=list(account.transactions.filter(transaction_type="debit").order_by("sale_id").values_list("amount",flat=True))
+  self.assertEqual(debits,[Decimal("5.00"),Decimal("1.25")])
   self.assertEqual(account.transactions.filter(transaction_type="debit").count(),2)
 
  def test_student_account_pos_rejects_insufficient_balance_without_sale(self):
