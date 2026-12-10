@@ -358,7 +358,9 @@ def purchase_order_receive(request,pk):
     with transaction.atomic():
         order=get_object_or_404(LibraryPurchaseOrder.objects.select_for_update().prefetch_related("lines__book"),pk=pk,school=school,campus__in=campuses,status__in=["ordered","partial"])
         received_any=False
-        for line in order.lines.select_for_update():
+        lines=list(order.lines.select_for_update())
+        quantities={}
+        for line in lines:
             raw=request.POST.get(f"received_{line.pk}","0")
             try:quantity=int(raw)
             except (TypeError,ValueError):quantity=-1
@@ -366,6 +368,9 @@ def purchase_order_receive(request,pk):
             if quantity<0 or quantity>remaining:
                 messages.error(request,f"Invalid received quantity for {line.book.title}.")
                 return redirect("library:purchase_order_detail",pk=pk)
+            quantities[line.pk]=quantity
+        for line in lines:
+            quantity=quantities[line.pk]
             for index in range(quantity):
                 accession=f"{order.reference}-{line.pk}-{line.received_quantity+index+1}"
                 if len(accession)>50:
