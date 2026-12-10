@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from academics.models import Student
-from schools.models import School,SchoolUser
+from schools.models import Campus,School,SchoolUser
 from .models import MenuItem,MealSale
 
 class CanteenIntegrityTests(TestCase):
