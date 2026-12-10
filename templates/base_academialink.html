@@ -333,6 +333,7 @@
   <nav class="al-nav">
     <div class="al-nav-label">Workspace</div>
     <a href="/workspace/"{% if request.path == "/workspace/" %} class="active" aria-current="page"{% endif %}><i class="bi bi-grid-1x2"></i><span>Dashboard</span></a>
+    {% if request.path != "/workspace/" %}
     {% for sidebar_item in sidebar_modules %}
       <div class="al-nav-label al-nav-app-label">{{ sidebar_item.module.name }}</div>
       <a class="al-nav-app-home{% if request.path == sidebar_item.url %} active{% endif %}" href="{{ sidebar_item.url }}">
@@ -343,6 +344,7 @@
           <i class="bi bi-{{ child.icon|default:'circle' }}"></i><span>{{ child.label }}</span>
         </a>
       {% endfor %}
+    {% endif %}
     {% endfor %}
   </nav>
   <div class="al-sidebar-bottom">
