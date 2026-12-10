@@ -9,3 +9,5 @@ urlpatterns=[
  path("sales/",views.sales,name="sales"),
  path("sales/add/",views.sale_add,name="sale_add"),
 ]
+
+urlpatterns += [path("sales/<int:pk>/refund/",views.sale_refund,name="sale_refund")]
