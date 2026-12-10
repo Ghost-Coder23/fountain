@@ -1,14 +1,16 @@
 from decimal import Decimal
+import uuid
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied,ValidationError
+from django.db import transaction
 from django.db.models import Sum
 from django.shortcuts import get_object_or_404,redirect,render
 from django.utils import timezone
 from core.services import user_can_access_module
 from core.utils import get_default_school
 from schools.models import Campus,CampusUserAssignment,SchoolUser
-from .forms import MenuItemForm,MealSaleForm
+from .forms import CartSaleForm, MenuItemForm
 from .models import MenuItem,MealSale
 
 def _scope(request):
@@ -78,13 +80,45 @@ def sales(request):
 @login_required
 def sale_add(request):
  school,campuses,member=_scope(request)
- form=MealSaleForm(request.POST or None,school=school,campuses=campuses)
+ form=CartSaleForm(request.POST or None,school=school,campuses=campuses)
+ menu_items=MenuItem.objects.filter(school=school,campus__in=campuses,is_available=True).order_by("campus__name","name")
  if request.method=="POST" and form.is_valid():
-  sale=form.save(commit=False);sale.school=school;sale.menu_item=form.cleaned_data["menu_item"];sale.campus=form.cleaned_data["campus"]
-  sale.unit_price=sale.menu_item.price;sale.total=sale.unit_price*sale.quantity;sale.sold_by=request.user
-  try:sale.save()
-  except ValidationError as exc:form.add_error(None,exc)
+  item_ids=request.POST.getlist("menu_item")
+  quantities=request.POST.getlist("quantity")
+  if not item_ids or len(item_ids)!=len(quantities):
+   form.add_error(None,"Add at least one menu item and a quantity.")
   else:
-   messages.success(request,f"Sale recorded: {sale.total}.")
-   return redirect("canteen:sales")
- return render(request,"canteen/form.html",{"form":form,"title":"Record meal sale","back_url":"canteen:sales"})
+   campus=form.cleaned_data["campus"]
+   allowed={str(item.pk):item for item in menu_items.filter(campus=campus)}
+   cart=[]; invalid=False
+   for item_id,raw_quantity in zip(item_ids,quantities):
+    try:
+     item=allowed[item_id]
+     quantity=int(raw_quantity)
+     if quantity<1 or quantity>999: raise ValueError
+    except (KeyError,TypeError,ValueError):
+     form.add_error(None,"One or more cart items are invalid for the selected campus.")
+     invalid=True
+     break
+    cart.append((item,quantity))
+   if not invalid:
+    student=form.cleaned_data["student"]
+    payment=form.cleaned_data["payment_method"]
+    note=form.cleaned_data["notes"]
+    receipt_reference=uuid.uuid4().hex[:12].upper()
+    try:
+     with transaction.atomic():
+      for item,quantity in cart:
+       unit_price=item.price
+       MealSale.objects.create(
+        school=school,campus=campus,menu_item=item,student=student,
+        quantity=quantity,unit_price=unit_price,total=unit_price*quantity,
+        payment_method=payment,notes=note,sold_by=request.user,
+        receipt_reference=receipt_reference,
+       )
+    except ValidationError as exc:
+     form.add_error(None,exc)
+    else:
+     messages.success(request,f"Sale recorded. Receipt {receipt_reference} · {sum((item.price*quantity for item,quantity in cart),Decimal('0.00'))}.")
+     return redirect("canteen:sales")
+ return render(request,"canteen/pos.html",{"form":form,"menu_items":menu_items})
