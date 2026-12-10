@@ -74,7 +74,7 @@ def menu_edit(request,pk):
 @login_required
 def sales(request):
  school,campuses,member=_scope(request)
- items=MealSale.objects.filter(school=school,campus__in=campuses).select_related("menu_item","campus","student__user","sold_by")
+ items=MealSale.objects.filter(school=school,campus__in=campuses).select_related("menu_item","campus","student__user","sold_by").annotate(refunded_amount=Sum("refunds__amount"))
  return render(request,"canteen/sales.html",{"sales":items[:300]})
 
 @login_required
