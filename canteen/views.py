@@ -122,3 +122,26 @@ def sale_add(request):
      messages.success(request,f"Sale recorded. Receipt {receipt_reference} · {sum((item.price*quantity for item,quantity in cart),Decimal('0.00'))}.")
      return redirect("canteen:sales")
  return render(request,"canteen/pos.html",{"form":form,"menu_items":menu_items})
+
+from .forms import MealSaleRefundForm
+from .models import MealSaleRefund
+
+@login_required
+def sale_refund(request,pk):
+ school,campuses,member=_scope(request)
+ if not request.user.is_superuser and (not member or member.role not in {"admin","headmaster","bursar"}):
+  raise PermissionDenied("Only authorised finance or school administrators can process refunds.")
+ with transaction.atomic():
+  sale=get_object_or_404(MealSale.objects.select_for_update().select_related("menu_item","campus"),pk=pk,school=school,campus__in=campuses)
+  refunded=sale.refunds.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+  remaining=sale.total-refunded
+  form=MealSaleRefundForm(request.POST or None)
+  form.fields["amount"].widget.attrs.update({"max":str(remaining),"min":"0.01","step":"0.01"})
+  if request.method=="POST" and form.is_valid():
+   refund=form.save(commit=False);refund.sale=sale;refund.processed_by=request.user
+   try:refund.save()
+   except ValidationError as exc:form.add_error(None,exc)
+   else:
+    messages.success(request,"Refund recorded. The original sale has been retained for audit.")
+    return redirect("canteen:sales")
+ return render(request,"canteen/refund_form.html",{"form":form,"sale":sale,"remaining":remaining,"refunded":refunded})
