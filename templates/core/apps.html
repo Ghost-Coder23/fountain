@@ -3,121 +3,103 @@
 {% block page_title %}Apps Marketplace{% endblock %}
 {% block extra_css %}
 <style>
-  .apps-hero{background:radial-gradient(circle at 85% 10%,rgba(94,151,218,.32),transparent 30%),linear-gradient(120deg,#142844,#294d78);color:#fff;border-radius:22px;padding:clamp(22px,4vw,36px);position:relative;overflow:hidden}
-  .apps-hero:before{content:"BC.Labs";position:absolute;right:4%;bottom:-34px;font-size:clamp(4rem,12vw,10rem);font-weight:950;letter-spacing:-.09em;line-height:1;color:rgba(255,255,255,.09);pointer-events:none;white-space:nowrap;z-index:0}
-  .apps-hero:after{content:"";position:absolute;width:230px;height:230px;border:1px solid rgba(255,255,255,.12);border-radius:50%;right:7%;top:-95px;box-shadow:0 0 0 24px rgba(255,255,255,.035),0 0 0 50px rgba(255,255,255,.025)}
-  .apps-hero>*{position:relative;z-index:1}
-  .market-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:26px 0 16px}
-  .app-grid{display:grid;width:100%;grid-template-columns:repeat(auto-fill,minmax(min(100%,225px),1fr));gap:14px;align-items:stretch}
-  .app-card{position:relative;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;user-select:none;transition:none}
-  .app-card:hover{transform:none;box-shadow:none}
-  .app-card .al-app-tile-wrap{height:100%;transition:transform .2s ease,filter .2s ease}
-  .app-card:hover .al-app-tile-wrap{transform:translateY(-3px)}
-  .app-card .al-app-tile{height:100%;min-height:104px;border:1px solid #e6ebf2;border-radius:15px;background:#fff;box-shadow:0 3px 12px rgba(20,40,68,.035);transition:border-color .2s ease,box-shadow .2s ease}
-  .app-card:hover .al-app-tile{border-color:#cbd9e9;box-shadow:0 12px 24px rgba(20,40,68,.085)}
-  .app-card.dragging{opacity:.5;transform:scale(.985)}
-  .app-card.drag-over .al-app-tile{border-color:#3978c5;box-shadow:0 0 0 2px rgba(57,120,197,.12);background:#f7faff}
-  .app-drag{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:24px;height:28px;border:0;border-radius:6px;background:transparent;color:#9aa8b8;cursor:grab;touch-action:none;padding:2px;z-index:3}
-  .app-drag:hover{background:#f1f5f9;color:#334155}
-  .al-app-tile{padding-right:34px}
-  .al-app-tile-wrap.has-toggle .al-app-tile{padding-right:70px}
-  .al-app-tile-toggle-form{position:absolute;right:35px;top:50%;transform:translateY(-50%);margin:0;z-index:2}
-  .app-toggle{width:30px;height:18px;border:0;border-radius:99px;padding:3px;background:#cbd5e1;display:inline-flex;align-items:center;cursor:pointer;transition:background .18s ease}
-  .app-toggle[aria-pressed="true"]{background:#23865b}
-  .app-toggle:focus-visible{outline:3px solid rgba(57,120,197,.22);outline-offset:2px}
-  .app-toggle-knob{width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.22);transition:transform .18s ease}
-  .app-toggle[aria-pressed="true"] .app-toggle-knob{transform:translateX(12px)}
-  .drag-hint{font-size:.72rem;color:#8492a6}
-  .app-filters{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(2,minmax(150px,.7fr));gap:10px;margin:0 0 14px}
-  .app-filter{height:40px;border:1px solid #e3e9f0;border-radius:9px;background:#fff;padding:0 12px;color:#334155;font-size:.82rem;min-width:0;outline:none;transition:border-color .15s ease,box-shadow .15s ease}
-  .app-filter:focus{border-color:#8fb2dc;box-shadow:0 0 0 3px rgba(57,120,197,.10)}
-  .app-filter-count{font-size:.72rem;color:#8491a2;margin:0 0 12px}
-  .app-card[hidden]{display:none!important}
-  @media(max-width:680px){.app-filters{grid-template-columns:1fr 1fr}.app-filter-search{grid-column:1/-1}}
-  @media(max-width:575.98px){.app-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.al-app-tile{padding:10px 30px 10px 10px;min-height:60px}.al-app-tile-icon{width:34px;height:34px;flex-basis:34px}}
-  @media(max-width:380px){.app-grid{grid-template-columns:1fr}}
+/* Marketplace deliberately follows the main Apps launcher visual system. */
+.al-marketplace{max-width:1320px;margin:0 auto;display:grid;gap:24px}
+.al-marketplace-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;padding:8px 2px 2px}
+.al-marketplace-eyebrow{font-size:.7rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#7187a1}
+.al-marketplace-title{margin:5px 0 4px;font-size:clamp(1.55rem,2.8vw,2.15rem);font-weight:750;letter-spacing:-.055em;color:#26364b}
+.al-marketplace-subtitle{margin:0;color:#7b8797;font-size:.88rem}
+.al-marketplace-stats{display:flex;align-items:center;gap:18px;color:#7b8797;font-size:.76rem}
+.al-marketplace-stats strong{color:#34465d;font-size:1rem;font-weight:750}
+.al-marketplace-toolbar{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(2,minmax(145px,.7fr));gap:10px}
+.al-marketplace-filter{height:42px;width:100%;min-width:0;padding:0 13px;border:1px solid #e0e6ed;border-radius:10px;background:#fff;color:#40536b;font-size:.82rem;outline:none;transition:border-color .18s,box-shadow .18s}
+.al-marketplace-filter:focus{border-color:#8db2d8;box-shadow:0 0 0 3px rgba(57,120,197,.1)}
+.al-marketplace-count{margin:-12px 0 -8px;color:#98a3b1;font-size:.73rem}
+.al-marketplace-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(154px,1fr));gap:15px;align-items:stretch}
+.al-marketplace-card{min-width:0;height:100%}
+.al-marketplace-card .al-app-tile-wrap{height:100%}
+.al-marketplace-card .al-app-tile{position:relative;height:100%;min-height:154px;padding:18px 16px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:14px;border:1px solid #e6ebf1;border-radius:13px;background:#fff;box-shadow:0 2px 8px rgba(24,43,69,.025);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+.al-marketplace-card .al-app-tile:hover{transform:translateY(-4px);border-color:#c9d9e9;box-shadow:0 12px 25px rgba(24,43,69,.08)}
+.al-marketplace-card .al-app-tile-icon{width:52px;height:52px;flex:0 0 52px;display:grid;place-items:center;border-radius:13px;font-size:1.55rem}
+.al-marketplace-card .al-app-tile-copy{width:100%;display:flex;flex-direction:column;gap:3px}
+.al-marketplace-card .al-app-tile-name{font-size:.83rem;color:#34465d;font-weight:750;white-space:normal;line-height:1.3}
+.al-marketplace-card .al-app-tile-meta{font-size:.69rem;color:#94a0ae}
+.al-marketplace-card .al-app-tile-trailing{position:absolute;right:14px;top:14px;font-size:.72rem;opacity:0;transition:opacity .18s}
+.al-marketplace-card .al-app-tile:hover .al-app-tile-trailing{opacity:1}
+.al-marketplace-card[hidden]{display:none!important}
+.al-marketplace-empty{padding:34px 18px;text-align:center;border:1px dashed #d9e2ec;border-radius:13px;background:#fff;color:#758397}
+.al-marketplace-empty i{display:block;margin-bottom:9px;font-size:1.8rem;color:#91a9c4}
+.al-marketplace-empty a{color:#326da8;font-weight:700;text-decoration:none}
+@media(max-width:700px){.al-marketplace{gap:19px}.al-marketplace-heading{align-items:stretch;flex-direction:column}.al-marketplace-toolbar{grid-template-columns:1fr 1fr}.al-marketplace-search{grid-column:1/-1}.al-marketplace-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.al-marketplace-card .al-app-tile{min-height:132px;padding:14px}.al-marketplace-card .al-app-tile-icon{width:44px;height:44px;flex-basis:44px;font-size:1.3rem}}
+@media(max-width:360px){.al-marketplace-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.al-marketplace-card .al-app-tile{transition:none!important}.al-marketplace-card .al-app-tile:hover{transform:none}}
 </style>
 {% endblock %}
 {% block content %}
-<section class="apps-hero mb-4">
-  <div class="d-flex flex-wrap align-items-end justify-content-between gap-4">
-    <div style="max-width:650px">
-      <div class="small text-white-50 fw-bold text-uppercase mb-2" style="letter-spacing:.14em">AcademiaLink · Apps Marketplace</div><div class="small text-white-50 fw-bold text-uppercase mb-2" style="font-size:.68rem;letter-spacing:.16em">BC.Labs · Technology that works for business</div>
-      <h1 class="display-6 fw-bold mb-2">Build the workspace your school needs.</h1>
-      <p class="mb-0 text-white-50">Explore applications, understand what each one does, then install and activate only the tools that fit your school's operations.</p>
+<div class="al-marketplace">
+  <section class="al-marketplace-heading">
+    <div>
+      <div class="al-marketplace-eyebrow">AcademiaLink · BC.Labs</div>
+      <h1 class="al-marketplace-title">Apps Marketplace</h1>
+      <p class="al-marketplace-subtitle">Discover the applications that power your school's workspace.</p>
     </div>
-    <div class="d-flex gap-4">
-      <div><div class="fs-2 fw-bold">{{ active_module_count }}</div><div class="small text-white-50">Active apps</div></div>
-      <div><div class="fs-2 fw-bold">{{ modules|length }}</div><div class="small text-white-50">Available to you</div></div>
+    <div class="al-marketplace-stats">
+      <span><strong>{{ active_module_count }}</strong> active</span>
+      <span><strong>{{ modules|length }}</strong> available</span>
+      {% if can_manage_modules %}<a href="{% url 'core:developer_studio' %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-code-slash me-1"></i>Developer Studio</a>{% endif %}
     </div>
+  </section>
+
+  <div class="al-marketplace-toolbar" role="search" aria-label="Filter applications">
+    <input class="al-marketplace-filter al-marketplace-search" id="app-search" type="search" placeholder="Search applications…" aria-label="Search applications" autocomplete="off">
+    <select class="al-marketplace-filter" id="app-category" aria-label="Filter by category">
+      <option value="">All categories</option>
+      {% for category_value, category_label in category_choices %}<option value="{{ category_value }}">{{ category_label }}</option>{% endfor %}
+    </select>
+    <select class="al-marketplace-filter" id="app-state" aria-label="Filter by installation status">
+      <option value="">All statuses</option><option value="active">Active</option><option value="installed">Installed · inactive</option><option value="available">Not installed</option><option value="planned">Coming soon</option>
+    </select>
   </div>
-  {% if can_manage_modules %}<div class="mt-4"><a href="{% url 'core:developer_studio' %}" class="btn btn-sm btn-light fw-semibold"><i class="bi bi-code-slash me-1"></i>Open Developer Studio</a></div>{% endif %}
-</section>
-<div class="market-toolbar">
-  <div><h2 class="h5 fw-bold mb-1">Explore applications</h2><p class="text-secondary small mb-0">Open an app to read its features and publisher information before installing.</p></div>
-  <div class="d-flex align-items-center gap-2"><span class="drag-hint"><i class="bi bi-grip-vertical me-1"></i>Drag cards to arrange your view</span></div>
-</div>
-<div class="app-filters" role="search" aria-label="Filter applications">
-  <input class="app-filter app-filter-search" id="app-search" type="search" placeholder="Search applications…" aria-label="Search applications">
-  <select class="app-filter" id="app-category" aria-label="Filter by category"><option value="">All categories</option>{% for category_value, category_label in category_choices %}<option value="{{ category_value }}">{{ category_label }}</option>{% endfor %}</select>
-  <select class="app-filter" id="app-state" aria-label="Filter by installation status"><option value="">All statuses</option><option value="active">Active</option><option value="installed">Installed · inactive</option><option value="available">Not installed</option><option value="planned">Coming soon</option></select>
-</div>
-<p class="app-filter-count" id="app-filter-count" aria-live="polite"></p>
-<div class="app-grid" id="app-grid">
-{% for item in modules %}
-  <article class="app-card" data-module-key="{{ item.module.key }}" data-category="{{ item.module.category }}" data-state="{% if item.module.availability_status != 'available' %}planned{% elif item.can_access %}active{% elif item.installation and item.installation.is_installed %}installed{% else %}available{% endif %}" data-search="{{ item.module.name|lower }} {{ item.module.description|lower }} {{ item.module.get_category_display|lower }} {{ item.module.tagline|lower }}">
-    {% url 'core:app_detail' item.module.key as app_detail_url %}
-    {% include "core/_app_tile.html" with module=item.module item=item href=app_detail_url subtitle=item.status show_drag=True show_controls=True can_manage_modules=can_manage_modules %}
-  </article>
-{% empty %}
-  <div class="bg-white border rounded-4 p-4 text-center"><i class="bi bi-grid fs-2 text-secondary"></i><h3 class="h6 fw-bold mt-2">No applications are currently available</h3><p class="small text-secondary mb-0">Contact BC Labs if you think an application should be listed.</p></div>
-{% endfor %}
+  <p class="al-marketplace-count" id="app-filter-count" aria-live="polite"></p>
+
+  <section class="al-marketplace-grid" id="app-grid" aria-label="Available applications">
+    {% for item in modules %}
+      <article class="al-marketplace-card" data-category="{{ item.module.category }}" data-state="{% if item.module.availability_status != 'available' %}planned{% elif item.can_access %}active{% elif item.installation and item.installation.is_installed %}installed{% else %}available{% endif %}" data-search="{{ item.module.name|lower }} {{ item.module.description|lower }} {{ item.module.get_category_display|lower }} {{ item.module.tagline|lower }}">
+        {% url 'core:app_detail' item.module.key as app_detail_url %}
+        {% include "core/_app_tile.html" with module=item.module item=item href=app_detail_url subtitle=item.status show_drag=False show_controls=False %}
+      </article>
+    {% empty %}
+      <div class="al-marketplace-empty"><i class="bi bi-grid-3x3-gap"></i>No applications are currently available. Contact BC Labs if you think an application should be listed.</div>
+    {% endfor %}
+  </section>
+  <div class="al-marketplace-empty" id="app-no-results" hidden><i class="bi bi-search"></i>No applications match those filters. Try a different search.</div>
 </div>
 {% endblock %}
 {% block extra_js %}
 <script>
 (function(){
-  const grid=document.getElementById("app-grid"); if(!grid)return;
-  let dragged=null, moved=false;
-  const cards=()=>Array.from(grid.querySelectorAll("[data-module-key]"));
-  const csrf=(document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)||[])[1];
-  function placeAt(x,y){
-    const target=document.elementFromPoint(x,y)?.closest("[data-module-key]");
-    if(!target||target===dragged||!grid.contains(target))return;
-    const r=target.getBoundingClientRect();
-    const beforeY=y<r.top+r.height/2; const beforeX=Math.abs(y-(r.top+r.height/2))<r.height*.35 && x<r.left+r.width/2;
-    grid.insertBefore(dragged,(beforeY||beforeX)?target:target.nextSibling);
-    cards().forEach(c=>c.classList.toggle("drag-over",c===target)); moved=true;
-  }
-  grid.querySelectorAll(".app-drag").forEach(handle=>{
-    handle.addEventListener("pointerdown",e=>{
-      dragged=handle.closest("[data-module-key]"); if(!dragged)return;
-      moved=false; dragged.classList.add("dragging");
-      handle.setPointerCapture?.(e.pointerId); e.preventDefault();
-    });
-    handle.addEventListener("pointermove",e=>{if(dragged)placeAt(e.clientX,e.clientY);});
-    const finish=()=>{
-      if(!dragged)return;
-      const changed=moved; dragged.classList.remove("dragging");
-      cards().forEach(c=>c.classList.remove("drag-over")); dragged=null;
-      if(changed)save();
-    };
-    handle.addEventListener("pointerup",finish); handle.addEventListener("pointercancel",finish);
-  });
-  function save(){
-    fetch("{% url 'core:save_app_order' %}",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":csrf||""},body:JSON.stringify({scope:"catalogue",module_keys:cards().map(c=>c.dataset.moduleKey)})})
-      .then(r=>{if(!r.ok)throw new Error("save failed");})
-      .catch(()=>console.warn("AcademiaLink could not save this app order."));
-  }
-  const search=document.getElementById("app-search"), category=document.getElementById("app-category"), state=document.getElementById("app-state"), count=document.getElementById("app-filter-count");
+  const grid=document.getElementById("app-grid");
+  if(!grid)return;
+  const cards=Array.from(grid.querySelectorAll(".al-marketplace-card"));
+  const search=document.getElementById("app-search");
+  const category=document.getElementById("app-category");
+  const state=document.getElementById("app-state");
+  const count=document.getElementById("app-filter-count");
+  const empty=document.getElementById("app-no-results");
   function filterApps(){
-    const term=(search?.value||"").trim().toLowerCase(), selectedCategory=category?.value||"", selectedState=state?.value||"";
+    const term=(search?.value||"").trim().toLocaleLowerCase();
+    const selectedCategory=category?.value||"";
+    const selectedState=state?.value||"";
     let visible=0;
-    cards().forEach(card=>{
-      const matches=(!term||(card.dataset.search||"").includes(term))&&(!selectedCategory||card.dataset.category===selectedCategory)&&(!selectedState||card.dataset.state===selectedState);
-      card.hidden=!matches;if(matches)visible++;
+    cards.forEach(card=>{
+      const matches=(!term||(card.dataset.search||"").includes(term))
+        &&(!selectedCategory||card.dataset.category===selectedCategory)
+        &&(!selectedState||card.dataset.state===selectedState);
+      card.hidden=!matches;
+      if(matches)visible++;
     });
-    if(count)count.textContent="Showing "+visible+" of "+cards().length+" applications";
+    if(count)count.textContent="Showing "+visible+" of "+cards.length+" applications";
+    if(empty)empty.hidden=visible!==0;
   }
   [search,category,state].forEach(control=>control?.addEventListener("input",filterApps));
   [category,state].forEach(control=>control?.addEventListener("change",filterApps));
