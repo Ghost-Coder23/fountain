@@ -695,7 +695,17 @@ def install_school_module(request, module_key):
     try:
         installation = install_module(school=school, module_key=module.key, actor=request.user)
         record_event(school=school, actor=request.user, action="install", module=module.key, summary=f"Installed {module.name}", obj=installation, request=request)
-        messages.success(request, f"{module.name} has been installed. Activate it when its dependencies are ready.")
+        try:
+            installation = activate_module(school=school, module_key=module.key, actor=request.user)
+        except ValidationError as activation_error:
+            messages.warning(
+                request,
+                f"{module.name} is installed, but needs attention before it can appear in the workspace: "
+                + " ".join(activation_error.messages),
+            )
+        else:
+            record_event(school=school, actor=request.user, action="activate", module=module.key, summary=f"Activated {module.name} after installation", obj=installation, request=request)
+            messages.success(request, f"{module.name} is installed and active. It is now available in your workspace.")
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
     return redirect("core:apps")
