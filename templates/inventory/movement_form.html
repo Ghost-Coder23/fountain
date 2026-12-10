@@ -1,6 +1,6 @@
 {% extends 'base_dashboard.html' %}
 {% block title %}Stock movement{% endblock %}
 {% block page_title %}Stock Movement{% endblock %}
-{% block content %}<div class="row justify-content-center"><div class="col-lg-7"><div class="card"><div class="card-header fw-semibold">{{ asset.name }} · {{ asset.quantity }} available</div><div class="card-body">
-<form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary" type="submit">Record movement</button> <a class="btn btn-light" href="{% url 'inventory:dashboard' %}">Cancel</a></form>
+{% block content %}<div class="row justify-content-center"><div class="col-12"><div class="card al-form-card"><div class="card-header fw-semibold">{{ asset.name }} · {{ asset.quantity }} available</div><div class="card-body">
+<form class="al-form-shell" method="post">{% csrf_token %}<div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div><div class="al-form-actions"><button class="btn btn-primary" type="submit">Record movement</button> <a class="btn btn-light" href="{% url 'inventory:dashboard' %}">Cancel</a></div></form>
 </div></div></div></div>{% endblock %}
