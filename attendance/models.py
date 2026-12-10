@@ -2,6 +2,7 @@
 Attendance models - Daily attendance tracking
 """
 from django.db import models
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 from academics.models import Student, ClassSection
 from schools.models import School, SchoolUser
@@ -22,6 +23,17 @@ class AttendanceSession(SyncBaseModel):
     class Meta:
         unique_together = ['class_section', 'date']
         ordering = ['-date']
+
+    def clean(self):
+        super().clean()
+        if self.class_section_id and self.school_id and self.class_section.school_id != self.school_id:
+            raise ValidationError({"class_section": "Class must belong to this school."})
+        if self.marked_by_id and self.school_id and self.marked_by.school_id != self.school_id:
+            raise ValidationError({"marked_by": "Attendance marker must belong to this school."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.class_section} - {self.date}"
@@ -56,6 +68,16 @@ class AttendanceRecord(SyncBaseModel):
     class Meta:
         unique_together = ['session', 'student']
         ordering = ['student__user__last_name']
+
+    def clean(self):
+        super().clean()
+        if self.session_id and self.student_id:
+            if self.session.school_id != self.student.school_id:
+                raise ValidationError({"student": "Student and attendance register must belong to the same school."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.student} - {self.session.date} - {self.status}"
