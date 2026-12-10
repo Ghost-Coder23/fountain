@@ -39,6 +39,22 @@ class ModuleLifecycleTests(TestCase):
         self.assertTrue(record.is_installed)
         self.assertTrue(record.is_enabled)
 
+    def test_install_endpoint_activates_app_and_makes_it_workspace_ready(self):
+        SchoolUser.objects.create(
+            user=self.user, school=self.school, role="admin", is_active=True
+        )
+        self.client.force_login(self.user)
+        with patch("core.platform_views.record_event"):
+            response = self.client.post(
+                f"/apps/{self.students.key}/install/"
+            )
+        self.assertEqual(response.status_code, 302)
+        installation = SchoolModule.objects.get(
+            school=self.school, module=self.students
+        )
+        self.assertTrue(installation.is_installed)
+        self.assertTrue(installation.is_enabled)
+
     def test_school_operations_and_lms_apps_have_correct_availability(self):
         expected = {
             "transport", "hostel", "library", "lms", "assets-maintenance",
