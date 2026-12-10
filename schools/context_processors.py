@@ -122,6 +122,14 @@ def school_context(request):
         active_module_key = "transport"
     elif namespace == "hostel":
         active_module_key = "hostel"
+    elif namespace == "library":
+        active_module_key = "library"
+    elif namespace == "lms":
+        active_module_key = "lms"
+    elif namespace == "canteen":
+        active_module_key = "canteen"
+    elif namespace == "discipline":
+        active_module_key = "discipline"
     elif namespace in {"messaging", "communications"}:
         active_module_key = "communication"
     elif namespace == "notifications":
