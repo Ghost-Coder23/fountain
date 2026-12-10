@@ -66,3 +66,69 @@ body { color:var(--al-ink); background-color:var(--al-page-bg); }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
 }
+
+
+/* Consistent interaction language across every installed app workspace. */
+:root {
+  --al-motion-fast: 140ms;
+  --al-motion-base: 200ms;
+  --al-motion-enter: 280ms;
+  --al-ease-standard: cubic-bezier(.2,.7,.2,1);
+}
+.al-app-view .al-page {
+  animation: al-workspace-enter var(--al-motion-enter) var(--al-ease-standard) both;
+}
+.al-app-view .al-page .card,
+.al-app-view .al-page .list-group-item,
+.al-app-view .al-page .table tbody tr,
+.al-app-view .al-page .btn,
+.al-app-view .al-page .form-control,
+.al-app-view .al-page .form-select,
+.al-app-view .al-page .nav-link,
+.al-app-view .al-sidebar a {
+  transition:
+    color var(--al-motion-fast) ease,
+    background-color var(--al-motion-fast) ease,
+    border-color var(--al-motion-fast) ease,
+    box-shadow var(--al-motion-base) var(--al-ease-standard),
+    transform var(--al-motion-fast) var(--al-ease-standard);
+}
+.al-app-view .al-page .card:hover {
+  border-color: #d5e0ec;
+  box-shadow: var(--al-shadow-md);
+}
+.al-app-view .al-page .table tbody tr:hover {
+  background: #f7faff;
+}
+.al-app-view .al-page .btn:active,
+.al-app-view .al-page .nav-link:active {
+  transform: scale(.98);
+}
+.al-app-view .al-page .form-control:focus,
+.al-app-view .al-page .form-select:focus {
+  box-shadow: var(--al-focus);
+}
+.al-app-view .al-page .modal.fade .modal-dialog {
+  transition: transform var(--al-motion-enter) var(--al-ease-standard);
+}
+.al-app-view .al-page .dropdown-menu {
+  transform-origin: top right;
+  animation: al-pop-in var(--al-motion-fast) ease both;
+}
+@keyframes al-workspace-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes al-pop-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .al-app-view .al-page,
+  .al-app-view .al-page *,
+  .al-app-view .al-sidebar * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
