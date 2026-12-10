@@ -23,7 +23,7 @@ class MenuItem(models.Model):
     def __str__(self): return self.name
 
 class MealSale(models.Model):
-    PAYMENT_CHOICES=[("cash","Cash"),("mobile_money","Mobile money"),("card","Card"),("voucher","Voucher")]
+    PAYMENT_CHOICES=[("cash","Cash"),("mobile_money","Mobile money"),("card","Card"),("voucher","Voucher"),("student_account","Student meal account")]
     school=models.ForeignKey(School,on_delete=models.CASCADE,related_name="canteen_sales")
     campus=models.ForeignKey(Campus,on_delete=models.PROTECT,related_name="canteen_sales")
     menu_item=models.ForeignKey(MenuItem,on_delete=models.PROTECT,related_name="sales")
@@ -46,7 +46,7 @@ class MealSale(models.Model):
     def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
 
 class MealSaleRefund(models.Model):
-    REFUND_METHODS=[("cash","Cash"),("mobile_money","Mobile money"),("card","Card reversal"),("voucher","Voucher")]
+    REFUND_METHODS=[("cash","Cash"),("mobile_money","Mobile money"),("card","Card reversal"),("voucher","Voucher"),("student_account","Student meal account")]
     sale=models.ForeignKey(MealSale,on_delete=models.PROTECT,related_name="refunds")
     amount=models.DecimalField(max_digits=12,decimal_places=2)
     reason=models.CharField(max_length=240)
@@ -60,3 +60,75 @@ class MealSaleRefund(models.Model):
             already=self.sale.refunds.exclude(pk=self.pk).aggregate(total=models.Sum("amount"))["total"] or 0
             if already+self.amount>self.sale.total: raise ValidationError({"amount":"Total refunds cannot exceed the original sale amount."})
     def save(self,*args,**kwargs): self.full_clean();return super().save(*args,**kwargs)
+
+
+
+class MealAccount(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="meal_accounts")
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="meal_accounts")
+    student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name="meal_accounts")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("student__admission_number",)
+        constraints = [models.UniqueConstraint(fields=("school", "student"), name="unique_meal_account_per_student_school")]
+
+    def clean(self):
+        if self.campus_id and self.campus.school_id != self.school_id:
+            raise ValidationError({"campus": "Campus must belong to this school."})
+        if self.student_id and self.student.school_id != self.school_id:
+            raise ValidationError({"student": "Student must belong to this school."})
+        if self.student_id and self.student.current_class_id and self.student.current_class.campus_id != self.campus_id:
+            raise ValidationError({"campus": "The account campus must match the student's current campus."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    @property
+    def balance(self):
+        credits = self.transactions.filter(transaction_type="credit").aggregate(total=models.Sum("amount"))["total"] or 0
+        debits = self.transactions.filter(transaction_type="debit").aggregate(total=models.Sum("amount"))["total"] or 0
+        return credits - debits
+
+    def __str__(self):
+        return f"{self.student} meal account"
+
+
+class MealAccountTransaction(models.Model):
+    TYPES = [("credit", "Credit"), ("debit", "Debit")]
+    account = models.ForeignKey(MealAccount, on_delete=models.PROTECT, related_name="transactions")
+    transaction_type = models.CharField(max_length=8, choices=TYPES)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    description = models.CharField(max_length=240)
+    reference = models.CharField(max_length=32, blank=True, db_index=True)
+    sale = models.ForeignKey(MealSale, null=True, blank=True, on_delete=models.PROTECT, related_name="account_transactions")
+    refund = models.ForeignKey(MealSaleRefund, null=True, blank=True, on_delete=models.PROTECT, related_name="account_transactions")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="meal_account_transactions")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="meal_account_transaction_amount_positive"),
+            models.UniqueConstraint(fields=("sale",), condition=models.Q(sale__isnull=False), name="one_meal_account_debit_per_sale_line"),
+            models.UniqueConstraint(fields=("refund",), condition=models.Q(refund__isnull=False), name="one_meal_account_credit_per_refund"),
+        ]
+
+    def clean(self):
+        if self.amount is None or self.amount <= 0:
+            raise ValidationError({"amount": "Transaction amount must be greater than zero."})
+        if self.sale_id and (self.sale.student_id != self.account.student_id or self.sale.school_id != self.account.school_id):
+            raise ValidationError({"sale": "Sale must belong to this account student and school."})
+        if self.refund_id and (self.refund.sale.student_id != self.account.student_id or self.refund.sale.school_id != self.account.school_id):
+            raise ValidationError({"refund": "Refund must belong to this account student and school."})
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Meal account ledger entries are immutable.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Meal account ledger entries cannot be deleted.")
