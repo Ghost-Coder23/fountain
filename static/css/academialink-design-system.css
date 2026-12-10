@@ -132,3 +132,55 @@ body { color:var(--al-ink); background-color:var(--al-page-bg); }
     scroll-behavior: auto !important;
   }
 }
+
+
+/* Marketplace is a focused destination, not a second copy of the ERP app menu. */
+body.al-apps-catalogue .al-apps-button { display:none; }
+body.al-apps-catalogue .al-sidebar .al-nav { padding-top:14px; }
+body.al-apps-catalogue .al-sidebar .al-nav-label:first-child { margin-bottom:4px; }
+body.al-apps-catalogue .al-sidebar .al-nav-app-home { margin-top:3px; }
+
+/* One reusable data-entry pattern for all module forms. */
+.al-page .al-form-shell { width:100%; }
+.al-page .al-form-card { max-width:980px; margin-inline:auto; }
+.al-page .al-form-card .card-body { padding:clamp(18px,3vw,30px); }
+.al-page .al-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 20px; }
+.al-page .al-form-field { min-width:0; margin:0; }
+.al-page .al-form-field > label,
+.al-page .al-form-field .form-label {
+  display:block; margin:0 0 7px; color:#40516a; font-size:.79rem;
+  font-weight:750; letter-spacing:.005em;
+}
+.al-page .al-form-required { color:#c04444; margin-left:3px; }
+.al-page .al-form-field input:not([type="checkbox"]):not([type="radio"]),
+.al-page .al-form-field select,
+.al-page .al-form-field textarea,
+.al-page .al-form-field .form-control,
+.al-page .al-form-field .form-select {
+  display:block; width:100%; min-height:43px; padding:10px 12px;
+  border:1px solid #dce4ee; border-radius:10px; background:#fff;
+  color:#24364b; font:inherit; font-size:.86rem; line-height:1.4;
+  box-shadow:none; transition:border-color .16s ease,box-shadow .16s ease,background .16s ease;
+}
+.al-page .al-form-field textarea { min-height:112px; resize:vertical; }
+.al-page .al-form-field input[type="file"] { padding:8px; background:#f9fbfd; }
+.al-page .al-form-field input[type="checkbox"],
+.al-page .al-form-field input[type="radio"] { width:17px; height:17px; accent-color:#326da8; }
+.al-page .al-form-field:focus-within > label { color:#245783; }
+.al-page .al-form-field input:focus,
+.al-page .al-form-field select:focus,
+.al-page .al-form-field textarea:focus {
+  outline:0; border-color:#80a8ce; box-shadow:0 0 0 3px rgba(50,109,168,.14);
+}
+.al-page .al-form-help { display:block; margin-top:6px; color:#7b8797; font-size:.75rem; line-height:1.45; }
+.al-page .al-form-error { display:block; margin-top:6px; color:#b83e48; font-size:.77rem; line-height:1.4; }
+.al-page .al-form-field-check { display:flex; align-items:center; gap:9px; padding:10px 12px; border:1px solid #e5eaf1; border-radius:10px; background:#fafbfd; }
+.al-page .al-form-field-check > label { margin:0; order:2; }
+.al-page .al-form-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:10px; padding-top:20px; margin-top:22px; border-top:1px solid #edf1f5; }
+.al-page .al-form-nonfield-errors { margin-bottom:18px; }
+@media(max-width:680px) {
+  .al-page .al-form-grid { grid-template-columns:minmax(0,1fr); gap:15px; }
+  .al-page .al-form-card .card-body { padding:17px; }
+  .al-page .al-form-actions { justify-content:stretch; }
+  .al-page .al-form-actions .btn { flex:1 1 auto; }
+}
