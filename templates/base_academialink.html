@@ -346,7 +346,6 @@
     {% endfor %}
   </nav>
   <div class="al-sidebar-bottom">
-    {% if can_manage_modules %}<a href="{% url 'audittrail:dashboard' %}"{% if request.resolver_match.namespace == "audittrail" %} class="active" aria-current="page"{% endif %}><i class="bi bi-shield-check"></i><span>Audit Trail</span></a>{% endif %}
     {% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}
     <a href="/school/campuses/"><i class="bi bi-buildings"></i><span>Campuses</span></a>
     {% endif %}
