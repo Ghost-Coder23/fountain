@@ -3,7 +3,9 @@
 {% block page_title %}{% if module %}{{ module.name }} settings{% else %}Configuration Centre{% endif %}{% endblock %}
 {% block extra_css %}
 <style>
-.cfg-hero{background:linear-gradient(120deg,#172b4d,#31577f);color:#fff;border-radius:18px;padding:24px;margin-bottom:20px}.cfg-hero h1{font-size:1.55rem;font-weight:850;letter-spacing:-.04em;margin:0}.cfg-hero p{color:#c6d4e4;margin:7px 0 0;font-size:.86rem}
+/* Keep configuration pages visually aligned with the light AcademiaLink workspace. */
+.cfg-hero{background:#fff;color:#26364b;border:1px solid #e7ebf1;border-radius:14px;padding:22px 24px;margin-bottom:18px;box-shadow:0 3px 14px rgba(20,40,68,.03)}.cfg-hero h1{font-size:1.45rem;font-weight:800;letter-spacing:-.035em;margin:0}.cfg-hero p{color:#718096;margin:7px 0 0;font-size:.86rem}
+.cfg-hero .bg-white.bg-opacity-10{background:#edf4fb!important;color:#326da8;border:1px solid #e0eaf5}
 .cfg-toolbar,.cfg-card{background:#fff;border:1px solid #e5eaf1;border-radius:15px}.cfg-toolbar{padding:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.cfg-toolbar select{border:1px solid #dce3ec;border-radius:9px;padding:9px 12px;background:#fff;font-size:.84rem}
 .cfg-category{font-size:.72rem;text-transform:uppercase;letter-spacing:.12em;font-weight:850;color:#718096;margin:22px 0 10px}.cfg-card{padding:17px;display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,320px);gap:20px;align-items:center;margin-bottom:10px;transition:border-color .15s,box-shadow .15s}.cfg-card:hover{border-color:#bfd0e3;box-shadow:0 8px 22px rgba(15,35,60,.05)}
 .cfg-label{font-size:.9rem;font-weight:800;color:#24364b}.cfg-description{font-size:.76rem;color:#718096;margin-top:5px}.cfg-meta{font-size:.68rem;color:#94a3b8;margin-top:7px}
