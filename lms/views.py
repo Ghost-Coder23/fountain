@@ -128,3 +128,115 @@ def submission_grade(request,pk):
   messages.error(request," ".join(exc.messages))
  else: messages.success(request,"Submission graded.")
  return redirect("lms:course_detail",pk=submission.assignment.course_id)
+
+from decimal import Decimal,InvalidOperation
+from django.db import transaction
+from .forms import QuizForm,QuizQuestionForm
+from .models import Quiz,QuizQuestion,QuizChoice,QuizAttempt,QuizAnswer
+
+@login_required
+def quiz_add(request,pk):
+ school,member,campuses=_scope(request)
+ course=get_object_or_404(LearningCourse,pk=pk,school=school,campus__in=campuses)
+ if not (_can_manage(member,course) or request.user.is_superuser): raise PermissionDenied
+ form=QuizForm(request.POST or None)
+ if request.method=="POST" and form.is_valid():
+  quiz=form.save(commit=False);quiz.course=course;quiz.created_by=request.user
+  try: quiz.save()
+  except ValidationError as exc: form.add_error(None,exc)
+  else:
+   messages.success(request,"Quiz created. Add questions before publishing it.")
+   return redirect("lms:quiz_detail",pk=quiz.pk)
+ return render(request,"lms/form.html",{"form":form,"title":"Create quiz","back_url":"lms:course_detail","back_args":{"pk":course.pk}})
+
+@login_required
+def quiz_question_add(request,pk):
+ school,member,campuses=_scope(request)
+ quiz=get_object_or_404(Quiz.objects.select_related("course"),pk=pk,course__school=school,course__campus__in=campuses)
+ if not (_can_manage(member,quiz.course) or request.user.is_superuser): raise PermissionDenied
+ if quiz.is_published: raise PermissionDenied("Unpublish the quiz before changing its questions.")
+ form=QuizQuestionForm(request.POST or None)
+ if request.method=="POST" and form.is_valid():
+  question=form.save(commit=False);question.quiz=quiz
+  try:
+   with transaction.atomic():
+    question.save()
+    if question.question_type==QuizQuestion.MCQ:
+     choices=[x.strip() for x in request.POST.get("choices","").splitlines() if x.strip()]
+     correct=request.POST.get("correct_choice","")
+     if len(choices)<2 or not correct.isdigit() or int(correct)>=len(choices): raise ValidationError("Add at least two options and select the correct option number.")
+     for i,text in enumerate(choices,1): QuizChoice.objects.create(question=question,text=text,order=i,is_correct=(i-1==int(correct)))
+  except ValidationError as exc:
+   form.add_error(None,exc)
+  else:
+   messages.success(request,"Question added.")
+   return redirect("lms:quiz_detail",pk=quiz.pk)
+ return render(request,"lms/quiz_question_form.html",{"form":form,"quiz":quiz})
+
+@login_required
+def quiz_detail(request,pk):
+ school,member,campuses=_scope(request)
+ quiz=get_object_or_404(Quiz.objects.select_related("course").prefetch_related("questions__choices"),pk=pk,course__school=school,course__campus__in=campuses)
+ manager=_can_manage(member,quiz.course) or request.user.is_superuser
+ student=Student.objects.filter(school=school,school_user=member,is_active=True).first() if member and member.role=="student" else None
+ if not manager and (not student or student.current_class_id!=quiz.course.class_section_id or not quiz.is_published): raise PermissionDenied
+ attempts=QuizAttempt.objects.filter(quiz=quiz,student=student) if student else QuizAttempt.objects.filter(quiz=quiz)
+ return render(request,"lms/quiz_detail.html",{"quiz":quiz,"manager":manager,"student":student,"attempts":attempts.select_related("student__user")})
+
+@login_required
+def quiz_start(request,pk):
+ school,member,campuses=_scope(request)
+ if not member or member.role!="student": raise PermissionDenied
+ student=Student.objects.filter(school=school,school_user=member,is_active=True).first()
+ quiz=get_object_or_404(Quiz.objects.select_related("course").prefetch_related("questions__choices"),pk=pk,course__school=school,course__campus__in=campuses,is_published=True)
+ now=timezone.now()
+ if not student or student.current_class_id!=quiz.course.class_section_id: raise PermissionDenied
+ if quiz.available_from and now<quiz.available_from: raise PermissionDenied("This quiz is not available yet.")
+ if quiz.due_at and now>quiz.due_at: raise PermissionDenied("The quiz deadline has passed.")
+ if QuizAttempt.objects.filter(quiz=quiz,student=student).count()>=quiz.max_attempts: raise PermissionDenied("You have used all available attempts.")
+ if request.method=="POST":
+  attempt=QuizAttempt.objects.create(quiz=quiz,student=student)
+  with transaction.atomic():
+   score=Decimal("0")
+   for question in quiz.questions.all():
+    selected_id=request.POST.get(f"question_{question.pk}")
+    if question.question_type==QuizQuestion.MCQ:
+     choice=question.choices.filter(pk=selected_id).first() if selected_id else None
+     answer=QuizAnswer(attempt=attempt,question=question,selected_choice=choice)
+     if choice and choice.is_correct:
+      answer.awarded_points=question.points;score+=question.points
+     else: answer.awarded_points=Decimal("0")
+     answer.save()
+    else:
+     QuizAnswer.objects.create(attempt=attempt,question=question,response_text=request.POST.get(f"written_{question.pk}","").strip())
+   attempt.mcq_score=score;attempt.status="submitted";attempt.submitted_at=now;attempt.save()
+  messages.success(request,"Quiz submitted. Multiple-choice answers were marked automatically.")
+  return redirect("lms:quiz_detail",pk=quiz.pk)
+ return render(request,"lms/quiz_take.html",{"quiz":quiz,"questions":quiz.questions.all()})
+
+@login_required
+@require_POST
+def quiz_submit(request,pk):
+ return redirect("lms:quiz_start",pk=pk)
+
+@login_required
+@require_POST
+def quiz_answer_grade(request,pk):
+ school,member,campuses=_scope(request)
+ answer=get_object_or_404(QuizAnswer.objects.select_related("attempt__quiz__course","question"),pk=pk,attempt__quiz__course__school=school,attempt__quiz__course__campus__in=campuses,question__question_type=QuizQuestion.WRITTEN)
+ if not (_can_manage(member,answer.attempt.quiz.course) or request.user.is_superuser): raise PermissionDenied
+ try: score=Decimal(request.POST.get("score",""))
+ except (InvalidOperation,ValueError):
+  messages.error(request,"Enter a valid score.")
+  return redirect("lms:quiz_detail",pk=answer.attempt.quiz_id)
+ answer.awarded_points=score;answer.feedback=request.POST.get("feedback","").strip();answer.graded_by=member;answer.graded_at=timezone.now()
+ try:
+  answer.save()
+  attempt=answer.attempt
+  pending=attempt.answers.filter(question__question_type=QuizQuestion.WRITTEN,awarded_points__isnull=True).exists()
+  if not pending:
+   attempt.written_score=sum((a.awarded_points or 0 for a in attempt.answers.filter(question__question_type=QuizQuestion.WRITTEN)),start=Decimal("0"))
+   attempt.status="graded";attempt.save()
+ except ValidationError as exc: messages.error(request," ".join(exc.messages))
+ else: messages.success(request,"Written response graded.")
+ return redirect("lms:quiz_detail",pk=answer.attempt.quiz_id)
