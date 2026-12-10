@@ -116,6 +116,48 @@ class FeeLedgerIntegrationTests(TestCase):
         self.assertEqual(corrected.total_credit, Decimal("30.00"))
 
 
+    def test_reversing_overpayment_removes_credit_and_restores_invoice_balance(self):
+        from fees.models import FeePayment, StudentCredit
+
+        payment = FeePayment.objects.create(
+            invoice=self.invoice, amount=Decimal("120.00"), currency="USD",
+            method="cash", status="confirmed",
+        )
+        credit = StudentCredit.objects.get(school=self.school, student=self.student)
+        self.assertEqual(credit.balance, Decimal("20.00"))
+        self.assertEqual(self.invoice.balance, Decimal("0.00"))
+
+        payment.status = "reversed"
+        payment.save()
+        credit.refresh_from_db()
+        self.invoice.refresh_from_db()
+
+        self.assertEqual(credit.balance, Decimal("0.00"))
+        self.assertEqual(self.invoice.balance, Decimal("100.00"))
+        original_entry = JournalEntry.objects.get(
+            school=self.school, source="fee_payment",
+            source_object_id=str(payment.pk),
+        )
+        self.assertEqual(original_entry.status, "reversed")
+        self.assertTrue(original_entry.reversal_entries.filter(status="posted").exists())
+
+    def test_reversing_fully_applied_payment_does_not_create_student_credit(self):
+        from fees.models import FeePayment, StudentCredit
+
+        payment = FeePayment.objects.create(
+            invoice=self.invoice, amount=Decimal("40.00"), currency="USD",
+            method="cash", status="confirmed",
+        )
+        payment.status = "reversed"
+        payment.save()
+
+        self.assertFalse(StudentCredit.objects.filter(
+            school=self.school, student=self.student, balance__gt=0
+        ).exists())
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.balance, Decimal("100.00"))
+
+
 class BankReconciliationTests(TestCase):
     def setUp(self):
         from .models import BankReconciliation, BankReconciliationItem
