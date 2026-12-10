@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
-from academics.models import AcademicYear, AdmissionApplication, ClassLevel, Student, StudentCampusEnrollment, ParentStudentLink
+from academics.models import AcademicYear, AdmissionApplication, ClassLevel, ClassSection, Student, StudentCampusEnrollment, ParentStudentLink
 from schools.models import Campus, School, SchoolUser
 from core.models import ModuleDefinition, SchoolModule
 
@@ -31,6 +31,10 @@ class AdmissionsWorkflowTests(TestCase):
         )
         self.level = ClassLevel.objects.create(
             school=self.school, name="Grade 1", education_stage="primary", order=1,
+        )
+        self.section = ClassSection.objects.create(
+            school=self.school, class_level=self.level, section_name="A",
+            academic_year=self.year, campus=self.campus,
         )
         self.admin = User.objects.create_superuser(
             username="admissions-admin", email="admin@admissions.test",
@@ -122,9 +126,75 @@ class AdmissionsWorkflowTests(TestCase):
         student = Student.objects.get(pk=self.application.student_id)
         self.assertEqual(student.user.get_full_name(), "Amina Moyo")
         self.assertEqual(student.parent_name, "Tendai Moyo")
+        self.assertEqual(student.current_class, self.section)
         self.assertTrue(StudentCampusEnrollment.objects.filter(
             student=student, campus=self.campus, is_current=True,
         ).exists())
+
+    def test_multiple_eligible_sections_require_an_explicit_choice(self):
+        second_section = ClassSection.objects.create(
+            school=self.school, class_level=self.level, section_name="B",
+            academic_year=self.year, campus=self.campus,
+        )
+        self.application.status = "accepted"
+        self.application.save(update_fields=["status", "updated_at"])
+        self.client.force_login(self.admin)
+        scope, campuses = self._school_scope()
+        with scope, campuses:
+            response = self.client.post(
+                reverse("academics:admission_enrol", args=[self.application.pk])
+            )
+        self.assertEqual(response.status_code, 302)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.status, "accepted")
+        self.assertIsNone(self.application.student_id)
+        with scope, campuses:
+            response = self.client.post(
+                reverse("academics:admission_enrol", args=[self.application.pk]),
+                {"class_section": str(second_section.pk)},
+            )
+        self.assertEqual(response.status_code, 302)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.student.current_class, second_section)
+
+    def test_enrolment_rejects_a_section_from_another_campus(self):
+        other_year = AcademicYear.objects.create(
+            school=self.school, campus=self.other_campus, name="2027",
+            education_stage="primary", start_date=date(2027, 1, 1),
+            end_date=date(2027, 12, 31), is_current=True,
+        )
+        other_section = ClassSection.objects.create(
+            school=self.school, class_level=self.level, section_name="X",
+            academic_year=other_year, campus=self.other_campus,
+        )
+        self.application.status = "accepted"
+        self.application.save(update_fields=["status", "updated_at"])
+        self.client.force_login(self.admin)
+        scope, campuses = self._school_scope()
+        with scope, campuses:
+            response = self.client.post(
+                reverse("academics:admission_enrol", args=[self.application.pk]),
+                {"class_section": str(other_section.pk)},
+            )
+        self.assertEqual(response.status_code, 302)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.status, "accepted")
+        self.assertIsNone(self.application.student_id)
+
+    def test_enrolment_waits_until_an_eligible_section_exists(self):
+        self.section.delete()
+        self.application.status = "accepted"
+        self.application.save(update_fields=["status", "updated_at"])
+        self.client.force_login(self.admin)
+        scope, campuses = self._school_scope()
+        with scope, campuses:
+            response = self.client.post(
+                reverse("academics:admission_enrol", args=[self.application.pk])
+            )
+        self.assertEqual(response.status_code, 302)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.status, "accepted")
+        self.assertIsNone(self.application.student_id)
 
     def test_enrolment_links_an_existing_parent_account_to_the_student(self):
         parent_user = get_user_model().objects.create_user(
