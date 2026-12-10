@@ -46,3 +46,27 @@ class LibraryReservationForm(forms.ModelForm):
         self.fields["campus"].queryset = campuses
         self.fields["book"].queryset = LibraryBook.objects.filter(school=school)
         self.fields["student"].queryset = Student.objects.filter(school=school,is_active=True,is_deleted=False).select_related("user")
+
+from .models import LibrarySupplier,LibraryPurchaseOrder,LibraryPurchaseOrderLine
+class LibrarySupplierForm(forms.ModelForm):
+    class Meta:
+        model=LibrarySupplier
+        fields=("name","contact_person","email","phone","address","is_active")
+class LibraryPurchaseOrderForm(forms.ModelForm):
+    class Meta:
+        model=LibraryPurchaseOrder
+        fields=("campus","supplier","reference","order_date","expected_date","notes")
+        widgets={"order_date":forms.DateInput(attrs={"type":"date"}),"expected_date":forms.DateInput(attrs={"type":"date"})}
+    def __init__(self,*args,**kwargs):
+        school=kwargs.pop("school");campuses=kwargs.pop("campuses")
+        super().__init__(*args,**kwargs)
+        self.fields["campus"].queryset=campuses
+        self.fields["supplier"].queryset=LibrarySupplier.objects.filter(school=school,is_active=True)
+class LibraryPurchaseOrderLineForm(forms.ModelForm):
+    class Meta:
+        model=LibraryPurchaseOrderLine
+        fields=("book","quantity","unit_cost")
+    def __init__(self,*args,**kwargs):
+        school=kwargs.pop("school")
+        super().__init__(*args,**kwargs)
+        self.fields["book"].queryset=LibraryBook.objects.filter(school=school)
