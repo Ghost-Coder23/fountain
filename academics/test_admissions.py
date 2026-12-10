@@ -158,14 +158,17 @@ class AdmissionsWorkflowTests(TestCase):
         self.assertEqual(self.application.student.current_class, second_section)
 
     def test_enrolment_rejects_a_section_from_another_campus(self):
+        another_campus = Campus.objects.create(
+            school=self.school, name="North Campus", code="NORTH",
+        )
         other_year = AcademicYear.objects.create(
-            school=self.school, campus=self.other_campus, name="2027",
+            school=self.school, campus=another_campus, name="2027",
             education_stage="primary", start_date=date(2027, 1, 1),
             end_date=date(2027, 12, 31), is_current=True,
         )
         other_section = ClassSection.objects.create(
             school=self.school, class_level=self.level, section_name="X",
-            academic_year=other_year, campus=self.other_campus,
+            academic_year=other_year, campus=another_campus,
         )
         self.application.status = "accepted"
         self.application.save(update_fields=["status", "updated_at"])
