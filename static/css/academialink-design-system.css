@@ -1,0 +1,68 @@
+/* AcademiaLink shared design tokens and reusable UI primitives.
+   Loaded after legacy shell rules so every module inherits one visual language. */
+:root {
+  color-scheme: light;
+  --al-primary: #326da8;
+  --al-primary-strong: #245783;
+  --al-primary-soft: #edf4fb;
+  --al-success: #16866b;
+  --al-warning: #b7791f;
+  --al-danger: #bd4545;
+  --al-surface: #ffffff;
+  --al-surface-muted: #f7f9fc;
+  --al-page-bg: #f5f7fa;
+  --al-line: #e5eaf1;
+  --al-ink: #182538;
+  --al-ink-muted: #718096;
+  --al-radius-sm: 8px;
+  --al-radius-md: 12px;
+  --al-radius-lg: 16px;
+  --al-shadow-sm: 0 2px 8px rgba(20,40,68,.045);
+  --al-shadow-md: 0 8px 24px rgba(20,40,68,.075);
+  --al-focus: 0 0 0 3px rgba(50,109,168,.16);
+}
+body { color:var(--al-ink); background-color:var(--al-page-bg); }
+.al-page { color:var(--al-ink); }
+.al-page .card,.al-page .modal-content,.al-page .offcanvas {
+  border:1px solid var(--al-line); border-radius:var(--al-radius-md);
+  background:var(--al-surface); box-shadow:var(--al-shadow-sm);
+}
+.al-page .card-header {
+  background:var(--al-surface); border-bottom:1px solid var(--al-line);
+  color:var(--al-ink); font-weight:700;
+}
+.al-page .form-control,.al-page .form-select,.al-page .input-group-text {
+  border-color:#d9e1eb; border-radius:var(--al-radius-sm); color:var(--al-ink);
+}
+.al-page .form-control:focus,.al-page .form-select:focus {
+  border-color:#80a8ce; box-shadow:var(--al-focus);
+}
+.al-page .btn { border-radius:var(--al-radius-sm); font-weight:650; }
+.al-page .btn-primary { background:var(--al-primary); border-color:var(--al-primary); }
+.al-page .btn-primary:hover { background:var(--al-primary-strong); border-color:var(--al-primary-strong); }
+.al-page .table thead th {
+  background:var(--al-surface-muted); color:#64748b; border-bottom-color:var(--al-line);
+  font-size:.69rem; font-weight:800; letter-spacing:.045em; text-transform:uppercase;
+}
+.al-page .table tbody td { border-color:#edf1f5; vertical-align:middle; }
+.al-page .alert { border:0; border-radius:var(--al-radius-md); }
+.al-page .badge { border-radius:999px; font-weight:700; }
+.al-page :focus-visible,.al-sidebar :focus-visible,.al-topbar :focus-visible {
+  outline:3px solid rgba(50,109,168,.28); outline-offset:2px;
+}
+.al-app-tile-icon {
+  display:grid; place-items:center; width:42px; height:42px; flex:0 0 42px;
+  border-radius:12px; background:linear-gradient(145deg,#eaf1f9,#dce8f5);
+  color:#285f94; font-size:1.18rem; box-shadow:inset 0 0 0 1px rgba(38,86,135,.07);
+}
+.al-app-category-academic .al-app-tile-icon { background:linear-gradient(145deg,#eeeaff,#ddd7ff); color:#6653bd; }
+.al-app-category-finance .al-app-tile-icon { background:linear-gradient(145deg,#ddf7ef,#c7eee2); color:#087b62; }
+.al-app-category-administration .al-app-tile-icon { background:linear-gradient(145deg,#e3efff,#d2e4ff); color:#326da8; }
+.al-app-category-engagement .al-app-tile-icon { background:linear-gradient(145deg,#fff0df,#ffe1c2); color:#bd6a25; }
+.al-app-category-operations .al-app-tile-icon { background:linear-gradient(145deg,#ddf5f7,#c7ebef); color:#147b8c; }
+.al-app-category-platform .al-app-tile-icon { background:linear-gradient(145deg,#edf0f4,#dfe5ed); color:#5d6b7d; }
+.al-app-tile { border-color:var(--al-line); border-radius:var(--al-radius-md); box-shadow:var(--al-shadow-sm); }
+.al-app-tile:hover { border-color:#c9d8e8; box-shadow:var(--al-shadow-md); }
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
+}
