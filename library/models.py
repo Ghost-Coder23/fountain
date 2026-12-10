@@ -73,6 +73,8 @@ class LibraryLoan(models.Model):
     def clean(self):
         if self.copy_id and (self.copy.school_id != self.school_id or self.copy.campus_id != self.campus_id): raise ValidationError({"copy":"Copy must belong to this school and campus."})
         if self.student_id and self.student.school_id != self.school_id: raise ValidationError({"student":"Student must belong to this school."})
+        if self.student_id and self.student.current_class_id and self.student.current_class.campus_id != self.campus_id: raise ValidationError({"student":"Loan campus must match the student's current campus."})
+        if self.student_id and not self.student.is_active and self.status == "issued": raise ValidationError({"student":"Inactive students cannot receive an active library loan."})
         if self.due_at and self.issued_at and self.due_at < timezone.localdate(self.issued_at): raise ValidationError({"due_at":"Due date cannot be before issue date."})
         if self.status == "returned" and not self.returned_at: raise ValidationError({"returned_at":"Returned loans need a return timestamp."})
         if self.status == "issued" and self.returned_at: raise ValidationError({"returned_at":"Active loans cannot have a return timestamp."})
