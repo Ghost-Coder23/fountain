@@ -30,3 +30,41 @@ class CanteenIntegrityTests(TestCase):
   sale=MealSale(school=self.school,campus=self.campus,menu_item=self.item,student=student,quantity=1,unit_price=Decimal("3.50"),total=Decimal("3.50"))
   with self.assertRaises(ValidationError):
    sale.save()
+
+
+class CanteenPointOfSaleTests(TestCase):
+ def setUp(self):
+  from unittest.mock import patch
+  self.school=School.objects.create(name="POS School",subdomain="pos-school",email="pos@example.test")
+  self.campus=self.school.campuses.get(code="MAIN")
+  self.cashier=get_user_model().objects.create_user(username="pos-cashier",password="test-password")
+  self.first=MenuItem.objects.create(school=self.school,campus=self.campus,name="Rice",price=Decimal("2.50"))
+  self.second=MenuItem.objects.create(school=self.school,campus=self.campus,name="Juice",price=Decimal("1.25"))
+  self.client.force_login(self.cashier)
+  self.scope_patch=patch("canteen.views._scope",return_value=(self.school,Campus.objects.filter(pk=self.campus.pk),None))
+  self.scope_patch.start()
+  self.addCleanup(self.scope_patch.stop)
+
+ def test_multi_item_cart_creates_one_grouped_receipt(self):
+  from django.urls import reverse
+  response=self.client.post(reverse("canteen:sale_add"),{
+   "campus":self.campus.pk,"student":"","payment_method":"cash","notes":"",
+   "menu_item":[self.first.pk,self.second.pk],"quantity":["2","3"],
+  })
+  self.assertRedirects(response,reverse("canteen:sales"))
+  sales=list(MealSale.objects.order_by("pk"))
+  self.assertEqual(len(sales),2)
+  self.assertTrue(sales[0].receipt_reference)
+  self.assertEqual(sales[0].receipt_reference,sales[1].receipt_reference)
+  self.assertEqual(sum((sale.total for sale in sales),Decimal("0.00")),Decimal("8.75"))
+
+ def test_cart_rejects_menu_item_outside_selected_campus(self):
+  from django.urls import reverse
+  other=School.objects.create(name="POS Other",subdomain="pos-other",email="other-pos@example.test")
+  foreign=MenuItem.objects.create(school=other,campus=other.campuses.get(code="MAIN"),name="Foreign",price=Decimal("4.00"))
+  response=self.client.post(reverse("canteen:sale_add"),{
+   "campus":self.campus.pk,"student":"","payment_method":"cash","notes":"",
+   "menu_item":[foreign.pk],"quantity":["1"],
+  })
+  self.assertEqual(response.status_code,200)
+  self.assertEqual(MealSale.objects.count(),0)
