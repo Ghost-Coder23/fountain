@@ -76,10 +76,16 @@ class LibraryAcquisitionTests(LibraryIntegrityTests):
   user=get_user_model().objects.create_user(username="library-admin")
   SchoolUser.objects.create(user=user,school=self.school,role="admin")
   client=Client();client.force_login(user)
-  with patch("library.views._scope",return_value=(self.school,type("CampusScope",(),{"__iter__":lambda s:iter([self.campus])})())):
-   pass
+  from schools.models import Campus
   self.order.status="ordered";self.order.save()
-  self.line.received_quantity=2;self.line.save()
+  client=Client();client.force_login(user)
+  with patch("library.views._scope",return_value=(self.school,Campus.objects.filter(pk=self.campus.pk))):
+   response=client.post(reverse("library:purchase_order_receive",args=[self.order.pk]),{f"received_{self.line.pk}":"2"})
+  self.assertEqual(response.status_code,302)
+  self.line.refresh_from_db();self.order.refresh_from_db()
+  self.assertEqual(self.line.received_quantity,2)
+  self.assertEqual(self.order.status,"partial")
+  self.assertEqual(LibraryCopy.objects.filter(book=self.book,accession_number__startswith="PO-LIB-001").count(),2)
   self.assertEqual(self.line.remaining_quantity,1)
  def test_order_line_rejects_book_from_another_school(self):
   other=School.objects.create(name="Book Other",subdomain="book-other",email="book-other@example.com")
