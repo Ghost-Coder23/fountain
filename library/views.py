@@ -335,7 +335,7 @@ def purchase_order_line_add(request,pk):
         else:
             messages.success(request,"Book line added to purchase order.")
             return redirect("library:purchase_order_detail",pk=order.pk)
-    return render(request,"library/form.html",{"form":form,"title":f"Add books · {order.reference}","back_url":"library:purchase_order_detail","back_args":{"pk":order.pk}})
+    return render(request,"library/form.html",{"form":form,"title":f"Add books · {order.reference}","back_url":"library:purchase_orders"})
 
 @login_required
 @require_POST
