@@ -85,3 +85,85 @@ class Submission(models.Model):
         if self.status=="graded" and (self.score is None or self.graded_at is None):
             raise ValidationError("A graded submission requires a score and grading timestamp.")
     def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
+
+class Quiz(models.Model):
+    course=models.ForeignKey(LearningCourse,on_delete=models.CASCADE,related_name="quizzes")
+    title=models.CharField(max_length=180)
+    instructions=models.TextField(blank=True)
+    available_from=models.DateTimeField(null=True,blank=True)
+    due_at=models.DateTimeField(null=True,blank=True)
+    time_limit_minutes=models.PositiveIntegerField(default=0,help_text="Zero means no time limit.")
+    max_attempts=models.PositiveIntegerField(default=1)
+    is_published=models.BooleanField(default=False)
+    created_by=models.ForeignKey(settings.AUTH_USER_MODEL,null=True,blank=True,on_delete=models.SET_NULL)
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta: ordering=("-created_at",)
+    def clean(self):
+        if self.available_from and self.due_at and self.due_at<=self.available_from: raise ValidationError({"due_at":"The deadline must be after availability."})
+        if self.max_attempts<1: raise ValidationError({"max_attempts":"At least one attempt is required."})
+    def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
+    @property
+    def total_marks(self): return sum((q.points for q in self.questions.all()), start=0)
+
+class QuizQuestion(models.Model):
+    MCQ="mcq"; WRITTEN="written"
+    TYPE_CHOICES=[(MCQ,"Multiple choice"),(WRITTEN,"Written response")]
+    quiz=models.ForeignKey(Quiz,on_delete=models.CASCADE,related_name="questions")
+    prompt=models.TextField()
+    question_type=models.CharField(max_length=10,choices=TYPE_CHOICES,default=MCQ)
+    points=models.DecimalField(max_digits=7,decimal_places=2,default=1,validators=[MinValueValidator(0.01)])
+    order=models.PositiveIntegerField(default=1)
+    class Meta:
+        ordering=("order","id")
+        constraints=[models.UniqueConstraint(fields=("quiz","order"),name="unique_lms_quiz_question_order")]
+    def clean(self):
+        if self.points<=0: raise ValidationError({"points":"Question points must be positive."})
+    def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
+
+class QuizChoice(models.Model):
+    question=models.ForeignKey(QuizQuestion,on_delete=models.CASCADE,related_name="choices")
+    text=models.CharField(max_length=500)
+    is_correct=models.BooleanField(default=False)
+    order=models.PositiveIntegerField(default=1)
+    class Meta: ordering=("order","id")
+    def clean(self):
+        if self.question_id and self.question.question_type!=QuizQuestion.MCQ: raise ValidationError("Written questions cannot have choices.")
+    def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
+
+class QuizAttempt(models.Model):
+    quiz=models.ForeignKey(Quiz,on_delete=models.CASCADE,related_name="attempts")
+    student=models.ForeignKey(Student,on_delete=models.PROTECT,related_name="lms_quiz_attempts")
+    started_at=models.DateTimeField(default=timezone.now)
+    submitted_at=models.DateTimeField(null=True,blank=True)
+    mcq_score=models.DecimalField(max_digits=9,decimal_places=2,default=0)
+    written_score=models.DecimalField(max_digits=9,decimal_places=2,null=True,blank=True)
+    status=models.CharField(max_length=12,choices=[("in_progress","In progress"),("submitted","Submitted"),("graded","Graded")],default="in_progress")
+    class Meta: ordering=("-started_at",)
+    def clean(self):
+        if self.quiz_id and self.student_id:
+            course=self.quiz.course
+            if self.student.school_id!=course.school_id or self.student.current_class_id!=course.class_section_id: raise ValidationError({"student":"Student must belong to the quiz course's class."})
+        if self.status!="in_progress" and not self.submitted_at: raise ValidationError("A submitted attempt requires a timestamp.")
+    def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
+    @property
+    def score(self):
+        if self.answers.filter(question__question_type=QuizQuestion.WRITTEN,awarded_points__isnull=True).exists(): return None
+        return self.mcq_score+sum((a.awarded_points or 0 for a in self.answers.filter(question__question_type=QuizQuestion.WRITTEN)),start=0)
+
+class QuizAnswer(models.Model):
+    attempt=models.ForeignKey(QuizAttempt,on_delete=models.CASCADE,related_name="answers")
+    question=models.ForeignKey(QuizQuestion,on_delete=models.PROTECT,related_name="answers")
+    selected_choice=models.ForeignKey(QuizChoice,null=True,blank=True,on_delete=models.PROTECT,related_name="selected_answers")
+    response_text=models.TextField(blank=True)
+    awarded_points=models.DecimalField(max_digits=8,decimal_places=2,null=True,blank=True)
+    feedback=models.TextField(blank=True)
+    graded_by=models.ForeignKey(SchoolUser,null=True,blank=True,on_delete=models.SET_NULL,related_name="graded_lms_quiz_answers")
+    graded_at=models.DateTimeField(null=True,blank=True)
+    class Meta: constraints=[models.UniqueConstraint(fields=("attempt","question"),name="unique_lms_quiz_answer")]
+    def clean(self):
+        if self.attempt_id and self.question_id and self.attempt.quiz_id!=self.question.quiz_id: raise ValidationError("Question must belong to this quiz.")
+        if self.selected_choice_id and self.selected_choice.question_id!=self.question_id: raise ValidationError({"selected_choice":"Select an option from this question."})
+        if self.question_id and self.question.question_type==QuizQuestion.WRITTEN and self.selected_choice_id: raise ValidationError("Written answers cannot select choices.")
+        if self.question_id and self.question.question_type==QuizQuestion.MCQ and self.response_text: raise ValidationError("MCQ answers must use a choice.")
+        if self.awarded_points is not None and (self.awarded_points<0 or self.awarded_points>self.question.points): raise ValidationError({"awarded_points":"Score must be within the question maximum."})
+    def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
