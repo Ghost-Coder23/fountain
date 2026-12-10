@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from academics.models import Student
 from schools.models import Campus,School,SchoolUser
-from .models import MenuItem,MealSale
+from .models import MenuItem,MealSale,MealAccount,MealAccountTransaction
 
 class CanteenIntegrityTests(TestCase):
  def setUp(self):
@@ -68,6 +68,38 @@ class CanteenPointOfSaleTests(TestCase):
   })
   self.assertEqual(response.status_code,200)
   self.assertEqual(MealSale.objects.count(),0)
+
+ def _create_meal_account(self, balance):
+  account=MealAccount.objects.create(school=self.school,campus=self.campus,student=Student.objects.create(
+   user=get_user_model().objects.create_user(username="account-student"),
+   school=self.school,
+   school_user=SchoolUser.objects.create(user=get_user_model().objects.get(username="account-student"),school=self.school,role="student"),
+   admission_number="ACCOUNT-1",gender="F",address="",
+  ))
+  MealAccountTransaction.objects.create(account=account,transaction_type="credit",amount=balance,description="Opening top-up")
+  return account
+
+ def test_student_account_pos_debits_once_per_cart_line_and_checks_balance(self):
+  from django.urls import reverse
+  account=self._create_meal_account(Decimal("10.00"))
+  response=self.client.post(reverse("canteen:sale_add"),{
+   "campus":self.campus.pk,"student":account.student.pk,"payment_method":"student_account","notes":"",
+   "menu_item":[self.first.pk,self.second.pk],"quantity":["2","1"],
+  })
+  self.assertRedirects(response,reverse("canteen:sales"))
+  self.assertEqual(account.balance,Decimal("2.75"))
+  self.assertEqual(account.transactions.filter(transaction_type="debit").count(),2)
+
+ def test_student_account_pos_rejects_insufficient_balance_without_sale(self):
+  from django.urls import reverse
+  account=self._create_meal_account(Decimal("2.00"))
+  response=self.client.post(reverse("canteen:sale_add"),{
+   "campus":self.campus.pk,"student":account.student.pk,"payment_method":"student_account","notes":"",
+   "menu_item":[self.first.pk],"quantity":["1"],
+  })
+  self.assertEqual(response.status_code,200)
+  self.assertEqual(MealSale.objects.count(),0)
+  self.assertEqual(account.balance,Decimal("2.00"))
 
 from .models import MealSaleRefund
 
