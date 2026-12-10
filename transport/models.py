@@ -160,6 +160,11 @@ class StudentTransportAllocation(models.Model):
     def clean(self):
         if self.student_id and self.school_id and self.student.school_id != self.school_id:
             raise ValidationError("Student must belong to this school.")
+        if self.student_id and self.student.current_class_id and self.campus_id:
+            if self.student.current_class.campus_id != self.campus_id:
+                raise ValidationError("Transport allocation campus must match the student's current campus.")
+        if self.student_id and not self.student.is_active and self.is_active:
+            raise ValidationError("Inactive students cannot receive an active transport allocation.")
         if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
             raise ValidationError("Campus must belong to this school.")
         if self.route_id and (self.route.school_id != self.school_id or self.route.campus_id != self.campus_id):
