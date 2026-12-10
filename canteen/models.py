@@ -44,3 +44,19 @@ class MealSale(models.Model):
         if self.unit_price is not None and self.unit_price<0: raise ValidationError({"unit_price":"Unit price cannot be negative."})
         if self.total is not None and self.unit_price is not None and self.total!=self.unit_price*self.quantity: raise ValidationError({"total":"Sale total must equal quantity multiplied by unit price."})
     def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
+
+class MealSaleRefund(models.Model):
+    REFUND_METHODS=[("cash","Cash"),("mobile_money","Mobile money"),("card","Card reversal"),("voucher","Voucher")]
+    sale=models.ForeignKey(MealSale,on_delete=models.PROTECT,related_name="refunds")
+    amount=models.DecimalField(max_digits=12,decimal_places=2)
+    reason=models.CharField(max_length=240)
+    refund_method=models.CharField(max_length=16,choices=REFUND_METHODS,default="cash")
+    processed_at=models.DateTimeField(auto_now_add=True)
+    processed_by=models.ForeignKey(settings.AUTH_USER_MODEL,null=True,blank=True,on_delete=models.SET_NULL,related_name="canteen_refunds")
+    class Meta: ordering=("-processed_at",)
+    def clean(self):
+        if self.amount is None or self.amount<=0: raise ValidationError({"amount":"Refund amount must be greater than zero."})
+        if self.sale_id:
+            already=self.sale.refunds.exclude(pk=self.pk).aggregate(total=models.Sum("amount"))["total"] or 0
+            if already+self.amount>self.sale.total: raise ValidationError({"amount":"Total refunds cannot exceed the original sale amount."})
+    def save(self,*args,**kwargs): self.full_clean();return super().save(*args,**kwargs)
