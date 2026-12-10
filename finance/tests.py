@@ -94,6 +94,25 @@ class FeeLedgerIntegrationTests(TestCase):
         self.assertEqual(payment_entry.total_debit, Decimal("40.00"))
         self.assertEqual(payment_entry.total_credit, Decimal("40.00"))
 
+    def test_amended_invoice_is_reversed_and_reposted_to_ledger(self):
+        original = JournalEntry.objects.get(
+            school=self.school, source="fee_invoice",
+            source_object_id=str(self.invoice.pk), status="posted",
+        )
+        self.invoice.amount = Decimal("125.00")
+        self.invoice.save()
+        original.refresh_from_db()
+
+        self.assertEqual(original.status, "reversed")
+        corrected = JournalEntry.objects.filter(
+            school=self.school, source="fee_invoice",
+            source_object_id=str(self.invoice.pk), status="posted",
+        ).first()
+        self.assertIsNotNone(corrected)
+        self.assertEqual(corrected.total_debit, Decimal("125.00"))
+        self.assertEqual(corrected.total_credit, Decimal("125.00"))
+        self.assertTrue(original.reversal_entries.filter(status="posted").exists())
+
     def test_amended_confirmed_payment_is_reversed_and_reposted(self):
         from fees.models import FeePayment
         payment = FeePayment.objects.create(
