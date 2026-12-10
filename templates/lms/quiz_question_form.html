@@ -1,1 +1,26 @@
-{% extends "base_academialink.html" %}{% block title %}Add question · AcademiaLink{% endblock %}{% block content %}<div class="container py-4" style="max-width:850px"><a href="{% url 'lms:quiz_detail' quiz.pk %}" class="small text-decoration-none">← Back to quiz</a><h1 class="h3 mt-3">Add question</h1><p class="text-muted">{{ quiz.title }}</p><div class="card al-form-card"><div class="card-body"><form class="al-form-shell" method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}<div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div></div>{% endfor %}<div class="al-form-grid"><div class="al-form-field"><label for="id_choices">Answer options (one per line; MCQ only)</label><textarea class="form-control" name="choices" rows="4" placeholder="Option A&#10;Option B&#10;Option C"></textarea></div><div class="al-form-field"><label for="id_correct_choice">Correct option number (starting at 1)</label><input class="form-control" type="number" min="1" name="correct_choice" value="1"></div></div><div class="al-form-actions"><button class="btn btn-primary">Save question</button></div></form></div></div></div>{% endblock %}
+{% extends "base_academialink.html" %}
+{% block title %}Add question · AcademiaLink{% endblock %}
+{% block content %}
+<div class="container py-4" style="max-width:980px">
+  <a href="{% url 'lms:quiz_detail' quiz.pk %}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Back to quiz</a>
+  <h1 class="h3 mt-3">Add question</h1>
+  <p class="text-muted">{{ quiz.title }}</p>
+  <div class="card al-form-card"><div class="card-body">
+    <form class="al-form-shell" method="post">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="al-form-grid">{% include "core/_standard_form_fields.html" %}
+        <div class="al-form-field">
+          <label for="id_choices">Answer options (one per line; MCQ only)</label>
+          <textarea class="form-control" id="id_choices" name="choices" rows="4" placeholder="Option A&#10;Option B&#10;Option C"></textarea>
+        </div>
+        <div class="al-form-field">
+          <label for="id_correct_choice">Correct option number (starting at 1)</label>
+          <input class="form-control" id="id_correct_choice" type="number" min="1" name="correct_choice" value="1">
+        </div>
+      </div>
+      <div class="al-form-actions"><button class="btn btn-primary" type="submit">Save question</button></div>
+    </form>
+  </div></div>
+</div>
+{% endblock %}
