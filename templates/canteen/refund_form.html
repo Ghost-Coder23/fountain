@@ -1,1 +1,23 @@
-{% extends "base_academialink.html" %}{% block title %}Refund sale · AcademiaLink{% endblock %}{% block content %}<div class="container py-4" style="max-width:760px"><a class="small text-decoration-none" href="{% url 'canteen:sales' %}">← Sales register</a><h1 class="h3 mt-3">Process refund</h1><p class="text-muted">The original sale will remain in the register. Refunds are recorded as separate audit entries.</p><div class="card border-0 shadow-sm mb-3"><div class="card-body"><div class="fw-semibold">{{ sale.menu_item.name }} · {{ sale.receipt_reference|default:sale.pk }}</div><div class="small text-muted">{{ sale.sold_at|date:"d M Y H:i" }} · Original sale {{ sale.total }}</div><div class="mt-2">Already refunded: <strong>{{ refunded }}</strong></div><div>Remaining refundable: <strong>{{ remaining }}</strong></div></div></div><div class="card al-form-card"><div class="card-body"><form class="al-form-shell" method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}<div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div></div>{% endfor %}<div class="al-form-actions"><button class="btn btn-primary">Record refund</button></div></form></div></div></div>{% endblock %}
+{% extends "base_academialink.html" %}
+{% block title %}Refund sale · AcademiaLink{% endblock %}
+{% block content %}
+<div class="container py-4" style="max-width:980px">
+  <a class="small text-decoration-none" href="{% url 'canteen:sales' %}"><i class="bi bi-arrow-left"></i> Sales register</a>
+  <h1 class="h3 mt-3">Process refund</h1>
+  <p class="text-muted">The original sale will remain in the register. Refunds are recorded as separate audit entries.</p>
+  <div class="card mb-3"><div class="card-body">
+    <div class="fw-semibold">{{ sale.menu_item.name }} · {{ sale.receipt_reference|default:sale.pk }}</div>
+    <div class="small text-muted">{{ sale.sold_at|date:"d M Y H:i" }} · Original sale {{ sale.total }}</div>
+    <div class="mt-2">Already refunded: <strong>{{ refunded }}</strong></div>
+    <div>Remaining refundable: <strong>{{ remaining }}</strong></div>
+  </div></div>
+  <div class="card al-form-card"><div class="card-body">
+    <form class="al-form-shell" method="post">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div>
+      <div class="al-form-actions"><button class="btn btn-primary" type="submit">Record refund</button></div>
+    </form>
+  </div></div>
+</div>
+{% endblock %}
