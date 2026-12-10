@@ -1,0 +1,53 @@
+{% extends "base_academialink.html" %}
+{% block title %}Point of sale · Canteen · AcademiaLink{% endblock %}
+{% block page_title %}Canteen point of sale{% endblock %}
+{% block extra_css %}
+<style>
+.pos-shell{max-width:1100px;margin:auto}.pos-card{border:1px solid #e7edf4;border-radius:18px;background:#fff;box-shadow:0 8px 28px rgba(22,44,72,.045)}.pos-line{display:grid;grid-template-columns:minmax(0,1fr) 112px 38px;gap:9px;align-items:center;padding:10px 0;border-bottom:1px solid #edf1f5}.pos-line:last-child{border:0}.pos-remove{width:36px;height:36px;border:0;border-radius:9px;background:#fff1f1;color:#b42318}.pos-total{font-size:clamp(1.6rem,4vw,2.2rem);font-weight:800;letter-spacing:-.04em}.pos-summary{background:#f5f8fc;border-radius:14px;padding:16px}
+@media(max-width:560px){.pos-line{grid-template-columns:minmax(0,1fr) 82px 34px;gap:6px}.pos-line .form-select,.pos-line .form-control{font-size:.82rem;padding:.55rem}.pos-remove{width:32px;height:34px}.pos-card{border-radius:14px}}
+</style>
+{% endblock %}
+{% block content %}
+<div class="pos-shell">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
+    <div><p class="text-uppercase small text-primary fw-semibold mb-1">Canteen & meals</p><h1 class="h3 fw-bold mb-1">Point of sale</h1><p class="text-secondary small mb-0">Add several items to one receipt. Prices are captured at the time of sale.</p></div>
+    <a class="btn btn-light border" href="{% url 'canteen:sales' %}"><i class="bi bi-receipt me-1"></i>Sales register</a>
+  </div>
+  <form method="post" id="pos-form" class="pos-card p-3 p-md-4">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="row g-3 mb-4">
+      <div class="col-12 col-md-6"><label class="form-label small fw-semibold" for="{{ form.campus.id_for_label }}">Campus</label>{{ form.campus }}{% for e in form.campus.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+      <div class="col-12 col-md-6"><label class="form-label small fw-semibold" for="{{ form.student.id_for_label }}">Student (optional)</label>{{ form.student }}{% for e in form.student.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+    </div>
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-2"><h2 class="h6 fw-bold mb-0">Order items</h2><button type="button" class="btn btn-sm btn-outline-primary" id="add-line"><i class="bi bi-plus-lg me-1"></i>Add item</button></div>
+    <div id="cart-lines">
+      <div class="pos-line">
+        <select class="form-select menu-choice" name="menu_item" required aria-label="Menu item"><option value="">Choose an item</option>{% for item in menu_items %}<option value="{{ item.pk }}" data-campus="{{ item.campus_id }}" data-price="{{ item.price }}">{{ item.name }} · {{ item.campus.name }} ({{ item.price }})</option>{% endfor %}</select>
+        <input class="form-control quantity" type="number" name="quantity" min="1" max="999" value="1" required aria-label="Quantity">
+        <button type="button" class="pos-remove" aria-label="Remove item" title="Remove item"><i class="bi bi-x-lg"></i></button>
+      </div>
+    </div>
+    <template id="line-template"><div class="pos-line">
+      <select class="form-select menu-choice" name="menu_item" required aria-label="Menu item"><option value="">Choose an item</option>{% for item in menu_items %}<option value="{{ item.pk }}" data-campus="{{ item.campus_id }}" data-price="{{ item.price }}">{{ item.name }} · {{ item.campus.name }} ({{ item.price }})</option>{% endfor %}</select>
+      <input class="form-control quantity" type="number" name="quantity" min="1" max="999" value="1" required aria-label="Quantity">
+      <button type="button" class="pos-remove" aria-label="Remove item" title="Remove item"><i class="bi bi-x-lg"></i></button>
+    </div></template>
+    <div class="row g-3 mt-3 align-items-end">
+      <div class="col-12 col-md-6"><label class="form-label small fw-semibold" for="{{ form.payment_method.id_for_label }}">Payment method</label>{{ form.payment_method }}</div>
+      <div class="col-12 col-md-6"><label class="form-label small fw-semibold" for="{{ form.notes.id_for_label }}">Order note</label>{{ form.notes }}</div>
+      <div class="col-12"><div class="pos-summary d-flex justify-content-between align-items-center gap-3"><div><div class="small text-secondary">Estimated order total</div><div class="pos-total" id="cart-total">0.00</div></div><button class="btn btn-primary btn-lg px-4" type="submit"><i class="bi bi-check2-circle me-2"></i>Complete sale</button></div></div>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(()=>{const campus=document.getElementById("id_campus"),lines=document.getElementById("cart-lines"),tpl=document.getElementById("line-template"),total=document.getElementById("cart-total");
+function refreshOptions(){lines.querySelectorAll(".menu-choice").forEach(select=>{Array.from(select.options).forEach((option,index)=>{if(!index)return;option.hidden=!!campus.value&&option.dataset.campus!==campus.value;if(option.hidden&&option.selected)select.value="";});});}
+function recalc(){let sum=0;lines.querySelectorAll(".pos-line").forEach(line=>{const option=line.querySelector(".menu-choice")?.selectedOptions[0],qty=Number(line.querySelector(".quantity")?.value||0);sum+=(Number(option?.dataset.price||0)||0)*(Number.isFinite(qty)&&qty>0?qty:0);});total.textContent=sum.toFixed(2);}
+document.getElementById("add-line").addEventListener("click",()=>{lines.append(tpl.content.cloneNode(true));refreshOptions();recalc();});
+lines.addEventListener("click",event=>{const remove=event.target.closest(".pos-remove");if(!remove)return;const rows=lines.querySelectorAll(".pos-line");if(rows.length>1)remove.closest(".pos-line").remove();else{const row=remove.closest(".pos-line");row.querySelector("select").value="";row.querySelector("input").value="1";}recalc();});
+lines.addEventListener("change",recalc);lines.addEventListener("input",recalc);campus.addEventListener("change",()=>{refreshOptions();recalc();});refreshOptions();recalc();})();
+</script>
+{% endblock %}
