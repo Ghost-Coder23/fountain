@@ -67,7 +67,8 @@ def course_detail(request,pk):
  own_submissions={s.assignment_id:s for s in Submission.objects.filter(student=student,assignment__course=course)} if student else {}
  assignments=list(assignments.prefetch_related("submissions__student__user"))
  for assignment in assignments: assignment.my_submission=own_submissions.get(assignment.pk)
- return render(request,"lms/course_detail.html",{"course":course,"lessons":lessons,"assignments":assignments,"manager":manager,"student":student})
+ quizzes=course.quizzes.all() if manager else course.quizzes.filter(is_published=True)
+ return render(request,"lms/course_detail.html",{"course":course,"lessons":lessons,"assignments":assignments,"quizzes":quizzes,"manager":manager,"student":student})
 
 @login_required
 def lesson_add(request,pk):
