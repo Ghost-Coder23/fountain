@@ -266,3 +266,119 @@ def reservation_fulfill(request,pk):
         reservation.save()
     messages.success(request,"Reserved book issued to the student.")
     return redirect("library:reservations")
+
+from .forms import LibrarySupplierForm,LibraryPurchaseOrderForm,LibraryPurchaseOrderLineForm
+from .models import LibrarySupplier,LibraryPurchaseOrder,LibraryPurchaseOrderLine
+
+def _acquisition_admin(request,member):
+    if not request.user.is_superuser and (not member or member.role not in {"admin","headmaster"}):
+        raise PermissionDenied("Only school administrators can manage Library acquisitions.")
+
+@login_required
+def suppliers(request):
+    school,campuses=_scope(request);member=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
+    _acquisition_admin(request,member)
+    return render(request,"library/suppliers.html",{"suppliers":LibrarySupplier.objects.filter(school=school)})
+
+@login_required
+def supplier_add(request):
+    school,campuses=_scope(request);member=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
+    _acquisition_admin(request,member)
+    form=LibrarySupplierForm(request.POST or None)
+    if request.method=="POST" and form.is_valid():
+        supplier=form.save(commit=False);supplier.school=school
+        try:supplier.save()
+        except ValidationError as exc:form.add_error(None,exc)
+        else:
+            messages.success(request,"Supplier saved.")
+            return redirect("library:suppliers")
+    return render(request,"library/form.html",{"form":form,"title":"Add Library supplier","back_url":"library:suppliers"})
+
+@login_required
+def purchase_orders(request):
+    school,campuses=_scope(request);member=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
+    _acquisition_admin(request,member)
+    orders=LibraryPurchaseOrder.objects.filter(school=school,campus__in=campuses).select_related("supplier","campus").prefetch_related("lines__book")
+    return render(request,"library/purchase_orders.html",{"orders":orders})
+
+@login_required
+def purchase_order_add(request):
+    school,campuses=_scope(request);member=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
+    _acquisition_admin(request,member)
+    form=LibraryPurchaseOrderForm(request.POST or None,school=school,campuses=campuses)
+    if request.method=="POST" and form.is_valid():
+        order=form.save(commit=False);order.school=school;order.created_by=request.user
+        try:order.save()
+        except ValidationError as exc:form.add_error(None,exc)
+        else:
+            messages.success(request,"Purchase order created. Add the books and quantities next.")
+            return redirect("library:purchase_order_detail",pk=order.pk)
+    return render(request,"library/form.html",{"form":form,"title":"Create Library purchase order","back_url":"library:purchase_orders"})
+
+@login_required
+def purchase_order_detail(request,pk):
+    school,campuses=_scope(request);member=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
+    _acquisition_admin(request,member)
+    order=get_object_or_404(LibraryPurchaseOrder.objects.select_related("supplier","campus").prefetch_related("lines__book"),pk=pk,school=school,campus__in=campuses)
+    return render(request,"library/purchase_order_detail.html",{"order":order})
+
+@login_required
+def purchase_order_line_add(request,pk):
+    school,campuses=_scope(request);member=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
+    _acquisition_admin(request,member)
+    order=get_object_or_404(LibraryPurchaseOrder,pk=pk,school=school,campus__in=campuses,status="draft")
+    form=LibraryPurchaseOrderLineForm(request.POST or None,school=school)
+    if request.method=="POST" and form.is_valid():
+        line=form.save(commit=False);line.purchase_order=order
+        try:line.save()
+        except ValidationError as exc:form.add_error(None,exc)
+        else:
+            messages.success(request,"Book line added to purchase order.")
+            return redirect("library:purchase_order_detail",pk=order.pk)
+    return render(request,"library/form.html",{"form":form,"title":f"Add books · {order.reference}","back_url":"library:purchase_order_detail","back_args":{"pk":order.pk}})
+
+@login_required
+@require_POST
+def purchase_order_mark_ordered(request,pk):
+    school,campuses=_scope(request);member=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
+    _acquisition_admin(request,member)
+    order=get_object_or_404(LibraryPurchaseOrder.objects.prefetch_related("lines"),pk=pk,school=school,campus__in=campuses,status="draft")
+    if not order.lines.exists():
+        messages.error(request,"Add at least one book line before ordering.")
+    else:
+        order.status="ordered";order.save()
+        messages.success(request,"Purchase order marked as ordered.")
+    return redirect("library:purchase_order_detail",pk=pk)
+
+@login_required
+@require_POST
+def purchase_order_receive(request,pk):
+    school,campuses=_scope(request);member=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
+    _acquisition_admin(request,member)
+    with transaction.atomic():
+        order=get_object_or_404(LibraryPurchaseOrder.objects.select_for_update().prefetch_related("lines__book"),pk=pk,school=school,campus__in=campuses,status__in=["ordered","partial"])
+        received_any=False
+        for line in order.lines.select_for_update():
+            raw=request.POST.get(f"received_{line.pk}","0")
+            try:quantity=int(raw)
+            except (TypeError,ValueError):quantity=-1
+            remaining=line.quantity-line.received_quantity
+            if quantity<0 or quantity>remaining:
+                messages.error(request,f"Invalid received quantity for {line.book.title}.")
+                return redirect("library:purchase_order_detail",pk=pk)
+            for index in range(quantity):
+                accession=f"{order.reference}-{line.pk}-{line.received_quantity+index+1}"
+                if len(accession)>50:
+                    messages.error(request,"Purchase order reference is too long to generate accession numbers.")
+                    return redirect("library:purchase_order_detail",pk=pk)
+                LibraryCopy.objects.create(school=school,campus=order.campus,book=line.book,accession_number=accession,condition="new",status="available",acquired_on=timezone.localdate(),unit_cost=line.unit_cost)
+            if quantity:
+                line.received_quantity+=quantity;line.save();received_any=True
+        if not received_any:
+            messages.error(request,"Enter at least one quantity received.")
+            return redirect("library:purchase_order_detail",pk=pk)
+        lines=list(order.lines.all())
+        order.status="received" if all(line.received_quantity==line.quantity for line in lines) else "partial"
+        order.save()
+    messages.success(request,"Received copies were accessioned and added to the campus catalogue.")
+    return redirect("library:purchase_order_detail",pk=pk)
