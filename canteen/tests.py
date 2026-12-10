@@ -68,3 +68,19 @@ class CanteenPointOfSaleTests(TestCase):
   })
   self.assertEqual(response.status_code,200)
   self.assertEqual(MealSale.objects.count(),0)
+
+from .models import MealSaleRefund
+
+class CanteenRefundTests(CanteenIntegrityTests):
+ def setUp(self):
+  super().setUp()
+  self.sale=MealSale.objects.create(school=self.school,campus=self.campus,menu_item=self.item,student=self.student,quantity=2,unit_price=Decimal("3.50"),total=Decimal("7.00"))
+ def test_refunds_cannot_exceed_original_sale_total(self):
+  MealSaleRefund.objects.create(sale=self.sale,amount=Decimal("4.00"),reason="Incorrect item")
+  with self.assertRaises(ValidationError):
+   MealSaleRefund.objects.create(sale=self.sale,amount=Decimal("3.01"),reason="Second refund")
+ def test_partial_refunds_are_supported_and_auditable(self):
+  refund=MealSaleRefund.objects.create(sale=self.sale,amount=Decimal("2.50"),reason="Item returned",refund_method="cash")
+  self.assertEqual(refund.sale_id,self.sale.pk)
+  self.assertEqual(self.sale.refunds.count(),1)
+  self.assertEqual(self.sale.refunds.aggregate(total=__import__("django.db.models",fromlist=["Sum"]).Sum("amount"))["total"],Decimal("2.50"))
