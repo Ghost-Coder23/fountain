@@ -1,10 +1,7 @@
 {% load static %}
 <div class="al-app-tile-wrap{% if show_controls and can_manage_modules and item.installation and item.installation.is_installed and not module.is_core %} has-toggle{% endif %}">
-  <a class="al-app-tile" href="{{ href }}" aria-label="Open {{ module.name }}" data-dash-app>
-    {% comment %}The category selects a matching custom SVG symbol. Fall back to the platform mark if a legacy or third-party category is unknown.{% endcomment %}
-    <svg class="al-app-tile-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-      <use href="{% static 'icons/academialink-app-icons.svg' %}#{% if module.category == 'academic' or module.category == 'finance' or module.category == 'administration' or module.category == 'engagement' or module.category == 'operations' or module.category == 'platform' %}{{ module.category }}{% else %}platform{% endif %}"></use>
-    </svg>
+  <a class="al-app-tile al-app-category-{{ module.category|default:'platform' }}" href="{{ href }}" aria-label="Open {{ module.name }}" data-dash-app>
+    <span class="al-app-tile-icon" aria-hidden="true"><i class="bi bi-{{ module.icon|default:'grid' }}"></i></span>
     <span class="al-app-tile-copy">
       <span class="al-app-tile-name">{{ module.name }}</span>
       <span class="al-app-tile-meta">{{ subtitle|default:module.get_category_display }}</span>
