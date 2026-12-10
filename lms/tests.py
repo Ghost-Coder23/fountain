@@ -37,3 +37,31 @@ class LMSIntegrityTests(TestCase):
  def test_score_cannot_exceed_assignment_maximum(self):
   with self.assertRaises(ValidationError):
    Submission.objects.create(assignment=self.assignment,student=self.student,score=Decimal("21"))
+
+from .models import Quiz,QuizQuestion,QuizChoice,QuizAttempt,QuizAnswer
+
+class LMSQuizIntegrityTests(LMSIntegrityTests):
+ def setUp(self):
+  super().setUp()
+  self.quiz=Quiz.objects.create(course=self.course,title="Fractions quiz",max_attempts=2)
+  self.mcq=QuizQuestion.objects.create(quiz=self.quiz,prompt="What is 1/2 + 1/2?",question_type=QuizQuestion.MCQ,points=Decimal("2"),order=1)
+  self.correct=QuizChoice.objects.create(question=self.mcq,text="1",is_correct=True,order=1)
+  self.wrong=QuizChoice.objects.create(question=self.mcq,text="2",is_correct=False,order=2)
+ def test_attempt_must_belong_to_course_class(self):
+  other=School.objects.create(name="Other quiz school",subdomain="other-quiz-school",email="quizother@example.com")
+  other_student_user=get_user_model().objects.create_user(username="other-quiz-student")
+  other_member=SchoolUser.objects.create(user=other_student_user,school=other,role="student")
+  other_student=Student.objects.create(user=other_student_user,school=other,school_user=other_member,admission_number="OTHER-Q1",gender="M",address="")
+  with self.assertRaises(ValidationError):
+   QuizAttempt.objects.create(quiz=self.quiz,student=other_student)
+ def test_answer_cannot_use_choice_from_another_question(self):
+  second=QuizQuestion.objects.create(quiz=self.quiz,prompt="Another?",order=2)
+  with self.assertRaises(ValidationError):
+   QuizAnswer.objects.create(attempt=QuizAttempt.objects.create(quiz=self.quiz,student=self.student),question=second,selected_choice=self.correct)
+ def test_mcq_answer_award_cannot_exceed_question_points(self):
+  attempt=QuizAttempt.objects.create(quiz=self.quiz,student=self.student)
+  with self.assertRaises(ValidationError):
+   QuizAnswer.objects.create(attempt=attempt,question=self.mcq,selected_choice=self.correct,awarded_points=Decimal("3"))
+ def test_quiz_rejects_deadline_before_availability(self):
+  with self.assertRaises(ValidationError):
+   Quiz.objects.create(course=self.course,title="Invalid dates",available_from="2026-12-20T12:00:00Z",due_at="2026-12-19T12:00:00Z")
