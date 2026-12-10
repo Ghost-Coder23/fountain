@@ -1,3 +1,22 @@
 {% extends "base_academialink.html" %}
 {% block title %}{{ title }} · Transport{% endblock %}
-{% block content %}<div class="container py-4" style="max-width:820px"><a class="text-decoration-none" href="{% url back_url %}">← Back</a><div class="mt-3 mb-4"><h1 class="h3">{{ title }}</h1><p class="text-muted">Enter the details below. Records are kept within this school.</p></div><div class="card al-form-card"><div class="card-body"><form class="al-form-shell" method="post" novalidate>{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}<div class="al-form-grid">{% for field in form %}{% if field.is_hidden %}{{ field }}{% else %}<div class="al-form-field{% if field.field.widget.input_type == 'checkbox' %} al-form-field-check{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="al-form-required" aria-hidden="true">*</span>{% endif %}</label>{{ field }}{% if field.help_text %}<small class="al-form-help">{{ field.help_text }}</small>{% endif %}{% for error in field.errors %}<small class="al-form-error">{{ error }}</small>{% endfor %}</div>{% endif %}{% endfor %}</div><div class="al-form-actions"><a class="btn btn-light" href="{% url back_url %}">Cancel</a><button class="btn btn-primary" type="submit">Save</button></div></form></div></div></div>{% endblock %}
+{% block content %}
+<div class="container py-4" style="max-width:980px">
+  <a class="small text-decoration-none" href="{% url back_url %}"><i class="bi bi-arrow-left"></i> Back</a>
+  <div class="mt-3 mb-4">
+    <h1 class="h3 mb-1">{{ title }}</h1>
+    <p class="text-muted mb-0">Enter the details below. Records are kept within this school.</p>
+  </div>
+  <div class="card al-form-card"><div class="card-body">
+    <form class="al-form-shell" method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div>
+      <div class="al-form-actions">
+        <a class="btn btn-light" href="{% url back_url %}">Cancel</a>
+        <button class="btn btn-primary" type="submit">Save</button>
+      </div>
+    </form>
+  </div></div>
+</div>
+{% endblock %}
