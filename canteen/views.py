@@ -10,8 +10,8 @@ from django.utils import timezone
 from core.services import user_can_access_module
 from core.utils import get_default_school
 from schools.models import Campus,CampusUserAssignment,SchoolUser
-from .forms import CartSaleForm, MenuItemForm
-from .models import MenuItem,MealSale
+from .forms import CartSaleForm, MenuItemForm, MealAccountTopUpForm
+from .models import MenuItem,MealSale,MealAccount,MealAccountTransaction
 
 def _scope(request):
  school=get_default_school()
@@ -108,14 +108,32 @@ def sale_add(request):
     receipt_reference=uuid.uuid4().hex[:12].upper()
     try:
      with transaction.atomic():
+      account = None
+      cart_total = sum((item.price * quantity for item, quantity in cart), Decimal("0.00"))
+      if payment == "student_account":
+       if not student:
+        raise ValidationError("Select a student when paying from a meal account.")
+       account = MealAccount.objects.select_for_update().filter(
+        school=school, student=student, campus=campus, is_active=True
+       ).first()
+       if not account:
+        raise ValidationError("This student does not have an active meal account at the selected campus.")
+       if account.balance < cart_total:
+        raise ValidationError(f"Insufficient meal account funds. Available: {account.balance}; required: {cart_total}.")
       for item,quantity in cart:
        unit_price=item.price
-       MealSale.objects.create(
+       sale = MealSale.objects.create(
         school=school,campus=campus,menu_item=item,student=student,
         quantity=quantity,unit_price=unit_price,total=unit_price*quantity,
         payment_method=payment,notes=note,sold_by=request.user,
         receipt_reference=receipt_reference,
        )
+       if account:
+        MealAccountTransaction.objects.create(
+         account=account, transaction_type="debit", amount=sale.total,
+         description=f"Meal purchase: {item.name}", reference=receipt_reference,
+         sale=sale, created_by=request.user,
+        )
     except ValidationError as exc:
      form.add_error(None,exc)
     else:
@@ -125,6 +143,55 @@ def sale_add(request):
 
 from .forms import MealSaleRefundForm
 from .models import MealSaleRefund
+
+@login_required
+def meal_accounts(request):
+ school,campuses,member=_scope(request)
+ accounts=MealAccount.objects.filter(school=school,campus__in=campuses,is_active=True).select_related("student__user","campus").prefetch_related("transactions")
+ return render(request,"canteen/accounts.html",{"accounts":accounts,"can_top_up":request.user.is_superuser or bool(member and member.role in {"admin","headmaster","bursar"})})
+
+@login_required
+def meal_account_top_up(request):
+ school,campuses,member=_scope(request)
+ if not request.user.is_superuser and (not member or member.role not in {"admin","headmaster","bursar"}):
+  raise PermissionDenied("Only authorised finance or school administrators can top up meal accounts.")
+ form=MealAccountTopUpForm(request.POST or None,school=school,campuses=campuses)
+ if request.method=="POST" and form.is_valid():
+  student=form.cleaned_data["student"];campus=form.cleaned_data["campus"]
+  if student.current_class_id and student.current_class.campus_id!=campus.pk:
+   form.add_error("campus","Selected campus does not match the student's current class.")
+  else:
+   try:
+    with transaction.atomic():
+     account,created=MealAccount.objects.get_or_create(
+      school=school,student=student,
+      defaults={"campus":campus},
+     )
+     account=MealAccount.objects.select_for_update().get(pk=account.pk)
+     if account.campus_id!=campus.pk:
+      raise ValidationError("The existing meal account belongs to another campus. Resolve the student's campus transfer before topping up.")
+     if not account.is_active:
+      raise ValidationError("This meal account is inactive.")
+     MealAccountTransaction.objects.create(
+      account=account,transaction_type="credit",amount=form.cleaned_data["amount"],
+      description=form.cleaned_data["description"],reference=f"TOP-{uuid.uuid4().hex[:10].upper()}",
+      created_by=request.user,
+     )
+   except ValidationError as exc:
+    form.add_error(None,exc)
+   else:
+    messages.success(request,f"Meal account topped up. New balance: {account.balance}.")
+    return redirect("canteen:meal_accounts")
+ return render(request,"canteen/account_top_up.html",{"form":form})
+
+@login_required
+def meal_account_detail(request,pk):
+ school,campuses,member=_scope(request)
+ account=get_object_or_404(
+  MealAccount.objects.select_related("student__user","campus").prefetch_related("transactions"),
+  pk=pk,school=school,campus__in=campuses,
+ )
+ return render(request,"canteen/account_detail.html",{"account":account,"transactions":account.transactions.select_related("created_by","sale","refund")})
 
 @login_required
 def sale_refund(request,pk):
@@ -142,6 +209,26 @@ def sale_refund(request,pk):
    try:refund.save()
    except ValidationError as exc:form.add_error(None,exc)
    else:
-    messages.success(request,"Refund recorded. The original sale has been retained for audit.")
-    return redirect("canteen:sales")
+    if refund.refund_method=="student_account":
+     if sale.payment_method!="student_account" or not sale.student_id:
+      refund.delete()
+      form.add_error("refund_method","Only purchases originally paid from a student meal account can be refunded to that account.")
+     else:
+      account=MealAccount.objects.select_for_update().filter(
+       school=school,student=sale.student,campus=sale.campus,is_active=True
+      ).first()
+      if not account:
+       refund.delete()
+       form.add_error(None,"The student's active meal account could not be found.")
+      else:
+       MealAccountTransaction.objects.create(
+        account=account,transaction_type="credit",amount=refund.amount,
+        description=f"Refund: {refund.reason}",reference=f"REF-{refund.pk}",
+        refund=refund,created_by=request.user,
+       )
+       messages.success(request,"Refund credited to the student's meal account. The original sale and refund remain auditable.")
+       return redirect("canteen:sales")
+    else:
+     messages.success(request,"Refund recorded. The original sale has been retained for audit.")
+     return redirect("canteen:sales")
  return render(request,"canteen/refund_form.html",{"form":form,"sale":sale,"remaining":remaining,"refunded":refunded})
