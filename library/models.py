@@ -128,3 +128,54 @@ class LibraryReservation(models.Model):
         if self.status in {"ready","fulfilled"} and not self.copy_id: raise ValidationError({"copy":"A ready or fulfilled reservation must reference a physical copy."})
         if self.status=="fulfilled" and not self.fulfilled_at: raise ValidationError({"fulfilled_at":"Collected reservations need a collection timestamp."})
     def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
+
+class LibrarySupplier(models.Model):
+    school=models.ForeignKey(School,on_delete=models.CASCADE,related_name="library_suppliers")
+    name=models.CharField(max_length=180)
+    contact_person=models.CharField(max_length=120,blank=True)
+    email=models.EmailField(blank=True)
+    phone=models.CharField(max_length=40,blank=True)
+    address=models.TextField(blank=True)
+    is_active=models.BooleanField(default=True)
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        ordering=("name",)
+        constraints=[models.UniqueConstraint(fields=("school","name"),name="unique_library_supplier_per_school")]
+    def __str__(self): return self.name
+
+class LibraryPurchaseOrder(models.Model):
+    STATUS_CHOICES=[("draft","Draft"),("ordered","Ordered"),("partial","Partially received"),("received","Received"),("cancelled","Cancelled")]
+    school=models.ForeignKey(School,on_delete=models.CASCADE,related_name="library_purchase_orders")
+    campus=models.ForeignKey(Campus,on_delete=models.PROTECT,related_name="library_purchase_orders")
+    supplier=models.ForeignKey(LibrarySupplier,on_delete=models.PROTECT,related_name="purchase_orders")
+    reference=models.CharField(max_length=40)
+    order_date=models.DateField(default=timezone.localdate)
+    expected_date=models.DateField(null=True,blank=True)
+    status=models.CharField(max_length=12,choices=STATUS_CHOICES,default="draft")
+    notes=models.TextField(blank=True)
+    created_by=models.ForeignKey(settings.AUTH_USER_MODEL,null=True,blank=True,on_delete=models.SET_NULL)
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        ordering=("-order_date","-id")
+        constraints=[models.UniqueConstraint(fields=("school","reference"),name="unique_library_po_reference_per_school")]
+    def clean(self):
+        if self.campus_id and self.campus.school_id!=self.school_id: raise ValidationError({"campus":"Campus must belong to this school."})
+        if self.supplier_id and self.supplier.school_id!=self.school_id: raise ValidationError({"supplier":"Supplier must belong to this school."})
+        if self.expected_date and self.order_date and self.expected_date<self.order_date: raise ValidationError({"expected_date":"Expected date cannot be before order date."})
+    def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
+    @property
+    def total_cost(self): return sum((line.quantity*line.unit_cost for line in self.lines.all()),start=0)
+
+class LibraryPurchaseOrderLine(models.Model):
+    purchase_order=models.ForeignKey(LibraryPurchaseOrder,on_delete=models.CASCADE,related_name="lines")
+    book=models.ForeignKey(LibraryBook,on_delete=models.PROTECT,related_name="purchase_order_lines")
+    quantity=models.PositiveIntegerField()
+    received_quantity=models.PositiveIntegerField(default=0)
+    unit_cost=models.DecimalField(max_digits=12,decimal_places=2)
+    class Meta: ordering=("id",)
+    def clean(self):
+        if self.purchase_order_id and self.book_id and self.book.school_id!=self.purchase_order.school_id: raise ValidationError({"book":"Book must belong to this school."})
+        if self.quantity<1: raise ValidationError({"quantity":"Order at least one copy."})
+        if self.received_quantity>self.quantity: raise ValidationError({"received_quantity":"Received quantity cannot exceed ordered quantity."})
+        if self.unit_cost<0: raise ValidationError({"unit_cost":"Unit cost cannot be negative."})
+    def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
