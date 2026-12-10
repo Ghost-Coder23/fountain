@@ -1,7 +1,7 @@
 {% extends 'base_dashboard.html' %}
 {% block title %}Edit {{ asset.name }}{% endblock %}
 {% block page_title %}Edit Asset{% endblock %}
-{% block content %}<div class="row justify-content-center"><div class="col-lg-7"><div class="card"><div class="card-body">
+{% block content %}<div class="row justify-content-center"><div class="col-12"><div class="card al-form-card"><div class="card-body">
 <p class="text-muted small">Update asset details and reorder threshold. Use Stock Movement to change the on-hand quantity so the audit history remains intact.</p>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary" type="submit">Save changes</button> <a class="btn btn-light" href="{% url 'inventory:dashboard' %}">Cancel</a></form>
+<form class="al-form-shell" method="post">{% csrf_token %}<div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div><div class="al-form-actions"><button class="btn btn-primary" type="submit">Save changes</button> <a class="btn btn-light" href="{% url 'inventory:dashboard' %}">Cancel</a></div></form>
 </div></div></div></div>{% endblock %}
