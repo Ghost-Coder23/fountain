@@ -51,7 +51,29 @@
       <section class="adm-detail-card"><div class="adm-detail-card-head">Enrolled student</div><div class="adm-detail-card-body"><strong>{{ application.student.user.get_full_name }}</strong><div class="adm-muted mt-1">Admission no. {{ application.student.admission_number }}</div><a class="btn btn-outline-primary btn-sm mt-3" href="{% url 'academics:student_detail' application.student.pk %}">Open student profile</a></div></section>
       {% elif school_role == "admin" or school_role == "headmaster" %}
       {% if application.status == "accepted" %}
-      <section class="adm-detail-card"><div class="adm-detail-card-head">Complete enrolment</div><div class="adm-detail-card-body"><p class="adm-muted">Create the student account, assign an admission number and preserve this application as the enrolment source.</p><form method="post" action="{% url 'academics:admission_enrol' application.pk %}">{% csrf_token %}<button class="btn btn-primary w-100" type="submit"><i class="bi bi-person-check me-1"></i>Enrol applicant</button></form></div></section>
+      <section class="adm-detail-card"><div class="adm-detail-card-head">Complete enrolment</div><div class="adm-detail-card-body">
+        <p class="adm-muted">The student account will be created and assigned to a class in {{ application.campus.name }} for {{ application.academic_year.name }}.</p>
+        {% if eligible_enrolment_sections %}
+        <form method="post" action="{% url 'academics:admission_enrol' application.pk %}" class="adm-review-form">{% csrf_token %}
+          {% if eligible_enrolment_sections|length == 1 %}
+            <div class="adm-field"><span>Class placement</span><strong>{{ eligible_enrolment_sections.0.class_level.name }} {{ eligible_enrolment_sections.0.section_name }}</strong></div>
+            <input type="hidden" name="class_section" value="{{ eligible_enrolment_sections.0.pk }}">
+          {% else %}
+            <label for="class_section">Choose class section</label>
+            <select class="form-select" name="class_section" id="class_section" required>
+              <option value="">Select a class section…</option>
+              {% for section in eligible_enrolment_sections %}
+                <option value="{{ section.pk }}">{{ section.class_level.name }} {{ section.section_name }}</option>
+              {% endfor %}
+            </select>
+          {% endif %}
+          <button class="btn btn-primary w-100" type="submit"><i class="bi bi-person-check me-1"></i>Confirm class and enrol</button>
+        </form>
+        {% else %}
+          <p class="adm-muted mb-0">No eligible class sections exist yet. Create a section for this campus, academic year{% if application.class_level %} and {{ application.class_level.name }}{% endif %}, then return here to enrol.</p>
+          <a class="btn btn-outline-primary btn-sm mt-3" href="{% url 'academics:class_section_add' %}">Create class section</a>
+        {% endif %}
+      </div></section>
       {% endif %}
       {% if application.status != "enrolled" %}
       <section class="adm-detail-card"><div class="adm-detail-card-head">Review decision</div><div class="adm-detail-card-body"><form method="post" action="{% url 'academics:admission_review' application.pk %}" class="adm-review-form">{% csrf_token %}<label for="review_notes">Review notes / reason</label><textarea class="form-control" name="review_notes" id="review_notes" placeholder="Record any notes or reason for the decision…">{{ application.review_notes }}</textarea><button class="btn btn-outline-secondary btn-sm" name="status" value="under_review">Mark under review</button><button class="btn btn-success btn-sm" name="status" value="accepted">Accept application</button><button class="btn btn-outline-danger btn-sm" name="status" value="rejected">Reject application</button></form></div></section>
