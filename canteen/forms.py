@@ -38,3 +38,19 @@ class MealSaleRefundForm(forms.ModelForm):
  class Meta:
   model=MealSaleRefund
   fields=("amount","reason","refund_method")
+
+
+class MealAccountTopUpForm(forms.Form):
+    student = forms.ModelChoiceField(queryset=Student.objects.none())
+    campus = forms.ModelChoiceField(queryset=Campus.objects.none())
+    amount = forms.DecimalField(max_digits=12, decimal_places=2, min_value=0.01)
+    description = forms.CharField(max_length=240, initial="Meal account top-up")
+
+    def __init__(self, *args, **kwargs):
+        school = kwargs.pop("school")
+        campuses = kwargs.pop("campuses")
+        super().__init__(*args, **kwargs)
+        self.fields["student"].queryset = Student.objects.filter(
+            school=school, is_active=True, is_deleted=False
+        ).select_related("user", "current_class__campus")
+        self.fields["campus"].queryset = campuses
