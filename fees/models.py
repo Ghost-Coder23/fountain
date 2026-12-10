@@ -396,7 +396,12 @@ class FeePayment(models.Model):
 
         # Adjust student credit by the change in overpayment
         prev_over = max(previous_amount - previous_applied, Decimal('0'))
-        new_over = max(Decimal(self.amount) - self.applied_amount, Decimal('0'))
+        # Only confirmed payments may create student credit. A reversed, pending,
+        # or failed payment must release any credit previously created by an overpayment.
+        new_over = (
+            max(Decimal(self.amount) - self.applied_amount, Decimal('0'))
+            if self.status == 'confirmed' else Decimal('0')
+        )
         delta_over = new_over - prev_over
         if delta_over != Decimal('0'):
             sc, _ = StudentCredit.objects.get_or_create(school=self.invoice.school, student=self.invoice.student, defaults={'balance': Decimal('0')})
