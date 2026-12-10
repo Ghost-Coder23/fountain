@@ -10,4 +10,9 @@ urlpatterns=[
  path("sales/add/",views.sale_add,name="sale_add"),
 ]
 
-urlpatterns += [\n path("sales/<int:pk>/refund/",views.sale_refund,name="sale_refund"),\n path("accounts/",views.meal_accounts,name="meal_accounts"),\n path("accounts/top-up/",views.meal_account_top_up,name="meal_account_top_up"),\n path("accounts/<int:pk>/",views.meal_account_detail,name="meal_account_detail"),\n]
+urlpatterns += [
+ path("sales/<int:pk>/refund/",views.sale_refund,name="sale_refund"),
+ path("accounts/",views.meal_accounts,name="meal_accounts"),
+ path("accounts/top-up/",views.meal_account_top_up,name="meal_account_top_up"),
+ path("accounts/<int:pk>/",views.meal_account_detail,name="meal_account_detail"),
+]
