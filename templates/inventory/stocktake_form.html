@@ -1,1 +1,16 @@
-{% extends "base_academialink.html" %}{% block title %}Start stocktake · AcademiaLink{% endblock %}{% block content %}<div class="container py-4" style="max-width:800px"><h1 class="h3 mb-1">Start physical stocktake</h1><p class="text-muted mb-4">A draft count will be created for every active inventory item at the selected campus.</p><div class="card al-form-card"><div class="card-body"><form class="al-form-shell" method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}<div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div></div>{% endfor %}<div class="al-form-actions"><button class="btn btn-primary" type="submit">Create draft stocktake</button></div></form></div></div></div>{% endblock %}
+{% extends "base_academialink.html" %}
+{% block title %}Start stocktake · AcademiaLink{% endblock %}
+{% block content %}
+<div class="container py-4" style="max-width:980px">
+  <h1 class="h3 mb-1">Start physical stocktake</h1>
+  <p class="text-muted mb-4">A draft count will be created for every active inventory item at the selected campus.</p>
+  <div class="card al-form-card"><div class="card-body">
+    <form class="al-form-shell" method="post">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div>
+      <div class="al-form-actions"><button class="btn btn-primary" type="submit">Create draft stocktake</button></div>
+    </form>
+  </div></div>
+</div>
+{% endblock %}
