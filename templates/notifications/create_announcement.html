@@ -9,24 +9,26 @@
       <div class="card-body">
         <form class="al-form-shell" method="post" data-offline-model="announcement" data-offline-label="Announcement">
           {% csrf_token %}
-          <div class="al-form-grid"><div class="al-form-field">
-            <label for="announcement-title">Title</label>
-            <input id="announcement-title" type="text" name="title" class="form-control" required placeholder="Announcement title">
+          <div class="al-form-grid">
+            <div class="al-form-field">
+              <label for="announcement-title">Title<span class="al-form-required">*</span></label>
+              <input id="announcement-title" type="text" name="title" class="form-control" required placeholder="Announcement title">
+            </div>
+            <div class="al-form-field">
+              <label for="announcement-audience">Audience</label>
+              <select id="announcement-audience" name="audience" class="form-select">
+                <option value="all">Everyone</option>
+                <option value="teachers">Teachers Only</option>
+                <option value="parents">Parents Only</option>
+                <option value="students">Students Only</option>
+              </select>
+            </div>
+            <div class="al-form-field" style="grid-column:1/-1">
+              <label for="announcement-content">Message<span class="al-form-required">*</span></label>
+              <textarea id="announcement-content" name="content" class="form-control" rows="5" required placeholder="Write your announcement..."></textarea>
+            </div>
           </div>
-          </div><div class="al-form-field">
-            <label for="announcement-content">Message</label>
-            <textarea id="announcement-content" name="content" class="form-control" rows="5" required placeholder="Write your announcement..."></textarea>
-          </div>
-          </div><div class="al-form-field">
-            <label for="announcement-audience">Audience</label>
-            <select id="announcement-audience" name="audience" class="form-select">
-              <option value="all">Everyone</option>
-              <option value="teachers">Teachers Only</option>
-              <option value="parents">Parents Only</option>
-              <option value="students">Students Only</option>
-            </select>
-          </div>
-          </div><div class="al-form-actions">
+          <div class="al-form-actions">
             <button type="submit" class="btn btn-primary"><i class="bi bi-send me-1"></i>Publish & Notify</button>
             <a href="{% url 'notifications:announcements' %}" class="btn btn-outline-secondary">Cancel</a>
           </div>
