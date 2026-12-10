@@ -401,6 +401,21 @@ class AdmissionApplicationDetailView(SchoolRoleMixin, DetailView):
             school=get_default_school(), campus__in=campuses, is_deleted=False
         ).select_related("campus", "academic_year", "class_level", "created_by", "reviewed_by", "student")
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        application = self.object
+        eligible_sections = ClassSection.objects.filter(
+            school=application.school,
+            campus=application.campus,
+            academic_year=application.academic_year,
+        ).select_related("class_level", "campus", "academic_year")
+        if application.class_level_id:
+            eligible_sections = eligible_sections.filter(class_level_id=application.class_level_id)
+        context["eligible_enrolment_sections"] = eligible_sections.order_by(
+            "class_level__order", "section_name"
+        )
+        return context
+
 
 @login_required
 @require_POST
@@ -459,9 +474,12 @@ def enrol_admission_application(request, pk):
     ):
         return HttpResponseForbidden("Only school administrators can enrol accepted applicants.")
 
+    campuses = get_accessible_campuses(request.user, school)
     application = get_object_or_404(
-        AdmissionApplication.objects.select_for_update().select_related("campus", "academic_year"),
-        pk=pk, school=school, is_deleted=False,
+        AdmissionApplication.objects.select_for_update().select_related(
+            "campus", "academic_year", "class_level"
+        ),
+        pk=pk, school=school, campus__in=campuses, is_deleted=False,
     )
     if application.status != "accepted":
         messages.error(request, "Only accepted applications can be enrolled.")
@@ -469,6 +487,38 @@ def enrol_admission_application(request, pk):
     if application.student_id:
         messages.info(request, "This application is already linked to a student.")
         return redirect("academics:admission_detail", pk=application.pk)
+
+    eligible_sections = ClassSection.objects.filter(
+        school=school,
+        campus=application.campus,
+        academic_year=application.academic_year,
+    ).select_related("class_level")
+    if application.class_level_id:
+        eligible_sections = eligible_sections.filter(class_level_id=application.class_level_id)
+    eligible_sections = eligible_sections.order_by("class_level__order", "section_name")
+    section_count = eligible_sections.count()
+    if section_count == 0:
+        messages.error(
+            request,
+            "No class section is configured for this applicant's campus, academic year and requested level. "
+            "Create the class section, then retry enrolment.",
+        )
+        return redirect("academics:admission_detail", pk=application.pk)
+
+    requested_section_id = request.POST.get("class_section", "").strip()
+    if section_count == 1:
+        selected_section = eligible_sections.first()
+        if requested_section_id and str(selected_section.pk) != requested_section_id:
+            messages.error(request, "The selected class section is not eligible for this application.")
+            return redirect("academics:admission_detail", pk=application.pk)
+    else:
+        if not requested_section_id:
+            messages.error(request, "Choose a class section before completing enrolment.")
+            return redirect("academics:admission_detail", pk=application.pk)
+        selected_section = eligible_sections.filter(pk=requested_section_id).first()
+        if selected_section is None:
+            messages.error(request, "Choose a valid class section for this campus, year and level.")
+            return redirect("academics:admission_detail", pk=application.pk)
 
     email = application.email.strip()
     password = None
@@ -508,13 +558,11 @@ def enrol_admission_application(request, pk):
             parent_name=application.guardian_name,
             parent_phone=application.guardian_phone,
             parent_email=application.guardian_email,
+            current_class=selected_section,
         )
         ensure_student_campus_enrollment(
             student=student, campus=application.campus, actor=request.user,
         )
-        # If the guardian already has an active parent account at this school,
-        # connect that account to the newly enrolled learner. Do not create
-        # accounts or send credentials to an unverified guardian address.
         guardian_email = application.guardian_email.strip()
         if guardian_email:
             guardian_user = User.objects.filter(email__iexact=guardian_email).first()
@@ -536,7 +584,7 @@ def enrol_admission_application(request, pk):
         log_activity(
             school, request.user, "enrolled admission application",
             "Student", student.pk,
-            f"Enrolled {student.user.get_full_name()} from application {application.application_number}",
+            f"Enrolled {student.user.get_full_name()} from application {application.application_number} into {selected_section}",
         )
         if email:
             transaction.on_commit(
@@ -553,7 +601,7 @@ def enrol_admission_application(request, pk):
         request.session.pop("show_password_once", None)
     messages.success(
         request,
-        f"{student.user.get_full_name()} has been enrolled as student {student.admission_number}.",
+        f"{student.user.get_full_name()} has been enrolled as student {student.admission_number} in {selected_section}.",
     )
     return redirect("academics:student_detail", pk=student.pk)
 
