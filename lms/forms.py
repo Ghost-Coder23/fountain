@@ -31,3 +31,14 @@ class SubmissionForm(forms.ModelForm):
  class Meta:
   model=Submission
   fields=("response_text","attachment")
+
+from .models import Quiz,QuizQuestion
+class QuizForm(forms.ModelForm):
+ class Meta:
+  model=Quiz
+  fields=("title","instructions","available_from","due_at","time_limit_minutes","max_attempts","is_published")
+  widgets={"available_from":forms.DateTimeInput(attrs={"type":"datetime-local"}),"due_at":forms.DateTimeInput(attrs={"type":"datetime-local"})}
+class QuizQuestionForm(forms.ModelForm):
+ class Meta:
+  model=QuizQuestion
+  fields=("prompt","question_type","points","order")
