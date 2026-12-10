@@ -317,6 +317,7 @@
 
     {% block extra_css %}{% endblock %}
   </style>
+  <link rel="stylesheet" href="{% static 'css/academialink-design-system.css' %}">
 </head>
 <body class="{% if request.resolver_match.namespace and request.resolver_match.namespace != 'core' %}al-app-view{% endif %}{% if request.resolver_match.namespace == 'core' and request.resolver_match.url_name == 'apps' %} al-apps-catalogue{% endif %}">
 <aside class="al-sidebar" id="al-sidebar">
