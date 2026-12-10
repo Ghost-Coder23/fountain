@@ -350,7 +350,7 @@
     {% endfor %}
     {% endif %}
   </nav>
-  {% if not (request.resolver_match.namespace == "core" and request.resolver_match.url_name == "apps") %}
+  {% if request.resolver_match.namespace != "core" or request.resolver_match.url_name != "apps" %}
   <div class="al-sidebar-bottom">
     {% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}
     <a href="/school/campuses/"><i class="bi bi-buildings"></i><span>Campuses</span></a>
