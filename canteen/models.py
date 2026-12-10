@@ -35,6 +35,7 @@ class MealSale(models.Model):
     sold_at=models.DateTimeField(auto_now_add=True)
     sold_by=models.ForeignKey(settings.AUTH_USER_MODEL,null=True,blank=True,on_delete=models.SET_NULL,related_name="canteen_sales")
     notes=models.CharField(max_length=240,blank=True)
+    receipt_reference=models.CharField(max_length=24,blank=True,db_index=True)
     class Meta: ordering=("-sold_at",)
     def clean(self):
         if self.menu_item_id and (self.menu_item.school_id!=self.school_id or self.menu_item.campus_id!=self.campus_id): raise ValidationError({"menu_item":"Menu item must belong to this school and campus."})
