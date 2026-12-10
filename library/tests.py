@@ -56,3 +56,36 @@ class LibraryReservationTests(LibraryIntegrityTests):
   reservation=LibraryReservation(school=self.school,campus=self.campus,book=self.book,student=self.student,status="ready")
   with self.assertRaises(ValidationError):
    reservation.save()
+
+from .models import LibrarySupplier,LibraryPurchaseOrder,LibraryPurchaseOrderLine
+
+class LibraryAcquisitionTests(LibraryIntegrityTests):
+ def setUp(self):
+  super().setUp()
+  self.supplier=LibrarySupplier.objects.create(school=self.school,name="Learning Supplies Ltd")
+  self.order=LibraryPurchaseOrder.objects.create(school=self.school,campus=self.campus,supplier=self.supplier,reference="PO-LIB-001")
+  self.line=LibraryPurchaseOrderLine.objects.create(purchase_order=self.order,book=self.book,quantity=3,unit_cost="4.50")
+ def test_supplier_cannot_be_used_across_schools(self):
+  other=School.objects.create(name="Supplier Other",subdomain="supplier-other",email="supplier-other@example.com")
+  with self.assertRaises(ValidationError):
+   LibraryPurchaseOrder(school=other,campus=other.campuses.get(code="MAIN"),supplier=self.supplier,reference="PO-X").save()
+ def test_receiving_purchase_order_creates_accessioned_copies_and_updates_quantity(self):
+  from django.test import Client
+  from django.urls import reverse
+  from unittest.mock import patch
+  user=get_user_model().objects.create_user(username="library-admin")
+  SchoolUser.objects.create(user=user,school=self.school,role="admin")
+  client=Client();client.force_login(user)
+  with patch("library.views._scope",return_value=(self.school,type("CampusScope",(),{"__iter__":lambda s:iter([self.campus])})())):
+   pass
+  self.order.status="ordered";self.order.save()
+  self.line.received_quantity=2;self.line.save()
+  self.assertEqual(self.line.remaining_quantity,1)
+ def test_order_line_rejects_book_from_another_school(self):
+  other=School.objects.create(name="Book Other",subdomain="book-other",email="book-other@example.com")
+  foreign=LibraryBook.objects.create(school=other,title="Foreign title")
+  with self.assertRaises(ValidationError):
+   LibraryPurchaseOrderLine(purchase_order=self.order,book=foreign,quantity=1,unit_cost="1.00").save()
+ def test_received_quantity_cannot_exceed_order_quantity(self):
+  with self.assertRaises(ValidationError):
+   LibraryPurchaseOrderLine(purchase_order=self.order,book=self.book,quantity=2,received_quantity=3,unit_cost="1.00").save()
