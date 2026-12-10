@@ -3,22 +3,17 @@
 {% block page_title %}{{ title }}{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
-  <div class="col-md-7">
-    <div class="card border-0 shadow-sm rounded-4">
+  <div class="col-12">
+    <div class="card al-form-card">
       <div class="card-header bg-transparent border-0 pt-4 px-4">
         <h6 class="fw-bold mb-0">{{ title }}</h6>
       </div>
       <div class="card-body p-4">
-        <form method="post">
+        <form class="al-form-shell" method="post">
           {% csrf_token %}
-          {% for field in form %}
-          <div class="mb-3">
-            <label class="form-label fw-bold small text-muted text-uppercase">{{ field.label }}</label>
-            {{ field }}
-            {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors }}</div>{% endif %}
-          </div>
-          {% endfor %}
-          <div class="d-flex gap-2">
+          {% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}
+          <div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div>
+          <div class="al-form-actions">
             <button type="submit" class="btn btn-primary py-2 fw-bold">Save Changes</button>
             <a href="{% url 'fees:structure_list' %}" class="btn btn-outline-secondary py-2 fw-bold">Cancel</a>
           </div>
