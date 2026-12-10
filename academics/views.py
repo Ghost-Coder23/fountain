@@ -18,7 +18,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from core.utils import SchoolRoleMixin, send_welcome_email, export_to_excel, export_to_csv, get_default_school
-from .models import AcademicYear, ClassLevel, Subject, ClassSection, Student, TeacherSubjectAssignment, AdmissionApplication, ParentStudentLink
+from .models import AcademicYear, ClassLevel, Subject, ClassSection, Student, TeacherSubjectAssignment, AdmissionApplication, AdmissionDocument, ParentStudentLink
 from .campus_services import ensure_student_campus_enrollment, transfer_student
 from .forms import AcademicYearForm, ClassLevelForm, SubjectForm, ClassSectionForm, StudentForm, StudentCampusTransferForm, TeacherForm, TeacherAssignmentForm, AdmissionApplicationForm
 from schools.models import Campus, SchoolUser

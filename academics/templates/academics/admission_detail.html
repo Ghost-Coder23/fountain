@@ -25,6 +25,14 @@
         <div class="adm-field"><span>Phone</span><strong>{{ application.guardian_phone }}</strong></div>
         <div class="adm-field"><span>Email</span><strong>{{ application.guardian_email|default:"Not supplied" }}</strong></div>
       </div></div></section>
+      <section class="adm-detail-card"><div class="adm-detail-card-head">Supporting documents</div><div class="adm-detail-card-body">
+        {% for document in application.documents.all %}
+          <div class="d-flex justify-content-between align-items-center gap-2 py-2 border-bottom">
+            <div class="adm-field"><strong>{{ document.original_name }}</strong><span>Uploaded {{ document.uploaded_at|date:"j M Y, H:i" }}</span></div>
+            <a class="btn btn-outline-primary btn-sm flex-shrink-0" href="{% url 'academics:admission_document_download' application.pk document.pk %}">Download</a>
+          </div>
+        {% empty %}<p class="adm-muted mb-0">No supporting documents were uploaded.</p>{% endfor %}
+      </div></section>
       <section class="adm-detail-card"><div class="adm-detail-card-head">Requested placement</div><div class="adm-detail-card-body"><div class="adm-fields">
         <div class="adm-field"><span>Campus</span><strong>{{ application.campus.name }}</strong></div>
         <div class="adm-field"><span>Academic year</span><strong>{{ application.academic_year.name }}</strong></div>

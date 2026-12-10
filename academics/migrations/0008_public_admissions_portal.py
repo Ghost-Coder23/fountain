@@ -1,6 +1,8 @@
 # Generated for the public AcademiaLink admissions portal.
 import uuid
 import django.db.models.deletion
+import academics.models
+from django.core.validators import FileExtensionValidator
 from django.db import migrations, models
 
 
@@ -22,7 +24,7 @@ class Migration(migrations.Migration):
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
                 ("is_deleted", models.BooleanField(default=False)),
-                ("file", models.FileField(upload_to="admissions/%Y/%m/")),
+                ("file", models.FileField(upload_to=academics.models.admission_document_upload_path, validators=[FileExtensionValidator(allowed_extensions=["pdf", "jpg", "jpeg", "png"])])),
                 ("original_name", models.CharField(max_length=255)),
                 ("uploaded_at", models.DateTimeField(auto_now_add=True)),
                 ("application", models.ForeignKey(to="academics.admissionapplication", on_delete=django.db.models.deletion.CASCADE, related_name="documents")),
