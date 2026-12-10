@@ -3,15 +3,21 @@
 {% block page_title %}Attendance{% endblock %}
 {% block extra_css %}
 <style>
-.att-hero{background:linear-gradient(120deg,#142d4d,#285b91 65%,#3978c5);color:#fff;border-radius:18px;padding:25px 28px;position:relative;overflow:hidden}
-.att-hero:after{content:"";position:absolute;width:250px;height:250px;border:1px solid #ffffff22;border-radius:50%;right:-55px;top:-120px;box-shadow:0 0 0 28px #ffffff0a,0 0 0 58px #ffffff08}
-.att-kpi{background:#fff;border:1px solid #e5eaf1;border-radius:14px;padding:16px;height:100%}
-.att-kpi small{color:#718096;font-size:.73rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
-.att-kpi strong{display:block;font-size:1.65rem;letter-spacing:-.04em;margin-top:5px}
-.att-class{height:100%;transition:transform .18s ease,box-shadow .18s ease}
-.att-class:hover{transform:translateY(-3px);box-shadow:0 12px 28px #172b4d12}
-.att-class .class-mark{width:42px;height:42px;border-radius:12px;background:#edf4fc;color:#285b91;display:grid;place-items:center;font-size:1.15rem}
-.att-progress{height:6px;border-radius:8px;background:#edf1f6;overflow:hidden}.att-progress span{display:block;height:100%;background:linear-gradient(90deg,#3978c5,#31a38a)}
+/* Attendance uses the same calm, light workspace surfaces as the main dashboard. */
+.att-hero{background:#fff;color:#26364b;border:1px solid #e7ebf1;border-radius:14px;padding:22px 24px;position:relative;overflow:hidden;box-shadow:0 3px 14px rgba(20,40,68,.03)}
+.att-hero:after{content:none}
+.att-hero .text-white-50{color:#718096!important}
+.att-hero .btn-light{background:#edf4fb;border:1px solid #dce8f5;color:#285b91}
+.att-hero .btn-light:hover{background:#e3eef9;border-color:#cbdced}
+.att-kpi{background:#fff;border:1px solid #e7ebf1;border-radius:13px;padding:16px;height:100%;box-shadow:0 3px 14px rgba(20,40,68,.03);transition:border-color .18s ease,box-shadow .18s ease}
+.att-kpi:hover{border-color:#d5e0ec;box-shadow:0 8px 22px rgba(20,40,68,.06)}
+.att-kpi small{color:#718096;font-size:.7rem;font-weight:750;text-transform:uppercase;letter-spacing:.055em}
+.att-kpi strong{display:block;font-size:1.65rem;letter-spacing:-.04em;margin-top:5px;color:#182538}
+.att-class{height:100%;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.att-class:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(20,40,68,.06);border-color:#d5e0ec}
+.att-class .class-mark{width:42px;height:42px;border-radius:12px;background:#edf4fb;color:#326da8;display:grid;place-items:center;font-size:1.15rem}
+.att-progress{height:6px;border-radius:8px;background:#edf1f6;overflow:hidden}.att-progress span{display:block;height:100%;background:#4b8bc5}
+@media(prefers-reduced-motion:reduce){.att-kpi,.att-class{transition:none}.att-class:hover{transform:none}}
 </style>
 {% endblock %}
 {% block content %}
