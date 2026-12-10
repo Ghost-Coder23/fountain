@@ -3,24 +3,16 @@
 {% block page_title %}{{ title }}{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
-  <div class="col-md-7">
-    <div class="card">
+  <div class="col-12">
+    <div class="card al-form-card">
       <div class="card-header">{{ title }}</div>
       <div class="card-body">
-        <form method="post" data-offline-model="fee_invoice" data-offline-label="Fee invoice">
+        <form class="al-form-shell" method="post" data-offline-model="fee_invoice" data-offline-label="Fee invoice">
           {% csrf_token %}
-          {% if form.non_field_errors %}
-          <div class="alert alert-danger small">{{ form.non_field_errors }}</div>
-          {% endif %}
+          {% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}
           <div class="alert alert-info small">Enter the total amount shown on the parent invoice, including any tax. Select a sales tax treatment only when the school is registered and the fee is taxable.</div>
-          {% for field in form %}
-          <div class="mb-3">
-            <label class="form-label fw-semibold" style="font-size:.83rem;">{{ field.label }}</label>
-            {{ field }}
-            {% if field.errors %}<div class="text-danger" style="font-size:.8rem;">{{ field.errors }}</div>{% endif %}
-          </div>
-          {% endfor %}
-          <div class="d-flex gap-2">
+          <div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div>
+          <div class="al-form-actions">
             <button type="submit" class="btn btn-primary">Create Invoice</button>
             <a href="{% url 'fees:invoice_list' %}" class="btn btn-outline-secondary">Cancel</a>
           </div>
