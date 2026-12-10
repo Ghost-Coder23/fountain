@@ -19,6 +19,11 @@
     .al-nav{padding:18px 12px;flex:1}.al-nav-label{font-size:.67rem;color:#91a4bd;text-transform:uppercase;letter-spacing:.13em;font-weight:800;padding:10px 12px}
     .al-nav a,.al-nav summary{display:flex;align-items:center;gap:12px;color:#d7e1ed;text-decoration:none;padding:10px 12px;border-radius:9px;font-size:.87rem;cursor:pointer;list-style:none}
     .al-nav a:hover,.al-nav summary:hover{background:rgba(255,255,255,.08);color:#fff}.al-nav a.active{background:#2d5685;color:#fff}
+    .al-nav .al-nav-app-label{margin-top:12px;padding-top:13px;border-top:1px solid rgba(255,255,255,.1);color:#a9c4e2}
+    .al-nav a.al-nav-app-home{background:rgba(255,255,255,.07);color:#fff;font-weight:750}
+    .al-nav a.al-nav-child{padding-left:24px;font-size:.81rem;color:#c3d1e1}
+    .al-nav a.al-nav-child i{font-size:.88rem;opacity:.86}
+    .al-nav a.al-nav-child.active{background:linear-gradient(105deg,#315f94,#294f7c);color:#fff;box-shadow:inset 2px 0 #a9c9ed}
     .al-nav details[open]>summary{color:#fff;background:rgba(255,255,255,.06)}.al-nav summary::-webkit-details-marker{display:none}
     .al-nav summary .chevron{margin-left:auto;font-size:.7rem;transition:transform .15s}.al-nav details[open] summary .chevron{transform:rotate(90deg)}
     .al-subnav{margin:3px 0 8px 22px;padding-left:12px;border-left:1px solid rgba(255,255,255,.15)}.al-subnav a{font-size:.8rem;padding:8px 10px;color:#afc0d4}
@@ -327,8 +332,18 @@
   </a>
   <nav class="al-nav">
     <div class="al-nav-label">Workspace</div>
-    <a href="/workspace/"><i class="bi bi-grid-1x2"></i><span>Dashboard</span></a>
-    {# App navigation intentionally stays out of the sidebar. Open apps from the workspace catalogue. #}
+    <a href="/workspace/"{% if request.path == "/workspace/" %} class="active" aria-current="page"{% endif %}><i class="bi bi-grid-1x2"></i><span>Dashboard</span></a>
+    {% for sidebar_item in sidebar_modules %}
+      <div class="al-nav-label al-nav-app-label">{{ sidebar_item.module.name }}</div>
+      <a class="al-nav-app-home{% if request.path == sidebar_item.url %} active{% endif %}" href="{{ sidebar_item.url }}">
+        <i class="bi bi-{{ sidebar_item.module.icon|default:'grid' }}"></i><span>{{ sidebar_item.module.name }} overview</span>
+      </a>
+      {% for child in sidebar_item.children %}
+        <a class="al-nav-child{% if request.path == child.url %} active{% endif %}" href="{{ child.url }}" {% if request.path == child.url %}aria-current="page"{% endif %}>
+          <i class="bi bi-{{ child.icon|default:'circle' }}"></i><span>{{ child.label }}</span>
+        </a>
+      {% endfor %}
+    {% endfor %}
   </nav>
   <div class="al-sidebar-bottom">
     {% if can_manage_modules %}<a href="{% url 'audittrail:dashboard' %}"{% if request.resolver_match.namespace == "audittrail" %} class="active" aria-current="page"{% endif %}><i class="bi bi-shield-check"></i><span>Audit Trail</span></a>{% endif %}
