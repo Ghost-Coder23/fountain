@@ -1,7 +1,7 @@
 """Context processors for the AcademiaLink workspace shell."""
 from django.urls import NoReverseMatch, reverse
 
-from schools.models import SchoolUser, School
+from schools.models import CampusUserAssignment, SchoolUser, School
 from core.models import ModuleDefinition, SchoolModule
 
 
@@ -40,6 +40,12 @@ NAV_ICONS = {
     "Fees overview": "cash-coin", "Invoices": "receipt", "Fee structures": "list-check", "Expenses": "wallet2",
     "Basic Accounting": "calculator", "Cashbook": "journal-text", "Record transaction": "plus-circle",
     "Accounting overview": "bank", "Chart of accounts": "diagram-3", "Journal entries": "journal-richtext",
+    "Library overview": "book-half", "Book catalogue": "bookshelf", "Loans": "journal-arrow-up", "Reservations": "bookmark-star",
+    "Library policy": "sliders", "Learning overview": "mortarboard", "Canteen overview": "cup-hot", "Menu": "menu-button-wide",
+    "Sales": "cart-check", "Discipline overview": "shield-check", "Record a case": "clipboard-plus", "Audit Trail": "clipboard2-data",
+    "Daily runs": "calendar2-check", "Maintenance": "wrench-adjustable", "Incidents": "exclamation-triangle",
+    "Roll calls": "clipboard-check", "Leave passes": "door-open", "Visitors": "person-badge", "Inspections": "clipboard2-pulse",
+    "Welfare incidents": "heart-pulse", "Stocktakes": "clipboard2-check", "Add stock item": "box-seam",
     "Trial balance": "balance-scale", "Financial statements": "file-earmark-spreadsheet",
     "Bank reconciliation": "arrow-left-right", "Suppliers": "truck", "Supplier bills": "file-earmark-text",
     "Tax settings": "percent", "Tax report": "file-earmark-bar-graph", "Opening balances": "box-arrow-in-down",
@@ -74,7 +80,27 @@ def school_context(request):
             if not installation or not installation.has_valid_entitlement:
                 continue
             allowed_roles = installation.allowed_roles
-            can_access = can_manage or not allowed_roles or school_role in allowed_roles
+            if can_manage:
+                can_access = True
+            elif membership is None:
+                can_access = False
+            elif membership.custom_role_id:
+                permission_module = {
+                    "timetable": "academics",
+                    "notifications": "communication",
+                    "audit": "users",
+                }.get(module.key, module.key)
+                role = membership.custom_role
+                can_access = role.is_active and any(
+                    bool(value)
+                    for value in role.permissions.get(permission_module, {}).values()
+                )
+            elif module.key == "basic-finance" and CampusUserAssignment.objects.filter(
+                school_user=membership, is_active=True, role="bursar"
+            ).exists():
+                can_access = True
+            else:
+                can_access = not allowed_roles or school_role in allowed_roles
             if not can_access:
                 continue
             children = []
