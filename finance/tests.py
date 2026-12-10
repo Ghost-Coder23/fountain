@@ -106,7 +106,7 @@ class FeeLedgerIntegrationTests(TestCase):
         self.assertEqual(original.status, "reversed")
         corrected = JournalEntry.objects.filter(
             school=self.school, source="fee_invoice",
-            source_object_id=str(self.invoice.pk), status="posted",
+            source_object_id__startswith=f"{self.invoice.pk}:v", status="posted",
         ).first()
         self.assertIsNotNone(corrected)
         self.assertEqual(corrected.total_debit, Decimal("125.00"))
