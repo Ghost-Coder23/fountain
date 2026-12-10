@@ -10,3 +10,12 @@ urlpatterns=[
  path("assignments/<int:pk>/submit/",views.assignment_submit,name="assignment_submit"),
  path("submissions/<int:pk>/grade/",views.submission_grade,name="submission_grade"),
 ]
+
+urlpatterns += [
+ path("courses/<int:pk>/quizzes/add/",views.quiz_add,name="quiz_add"),
+ path("quizzes/<int:pk>/questions/add/",views.quiz_question_add,name="quiz_question_add"),
+ path("quizzes/<int:pk>/",views.quiz_detail,name="quiz_detail"),
+ path("quizzes/<int:pk>/start/",views.quiz_start,name="quiz_start"),
+ path("quizzes/<int:pk>/submit/",views.quiz_submit,name="quiz_submit"),
+ path("quiz-answers/<int:pk>/grade/",views.quiz_answer_grade,name="quiz_answer_grade"),
+]
