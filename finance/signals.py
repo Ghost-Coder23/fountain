@@ -32,10 +32,18 @@ def remember_fee_invoice_state(sender, instance, **kwargs):
 
 @receiver(post_save, sender=FeeInvoice)
 def sync_fee_invoice(sender, instance, created, **kwargs):
-    existing = JournalEntry.objects.filter(
+    invoice_entries = JournalEntry.objects.filter(
         school=instance.school, source="fee_invoice",
-        source_object_id=str(instance.pk), status="posted",
-    ).order_by("-id").first()
+        source_object_id__in=[str(instance.pk)],
+    )
+    # Include versioned postings created after a prior amendment.
+    invoice_entries = JournalEntry.objects.filter(
+        school=instance.school, source="fee_invoice",
+    ).filter(
+        Q(source_object_id=str(instance.pk))
+        | Q(source_object_id__startswith=f"{instance.pk}:v")
+    ).order_by("-id")
+    existing = invoice_entries.filter(status="posted").first()
     previous = getattr(instance, "_finance_previous_values", None)
     changed = bool(previous and any(
         str(previous.get(field)) != str(getattr(instance, field))
@@ -63,13 +71,23 @@ def sync_fee_invoice(sender, instance, created, **kwargs):
     if existing is not None:
         return
 
+    # Do not recreate a posting on unrelated invoice saves (e.g. balance refresh).
+    # Only first creation or a financial amendment may create a new version.
+    if not created and not changed and invoice_entries.exists():
+        return
+
     accounts = ensure_finance_setup(instance.school)
     journal = instance.school.finance_journals.get(code="GEN")
+    version_count = invoice_entries.count()
+    source_object_id = (
+        str(instance.pk) if version_count == 0
+        else f"{instance.pk}:v{version_count}"
+    )
     post_entry(
         school=instance.school, journal=journal,
         description=f"Fee invoice {instance.invoice_number}",
         currency=instance.currency, reference=instance.invoice_number,
-        source="fee_invoice", source_object_id=str(instance.pk),
+        source="fee_invoice", source_object_id=source_object_id,
         entry_date=instance.issued_date, actor=instance.created_by,
         lines=[
             {"account": accounts["1100"], "debit": instance.amount},
