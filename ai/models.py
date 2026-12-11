@@ -17,6 +17,7 @@ class AIWorkspaceAccess(models.Model):
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="approved_ai_workspaces")
     approved_at = models.DateTimeField(null=True, blank=True)
     review_note = models.TextField(blank=True)
+    monthly_token_limit = models.PositiveIntegerField(default=200000, help_text="Maximum AI tokens for this school per calendar month. Set to 0 for unlimited use.")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
