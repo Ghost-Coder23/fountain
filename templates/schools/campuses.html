@@ -17,26 +17,26 @@
 
 <div class="row g-4">
   <div class="col-12 col-xl-4">
-    <div class="card border-0 shadow-sm rounded-4">
-      <div class="card-body p-4">
+    <div class="card al-form-card">
+      <div class="card-body">
         <h2 class="h5 fw-bold mb-3">Add a campus</h2>
-        <form method="post" action="{% url 'campus_create' %}">
+        <form class="al-form-shell" method="post" action="{% url 'campus_create' %}">
           {% csrf_token %}
           {% for field in create_form %}
             {% if field.name != "is_active" %}
-              <div class="mb-3">
-                <label class="form-label small fw-semibold">{{ field.label }}</label>
+              <div class="al-form-field mb-3">
+                <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="al-form-required">*</span>{% endif %}</label>
                 {{ field }}
                 {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
                 {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
               </div>
             {% endif %}
           {% endfor %}
-          <div class="form-check mb-3">
+          <div class="al-form-field al-form-field-check mb-3">
             {{ create_form.is_active }}
-            <label class="form-check-label small" for="{{ create_form.is_active.id_for_label }}">Campus is active</label>
+            <label class="form-check-label" for="{{ create_form.is_active.id_for_label }}">Campus is active</label>
           </div>
-          <button class="btn btn-primary w-100" type="submit">Add campus</button>
+          <div class="al-form-actions"><button class="btn btn-primary" type="submit">Add campus</button></div>
         </form>
       </div>
     </div>
@@ -57,20 +57,20 @@
 
             <details class="mb-3">
               <summary class="small fw-semibold text-primary" style="cursor:pointer">Edit campus details</summary>
-              <form method="post" action="{% url 'campus_update' card.campus.pk %}" class="row g-3 mt-1">
+              <form method="post" action="{% url 'campus_update' card.campus.pk %}" class="al-form-shell row g-3 mt-1">
                 {% csrf_token %}
                 {% for field in card.form %}
-                  <div class="col-12 {% if field.name == 'address' %}col-lg-12{% else %}col-md-6{% endif %}">
-                    <label class="form-label small fw-semibold">{{ field.label }}</label>
+                  <div class="col-12 {% if field.name == 'address' %}col-lg-12{% else %}col-md-6{% endif %} al-form-field">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
                     {% if field.name == "is_active" %}
-                      <div class="form-check">{{ field }} <label class="form-check-label">{{ field.label }}</label></div>
+                      <div class="al-form-field-check">{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>
                     {% else %}
                       {{ field }}
                     {% endif %}
                     {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
                   </div>
                 {% endfor %}
-                <div class="col-12"><button class="btn btn-sm btn-outline-primary" type="submit">Save changes</button></div>
+                <div class="col-12 al-form-actions"><button class="btn btn-primary" type="submit">Save changes</button></div>
               </form>
             </details>
 
@@ -93,19 +93,19 @@
 
             <details class="mt-3">
               <summary class="small fw-semibold text-primary" style="cursor:pointer">Assign a user to this campus</summary>
-              <form method="post" action="{% url 'campus_assign_user' card.campus.pk %}" class="row g-3 mt-1">
+              <form method="post" action="{% url 'campus_assign_user' card.campus.pk %}" class="al-form-shell row g-3 mt-1">
                 {% csrf_token %}
                 {% for field in card.assignment_form %}
-                  <div class="col-12 {% if field.name == 'school_user' %}col-lg-6{% else %}col-lg-3{% endif %}">
+                  <div class="col-12 {% if field.name == 'school_user' %}col-lg-6{% else %}col-lg-3{% endif %} al-form-field">
                     {% if field.name == "is_primary" or field.name == "is_active" %}
-                      <div class="form-check mt-4">{{ field }} <label class="form-check-label small">{{ field.label }}</label></div>
+                      <div class="al-form-field-check mt-2">{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>
                     {% else %}
-                      <label class="form-label small fw-semibold">{{ field.label }}</label>{{ field }}
+                      <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="al-form-required">*</span>{% endif %}</label>{{ field }}
                     {% endif %}
                     {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
                   </div>
                 {% endfor %}
-                <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Save assignment</button></div>
+                <div class="col-12 al-form-actions"><button class="btn btn-primary" type="submit">Save assignment</button></div>
               </form>
             </details>
           </div>
