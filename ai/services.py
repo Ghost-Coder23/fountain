@@ -34,6 +34,7 @@ REPORT_KEYWORDS = {
     "inventory_assets": ("inventory assets", "asset register", "asset report"),
     "inventory_stocktakes": ("stocktake", "stock take", "stock variance"),
     "canteen_sales": ("canteen sales", "meal sales", "pos sales"),
+    "financial_statements": ("financial statements", "profit and loss", "profit & loss", "balance sheet", "trial balance", "income statement"),
 }
 
 
@@ -48,6 +49,7 @@ DATA_QUESTION_KEYWORDS = {
     "library_loans": ("library", "loan", "borrowed", "overdue book"),
     "inventory_assets": ("inventory", "asset", "stock"),
     "canteen_sales": ("canteen", "meal sales"),
+    "financial_statements": ("financial", "accounting", "profit", "loss", "balance sheet", "trial balance", "income statement"),
 }
 
 
@@ -142,7 +144,60 @@ def _aggregate_context(labels, rows, filters):
     return summary
 
 
+def _financial_data_context(request, prompt):
+    from django.db.models import Sum, Q
+    from finance.models import Account, JournalLine
+    school = get_default_school()
+    if school is None or not (
+        has_school_permission(request.user, "accounting", "read", school)
+        or has_school_permission(request.user, "reports", "read", school)
+    ):
+        raise PermissionDenied("Your role is not allowed to analyse financial statements.")
+    filters = _prompt_filters(prompt, "financial_statements")
+    end_date = date.fromisoformat(filters["date_to"]) if filters["date_to"] else date.today()
+    start_date = date.fromisoformat(filters["date_from"]) if filters["date_from"] else date(end_date.year, 1, 1)
+    currency_match = re.search(r"\\b(USD|ZWG|ZAR|BWP)\\b", prompt.upper())
+    currency = currency_match.group(1) if currency_match else "USD"
+    statuses = ("posted", "reversed")
+    period = JournalLine.objects.filter(
+        entry__school=school, entry__currency=currency, entry__status__in=statuses,
+        entry__entry_date__gte=start_date, entry__entry_date__lte=end_date,
+    )
+    period_totals = period.values("account__account_type").annotate(debit=Sum("debit"), credit=Sum("credit"))
+    totals = {row["account__account_type"]: row for row in period_totals}
+    income = (totals.get("income", {}).get("credit") or 0) - (totals.get("income", {}).get("debit") or 0)
+    expenses = (totals.get("expense", {}).get("debit") or 0) - (totals.get("expense", {}).get("credit") or 0)
+    cumulative = JournalLine.objects.filter(
+        entry__school=school, entry__currency=currency, entry__status__in=statuses,
+        entry__entry_date__lte=end_date,
+    ).values("account__account_type").annotate(debit=Sum("debit"), credit=Sum("credit"))
+    cumulative_totals = {row["account__account_type"]: row for row in cumulative}
+    assets = (cumulative_totals.get("asset", {}).get("debit") or 0) - (cumulative_totals.get("asset", {}).get("credit") or 0)
+    liabilities = (cumulative_totals.get("liability", {}).get("credit") or 0) - (cumulative_totals.get("liability", {}).get("debit") or 0)
+    equity = (cumulative_totals.get("equity", {}).get("credit") or 0) - (cumulative_totals.get("equity", {}).get("debit") or 0)
+    accumulated = (
+        (cumulative_totals.get("income", {}).get("credit") or 0)
+        - (cumulative_totals.get("income", {}).get("debit") or 0)
+        - (cumulative_totals.get("expense", {}).get("debit") or 0)
+        + (cumulative_totals.get("expense", {}).get("credit") or 0)
+    )
+    return {
+        "school": school.name, "dataset": "Professional Accounting · Financial statements",
+        "data": {
+            "currency": currency, "period_start": start_date.isoformat(), "period_end": end_date.isoformat(),
+            "period_income": str(income), "period_expenses": str(expenses), "net_profit_or_loss": str(income - expenses),
+            "cash_accounts_movement": "See detailed financial statements",
+            "assets_as_at_period_end": str(assets), "liabilities_as_at_period_end": str(liabilities),
+            "equity_accounts": str(equity), "accumulated_results": str(accumulated),
+            "balance_sheet_difference": str(assets - liabilities - equity - accumulated),
+        },
+        "instruction": "Values are calculated from posted/reversed journal lines in this school and currency. Explain them as supplied; do not alter accounting records.",
+    }
+
+
 def build_school_data_context(request, report_type, prompt):
+    if report_type == "financial_statements":
+        return _financial_data_context(request, prompt)
     school, spec, labels, rows, filters = _report_rows(request, report_type, prompt)
     summary = _aggregate_context(labels, rows, filters)
     return {
@@ -160,10 +215,19 @@ def create_report_for_chat(request, report_type, prompt):
     school = get_default_school()
     if school is None or not has_school_permission(request.user, "reports", "export", school):
         raise PermissionDenied("Your role is not allowed to export school reports.")
+    filters = _prompt_filters(prompt, report_type)
+    if report_type == "financial_statements":
+        query = f"currency=USD&start={filters['date_from'] or date(date.today().year, 1, 1).isoformat()}&end={filters['date_to'] or date.today().isoformat()}"
+        base = reverse("finance:financial_reports") + "?" + query
+        return {
+            "id": None, "label": "Professional Financial Statements",
+            "summary": "Profit & Loss and Statement of Financial Position",
+            "row_count": None, "date_from": filters["date_from"], "date_to": filters["date_to"],
+            "builder_url": base, "excel_url": base + "&format=excel", "pdf_url": base + "&format=pdf",
+        }
     spec = REPORTS.get(report_type)
     if not spec:
         raise PermissionDenied("That report is not available through the current Report Builder.")
-    filters = _prompt_filters(prompt, report_type)
     name = f"AI {spec['label']} {date.today().isoformat()} {filters['date_from'] or 'all'}-{filters['date_to'] or 'all'}"
     definition, _ = ReportDefinition.objects.update_or_create(
         school=school, name=name,
