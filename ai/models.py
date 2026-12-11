@@ -5,7 +5,7 @@ from django.db import models
 class AIWorkspaceAccess(models.Model):
     STATUS_CHOICES = [
         ("not_requested", "Not requested"),
-        ("pending", "Pending BC Labs approval"),
+        ("pending", "Pending platform approval"),
         ("approved", "Approved"),
         ("rejected", "Rejected"),
         ("suspended", "Suspended"),
