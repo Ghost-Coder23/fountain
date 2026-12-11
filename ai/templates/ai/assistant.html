@@ -28,10 +28,10 @@
 <section class="ai-gate">
   <div class="ai-brand-icon mx-auto mb-3"><i class="bi bi-stars"></i></div>
   <h1 class="h4 fw-bold">AcademiaLink AI</h1>
-  <p class="text-secondary">Your school's AI workspace requires BC Labs approval. Once approved, the school owner can chat with AI and request supported school reports from one place.</p>
+  <p class="text-secondary">Your school's AI workspace requires AcademiaLink platform approval. Once approved, the school owner can chat with AI and request supported school reports from one place.</p>
   {% if access.status == "pending" %}
     <span class="badge text-bg-warning mb-3">Approval pending</span>
-    <p class="small text-secondary">Your request has been submitted. The assistant will become available after BC Labs approves this school.</p>
+    <p class="small text-secondary">Your request has been submitted. The assistant will become available after an AcademiaLink platform administrator approves this school.</p>
   {% elif access.status == "rejected" or access.status == "suspended" %}
     <span class="badge text-bg-secondary mb-3">{{ access.get_status_display }}</span>
     {% if access.review_note %}<p class="small text-secondary">{{ access.review_note }}</p>{% endif %}
@@ -77,7 +77,7 @@
     </div>
     <form class="ai-compose" method="post">
       {% csrf_token %}
-      <textarea id="ai-prompt" name="message" required maxlength="4000" placeholder="Ask a question or say “Generate the attendance report for 2026-01-01 to 2026-12-01”…"></textarea>
+      <textarea id="ai-prompt" name="message" required maxlength="4000" placeholder="Ask a question or say “Generate the attendance report for 2026-01-01 to 2026-12-01”…">{{ initial_prompt|default:""|escape }}</textarea>
       <div class="ai-compose-foot"><span>AI recommendations only. It cannot change school records.</span><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-send me-1"></i>Send</button></div>
     </form>
   </section>
