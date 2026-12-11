@@ -6,6 +6,7 @@ from django.test import TestCase
 
 from schools.models import Campus, School, SchoolUser
 from academics.models import Student, StudentCampusEnrollment
+from fees.models import FeeInvoice
 from academics.campus_services import ensure_student_campus_enrollment, transfer_student
 
 
@@ -84,3 +85,29 @@ class StudentCampusEnrollmentTests(TestCase):
         self.assertEqual(
             StudentCampusEnrollment.objects.filter(student=self.student).count(), 1
         )
+
+    def test_transfer_preserves_outstanding_fee_invoices_and_balances(self):
+        invoice = FeeInvoice.objects.create(
+            school=self.school,
+            student=self.student,
+            invoice_number="TRANSFER-OWING-001",
+            amount="250.00",
+            amount_paid="75.00",
+            balance="175.00",
+            currency="USD",
+        )
+        ensure_student_campus_enrollment(student=self.student)
+
+        transfer_student(
+            student=self.student,
+            destination_campus=self.north,
+            transfer_date=timezone.localdate(),
+            reason="Family relocation",
+            actor=self.user,
+        )
+
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.student_id, self.student.pk)
+        self.assertEqual(str(invoice.balance), "175.00")
+        self.assertEqual(str(invoice.amount_paid), "75.00")
+        self.assertFalse(invoice.is_void)
