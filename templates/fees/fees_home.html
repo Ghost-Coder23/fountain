@@ -2,6 +2,7 @@
 {% block title %}Finance — AcademiaLink{% endblock %}
 {% block page_title %}Financial Overview{% endblock %}
 {% block content %}
+{% include 'ai/_module_insight.html' with ai_prompt='Analyse fee invoices, outstanding balances and payment collection trends using current school records.' ai_prompt_label='Review fee balances and collection trends.' %}
 <div class="d-flex justify-content-between align-items-center mb-4">
   <div>
     <h4 class="fw-bold mb-0"></h4>
