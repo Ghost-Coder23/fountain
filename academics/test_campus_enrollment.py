@@ -1,4 +1,5 @@
 from django.utils import timezone
+from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -91,9 +92,9 @@ class StudentCampusEnrollmentTests(TestCase):
             school=self.school,
             student=self.student,
             invoice_number="TRANSFER-OWING-001",
-            amount="250.00",
-            amount_paid="75.00",
-            balance="175.00",
+            amount=Decimal("250.00"),
+            amount_paid=Decimal("75.00"),
+            balance=Decimal("175.00"),
             currency="USD",
         )
         ensure_student_campus_enrollment(student=self.student)
