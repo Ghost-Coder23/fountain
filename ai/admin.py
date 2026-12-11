@@ -6,8 +6,8 @@ from .models import AIWorkspaceAccess, AIConversation, AIMessage, AIUsageEvent
 class AIWorkspaceAccessAdmin(admin.ModelAdmin):
     list_display = ("school", "provider_is_configured", "provider_model", "monthly_token_limit", "updated_at")
     search_fields = ("school__name", "school__subdomain")
-    readonly_fields = ("school", "provider_name", "provider_model", "provider_api_key_encrypted", "updated_at")
-    fields = ("school", "provider_name", "provider_model", "provider_api_key_encrypted", "monthly_token_limit", "updated_at")
+    readonly_fields = ("school", "provider_name", "provider_model", "updated_at")
+    fields = ("school", "provider_name", "provider_model", "monthly_token_limit", "updated_at")
 
     def has_add_permission(self, request):
         return False
