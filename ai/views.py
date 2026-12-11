@@ -110,18 +110,24 @@ def assistant(request):
                         "content": f"School data could not be accessed for this question: {exc}. Do not guess any school-specific figures.",
                     })
             provider_messages.extend({"role": item.role, "content": item.content} for item in history)
-            try:
-                answer, usage, model = request_completion(provider_messages)
-                AIUsageEvent.objects.create(
-                    school=school, user=request.user, conversation=conversation, model=model,
-                    prompt_tokens=int(usage.get("prompt_tokens") or 0),
-                    completion_tokens=int(usage.get("completion_tokens") or 0),
-                    total_tokens=int(usage.get("total_tokens") or 0),
-                    provider_cost=usage.get("cost") or None,
-                )
-            except RuntimeError as exc:
-                answer = str(exc)
-            AIMessage.objects.create(conversation=conversation, role="assistant", content=answer)
+            month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            month_tokens = AIUsageEvent.objects.filter(school=school, created_at__gte=month_start).aggregate(total=Sum("total_tokens"))["total"] or 0
+            if access.monthly_token_limit and month_tokens + 900 > access.monthly_token_limit:
+                answer = "The school has reached its monthly AI token limit. An AcademiaLink platform administrator can review or adjust the limit."
+                AIMessage.objects.create(conversation=conversation, role="assistant", content=answer)
+            else:
+                try:
+                    answer, usage, model = request_completion(provider_messages)
+                    AIUsageEvent.objects.create(
+                        school=school, user=request.user, conversation=conversation, model=model,
+                        prompt_tokens=int(usage.get("prompt_tokens") or 0),
+                        completion_tokens=int(usage.get("completion_tokens") or 0),
+                        total_tokens=int(usage.get("total_tokens") or 0),
+                        provider_cost=usage.get("cost") or None,
+                    )
+                except RuntimeError as exc:
+                    answer = str(exc)
+                AIMessage.objects.create(conversation=conversation, role="assistant", content=answer)
         conversation.save(update_fields=["updated_at"])
         return redirect(f"/ai/?conversation={conversation.pk}")
 
