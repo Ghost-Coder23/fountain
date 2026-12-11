@@ -413,6 +413,86 @@ class AdmissionsWorkflowTests(TestCase):
         self.assertFalse(ParentStudentLink.objects.filter(pk=link.pk).exists())
         parent_membership.refresh_from_db()
         self.assertTrue(parent_membership.is_active)
+    def test_parent_can_have_children_across_campuses_and_unlink_one_only(self):
+        second_campus = Campus.objects.create(
+            school=self.school, name="East Campus", code="EAST",
+        )
+        second_year = AcademicYear.objects.create(
+            school=self.school, campus=second_campus, name="2027",
+            education_stage="primary", start_date=date(2027, 1, 1),
+            end_date=date(2027, 12, 31), is_current=True,
+        )
+        second_section = ClassSection.objects.create(
+            school=self.school, class_level=self.level, section_name="A",
+            academic_year=second_year, campus=second_campus,
+        )
+
+        parent_user = get_user_model().objects.create_user(
+            username="multi-campus-parent", email="multi-parent@example.test",
+            password="test-password",
+        )
+        parent_membership = SchoolUser.objects.create(
+            user=parent_user, school=self.school, role="parent", is_active=True,
+        )
+
+        first_student_user = get_user_model().objects.create_user(
+            username="multi-campus-child-one", password="test-password",
+        )
+        first_student_membership = SchoolUser.objects.create(
+            user=first_student_user, school=self.school, role="student", is_active=True,
+        )
+        first_student = Student.objects.create(
+            user=first_student_user, school=self.school,
+            school_user=first_student_membership, current_class=self.section,
+            admission_number="2027101", gender="F", address="Harare",
+        )
+        StudentCampusEnrollment.objects.create(
+            school=self.school, student=first_student, campus=self.campus,
+        )
+
+        second_student_user = get_user_model().objects.create_user(
+            username="multi-campus-child-two", password="test-password",
+        )
+        second_student_membership = SchoolUser.objects.create(
+            user=second_student_user, school=self.school, role="student", is_active=True,
+        )
+        second_student = Student.objects.create(
+            user=second_student_user, school=self.school,
+            school_user=second_student_membership, current_class=second_section,
+            admission_number="2027102", gender="M", address="Harare",
+        )
+        StudentCampusEnrollment.objects.create(
+            school=self.school, student=second_student, campus=second_campus,
+        )
+
+        first_link = ParentStudentLink.objects.create(
+            school=self.school, parent=parent_membership,
+            student=first_student, relationship="guardian",
+        )
+        second_link = ParentStudentLink.objects.create(
+            school=self.school, parent=parent_membership,
+            student=second_student, relationship="parent",
+        )
+        self.assertEqual(
+            ParentStudentLink.objects.filter(
+                school=self.school, parent=parent_membership,
+            ).count(),
+            2,
+        )
+
+        self.client.force_login(self.admin)
+        with patch("academics.views.get_default_school", return_value=self.school):
+            response = self.client.post(
+                reverse("academics:student_parent_unlink", args=[first_student.pk, first_link.pk])
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(ParentStudentLink.objects.filter(pk=first_link.pk).exists())
+        self.assertTrue(ParentStudentLink.objects.filter(pk=second_link.pk).exists())
+        parent_membership.refresh_from_db()
+        self.assertTrue(parent_membership.is_active)
+        self.assertEqual(parent_membership.role, "parent")
+
     def test_parent_can_only_open_a_linked_student_profile(self):
         student_user = get_user_model().objects.create_user(
             username="linked-student", email="learner@example.test",
