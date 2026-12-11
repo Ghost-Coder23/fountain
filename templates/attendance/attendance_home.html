@@ -21,6 +21,7 @@
 </style>
 {% endblock %}
 {% block content %}
+{% include 'ai/_module_insight.html' with ai_prompt='Analyse attendance patterns, absences and class-level attendance trends using current school records.' ai_prompt_label='Review attendance patterns and identify classes needing attention.' %}
 <div class="att-hero mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 position-relative" style="z-index:1">
     <div><div class="small text-white-50 fw-semibold text-uppercase mb-2" style="letter-spacing:.12em">School operations · {{ today|date:"l, d F Y" }}</div>
