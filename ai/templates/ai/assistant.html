@@ -32,10 +32,6 @@
   <a class="btn btn-primary" href="{% url 'ai:settings' %}"><i class="bi bi-key me-1"></i>Configure AI provider</a>
 </section>
 {% else %}
-    <form method="post" action="{% url 'ai:request_access' %}">{% csrf_token %}<button class="btn btn-primary"><i class="bi bi-send me-1"></i>Request AI access</button></form>
-  {% endif %}
-</section>
-{% else %}
 <div class="ai-shell">
   <aside class="ai-panel">
     <div class="ai-brand"><span class="ai-brand-icon"><i class="bi bi-stars"></i></span><div><strong>AcademiaLink AI</strong><div class="small text-secondary">School intelligence</div></div></div>
