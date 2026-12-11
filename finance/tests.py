@@ -162,6 +162,44 @@ class FeeLedgerIntegrationTests(TestCase):
         self.assertEqual(original_entry.status, "reversed")
         self.assertTrue(original_entry.reversal_entries.filter(status="posted").exists())
 
+    def test_overpayment_posts_cash_receivable_and_student_credit_then_reverses_cleanly(self):
+        from fees.models import FeePayment, StudentCredit
+
+        payment = FeePayment.objects.create(
+            invoice=self.invoice, amount=Decimal("120.00"), currency="USD",
+            method="cash", status="confirmed",
+        )
+        original = JournalEntry.objects.get(
+            school=self.school, source="fee_payment", source_object_id=str(payment.pk),
+        )
+        original_lines = {
+            line.account.code: (line.debit, line.credit)
+            for line in original.lines.select_related("account")
+        }
+        self.assertEqual(original_lines["1000"], (Decimal("120.00"), Decimal("0.00")))
+        self.assertEqual(original_lines["1100"], (Decimal("0.00"), Decimal("100.00")))
+        self.assertEqual(original_lines["2100"], (Decimal("0.00"), Decimal("20.00")))
+        self.assertEqual(original.total_debit, original.total_credit)
+
+        payment.status = "reversed"
+        payment.save()
+        original.refresh_from_db()
+        reversal = original.reversal_entries.get(status="posted")
+        self.assertEqual(original.status, "reversed")
+        self.assertEqual(reversal.total_debit, Decimal("120.00"))
+        self.assertEqual(reversal.total_credit, Decimal("120.00"))
+        reversal_lines = {
+            line.account.code: (line.debit, line.credit)
+            for line in reversal.lines.select_related("account")
+        }
+        self.assertEqual(reversal_lines["1000"], (Decimal("0.00"), Decimal("120.00")))
+        self.assertEqual(reversal_lines["1100"], (Decimal("100.00"), Decimal("0.00")))
+        self.assertEqual(reversal_lines["2100"], (Decimal("20.00"), Decimal("0.00")))
+        self.assertEqual(
+            StudentCredit.objects.get(school=self.school, student=self.student).balance,
+            Decimal("0.00"),
+        )
+
     def test_reversing_fully_applied_payment_does_not_create_student_credit(self):
         from fees.models import FeePayment, StudentCredit
 
