@@ -4,6 +4,7 @@ from . import views
 app_name = "ai"
 urlpatterns = [
     path("", views.assistant, name="assistant"),
-    path("request-access/", views.request_access, name="request_access"),
+    path("settings/", views.ai_settings, name="settings"),
+    path("settings/save/", views.save_ai_settings, name="save_settings"),
     path("usage/", views.usage_dashboard, name="usage"),
 ]
