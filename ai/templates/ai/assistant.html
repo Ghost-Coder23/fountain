@@ -44,7 +44,7 @@
 <div class="ai-shell">
   <aside class="ai-panel">
     <div class="ai-brand"><span class="ai-brand-icon"><i class="bi bi-stars"></i></span><div><strong>AcademiaLink AI</strong><div class="small text-secondary">School intelligence</div></div></div>
-    <a class="btn btn-sm btn-primary w-100 mb-3" href="{% url 'ai:assistant' %}"><i class="bi bi-plus-lg me-1"></i>New conversation</a>
+    <a class="btn btn-sm btn-primary w-100 mb-3" href="{% url 'ai:assistant' %}?new=1"><i class="bi bi-plus-lg me-1"></i>New conversation</a>
     <div class="small text-uppercase fw-bold text-secondary mb-2">Recent conversations</div>
     {% for item in conversations %}<a class="ai-thread{% if conversation and item.pk == conversation.pk %} active{% endif %}" href="?conversation={{ item.pk }}">{{ item.title|truncatechars:34 }}</a>{% empty %}<p class="small text-secondary">Your conversations will appear here.</p>{% endfor %}
   </aside>
