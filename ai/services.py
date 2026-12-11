@@ -165,6 +165,8 @@ def _financial_data_context(request, prompt):
     )
     period_totals = period.values("account__account_type").annotate(debit=Sum("debit"), credit=Sum("credit"))
     totals = {row["account__account_type"]: row for row in period_totals}
+    cash_totals = period.filter(account__is_cash_account=True).aggregate(debit=Sum("debit"), credit=Sum("credit"))
+    cash_movement = (cash_totals["debit"] or 0) - (cash_totals["credit"] or 0)
     income = (totals.get("income", {}).get("credit") or 0) - (totals.get("income", {}).get("debit") or 0)
     expenses = (totals.get("expense", {}).get("debit") or 0) - (totals.get("expense", {}).get("credit") or 0)
     cumulative = JournalLine.objects.filter(
@@ -186,7 +188,7 @@ def _financial_data_context(request, prompt):
         "data": {
             "currency": currency, "period_start": start_date.isoformat(), "period_end": end_date.isoformat(),
             "period_income": str(income), "period_expenses": str(expenses), "net_profit_or_loss": str(income - expenses),
-            "cash_accounts_movement": "See detailed financial statements",
+            "cash_accounts_movement": str(cash_movement),
             "assets_as_at_period_end": str(assets), "liabilities_as_at_period_end": str(liabilities),
             "equity_accounts": str(equity), "accumulated_results": str(accumulated),
             "balance_sheet_difference": str(assets - liabilities - equity - accumulated),
