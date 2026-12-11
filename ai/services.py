@@ -63,6 +63,19 @@ def detect_report_request(message):
     return max(matches)[1] if matches else None
 
 
+def detect_report_requests(message):
+    """Return every supported report explicitly requested in one chat message."""
+    text = (message or "").lower()
+    if not any(word in text for word in ("report", "generate", "export", "download", "register", "summary")):
+        return []
+    matches = []
+    for report_type, phrases in REPORT_KEYWORDS.items():
+        if any(phrase in text for phrase in phrases):
+            matches.append(report_type)
+    # Avoid duplicate datasets while preserving the report catalogue order.
+    return list(dict.fromkeys(matches))
+
+
 def detect_data_question(message):
     text = (message or "").lower()
     matches = []
