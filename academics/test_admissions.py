@@ -131,6 +131,28 @@ class AdmissionsWorkflowTests(TestCase):
             student=student, campus=self.campus, is_current=True,
         ).exists())
 
+    def test_repeating_enrolment_does_not_create_a_second_student(self):
+        self.application.status = "accepted"
+        self.application.save(update_fields=["status", "updated_at"])
+        self.client.force_login(self.admin)
+        scope, campuses = self._school_scope()
+        url = reverse("academics:admission_enrol", args=[self.application.pk])
+
+        with scope, campuses:
+            first_response = self.client.post(url)
+        self.assertEqual(first_response.status_code, 302)
+        self.application.refresh_from_db()
+        enrolled_student_id = self.application.student_id
+        self.assertIsNotNone(enrolled_student_id)
+
+        with scope, campuses:
+            second_response = self.client.post(url)
+        self.assertEqual(second_response.status_code, 302)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.status, "enrolled")
+        self.assertEqual(self.application.student_id, enrolled_student_id)
+        self.assertEqual(Student.objects.filter(school=self.school).count(), 1)
+
     def test_multiple_eligible_sections_require_an_explicit_choice(self):
         second_section = ClassSection.objects.create(
             school=self.school, class_level=self.level, section_name="B",
