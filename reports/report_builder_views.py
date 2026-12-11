@@ -361,6 +361,8 @@ def _queryset(report_type, school, filters, campus_ids=None):
         qs = FeeInvoice.objects.filter(school=school, is_void=False).select_related(
             'student__user'
         )
+        if str(filters.get('outstanding_only', '')).lower() in {'1', 'true', 'yes'}:
+            qs = qs.filter(balance__gt=0)
         if date_from:
             qs = qs.filter(issued_date__gte=date_from)
         if date_to:
