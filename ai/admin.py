@@ -4,11 +4,10 @@ from .models import AIWorkspaceAccess, AIConversation, AIMessage, AIUsageEvent
 
 @admin.register(AIWorkspaceAccess)
 class AIWorkspaceAccessAdmin(admin.ModelAdmin):
-    list_display = ("school", "status", "requested_by", "requested_at", "approved_by", "approved_at")
-    list_filter = ("status",)
-    search_fields = ("school__name", "school__subdomain", "requested_by__username")
-    readonly_fields = ("requested_at", "approved_at", "approved_by", "updated_at")
-    fields = ("school", "status", "requested_by", "requested_at", "approved_by", "approved_at", "review_note", "monthly_token_limit", "updated_at")
+    list_display = ("school", "provider_is_configured", "provider_model", "monthly_token_limit", "updated_at")
+    search_fields = ("school__name", "school__subdomain")
+    readonly_fields = ("school", "provider_name", "provider_model", "provider_api_key_encrypted", "updated_at")
+    fields = ("school", "provider_name", "provider_model", "provider_api_key_encrypted", "monthly_token_limit", "updated_at")
 
     def has_add_permission(self, request):
         return False
@@ -18,16 +17,6 @@ class AIWorkspaceAccessAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return request.user.is_superuser
-
-    def save_model(self, request, obj, form, change):
-        from django.utils import timezone
-        if obj.status == "approved":
-            obj.approved_by = request.user
-            obj.approved_at = obj.approved_at or timezone.now()
-        else:
-            obj.approved_by = None
-            obj.approved_at = None
-        super().save_model(request, obj, form, change)
 
 
 class AIMessageInline(admin.TabularInline):
