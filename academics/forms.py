@@ -99,7 +99,7 @@ class StudentForm(forms.ModelForm):
             'address': forms.Textarea(attrs={'rows': 3}),
         }
 
-    def __init__(self, school=None, *args, **kwargs):
+    def __init__(self, school=None, campuses=None, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Make parent/guardian fields optional
         self.fields['parent_name'].required = False
@@ -107,9 +107,14 @@ class StudentForm(forms.ModelForm):
         self.fields['parent_email'].required = False
         self.fields['date_of_birth'].required = False
         if school:
-            self.fields['current_class'].queryset = ClassSection.objects.filter(
+            class_sections = ClassSection.objects.filter(
                 school=school, campus__is_active=True
-            ).select_related('class_level', 'academic_year', 'campus')
+            )
+            if campuses is not None:
+                class_sections = class_sections.filter(campus__in=campuses)
+            self.fields['current_class'].queryset = class_sections.select_related(
+                'class_level', 'academic_year', 'campus'
+            )
         for field in self.fields.values():
             if isinstance(field.widget, forms.Select):
                 field.widget.attrs.setdefault('class', 'form-select')
