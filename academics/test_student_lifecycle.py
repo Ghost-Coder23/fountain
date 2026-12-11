@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from academics.forms import StudentForm
-from academics.models import AcademicYear, ClassLevel, ClassSection, Student
+from academics.models import AcademicYear, ClassLevel, ClassSection, ParentStudentLink, Student
 from academics.campus_services import ensure_student_campus_enrollment
 from schools.models import Campus, School, SchoolUser
 
@@ -244,3 +244,22 @@ class StudentLifecycleTests(TestCase):
                 reverse("academics:student_restore", args=[self.student.pk])
             )
         self.assertEqual(response.status_code, 403)
+
+    def test_parent_link_rejects_parent_from_another_school(self):
+        other_parent_user = get_user_model().objects.create_user(
+            username="other-school-parent", password="test-password",
+        )
+        other_parent = SchoolUser.objects.create(
+            user=other_parent_user, school=self.other_school,
+            role="parent", is_active=True,
+        )
+        with self.assertRaises(ValidationError):
+            ParentStudentLink.objects.create(
+                school=self.school, parent=other_parent, student=self.student,
+            )
+
+    def test_parent_link_rejects_non_parent_membership(self):
+        with self.assertRaises(ValidationError):
+            ParentStudentLink.objects.create(
+                school=self.school, parent=self.membership, student=self.student,
+            )
