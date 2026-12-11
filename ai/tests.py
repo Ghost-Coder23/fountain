@@ -21,11 +21,12 @@ class AIReportIntentTests(SimpleTestCase):
 
     def test_aggregate_context_excludes_personal_identifiers(self):
         summary = _aggregate_context(
-            ["Student Name", "Parent Phone", "Attendance"],
-            [["Example Student", "0771234567", "Present"], ["Another Student", "0777654321", "Absent"]],
+            ["Student Name", "Student", "Parent Phone", "Attendance"],
+            [["Example Student", "Example Student", "0771234567", "Present"], ["Another Student", "Another Student", "0777654321", "Absent"]],
             {},
         )
         self.assertNotIn("Student Name", summary["field_summaries"])
+        self.assertNotIn("Student", summary["field_summaries"])
         self.assertNotIn("Parent Phone", summary["field_summaries"])
         self.assertEqual(summary["field_summaries"]["Attendance"], {"Present": 1, "Absent": 1})
 
