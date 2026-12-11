@@ -10,7 +10,7 @@ from schools.models import SchoolUser
 from .models import AIWorkspaceAccess, AIConversation, AIMessage
 from .services import (
     build_school_data_context, create_report_for_chat, detect_data_question,
-    detect_report_request, request_completion,
+    detect_report_request, detect_report_requests, request_completion,
 )
 
 
@@ -53,22 +53,29 @@ def assistant(request):
                 school=school, user=request.user, title=prompt[:70] or "New conversation",
             )
         AIMessage.objects.create(conversation=conversation, role="user", content=prompt)
-        report_type = detect_report_request(prompt)
-        if report_type:
-            try:
-                report = create_report_for_chat(request, report_type, prompt)
-                answer = (
-                    f"I generated the {report['label']} using the Report Builder and your permitted campus scope. "
-                    f"The report contains {report['row_count']} records."
-                )
-                if report["date_from"] or report["date_to"]:
-                    answer += f" Date filters: {report['date_from'] or 'earliest'} to {report['date_to'] or 'latest'}."
+        report_types = detect_report_requests(prompt)
+        if report_types:
+            generated_reports = []
+            failures = []
+            for report_type in report_types:
+                try:
+                    generated_reports.append(create_report_for_chat(request, report_type, prompt))
+                except Exception as exc:
+                    failures.append(f"{report_type}: {exc}")
+            if generated_reports:
+                answer = "I generated " + str(len(generated_reports)) + " report(s) using the Report Builder and your permitted campus scope."
+                answer += " Record counts: " + "; ".join(f"{item['label']}: {item['row_count']}" for item in generated_reports) + "."
+                if failures:
+                    answer += " Some requested reports could not be generated: " + "; ".join(failures)
                 AIMessage.objects.create(
                     conversation=conversation, role="assistant", content=answer,
-                    metadata={"report": report},
+                    metadata={"reports": generated_reports},
                 )
-            except Exception as exc:
-                AIMessage.objects.create(conversation=conversation, role="assistant", content=f"I could not generate that report: {exc}")
+            else:
+                AIMessage.objects.create(
+                    conversation=conversation, role="assistant",
+                    content="I could not generate the requested reports: " + "; ".join(failures),
+                )
         else:
             history = list(conversation.messages.order_by("-created_at")[:12])
             history.reverse()
