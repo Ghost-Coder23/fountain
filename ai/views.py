@@ -11,7 +11,7 @@ from schools.models import SchoolUser
 from .models import AIWorkspaceAccess, AIConversation, AIMessage, AIUsageEvent
 from .services import (
     build_school_data_context, create_report_for_chat, detect_data_question,
-    detect_report_request, detect_report_requests, request_completion,
+    detect_report_request, detect_report_requests, get_max_response_tokens, request_completion,
 )
 
 
@@ -112,7 +112,9 @@ def assistant(request):
             provider_messages.extend({"role": item.role, "content": item.content} for item in history)
             month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
             month_tokens = AIUsageEvent.objects.filter(school=school, created_at__gte=month_start).aggregate(total=Sum("total_tokens"))["total"] or 0
-            if access.monthly_token_limit and month_tokens + 900 > access.monthly_token_limit:
+            estimated_prompt_tokens = sum(len(str(item.get("content", ""))) for item in provider_messages) // 4
+            reserved_tokens = estimated_prompt_tokens + get_max_response_tokens()
+            if access.monthly_token_limit and month_tokens + reserved_tokens > access.monthly_token_limit:
                 answer = "The school has reached its monthly AI token limit. An AcademiaLink platform administrator can review or adjust the limit."
                 AIMessage.objects.create(conversation=conversation, role="assistant", content=answer)
             else:
