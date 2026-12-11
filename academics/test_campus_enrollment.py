@@ -7,7 +7,7 @@ from django.test import TestCase
 
 from schools.models import Campus, School, SchoolUser
 from academics.models import Student, StudentCampusEnrollment
-from fees.models import FeeInvoice
+from fees.models import FeeInvoice, FeePayment, StudentCredit
 from academics.campus_services import ensure_student_campus_enrollment, transfer_student
 
 
@@ -112,3 +112,60 @@ class StudentCampusEnrollmentTests(TestCase):
         self.assertEqual(str(invoice.balance), "175.00")
         self.assertEqual(str(invoice.amount_paid), "75.00")
         self.assertFalse(invoice.is_void)
+
+    def test_reversing_overpayment_is_blocked_after_credit_was_used(self):
+        original = FeeInvoice.objects.create(
+            school=self.school, student=self.student,
+            invoice_number="CREDIT-SOURCE-001", amount=Decimal("100.00"),
+            currency="USD",
+        )
+        FeePayment.objects.create(
+            invoice=original, amount=Decimal("250.00"),
+            currency="USD", status="confirmed",
+        )
+        credit = StudentCredit.objects.get(school=self.school, student=self.student)
+        self.assertEqual(credit.balance, Decimal("150.00"))
+
+        next_invoice = FeeInvoice.objects.create(
+            school=self.school, student=self.student,
+            invoice_number="CREDIT-USE-001", amount=Decimal("100.00"),
+            currency="USD",
+        )
+        next_invoice.apply_student_credit()
+        credit.refresh_from_db()
+        self.assertEqual(credit.balance, Decimal("50.00"))
+
+        payment = original.payments.get()
+        payment.status = "reversed"
+        with self.assertRaises(ValidationError):
+            payment.save()
+
+        payment.refresh_from_db()
+        credit.refresh_from_db()
+        self.assertEqual(payment.status, "confirmed")
+        self.assertEqual(credit.balance, Decimal("50.00"))
+
+    def test_deleting_overpayment_is_blocked_after_credit_was_used(self):
+        original = FeeInvoice.objects.create(
+            school=self.school, student=self.student,
+            invoice_number="CREDIT-DELETE-001", amount=Decimal("100.00"),
+            currency="USD",
+        )
+        FeePayment.objects.create(
+            invoice=original, amount=Decimal("250.00"),
+            currency="USD", status="confirmed",
+        )
+        next_invoice = FeeInvoice.objects.create(
+            school=self.school, student=self.student,
+            invoice_number="CREDIT-DELETE-USE-001", amount=Decimal("100.00"),
+            currency="USD",
+        )
+        next_invoice.apply_student_credit()
+
+        payment = original.payments.get()
+        with self.assertRaises(ValidationError):
+            payment.delete()
+
+        self.assertTrue(FeePayment.objects.filter(pk=payment.pk).exists())
+        credit = StudentCredit.objects.get(school=self.school, student=self.student)
+        self.assertEqual(credit.balance, Decimal("50.00"))
