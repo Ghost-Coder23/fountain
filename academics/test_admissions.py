@@ -153,6 +153,42 @@ class AdmissionsWorkflowTests(TestCase):
         self.assertEqual(self.application.student_id, enrolled_student_id)
         self.assertEqual(Student.objects.filter(school=self.school).count(), 1)
 
+    def test_rejected_application_cannot_be_enrolled(self):
+        self.application.status = "rejected"
+        self.application.review_notes = "Admission requirements were not met."
+        self.application.save(update_fields=["status", "review_notes", "updated_at"])
+        self.client.force_login(self.admin)
+        scope, campuses = self._school_scope()
+        with scope, campuses:
+            response = self.client.post(
+                reverse("academics:admission_enrol", args=[self.application.pk])
+            )
+        self.assertEqual(response.status_code, 302)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.status, "rejected")
+        self.assertIsNone(self.application.student_id)
+        self.assertEqual(Student.objects.filter(school=self.school).count(), 0)
+
+    def test_teacher_cannot_enrol_an_accepted_application(self):
+        teacher = get_user_model().objects.create_user(
+            username="admissions-enrol-teacher", password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=teacher, school=self.school, role="teacher", is_active=True,
+        )
+        self.application.status = "accepted"
+        self.application.save(update_fields=["status", "updated_at"])
+        self.client.force_login(teacher)
+        scope, campuses = self._school_scope()
+        with scope, campuses:
+            response = self.client.post(
+                reverse("academics:admission_enrol", args=[self.application.pk])
+            )
+        self.assertEqual(response.status_code, 403)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.status, "accepted")
+        self.assertIsNone(self.application.student_id)
+
     def test_multiple_eligible_sections_require_an_explicit_choice(self):
         second_section = ClassSection.objects.create(
             school=self.school, class_level=self.level, section_name="B",
