@@ -7,7 +7,26 @@ class AIWorkspaceAccessAdmin(admin.ModelAdmin):
     list_display = ("school", "status", "requested_by", "requested_at", "approved_by", "approved_at")
     list_filter = ("status",)
     search_fields = ("school__name", "school__subdomain", "requested_by__username")
-    readonly_fields = ("requested_at", "approved_at", "updated_at")
+    readonly_fields = ("requested_at", "approved_at", "approved_by", "updated_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def save_model(self, request, obj, form, change):
+        from django.utils import timezone
+        if obj.status == "approved":
+            obj.approved_by = request.user
+            obj.approved_at = obj.approved_at or timezone.now()
+        else:
+            obj.approved_by = None
+            obj.approved_at = None
+        super().save_model(request, obj, form, change)
 
 
 class AIMessageInline(admin.TabularInline):
