@@ -3,11 +3,12 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.db.models import Sum
 from django.views.decorators.http import require_POST
 
 from core.utils import get_default_school
 from schools.models import SchoolUser
-from .models import AIWorkspaceAccess, AIConversation, AIMessage
+from .models import AIWorkspaceAccess, AIConversation, AIMessage, AIUsageEvent
 from .services import (
     build_school_data_context, create_report_for_chat, detect_data_question,
     detect_report_request, detect_report_requests, request_completion,
@@ -110,7 +111,14 @@ def assistant(request):
                     })
             provider_messages.extend({"role": item.role, "content": item.content} for item in history)
             try:
-                answer = request_completion(provider_messages)
+                answer, usage, model = request_completion(provider_messages)
+                AIUsageEvent.objects.create(
+                    school=school, user=request.user, conversation=conversation, model=model,
+                    prompt_tokens=int(usage.get("prompt_tokens") or 0),
+                    completion_tokens=int(usage.get("completion_tokens") or 0),
+                    total_tokens=int(usage.get("total_tokens") or 0),
+                    provider_cost=usage.get("cost") or None,
+                )
             except RuntimeError as exc:
                 answer = str(exc)
             AIMessage.objects.create(conversation=conversation, role="assistant", content=answer)
@@ -141,3 +149,23 @@ def request_access(request):
     access.save()
     messages.success(request, "Your AI access request has been sent to an AcademiaLink platform administrator.")
     return redirect("ai:assistant")
+
+
+@login_required
+def usage_dashboard(request):
+    school, access = _owner_context(request)
+    if access.status != "approved":
+        messages.info(request, "AI access must be approved before usage information is available.")
+        return redirect("ai:assistant")
+    events = AIUsageEvent.objects.filter(school=school)
+    totals = events.aggregate(
+        requests=Sum("id"),
+        prompt_tokens=Sum("prompt_tokens"),
+        completion_tokens=Sum("completion_tokens"),
+        total_tokens=Sum("total_tokens"),
+        provider_cost=Sum("provider_cost"),
+    )
+    return render(request, "ai/usage.html", {
+        "school": school, "events": events.select_related("user", "conversation")[:100],
+        "totals": totals,
+    })
