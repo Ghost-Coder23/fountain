@@ -364,64 +364,87 @@ class FeePayment(models.Model):
         return f"Payment {self.amount} for {self.invoice.invoice_number}"
 
     def save(self, *args, **kwargs):
-        """When saving, compute applied_amount (portion used for invoice) and move any overpayment to StudentCredit."""
-        previous_applied = Decimal('0')
-        previous_amount = Decimal('0')
-        previous_status = None
-        if self.pk:
-            try:
-                old = FeePayment.objects.get(pk=self.pk)
-                previous_applied = old.applied_amount or Decimal('0')
-                previous_amount = old.amount or Decimal('0')
-                previous_status = old.status
-            except FeePayment.DoesNotExist:
-                previous_applied = Decimal('0')
+        """Save payment and reconcile pooled student credit without allowing negative balances."""
+        with transaction.atomic():
+            # Serialize payment allocation on this invoice and credit movements for this student.
+            invoice = FeeInvoice.objects.select_for_update().get(pk=self.invoice_id)
+            self.invoice = invoice
+            Student.objects.select_for_update().get(pk=invoice.student_id)
 
-        # Determine how much should be applied to the invoice
-        applied = Decimal('0')
-        over = Decimal('0')
-        if self.status == 'confirmed':
-            # Sum applied amounts of other confirmed payments for this invoice
-            others_sum = self.invoice.payments.filter(status='confirmed').exclude(pk=self.pk).aggregate(t=models.Sum('applied_amount'))['t'] or Decimal('0')
-            available = max(self.invoice.amount - others_sum, Decimal('0'))
-            applied = min(Decimal(self.amount), available)
-            over = Decimal(self.amount) - applied
-        else:
-            applied = Decimal('0')
-            over = Decimal('0')
+            old = None
+            if self.pk:
+                old = FeePayment.objects.select_for_update().filter(pk=self.pk).first()
 
-        self.applied_amount = applied
+            previous_applied = old.applied_amount or Decimal('0') if old else Decimal('0')
+            previous_amount = old.amount or Decimal('0') if old else Decimal('0')
+            previous_status = old.status if old else None
 
-        super().save(*args, **kwargs)
+            if self.status == 'confirmed':
+                others_sum = invoice.payments.filter(status='confirmed').exclude(pk=self.pk).aggregate(
+                    t=models.Sum('applied_amount')
+                )['t'] or Decimal('0')
+                available = max(invoice.amount - others_sum, Decimal('0'))
+                self.applied_amount = min(Decimal(self.amount), available)
+            else:
+                self.applied_amount = Decimal('0')
 
-        # Adjust student credit by the change in overpayment
-        prev_over = max(previous_amount - previous_applied, Decimal('0'))
-        # Only confirmed payments may create student credit. A reversed, pending,
-        # or failed payment must release any credit previously created by an overpayment.
-        new_over = (
-            max(Decimal(self.amount) - self.applied_amount, Decimal('0'))
-            if self.status == 'confirmed' else Decimal('0')
-        )
-        delta_over = new_over - prev_over
-        if delta_over != Decimal('0'):
-            sc, _ = StudentCredit.objects.get_or_create(school=self.invoice.school, student=self.invoice.student, defaults={'balance': Decimal('0')})
-            sc.balance = sc.balance + delta_over
-            sc.save(update_fields=['balance'])
+            prev_over = (
+                max(previous_amount - previous_applied, Decimal('0'))
+                if previous_status == 'confirmed' else Decimal('0')
+            )
+            new_over = (
+                max(Decimal(self.amount) - self.applied_amount, Decimal('0'))
+                if self.status == 'confirmed' else Decimal('0')
+            )
+            delta_over = new_over - prev_over
 
-        # Update invoice balance now
-        self.invoice.update_balance()
+            # Check the credit movement before persisting the payment. If credit was
+            # already spent on another invoice, reversal/reduction must be rejected.
+            credit = None
+            if delta_over:
+                credit, _ = StudentCredit.objects.select_for_update().get_or_create(
+                    school=invoice.school,
+                    student=invoice.student,
+                    defaults={'balance': Decimal('0')},
+                )
+                if delta_over < 0 and credit.balance < -delta_over:
+                    raise ValidationError(
+                        "This payment's overpayment credit has already been used. "
+                        "Reconcile or refund the applied credit before reversing or reducing this payment."
+                    )
+
+            super().save(*args, **kwargs)
+
+            if delta_over:
+                credit.balance += delta_over
+                credit.save(update_fields=['balance'])
+
+            invoice.update_balance()
 
     def delete(self, *args, **kwargs):
-        # When deleting, reverse any overpayment that was converted to student credit
-        over = max(self.amount - (self.applied_amount or Decimal('0')), Decimal('0'))
-        if over > Decimal('0'):
-            sc = StudentCredit.objects.filter(school=self.invoice.school, student=self.invoice.student).first()
-            if sc:
-                sc.balance = max(sc.balance - over, Decimal('0'))
-                sc.save(update_fields=['balance'])
-        invoice = self.invoice
-        super().delete(*args, **kwargs)
-        invoice.update_balance()
+        """Delete only when any credit created by this payment remains available."""
+        with transaction.atomic():
+            invoice = FeeInvoice.objects.select_for_update().get(pk=self.invoice_id)
+            Student.objects.select_for_update().get(pk=invoice.student_id)
+            payment = FeePayment.objects.select_for_update().get(pk=self.pk)
+            over = (
+                max(payment.amount - (payment.applied_amount or Decimal('0')), Decimal('0'))
+                if payment.status == 'confirmed' else Decimal('0')
+            )
+            if over:
+                credit = StudentCredit.objects.select_for_update().filter(
+                    school=invoice.school, student=invoice.student
+                ).first()
+                if not credit or credit.balance < over:
+                    raise ValidationError(
+                        "This payment's overpayment credit has already been used. "
+                        "Reconcile or refund the applied credit before deleting this payment."
+                    )
+                credit.balance -= over
+                credit.save(update_fields=['balance'])
+
+            super().delete(*args, **kwargs)
+            invoice.update_balance()
 
 
 class ExpenseCategory(models.Model):
