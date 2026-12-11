@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.db.models import Sum
+from django.db.models import Sum, Count
 from django.views.decorators.http import require_POST
 
 from core.utils import get_default_school
@@ -159,7 +159,7 @@ def usage_dashboard(request):
         return redirect("ai:assistant")
     events = AIUsageEvent.objects.filter(school=school)
     totals = events.aggregate(
-        requests=Sum("id"),
+        requests=Count("id"),
         prompt_tokens=Sum("prompt_tokens"),
         completion_tokens=Sum("completion_tokens"),
         total_tokens=Sum("total_tokens"),
