@@ -1,4 +1,5 @@
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
+from .models import AIWorkspaceAccess
 from .services import _aggregate_context, detect_report_request, detect_report_requests, detect_data_question
 
 
@@ -47,3 +48,23 @@ class AIReportIntentTests(SimpleTestCase):
 
     def test_detects_discipline_data_question(self):
         self.assertEqual(detect_data_question("Summarise discipline incidents"), "discipline_cases")
+
+
+
+class AIProviderTokenEncryptionTests(SimpleTestCase):
+    @override_settings(ACADEMIALINK_AI_ENCRYPTION_KEY="test-only-stable-encryption-secret")
+    def test_provider_token_is_encrypted_and_can_be_decrypted(self):
+        access = AIWorkspaceAccess()
+        token = "sk-or-v1-example-token-value-that-is-long-enough"
+        access.set_provider_api_key(token)
+        self.assertNotEqual(access.provider_api_key_encrypted, token)
+        self.assertTrue(access.provider_is_configured)
+        self.assertEqual(access.get_provider_api_key(), token)
+
+    @override_settings(ACADEMIALINK_AI_ENCRYPTION_KEY="test-only-stable-encryption-secret")
+    def test_clearing_provider_token_disables_ai(self):
+        access = AIWorkspaceAccess()
+        access.set_provider_api_key("sk-or-v1-example-token-value-that-is-long-enough")
+        access.set_provider_api_key("")
+        self.assertFalse(access.provider_is_configured)
+        self.assertEqual(access.get_provider_api_key(), "")
