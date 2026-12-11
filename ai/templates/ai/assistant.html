@@ -1,0 +1,95 @@
+{% extends "base_academialink.html" %}
+{% block title %}AI Assistant | AcademiaLink{% endblock %}
+{% block page_title %}AI Assistant{% endblock %}
+{% block extra_css %}
+<style>
+.ai-shell{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px;min-height:calc(100vh - 150px)}
+.ai-panel,.ai-chat{background:#fff;border:1px solid #e5eaf1;border-radius:15px;box-shadow:0 3px 14px rgba(20,40,68,.035)}
+.ai-panel{padding:16px;height:max-content}.ai-chat{display:flex;flex-direction:column;min-height:620px;overflow:hidden}
+.ai-brand{display:flex;align-items:center;gap:11px;margin-bottom:15px}.ai-brand-icon{height:42px;width:42px;border-radius:12px;display:grid;place-items:center;background:#eaf2fc;color:#28639f;font-size:1.25rem}
+.ai-thread{display:block;padding:9px 10px;border-radius:8px;color:#52647a;text-decoration:none;font-size:.8rem;margin:4px 0}.ai-thread.active,.ai-thread:hover{background:#f1f6fc;color:#24588e}
+.ai-chat-head{padding:17px 20px;border-bottom:1px solid #edf1f5;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ai-scroll{padding:22px;flex:1;overflow:auto;display:flex;flex-direction:column;gap:15px}
+.ai-message{max-width:min(88%,760px);padding:13px 15px;border-radius:13px;font-size:.88rem;line-height:1.65;white-space:pre-wrap}
+.ai-message.user{align-self:flex-end;background:#eaf2fc;color:#25496f;border-bottom-right-radius:4px}
+.ai-message.assistant{align-self:flex-start;background:#f5f7fa;color:#34445a;border-bottom-left-radius:4px}
+.ai-compose{padding:15px 18px;border-top:1px solid #edf1f5;background:#fff}
+.ai-compose textarea{width:100%;min-height:72px;max-height:180px;resize:vertical;border:1px solid #dce4ee;border-radius:11px;padding:12px;font:inherit;font-size:.86rem;outline:none}
+.ai-compose textarea:focus{border-color:#8db2d8;box-shadow:0 0 0 3px rgba(57,120,197,.1)}
+.ai-compose-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;color:#8996a6;font-size:.72rem}
+.ai-suggestions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.ai-suggestion{border:1px solid #e0e7ef;border-radius:9px;padding:8px 10px;background:#fff;color:#53657a;font-size:.75rem;cursor:pointer}
+.ai-suggestion:hover{border-color:#b9cde2;background:#f7faff}
+.ai-gate{max-width:760px;margin:60px auto;padding:28px;background:#fff;border:1px solid #e5eaf1;border-radius:16px;text-align:center}
+@media(max-width:800px){.ai-shell{grid-template-columns:1fr}.ai-panel{display:none}.ai-chat{min-height:70vh}.ai-message{max-width:96%}}
+</style>
+{% endblock %}
+{% block content %}
+{% if access.status != "approved" %}
+<section class="ai-gate">
+  <div class="ai-brand-icon mx-auto mb-3"><i class="bi bi-stars"></i></div>
+  <h1 class="h4 fw-bold">AcademiaLink AI</h1>
+  <p class="text-secondary">Your school's AI workspace requires BC Labs approval. Once approved, the school owner can chat with AI and request supported school reports from one place.</p>
+  {% if access.status == "pending" %}
+    <span class="badge text-bg-warning mb-3">Approval pending</span>
+    <p class="small text-secondary">Your request has been submitted. The assistant will become available after BC Labs approves this school.</p>
+  {% elif access.status == "rejected" or access.status == "suspended" %}
+    <span class="badge text-bg-secondary mb-3">{{ access.get_status_display }}</span>
+    {% if access.review_note %}<p class="small text-secondary">{{ access.review_note }}</p>{% endif %}
+    <form method="post" action="{% url 'ai:request_access' %}">{% csrf_token %}<button class="btn btn-primary">Request access again</button></form>
+  {% else %}
+    <form method="post" action="{% url 'ai:request_access' %}">{% csrf_token %}<button class="btn btn-primary"><i class="bi bi-send me-1"></i>Request AI access</button></form>
+  {% endif %}
+</section>
+{% else %}
+<div class="ai-shell">
+  <aside class="ai-panel">
+    <div class="ai-brand"><span class="ai-brand-icon"><i class="bi bi-stars"></i></span><div><strong>AcademiaLink AI</strong><div class="small text-secondary">School intelligence</div></div></div>
+    <a class="btn btn-sm btn-primary w-100 mb-3" href="{% url 'ai:assistant' %}"><i class="bi bi-plus-lg me-1"></i>New conversation</a>
+    <div class="small text-uppercase fw-bold text-secondary mb-2">Recent conversations</div>
+    {% for item in conversations %}<a class="ai-thread{% if conversation and item.pk == conversation.pk %} active{% endif %}" href="?conversation={{ item.pk }}">{{ item.title|truncatechars:34 }}</a>{% empty %}<p class="small text-secondary">Your conversations will appear here.</p>{% endfor %}
+  </aside>
+  <section class="ai-chat">
+    <header class="ai-chat-head"><div><strong>Ask AcademiaLink AI</strong><div class="small text-secondary">Recommendations and report generation · Human decisions remain in control</div></div><span class="badge text-bg-success">Approved</span></header>
+    <div class="ai-scroll" id="ai-scroll">
+      {% for item in chat_messages %}
+        <article class="ai-message {{ item.role }}">{{ item.content|linebreaksbr }}</article>
+        {% if item.metadata.report %}
+          <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-sm btn-outline-primary" href="{{ item.metadata.report.builder_url }}">Open report</a>
+            <a class="btn btn-sm btn-outline-success" href="{{ item.metadata.report.excel_url }}">Download Excel</a>
+            <a class="btn btn-sm btn-outline-danger" href="{{ item.metadata.report.pdf_url }}">Download PDF</a>
+          </div>
+        {% endif %}
+      {% empty %}
+        <div class="my-auto text-center">
+          <div class="ai-brand-icon mx-auto mb-3"><i class="bi bi-stars"></i></div>
+          <h2 class="h5 fw-bold">What would you like to understand?</h2>
+          <p class="text-secondary small">Ask a question or request a school report without opening each module.</p>
+          <div class="ai-suggestions justify-content-center">
+            <button type="button" class="ai-suggestion" data-prompt="Generate the student register report">Student register</button>
+            <button type="button" class="ai-suggestion" data-prompt="Generate the attendance report">Attendance report</button>
+            <button type="button" class="ai-suggestion" data-prompt="Generate the outstanding fees report">Outstanding fees</button>
+            <button type="button" class="ai-suggestion" data-prompt="Generate the academic performance report">Academic performance</button>
+            <button type="button" class="ai-suggestion" data-prompt="Generate the library loans report">Library loans</button>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+    <form class="ai-compose" method="post">
+      {% csrf_token %}
+      <textarea id="ai-prompt" name="message" required maxlength="4000" placeholder="Ask a question or say “Generate the attendance report for 2026-01-01 to 2026-12-01”…"></textarea>
+      <div class="ai-compose-foot"><span>AI recommendations only. It cannot change school records.</span><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-send me-1"></i>Send</button></div>
+    </form>
+  </section>
+</div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script>
+(function(){
+ const box=document.getElementById("ai-scroll"),input=document.getElementById("ai-prompt");
+ if(box)box.scrollTop=box.scrollHeight;
+ document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{if(input){input.value=button.dataset.prompt;input.focus();}}));
+})();
+</script>
+{% endblock %}
