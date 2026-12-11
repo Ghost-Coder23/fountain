@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "academics",
     "results",
     "reports",
+    "ai.apps.AIConfig",
     "attendance",
     "fees",
     "notifications",
