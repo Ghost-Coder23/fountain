@@ -270,12 +270,15 @@ def get_max_response_tokens():
     return max(128, min(configured, 900))
 
 
-def request_completion(messages):
-    """Call the configured provider; credentials are deployment settings, not school data."""
-    api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+def request_completion(messages, access):
+    """Call OpenRouter using the encrypted API token configured by this school."""
+    try:
+        api_key = access.get_provider_api_key()
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
     if not api_key:
-        raise RuntimeError("The AI provider is not configured. Add OPENROUTER_API_KEY to the AcademiaLink deployment environment.")
-    model = os.environ.get("ACADEMIALINK_AI_MODEL", "openai/gpt-4o-mini").strip()
+        raise RuntimeError("No AI provider token is configured for this school. Open AI Settings and add your OpenRouter API token.")
+    model = (access.provider_model or "openai/gpt-4o-mini").strip()
     payload = json.dumps({
         "model": model, "messages": messages, "temperature": 0.2,
         "max_tokens": get_max_response_tokens(),
