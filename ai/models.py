@@ -1,9 +1,9 @@
-from django.conf import settings
-from django.db import models
-from cryptography.fernet import Fernet, InvalidToken
 import base64
 import hashlib
+
+from cryptography.fernet import Fernet, InvalidToken
 from django.conf import settings
+from django.db import models
 
 
 class AIWorkspaceAccess(models.Model):
@@ -33,7 +33,7 @@ class AIWorkspaceAccess(models.Model):
 
     @staticmethod
     def _token_cipher():
-        secret = str(settings.SECRET_KEY).encode("utf-8")
+        secret = str(getattr(settings, "ACADEMIALINK_AI_ENCRYPTION_KEY", settings.SECRET_KEY)).encode("utf-8")
         key = base64.urlsafe_b64encode(hashlib.sha256(secret + b":academialink-ai-provider-token").digest())
         return Fernet(key)
 
