@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import AIWorkspaceAccess, AIConversation, AIMessage
+from .models import AIWorkspaceAccess, AIConversation, AIMessage, AIUsageEvent
 
 
 @admin.register(AIWorkspaceAccess)
@@ -42,3 +42,20 @@ class AIConversationAdmin(admin.ModelAdmin):
     list_filter = ("school",)
     search_fields = ("title", "school__name", "user__username")
     inlines = (AIMessageInline,)
+
+
+@admin.register(AIUsageEvent)
+class AIUsageEventAdmin(admin.ModelAdmin):
+    list_display = ("school", "user", "model", "total_tokens", "provider_cost", "created_at")
+    list_filter = ("provider", "model", "created_at")
+    search_fields = ("school__name", "user__username", "model")
+    readonly_fields = ("school", "user", "conversation", "provider", "model", "prompt_tokens", "completion_tokens", "total_tokens", "provider_cost", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser
