@@ -2,76 +2,64 @@
 {% block title %}Payment Settings{% endblock %}
 {% block page_title %}Payment Gateway Settings{% endblock %}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-8">
-    <div class="alert alert-info"><i class="bi bi-info-circle me-2"></i>Configure your school's payment methods. Parents will use these to pay fees online. Leave fields blank to disable a payment method.</div>
-    <div class="card">
-      <div class="card-header"><i class="bi bi-credit-card me-2"></i>Payment Configuration</div>
-      <div class="card-body">
-        <form method="post">
-          {% csrf_token %}
-          <h6 class="fw-semibold mb-3 text-muted">Cash</h6>
-          <div class="mb-3 form-check">
-            {{ form.accept_cash }}
-            <label class="form-check-label" for="{{ form.accept_cash.id_for_label }}">Accept Cash Payments (manually recorded)</label>
-          </div>
-          <hr>
-          <h6 class="fw-semibold mb-3 text-muted">EcoCash</h6>
-          <div class="mb-2 form-check">
-            {{ form.accept_ecocash }}
-            <label class="form-check-label" for="{{ form.accept_ecocash.id_for_label }}">Enable EcoCash</label>
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold" style="font-size:.82rem;">Merchant Code</label>
-            {{ form.ecocash_merchant_code }}
-          </div>
-          <hr>
-          <h6 class="fw-semibold mb-3 text-muted">Bank Transfer / Zimswitch</h6>
-          <div class="mb-2 form-check">
-            {{ form.accept_bank_transfer }}
-            <label class="form-check-label" for="{{ form.accept_bank_transfer.id_for_label }}">Accept Bank Transfers</label>
-          </div>
-          <div class="row g-2 mb-3">
-            <div class="col-md-4"><label class="form-label fw-semibold" style="font-size:.82rem;">Bank Name</label>{{ form.bank_name }}</div>
-            <div class="col-md-4"><label class="form-label fw-semibold" style="font-size:.82rem;">Account Number</label>{{ form.bank_account_number }}</div>
-            <div class="col-md-4"><label class="form-label fw-semibold" style="font-size:.82rem;">Branch</label>{{ form.bank_branch }}</div>
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Auto-generate Invoices</label>
-            <div class="form-check form-switch">
-              <input class="form-check-input" type="checkbox" name="auto_generate_invoices" id="id_auto_generate_invoices" {% if form.auto_generate_invoices.value %}checked{% endif %}>
-              <label class="form-check-label" for="id_auto_generate_invoices">Enable automatic monthly invoice generation</label>
-            </div>
-          </div>
-          <div class="mb-3">
-            <label for="id_invoice_generation_day" class="form-label">Invoice Generation Day</label>
-            <input type="number" min="1" max="28" name="invoice_generation_day" id="id_invoice_generation_day" class="form-control form-control-sm" value="{{ form.invoice_generation_day.value|default:1 }}">
-            <div class="form-text">Recommended day between 1 and 28</div>
-          </div>
-          <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Save Settings</button>
-          <button type="button" id="run-generate-now" class="btn btn-outline-secondary ms-2"><i class="bi bi-lightning me-1"></i>Run now</button>
-          <div id="run-generate-output" class="mt-2" style="white-space:pre-wrap;font-family:monospace;display:none;"></div>
-        </form>
+<div class="row justify-content-center"><div class="col-12 col-xl-9">
+  <div class="alert alert-info"><i class="bi bi-info-circle me-2"></i>Configure the payment methods parents can use to pay school fees. Leave provider details blank when a method is not enabled.</div>
+  <div class="card al-form-card"><div class="card-header"><i class="bi bi-credit-card me-2"></i>Payment configuration</div><div class="card-body">
+    <form class="al-form-shell" method="post">
+      {% csrf_token %}
+      <section class="mb-4">
+        <h2 class="h6 fw-bold mb-3">Cash payments</h2>
+        <div class="al-form-field al-form-field-check">{{ form.accept_cash }}<label class="form-check-label" for="{{ form.accept_cash.id_for_label }}">Accept cash payments (manually recorded)</label></div>
+      </section>
+      <hr>
+      <section class="my-4">
+        <h2 class="h6 fw-bold mb-3">EcoCash</h2>
+        <div class="al-form-field al-form-field-check mb-3">{{ form.accept_ecocash }}<label class="form-check-label" for="{{ form.accept_ecocash.id_for_label }}">Enable EcoCash</label></div>
+        <div class="al-form-field"><label for="{{ form.ecocash_merchant_code.id_for_label }}">Merchant code</label>{{ form.ecocash_merchant_code }}{% for e in form.ecocash_merchant_code.errors %}<small class="al-form-error">{{ e }}</small>{% endfor %}</div>
+      </section>
+      <hr>
+      <section class="my-4">
+        <h2 class="h6 fw-bold mb-3">Bank transfer / Zimswitch</h2>
+        <div class="al-form-field al-form-field-check mb-3">{{ form.accept_bank_transfer }}<label class="form-check-label" for="{{ form.accept_bank_transfer.id_for_label }}">Accept bank transfers</label></div>
+        <div class="al-form-grid">
+          <div class="al-form-field"><label for="{{ form.bank_name.id_for_label }}">Bank name</label>{{ form.bank_name }}{% for e in form.bank_name.errors %}<small class="al-form-error">{{ e }}</small>{% endfor %}</div>
+          <div class="al-form-field"><label for="{{ form.bank_account_number.id_for_label }}">Account number</label>{{ form.bank_account_number }}{% for e in form.bank_account_number.errors %}<small class="al-form-error">{{ e }}</small>{% endfor %}</div>
+          <div class="al-form-field"><label for="{{ form.bank_branch.id_for_label }}">Branch</label>{{ form.bank_branch }}{% for e in form.bank_branch.errors %}<small class="al-form-error">{{ e }}</small>{% endfor %}</div>
+        </div>
+      </section>
+      <hr>
+      <section class="my-4">
+        <h2 class="h6 fw-bold mb-3">Automatic invoice generation</h2>
+        <div class="al-form-field al-form-field-check mb-3">
+          <input class="form-check-input" type="checkbox" name="auto_generate_invoices" id="id_auto_generate_invoices" {% if form.auto_generate_invoices.value %}checked{% endif %}>
+          <label class="form-check-label" for="id_auto_generate_invoices">Enable automatic monthly invoice generation</label>
+        </div>
+        <div class="al-form-field" style="max-width:280px">
+          <label for="id_invoice_generation_day">Invoice generation day</label>
+          <input type="number" min="1" max="28" name="invoice_generation_day" id="id_invoice_generation_day" class="form-control" value="{{ form.invoice_generation_day.value|default:1 }}">
+          <small class="al-form-help">Choose a day between 1 and 28.</small>
+        </div>
+      </section>
+      <div class="al-form-actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Save settings</button>
+        <button type="button" id="run-generate-now" class="btn btn-light border"><i class="bi bi-lightning me-1"></i>Run now</button>
       </div>
-    </div>
-  </div>
-</div>
-
+      <div id="run-generate-output" class="mt-3 small" style="white-space:pre-wrap;font-family:monospace;display:none;"></div>
+    </form>
+  </div></div>
+</div></div>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const btn = document.getElementById('run-generate-now');
   const out = document.getElementById('run-generate-output');
+  if (!btn || !out) return;
   btn.addEventListener('click', async () => {
     if (!confirm('Run monthly invoice generation now? This may create many invoices.')) return;
     btn.disabled = true; btn.innerText = 'Running...'; out.style.display = 'none'; out.innerText = '';
     try {
       const resp = await fetch('{% url "fees:run_generate_invoices" %}', {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}'}});
       const data = await resp.json();
-      if (data.ok) {
-        out.innerText = data.output || 'Completed.';
-      } else {
-        out.innerText = 'Error: ' + (data.error || 'Unknown');
-      }
+      out.innerText = data.ok ? (data.output || 'Completed.') : ('Error: ' + (data.error || 'Unknown'));
     } catch (e) {
       out.innerText = 'Request failed: ' + e.message;
     } finally {
