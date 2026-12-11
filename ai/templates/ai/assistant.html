@@ -53,6 +53,16 @@
     <div class="ai-scroll" id="ai-scroll">
       {% for item in chat_messages %}
         <article class="ai-message {{ item.role }}">{{ item.content|linebreaksbr }}</article>
+        {% for report in item.metadata.reports %}
+          <div class="border rounded-3 p-3 ms-2 mb-2 bg-white">
+            <div class="fw-semibold small mb-1">{{ report.label }} · {{ report.row_count }} records</div>
+            <div class="d-flex flex-wrap gap-2">
+              <a class="btn btn-sm btn-outline-primary" href="{{ report.builder_url }}">Open report</a>
+              <a class="btn btn-sm btn-outline-success" href="{{ report.excel_url }}">Download Excel</a>
+              <a class="btn btn-sm btn-outline-danger" href="{{ report.pdf_url }}">Download PDF</a>
+            </div>
+          </div>
+        {% endfor %}
         {% if item.metadata.report %}
           <div class="d-flex flex-wrap gap-2">
             <a class="btn btn-sm btn-outline-primary" href="{{ item.metadata.report.builder_url }}">Open report</a>
