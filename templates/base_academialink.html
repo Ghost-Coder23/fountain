@@ -324,7 +324,7 @@
   </style>
   <link rel="stylesheet" href="{% static 'css/academialink-design-system.css' %}">
 </head>
-<body class="{% if request.resolver_match.namespace and request.resolver_match.namespace != 'core' %}al-app-view{% endif %}{% if request.resolver_match.namespace == 'core' and request.resolver_match.url_name == 'apps' %} al-apps-catalogue{% endif %}">
+<body class="{% if request.resolver_match.namespace and request.resolver_match.namespace != 'core' %}al-app-view{% endif %}{% if request.path == '/apps/' %} al-apps-catalogue{% endif %}">
 <aside class="al-sidebar" id="al-sidebar">
   <a class="al-brand" href="/workspace/">
     <span class="al-mark">AL</span>
@@ -333,7 +333,7 @@
   <nav class="al-nav">
     <div class="al-nav-label">Workspace</div>
     <a href="/workspace/"{% if request.path == "/workspace/" %} class="active" aria-current="page"{% endif %}><i class="bi bi-grid-1x2"></i><span>Dashboard</span></a>
-    {% if request.resolver_match.namespace == "core" and request.resolver_match.url_name == "apps" %}
+    {% if request.path == "/apps/" %}
     <div class="al-nav-label al-nav-app-label">Applications</div>
     <a class="al-nav-app-home active" href="/apps/" aria-current="page"><i class="bi bi-grid-3x3-gap-fill"></i><span>Apps Marketplace</span></a>
     {% elif request.path != "/workspace/" %}
@@ -350,7 +350,7 @@
     {% endfor %}
     {% endif %}
   </nav>
-  {% if request.resolver_match.namespace != "core" or request.resolver_match.url_name != "apps" %}
+  {% if request.path != "/apps/" %}
   <div class="al-sidebar-bottom">
     {% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}
     <a href="/school/campuses/"><i class="bi bi-buildings"></i><span>Campuses</span></a>
