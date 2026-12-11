@@ -252,6 +252,14 @@ def create_report_for_chat(request, report_type, prompt):
     }
 
 
+def get_max_response_tokens():
+    try:
+        configured = int(os.environ.get("ACADEMIALINK_AI_MAX_TOKENS", "900"))
+    except (TypeError, ValueError):
+        configured = 900
+    return max(128, min(configured, 900))
+
+
 def request_completion(messages):
     """Call the configured provider; credentials are deployment settings, not school data."""
     api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
@@ -260,7 +268,7 @@ def request_completion(messages):
     model = os.environ.get("ACADEMIALINK_AI_MODEL", "openai/gpt-4o-mini").strip()
     payload = json.dumps({
         "model": model, "messages": messages, "temperature": 0.2,
-        "max_tokens": max(128, min(int(os.environ.get("ACADEMIALINK_AI_MAX_TOKENS", "900")), 4000)),
+        "max_tokens": get_max_response_tokens(),
     }).encode("utf-8")
     req = urllib.request.Request(
         "https://openrouter.ai/api/v1/chat/completions", data=payload,
