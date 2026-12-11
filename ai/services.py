@@ -278,4 +278,5 @@ def request_completion(messages):
     choices = data.get("choices") or []
     if not choices:
         raise RuntimeError("The AI provider returned an empty response.")
-    return choices[0].get("message", {}).get("content", "").strip()
+    usage = data.get("usage") or {}
+    return choices[0].get("message", {}).get("content", "").strip(), usage, model
