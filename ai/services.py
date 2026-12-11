@@ -34,7 +34,7 @@ REPORT_KEYWORDS = {
     "inventory_assets": ("inventory assets", "asset register", "asset report"),
     "inventory_stocktakes": ("stocktake", "stock take", "stock variance"),
     "canteen_sales": ("canteen sales", "meal sales", "pos sales"),
-    "financial_statements": ("financial statements", "profit and loss", "profit & loss", "balance sheet", "trial balance", "income statement"),
+    "financial_statements": ("financial statements", "profit and loss", "profit & loss", "balance sheet", "income statement"),
 }
 
 
@@ -145,8 +145,8 @@ def _aggregate_context(labels, rows, filters):
 
 
 def _financial_data_context(request, prompt):
-    from django.db.models import Sum, Q
-    from finance.models import Account, JournalLine
+    from django.db.models import Sum
+    from finance.models import JournalLine
     school = get_default_school()
     if school is None or not (
         has_school_permission(request.user, "accounting", "read", school)
@@ -156,7 +156,7 @@ def _financial_data_context(request, prompt):
     filters = _prompt_filters(prompt, "financial_statements")
     end_date = date.fromisoformat(filters["date_to"]) if filters["date_to"] else date.today()
     start_date = date.fromisoformat(filters["date_from"]) if filters["date_from"] else date(end_date.year, 1, 1)
-    currency_match = re.search(r"\\b(USD|ZWG|ZAR|BWP)\\b", prompt.upper())
+    currency_match = re.search(r"\b(USD|ZWG|ZAR|BWP)\b", prompt.upper())
     currency = currency_match.group(1) if currency_match else "USD"
     statuses = ("posted", "reversed")
     period = JournalLine.objects.filter(
@@ -217,7 +217,9 @@ def create_report_for_chat(request, report_type, prompt):
         raise PermissionDenied("Your role is not allowed to export school reports.")
     filters = _prompt_filters(prompt, report_type)
     if report_type == "financial_statements":
-        query = f"currency=USD&start={filters['date_from'] or date(date.today().year, 1, 1).isoformat()}&end={filters['date_to'] or date.today().isoformat()}"
+        currency_match = re.search(r"\b(USD|ZWG|ZAR|BWP)\b", prompt.upper())
+        currency = currency_match.group(1) if currency_match else "USD"
+        query = f"currency={currency}&start={filters['date_from'] or date(date.today().year, 1, 1).isoformat()}&end={filters['date_to'] or date.today().isoformat()}"
         base = reverse("finance:financial_reports") + "?" + query
         return {
             "id": None, "label": "Professional Financial Statements",
