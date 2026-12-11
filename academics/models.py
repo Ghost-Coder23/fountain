@@ -239,9 +239,20 @@ class ParentStudentLink(SyncBaseModel):
     def __str__(self):
         return f"{self.parent.user.get_full_name()} -> {self.student}"
 
+    def clean(self):
+        super().clean()
+        if self.student_id and self.parent_id:
+            if self.parent.school_id != self.student.school_id:
+                raise ValidationError("The parent and student must belong to the same school.")
+            if self.parent.role != "parent":
+                raise ValidationError("Only a parent account can be linked to a student.")
+            if self.school_id and self.school_id != self.student.school_id:
+                raise ValidationError("The parent-student link must belong to the student's school.")
+
     def save(self, *args, **kwargs):
         if self.student_id and not self.school_id:
             self.school = self.student.school
+        self.full_clean()
         super().save(*args, **kwargs)
 
 
