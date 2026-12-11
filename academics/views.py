@@ -691,7 +691,9 @@ class StudentCreateView(SchoolRoleMixin, CreateView):
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
-        kwargs['school'] = get_default_school()
+        school = get_default_school()
+        kwargs['school'] = school
+        kwargs['campuses'] = get_accessible_campuses(self.request.user, school)
         return kwargs
 
     def form_valid(self, form):
@@ -1221,6 +1223,13 @@ class StudentUpdateView(SchoolRoleMixin, UpdateView):
         return _students_visible_to_request(self.request, campuses).filter(
             school=get_default_school(), is_deleted=False
         )
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        school = get_default_school()
+        kwargs['school'] = school
+        kwargs['campuses'] = get_accessible_campuses(self.request.user, school)
+        return kwargs
 
     def get_initial(self):
         initial = super().get_initial()
