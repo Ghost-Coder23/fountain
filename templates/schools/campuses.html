@@ -22,6 +22,7 @@
         <h2 class="h5 fw-bold mb-3">Add a campus</h2>
         <form class="al-form-shell" method="post" action="{% url 'campus_create' %}">
           {% csrf_token %}
+          {% if create_form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ create_form.non_field_errors }}</div>{% endif %}
           {% for field in create_form %}
             {% if field.name != "is_active" %}
               <div class="al-form-field mb-3">
@@ -59,6 +60,7 @@
               <summary class="small fw-semibold text-primary" style="cursor:pointer">Edit campus details</summary>
               <form method="post" action="{% url 'campus_update' card.campus.pk %}" class="al-form-shell row g-3 mt-1">
                 {% csrf_token %}
+                {% if card.form.non_field_errors %}<div class="col-12 alert alert-danger al-form-nonfield-errors">{{ card.form.non_field_errors }}</div>{% endif %}
                 {% for field in card.form %}
                   <div class="col-12 {% if field.name == 'address' %}col-lg-12{% else %}col-md-6{% endif %} al-form-field">
                     <label for="{{ field.id_for_label }}">{{ field.label }}</label>
@@ -95,6 +97,7 @@
               <summary class="small fw-semibold text-primary" style="cursor:pointer">Assign a user to this campus</summary>
               <form method="post" action="{% url 'campus_assign_user' card.campus.pk %}" class="al-form-shell row g-3 mt-1">
                 {% csrf_token %}
+                {% if card.assignment_form.non_field_errors %}<div class="col-12 alert alert-danger al-form-nonfield-errors">{{ card.assignment_form.non_field_errors }}</div>{% endif %}
                 {% for field in card.assignment_form %}
                   <div class="col-12 {% if field.name == 'school_user' %}col-lg-6{% else %}col-lg-3{% endif %} al-form-field">
                     {% if field.name == "is_primary" or field.name == "is_active" %}
