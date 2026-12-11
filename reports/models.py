@@ -93,6 +93,9 @@ class ReportDefinition(models.Model):
         ('hostel_leave_passes', 'Hostel Leave Pass Register'),
         ('hostel_visitors', 'Hostel Visitor Register'),
         ('hostel_inspections', 'Hostel Inspection Register'),
+        ('lms_submissions', 'LMS Assignment Submissions'),
+        ('lms_quiz_attempts', 'LMS Quiz Attempts'),
+        ('discipline_cases', 'Restricted Discipline Case Register'),
     ]
     school = models.ForeignKey('schools.School', on_delete=models.CASCADE, related_name='saved_reports')
     name = models.CharField(max_length=120)

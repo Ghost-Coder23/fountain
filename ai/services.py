@@ -35,6 +35,9 @@ REPORT_KEYWORDS = {
     "inventory_stocktakes": ("stocktake", "stock take", "stock variance"),
     "canteen_sales": ("canteen sales", "meal sales", "pos sales", "canteen report"),
     "financial_statements": ("financial statements", "profit and loss", "profit & loss", "balance sheet", "income statement", "finance report", "accounting report"),
+    "lms_submissions": ("lms submissions", "assignment submissions", "assignment report", "learning management report", "course progress"),
+    "lms_quiz_attempts": ("lms quiz", "quiz attempts", "quiz report"),
+    "discipline_cases": ("discipline report", "discipline cases", "safeguarding report", "behaviour incidents", "behavior incidents"),
 }
 
 
@@ -50,6 +53,9 @@ DATA_QUESTION_KEYWORDS = {
     "inventory_assets": ("inventory", "asset", "stock"),
     "canteen_sales": ("canteen", "meal sales"),
     "financial_statements": ("financial", "accounting", "profit", "loss", "balance sheet", "income statement"),
+    "lms_submissions": ("lms", "assignment", "submission", "course", "learning management"),
+    "lms_quiz_attempts": ("quiz", "quiz attempt"),
+    "discipline_cases": ("discipline", "safeguarding", "behaviour", "behavior", "incident case"),
 }
 
 
@@ -106,6 +112,8 @@ def _report_rows(request, report_type, prompt=""):
     school = get_default_school()
     if school is None or not has_school_permission(request.user, "reports", "read", school):
         raise PermissionDenied("Your role is not allowed to analyse school reports.")
+    from reports.report_builder_views import _require_sensitive_report_access
+    _require_sensitive_report_access(request, report_type, school)
     spec = REPORTS.get(report_type)
     if not spec:
         raise PermissionDenied("That dataset is not available in the Report Builder.")
@@ -229,6 +237,8 @@ def create_report_for_chat(request, report_type, prompt):
             "row_count": None, "date_from": filters["date_from"], "date_to": filters["date_to"],
             "builder_url": base, "excel_url": base + "&format=excel", "pdf_url": base + "&format=pdf",
         }
+    from reports.report_builder_views import _require_sensitive_report_access
+    _require_sensitive_report_access(request, report_type, school)
     spec = REPORTS.get(report_type)
     if not spec:
         raise PermissionDenied("That report is not available through the current Report Builder.")

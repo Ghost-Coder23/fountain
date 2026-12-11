@@ -26,6 +26,8 @@ from canteen.models import MealSale
 from inventory.models import AssetItem, AssetStocktakeLine
 from transport.models import StudentTransportAllocation, TransportRun, VehicleMaintenance
 from results.models import StudentResult
+from lms.models import Submission, QuizAttempt
+from discipline.models import DisciplineCase
 from schools.models import CampusUserAssignment, SchoolUser
 from .models import ReportDefinition
 
@@ -305,6 +307,44 @@ REPORTS = {
             'status': ('Payment Status', lambda x: x.get_status_display()),
         },
     },
+    'lms_submissions': {
+        'label': 'LMS Assignment Submissions',
+        'fields': {
+            'course': ('Course', lambda x: x.assignment.course.title),
+            'class': ('Class', lambda x: str(x.assignment.course.class_section)),
+            'subject': ('Subject', lambda x: x.assignment.course.subject.name),
+            'assignment': ('Assignment', lambda x: x.assignment.title),
+            'submitted_at': ('Submitted At', lambda x: x.submitted_at),
+            'status': ('Submission Status', lambda x: x.get_status_display()),
+            'score': ('Score', lambda x: x.score),
+            'maximum_score': ('Maximum Score', lambda x: x.assignment.max_score),
+        },
+    },
+    'lms_quiz_attempts': {
+        'label': 'LMS Quiz Attempts',
+        'fields': {
+            'course': ('Course', lambda x: x.quiz.course.title),
+            'class': ('Class', lambda x: str(x.quiz.course.class_section)),
+            'subject': ('Subject', lambda x: x.quiz.course.subject.name),
+            'quiz': ('Quiz', lambda x: x.quiz.title),
+            'started_at': ('Started At', lambda x: x.started_at),
+            'submitted_at': ('Submitted At', lambda x: x.submitted_at),
+            'status': ('Attempt Status', lambda x: x.get_status_display() if hasattr(x, 'get_status_display') else x.status.replace('_', ' ').title()),
+            'mcq_score': ('Multiple Choice Score', lambda x: x.mcq_score),
+            'written_score': ('Written Score', lambda x: x.written_score),
+        },
+    },
+    'discipline_cases': {
+        'label': 'Restricted Discipline Case Register',
+        'fields': {
+            'incident_date': ('Incident Date', lambda x: x.incident_date),
+            'campus': ('Campus', lambda x: x.campus.name),
+            'category': ('Category', lambda x: x.get_category_display()),
+            'severity': ('Severity', lambda x: x.get_severity_display()),
+            'status': ('Case Status', lambda x: x.get_status_display()),
+            'guardian_notified': ('Guardian Contact Recorded', lambda x: 'Yes' if x.guardian_notified else 'No'),
+        },
+    },
 }
 
 
@@ -332,6 +372,16 @@ def _accessible_campus_ids(request, school):
     return list(CampusUserAssignment.objects.filter(
         school_user=membership, is_active=True
     ).values_list("campus_id", flat=True))
+
+
+def _require_sensitive_report_access(request, report_type, school):
+    if report_type != 'discipline_cases' or request.user.is_superuser:
+        return
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if membership is None or membership.role not in {'admin', 'headmaster'}:
+        raise PermissionDenied("Restricted discipline reports are available only to the school administrator or headteacher.")
 
 
 def _queryset(report_type, school, filters, campus_ids=None):
@@ -536,6 +586,37 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if date_to:
             qs = qs.filter(date_added__lte=date_to)
         return qs.order_by('category__name', 'name')
+    if report_type == 'lms_submissions':
+        qs = Submission.objects.filter(assignment__course__school=school).select_related(
+            'assignment__course__class_section', 'assignment__course__subject', 'assignment__course'
+        )
+        if date_from:
+            qs = qs.filter(submitted_at__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(submitted_at__date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(assignment__course__campus_id__in=campus_ids)
+        return qs.order_by('-submitted_at', 'assignment__title')
+    if report_type == 'lms_quiz_attempts':
+        qs = QuizAttempt.objects.filter(quiz__course__school=school).select_related(
+            'quiz__course__class_section', 'quiz__course__subject', 'quiz__course'
+        )
+        if date_from:
+            qs = qs.filter(started_at__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(started_at__date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(quiz__course__campus_id__in=campus_ids)
+        return qs.order_by('-started_at', 'quiz__title')
+    if report_type == 'discipline_cases':
+        qs = DisciplineCase.objects.filter(school=school).select_related('campus')
+        if date_from:
+            qs = qs.filter(incident_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(incident_date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        return qs.order_by('-incident_date', '-created_at')
     raise PermissionDenied("Unsupported report type.")
 
 
@@ -560,6 +641,7 @@ def report_builder(request):
     selected_definition = None
     if request.method == 'POST':
         report_type = request.POST.get('report_type', 'students')
+        _require_sensitive_report_access(request, report_type, school)
         spec = REPORTS.get(report_type)
         if not spec:
             raise PermissionDenied("Unsupported report type.")
@@ -615,6 +697,7 @@ def report_builder(request):
             school=school, name='Student Register', report_type='students',
             columns=list(REPORTS['students']['fields']), filters={},
         )
+    _require_sensitive_report_access(request, selected_definition.report_type, school)
     labels, rows = _rows(selected_definition, school, campus_ids=_accessible_campus_ids(request, school))
     spec = REPORTS[selected_definition.report_type]
     field_choices = [
@@ -632,6 +715,7 @@ def report_builder(request):
 def _get_saved_report(request, pk):
     school = _school_for_user(request)
     definition = get_object_or_404(ReportDefinition, pk=pk, school=school)
+    _require_sensitive_report_access(request, definition.report_type, school)
     headers, rows = _rows(definition, school, campus_ids=_accessible_campus_ids(request, school))
     return school, definition, headers, rows
 

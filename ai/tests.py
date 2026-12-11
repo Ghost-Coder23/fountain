@@ -1,5 +1,5 @@
 from django.test import SimpleTestCase
-from .services import _aggregate_context, detect_report_request, detect_report_requests
+from .services import _aggregate_context, detect_report_request, detect_report_requests, detect_data_question
 
 
 class AIReportIntentTests(SimpleTestCase):
@@ -32,3 +32,18 @@ class AIReportIntentTests(SimpleTestCase):
 
     def test_detects_financial_statement_reports(self):
         self.assertEqual(detect_report_requests("Generate the financial statements"), ["financial_statements"])
+
+    def test_detects_lms_submission_report(self):
+        self.assertEqual(detect_report_requests("Generate the assignment submissions report"), ["lms_submissions"])
+
+    def test_detects_lms_quiz_report(self):
+        self.assertEqual(detect_report_requests("Generate the LMS quiz attempts report"), ["lms_quiz_attempts"])
+
+    def test_detects_restricted_discipline_report(self):
+        self.assertEqual(detect_report_requests("Generate the safeguarding report"), ["discipline_cases"])
+
+    def test_detects_lms_data_question(self):
+        self.assertEqual(detect_data_question("How are assignment submissions progressing?"), "lms_submissions")
+
+    def test_detects_discipline_data_question(self):
+        self.assertEqual(detect_data_question("Summarise discipline incidents"), "discipline_cases")
