@@ -40,7 +40,7 @@ def assistant(request):
         conversation = get_object_or_404(
             AIConversation, pk=conversation_id, school=school, user=request.user
         )
-    elif conversations:
+    elif conversations and request.GET.get("new") != "1":
         conversation = conversations[0]
     if request.method == "POST":
         if access.status != "approved":
