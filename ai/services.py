@@ -37,6 +37,20 @@ REPORT_KEYWORDS = {
 }
 
 
+DATA_QUESTION_KEYWORDS = {
+    "students": ("student", "enrolment", "enrollment", "learner"),
+    "attendance": ("attendance", "absent", "absence", "present", "late"),
+    "fee_invoices": ("fee", "invoice", "outstanding", "unpaid", "arrears", "balance"),
+    "fee_payments": ("collection", "receipt", "payment received"),
+    "results": ("exam", "result", "marks", "grades", "performance", "subject"),
+    "transport_allocations": ("transport", "bus", "route"),
+    "hostel_residents": ("hostel", "boarding", "resident"),
+    "library_loans": ("library", "loan", "borrowed", "overdue book"),
+    "inventory_assets": ("inventory", "asset", "stock"),
+    "canteen_sales": ("canteen", "meal sales"),
+}
+
+
 def detect_report_request(message):
     text = (message or "").lower()
     if not any(word in text for word in ("report", "generate", "export", "download", "register", "summary")):
@@ -49,10 +63,83 @@ def detect_report_request(message):
     return max(matches)[1] if matches else None
 
 
+def detect_data_question(message):
+    text = (message or "").lower()
+    matches = []
+    for report_type, phrases in DATA_QUESTION_KEYWORDS.items():
+        score = max((len(phrase) for phrase in phrases if phrase in text), default=0)
+        if score:
+            matches.append((score, report_type))
+    return max(matches)[1] if matches else None
+
+
+def _prompt_filters(prompt, report_type):
+    date_from = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", prompt)
+    date_to = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", prompt[date_from.end():]) if date_from else None
+    filters = {
+        "date_from": date_from.group(1) if date_from else "",
+        "date_to": date_to.group(1) if date_to else "",
+    }
+    if report_type == "fee_invoices" and any(term in prompt.lower() for term in ("outstanding", "unpaid", "balance due", "arrears")):
+        filters["outstanding_only"] = "1"
+    return filters
+
+
+def _report_rows(request, report_type, prompt=""):
+    from reports.report_builder_views import REPORTS, _rows, _accessible_campus_ids
+
+    school = get_default_school()
+    if school is None or not has_school_permission(request.user, "reports", "read", school):
+        raise PermissionDenied("Your role is not allowed to analyse school reports.")
+    spec = REPORTS.get(report_type)
+    if not spec:
+        raise PermissionDenied("That dataset is not available in the Report Builder.")
+    definition = ReportDefinition(
+        school=school, name=f"AI context: {spec['label']}", report_type=report_type,
+        columns=list(spec["fields"]), filters=_prompt_filters(prompt, report_type),
+        page_size="A4", orientation="landscape",
+    )
+    labels, rows = _rows(definition, school, campus_ids=_accessible_campus_ids(request, school))
+    return school, spec, labels, rows, definition.filters
+
+
+def _aggregate_context(labels, rows, filters):
+    """Summarise records without sending names, phone numbers or row-level PII to the model."""
+    summary = {"record_count": len(rows), "filters": filters, "field_summaries": {}}
+    for index, label in enumerate(labels):
+        values = [str(row[index]) for row in rows if index < len(row) and row[index] not in (None, "")]
+        if not values:
+            continue
+        if len(set(values)) <= 12:
+            counts = {}
+            for value in values:
+                counts[value] = counts.get(value, 0) + 1
+            summary["field_summaries"][label] = counts
+        elif all(re.fullmatch(r"-?\d+(\.\d+)?", value.replace(",", "")) for value in values[:100]):
+            numbers = [float(value.replace(",", "")) for value in values]
+            summary["field_summaries"][label] = {
+                "total": round(sum(numbers), 2),
+                "average": round(sum(numbers) / len(numbers), 2),
+                "minimum": min(numbers),
+                "maximum": max(numbers),
+            }
+    return summary
+
+
+def build_school_data_context(request, report_type, prompt):
+    school, spec, labels, rows, filters = _report_rows(request, report_type, prompt)
+    summary = _aggregate_context(labels, rows, filters)
+    return {
+        "school": school.name,
+        "dataset": spec["label"],
+        "data": summary,
+        "instruction": "These are live aggregates from the user's authorised school/campus scope. Do not infer beyond them or claim that missing fields were measured.",
+    }
+
+
 def create_report_for_chat(request, report_type, prompt):
     """Create a saved Report Builder definition, using its existing scoped dataset."""
-    from reports.report_builder_views import REPORTS, _rows, _accessible_campus_ids
-    from django.utils.dateparse import parse_date
+    from reports.report_builder_views import REPORTS, _accessible_campus_ids
 
     school = get_default_school()
     if school is None or not has_school_permission(request.user, "reports", "export", school):
@@ -60,39 +147,21 @@ def create_report_for_chat(request, report_type, prompt):
     spec = REPORTS.get(report_type)
     if not spec:
         raise PermissionDenied("That report is not available through the current Report Builder.")
-
-    date_from = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", prompt)
-    date_to = None
-    if date_from:
-        remainder = prompt[date_from.end():]
-        date_to = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", remainder)
-    filters = {
-        "date_from": date_from.group(1) if date_from else "",
-        "date_to": date_to.group(1) if date_to else "",
-    }
-    if report_type == "fee_invoices" and any(term in prompt.lower() for term in ("outstanding", "unpaid", "balance due")):
-        filters["outstanding_only"] = "1"
+    filters = _prompt_filters(prompt, report_type)
     name = f"AI {spec['label']} {date.today().isoformat()} {filters['date_from'] or 'all'}-{filters['date_to'] or 'all'}"
     definition, _ = ReportDefinition.objects.update_or_create(
         school=school, name=name,
         defaults={
-            "report_type": report_type,
-            "columns": list(spec["fields"]),
-            "filters": filters,
-            "page_size": "A4",
-            "orientation": "landscape",
-            "accent_color": "#2563EB",
-            "created_by": request.user,
+            "report_type": report_type, "columns": list(spec["fields"]),
+            "filters": filters, "page_size": "A4", "orientation": "landscape",
+            "accent_color": "#2563EB", "created_by": request.user,
         },
     )
+    from reports.report_builder_views import _rows
     labels, rows = _rows(definition, school, campus_ids=_accessible_campus_ids(request, school))
     return {
-        "id": definition.pk,
-        "label": spec["label"],
-        "row_count": len(rows),
-        "columns": labels,
-        "date_from": filters["date_from"],
-        "date_to": filters["date_to"],
+        "id": definition.pk, "label": spec["label"], "row_count": len(rows),
+        "columns": labels, "date_from": filters["date_from"], "date_to": filters["date_to"],
         "excel_url": reverse("reports:builder_excel", kwargs={"pk": definition.pk}),
         "pdf_url": reverse("reports:builder_pdf", kwargs={"pk": definition.pk}),
         "builder_url": reverse("reports:builder") + f"?report={definition.pk}",
@@ -100,27 +169,21 @@ def create_report_for_chat(request, report_type, prompt):
 
 
 def request_completion(messages):
-    """Call OpenRouter only when configured; never silently fall back to a fake answer."""
+    """Call the configured provider; credentials are deployment settings, not school data."""
     api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if not api_key:
-        raise RuntimeError("AI is approved for this school, but the AI provider is not configured yet. BC Labs must add OPENROUTER_API_KEY to the deployment environment.")
+        raise RuntimeError("The AI provider is not configured. Add OPENROUTER_API_KEY to the AcademiaLink deployment environment.")
     model = os.environ.get("ACADEMIALINK_AI_MODEL", "openai/gpt-4o-mini").strip()
     payload = json.dumps({
-        "model": model,
-        "messages": messages,
-        "temperature": 0.2,
-        "max_tokens": 900,
+        "model": model, "messages": messages, "temperature": 0.2, "max_tokens": 900,
     }).encode("utf-8")
     req = urllib.request.Request(
-        "https://openrouter.ai/api/v1/chat/completions",
-        data=payload,
+        "https://openrouter.ai/api/v1/chat/completions", data=payload,
         headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}", "Content-Type": "application/json",
             "HTTP-Referer": os.environ.get("ACADEMIALINK_PUBLIC_URL", "https://academialink-staging.onrender.com"),
             "X-Title": "AcademiaLink AI",
-        },
-        method="POST",
+        }, method="POST",
     )
     try:
         with urllib.request.urlopen(req, timeout=35) as response:
