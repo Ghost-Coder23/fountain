@@ -165,13 +165,15 @@ def usage_dashboard(request):
         return redirect("ai:assistant")
     events = AIUsageEvent.objects.filter(school=school)
     totals = events.aggregate(
-        requests=Count("id"),
-        prompt_tokens=Sum("prompt_tokens"),
-        completion_tokens=Sum("completion_tokens"),
-        total_tokens=Sum("total_tokens"),
+        requests=Count("id"), prompt_tokens=Sum("prompt_tokens"),
+        completion_tokens=Sum("completion_tokens"), total_tokens=Sum("total_tokens"),
         provider_cost=Sum("provider_cost"),
     )
+    month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    month_tokens = events.filter(created_at__gte=month_start).aggregate(total=Sum("total_tokens"))["total"] or 0
     return render(request, "ai/usage.html", {
         "school": school, "events": events.select_related("user", "conversation")[:100],
-        "totals": totals,
+        "totals": totals, "month_tokens": month_tokens,
+        "monthly_token_limit": access.monthly_token_limit,
+        "remaining_tokens": max(access.monthly_token_limit - month_tokens, 0) if access.monthly_token_limit else None,
     })
