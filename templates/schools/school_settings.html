@@ -27,7 +27,7 @@
     <a href="#data-security"><i class="bi bi-shield-lock"></i>Data & security</a>
   </nav>
   <div>
-    <form method="post">{% csrf_token %}
+    <form class="al-form-shell" method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}
     <section class="settings-panel" id="school-profile">
       <h2>School profile and identity</h2><p>These details identify your school across the workspace, reports and communications.</p>
       <div class="settings-grid">
