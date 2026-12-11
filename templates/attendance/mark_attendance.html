@@ -3,7 +3,7 @@
 {% block page_title %}Take attendance{% endblock %}
 {% block extra_css %}
 <style>
-.register-head{background:linear-gradient(120deg,#142d4d,#285b91);color:white;border-radius:16px;padding:22px}
+.register-head{background:#fff;color:#182538;border:1px solid #e5eaf1;border-radius:16px;padding:22px;box-shadow:0 2px 8px rgba(20,40,68,.045)}.register-head .text-white-50{color:#718096!important}.register-head .btn-outline-light{color:#326da8;border-color:#cbd8e6}.register-head .btn-outline-light:hover{background:#edf4fb;color:#245783}
 .student-line{border:1px solid #e8edf3;border-radius:12px;padding:13px 15px;background:white}
 .student-line:hover{border-color:#b9cde3;background:#fbfdff}
 .status-pick{display:flex;gap:5px;flex-wrap:wrap}.status-pick input{position:absolute;opacity:0;pointer-events:none}
@@ -18,7 +18,7 @@
 {% block content %}
 <div class="register-head mb-4"><div class="d-flex flex-wrap justify-content-between align-items-center gap-3"><div><div class="small text-white-50 text-uppercase fw-semibold mb-1" style="letter-spacing:.1em">Daily register · {{ selected_date|date:"l, d F Y" }}</div><h3 class="fw-bold mb-1">{{ class_section }}</h3><div class="text-white-50 small">{{ class_section.campus.name|default:"Main campus" }} · {{ student_records|length }} students</div></div><a href="{% url 'attendance:home' %}" class="btn btn-outline-light btn-sm"><i class="bi bi-arrow-left me-1"></i>Attendance overview</a></div></div>
 {% if locked %}<div class="alert alert-warning"><i class="bi bi-lock-fill me-2"></i>This register has been submitted and is locked. Contact an administrator for corrections.</div>{% endif %}
-<form method="post" id="attendance-form">{% csrf_token %}
+<form class="al-form-shell" method="post" id="attendance-form">{% csrf_token %}
 <div class="card mb-3"><div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3"><div><div class="fw-bold">Mark the register</div><div class="small text-muted">Choose one status for every student, then submit the register.</div></div><div class="d-flex flex-wrap gap-2">
 <button type="button" class="btn btn-sm btn-outline-success" data-bulk="present" {% if locked %}disabled{% endif %}>All present</button><button type="button" class="btn btn-sm btn-outline-danger" data-bulk="absent" {% if locked %}disabled{% endif %}>All absent</button><button type="button" class="btn btn-sm btn-outline-secondary" id="clear-statuses" {% if locked %}disabled{% endif %}>Clear</button>
 </div></div></div>
@@ -31,10 +31,10 @@
 {% for value,label in statuses %}<input type="radio" id="s{{ item.student.id }}-{{ value }}" name="status_{{ item.student.id }}" value="{{ value }}" {% if current == value %}checked{% endif %} {% if locked %}disabled{% endif %}><label for="s{{ item.student.id }}-{{ value }}">{{ label }}</label>{% endfor %}
 {% endwith %}
 </div></div></div>
-<div class="mt-2"><input class="form-control form-control-sm" name="notes_{{ item.student.id }}" maxlength="200" placeholder="Optional note" value="{{ item.record.notes|default:'' }}" {% if locked %}disabled{% endif %}></div></div>
+<div class="mt-2 al-form-field"><label class="visually-hidden" for="note-{{ item.student.id }}">Attendance note for {{ item.student.user.get_full_name }}</label><input id="note-{{ item.student.id }}" class="form-control form-control-sm" name="notes_{{ item.student.id }}" maxlength="200" placeholder="Optional note" value="{{ item.record.notes|default:'' }}" {% if locked %}disabled{% endif %}></div></div>
 {% empty %}<div class="card text-center py-5"><div class="card-body text-muted">No active students are assigned to this class.</div></div>{% endfor %}
 </div>
-{% if correction_mode %}<div class="mb-3"><label class="form-label fw-semibold">Reason for correction <span class="text-danger">*</span></label><textarea class="form-control" name="reason" rows="2" minlength="5" required placeholder="Explain why this submitted register needs to be corrected."></textarea></div>{% endif %}
+{% if correction_mode %}<div class="mb-3 al-form-field"><label class="form-label" for="correction-reason">Reason for correction <span class="text-danger">*</span></label><textarea id="correction-reason" class="form-control" name="reason" rows="2" minlength="5" required placeholder="Explain why this submitted register needs to be corrected."></textarea></div>{% endif %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 sticky-bottom bg-white border rounded-3 p-3 shadow-sm"><span class="small text-muted">{% if correction_mode %}<i class="bi bi-shield-check me-1"></i>Correction will be recorded in the Audit Trail.{% else %}Submitting finalises this attendance register.{% endif %}</span><div class="d-flex gap-2"><a href="{% url 'attendance:home' %}" class="btn btn-light">Cancel</a><button class="btn btn-primary px-4" type="submit" {% if locked or not student_records %}disabled{% endif %}>{% if correction_mode %}Save correction{% else %}Submit register{% endif %}<i class="bi bi-check2 ms-1"></i></button></div></div>
 </form>
 <script>
