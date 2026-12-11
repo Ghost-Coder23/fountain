@@ -1,5 +1,5 @@
 from django.test import SimpleTestCase
-from .services import detect_report_request, detect_report_requests
+from .services import _aggregate_context, detect_report_request, detect_report_requests
 
 
 class AIReportIntentTests(SimpleTestCase):
@@ -18,3 +18,16 @@ class AIReportIntentTests(SimpleTestCase):
     def test_detects_multiple_report_requests(self):
         reports = detect_report_requests("Generate the attendance, outstanding fees and academic performance reports")
         self.assertEqual(reports, ["attendance", "fee_invoices", "results"])
+
+    def test_aggregate_context_excludes_personal_identifiers(self):
+        summary = _aggregate_context(
+            ["Student Name", "Parent Phone", "Attendance"],
+            [["Example Student", "0771234567", "Present"], ["Another Student", "0777654321", "Absent"]],
+            {},
+        )
+        self.assertNotIn("Student Name", summary["field_summaries"])
+        self.assertNotIn("Parent Phone", summary["field_summaries"])
+        self.assertEqual(summary["field_summaries"]["Attendance"], {"Present": 1, "Absent": 1})
+
+    def test_detects_financial_statement_reports(self):
+        self.assertEqual(detect_report_requests("Generate the financial statements"), ["financial_statements"])
