@@ -9,17 +9,17 @@
 <form class="al-form-shell" method="post">{% csrf_token %}
 {% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}<div class="al-form-grid">
 <div class="al-form-field"><label for="profile-first-name">First name</label>
-<input id="profile-first-name" type="text" name="first_name" value="{{ form.first_name.value|default:'' }}" class="form-control"></div>
+<input id="profile-first-name" type="text" name="first_name" value="{{ form.first_name.value|default:'' }}" class="form-control">{% for error in form.first_name.errors %}<small class="al-form-error">{{ error }}</small>{% endfor %}</div>
 <div class="al-form-field"><label for="profile-last-name">Last name</label>
-<input id="profile-last-name" type="text" name="last_name" value="{{ form.last_name.value|default:'' }}" class="form-control"></div>
+<input id="profile-last-name" type="text" name="last_name" value="{{ form.last_name.value|default:'' }}" class="form-control">{% for error in form.last_name.errors %}<small class="al-form-error">{{ error }}</small>{% endfor %}</div>
 <div class="al-form-field"><label for="profile-email">Email</label>
-<input id="profile-email" type="email" name="email" value="{{ form.email.value|default:'' }}" class="form-control"></div>
+<input id="profile-email" type="email" name="email" value="{{ form.email.value|default:'' }}" class="form-control">{% for error in form.email.errors %}<small class="al-form-error">{{ error }}</small>{% endfor %}</div>
 <div class="al-form-field"><label for="profile-phone">Phone</label>
-<input id="profile-phone" type="text" name="phone" value="{{ form.phone.value|default:'' }}" class="form-control"></div>
+<input id="profile-phone" type="text" name="phone" value="{{ form.phone.value|default:'' }}" class="form-control">{% for error in form.phone.errors %}<small class="al-form-error">{{ error }}</small>{% endfor %}</div>
 <div class="al-form-field"><label for="profile-dob">Date of birth</label>
-<input id="profile-dob" type="date" name="date_of_birth" value="{{ form.date_of_birth.value|default:'' }}" class="form-control"></div>
+<input id="profile-dob" type="date" name="date_of_birth" value="{{ form.date_of_birth.value|default:'' }}" class="form-control">{% for error in form.date_of_birth.errors %}<small class="al-form-error">{{ error }}</small>{% endfor %}</div>
 <div class="al-form-field" style="grid-column:1/-1"><label for="profile-bio">Bio</label>
-<textarea id="profile-bio" name="bio" class="form-control" rows="3">{{ form.bio.value|default:'' }}</textarea></div>
+<textarea id="profile-bio" name="bio" class="form-control" rows="3">{{ form.bio.value|default:'' }}</textarea>{% for error in form.bio.errors %}<small class="al-form-error">{{ error }}</small>{% endfor %}</div>
 </div>
 <div class="al-form-actions">
 <button type="submit" class="btn btn-primary">Save Changes</button>
