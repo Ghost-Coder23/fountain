@@ -3,8 +3,8 @@
 {% block page_title %}Finance Operations{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
-  <div class="col-lg-6">
-    <div class="card border-0 shadow-sm rounded-4">
+  <div class="col-12">
+    <div class="card al-form-card">
       <div class="card-header bg-transparent border-0 pt-4 px-4 text-center">
         <h4 class="fw-bold mb-1">Quick Payment Record</h4>
         <p class="text-muted small">Record a payment and auto-create an invoice in one step.</p>
@@ -14,109 +14,18 @@
           <i class="bi bi-info-circle me-2"></i> This form will automatically create a fee invoice for the student if one doesn't exist for the selected fee structure.
         </div>
         
-        <form method="post" id="quickPaymentForm" data-offline-model="fee_payment" data-offline-label="Quick payment">
+        <form class="al-form-shell" method="post" id="quickPaymentForm" data-offline-model="fee_payment" data-offline-label="Quick payment">
           {% csrf_token %}
-          {% if form.non_field_errors %}
-          <div class="alert alert-danger small">{{ form.non_field_errors }}</div>
-          {% endif %}
-          
-          <div class="row g-3">
-            <div class="col-12">
-              <label class="form-label fw-bold small text-muted text-uppercase">{{ form.student.label }}</label>
-              {{ form.student }}
-              {% if form.student.errors %}<div class="text-danger small mt-1">{{ form.student.errors }}</div>{% endif %}
-            </div>
-
-            <div class="col-12">
-              <label class="form-label fw-bold small text-muted text-uppercase">{{ form.fee_structure.label }}</label>
-              {{ form.fee_structure }}
-              <div class="form-text small">{{ form.fee_structure.help_text }}</div>
-              {% if form.fee_structure.errors %}<div class="text-danger small mt-1">{{ form.fee_structure.errors }}</div>{% endif %}
-            </div>
-
-            <div class="col-md-6">
-              <label class="form-label fw-bold small text-muted text-uppercase">{{ form.academic_year.label }}</label>
-              {{ form.academic_year }}
-              {% if form.academic_year.errors %}<div class="text-danger small mt-1">{{ form.academic_year.errors }}</div>{% endif %}
-            </div>
-
-            <div class="col-md-6">
-              <label class="form-label fw-bold small text-muted text-uppercase">{{ form.term.label }}</label>
-              {{ form.term }}
-              {% if form.term.errors %}<div class="text-danger small mt-1">{{ form.term.errors }}</div>{% endif %}
-            </div>
-
-            <div class="col-md-6">
-              <label class="form-label fw-bold small text-muted text-uppercase">{{ form.billing_month.label }}</label>
-              {{ form.billing_month }}
-              {% if form.billing_month.errors %}<div class="text-danger small mt-1">{{ form.billing_month.errors }}</div>{% endif %}
-            </div>
-
-            <div class="col-md-6">
-              <label class="form-label fw-bold small text-muted text-uppercase">{{ form.billing_year.label }}</label>
-              {{ form.billing_year }}
-              {% if form.billing_year.errors %}<div class="text-danger small mt-1">{{ form.billing_year.errors }}</div>{% endif %}
-            </div>
-
-            <div class="col-md-6">
-              <label class="form-label fw-bold small text-muted text-uppercase">{{ form.amount.label }}</label>
-              {{ form.amount }}
-              {% if form.amount.errors %}<div class="text-danger small mt-1">{{ form.amount.errors }}</div>{% endif %}
-            </div>
-
-            <div class="col-md-6">
-              <label class="form-label fw-bold small text-muted text-uppercase">{{ form.currency.label }}</label>
-              {{ form.currency }}
-              {% if form.currency.errors %}<div class="text-danger small mt-1">{{ form.currency.errors }}</div>{% endif %}
-            </div>
-
-            <div class="col-md-6">
-              <label class="form-label fw-bold small text-muted text-uppercase">{{ form.method.label }}</label>
-              {{ form.method }}
-              {% if form.method.errors %}<div class="text-danger small mt-1">{{ form.method.errors }}</div>{% endif %}
-            </div>
-
-            <div class="col-md-6">
-              <label class="form-label fw-bold small text-muted text-uppercase">{{ form.payment_date.label }}</label>
-              {{ form.payment_date }}
-              {% if form.payment_date.errors %}<div class="text-danger small mt-1">{{ form.payment_date.errors }}</div>{% endif %}
-            </div>
-
-            <div class="col-12">
-              <label class="form-label fw-bold small text-muted text-uppercase">{{ form.reference.label }}</label>
-              {{ form.reference }}
-              {% if form.reference.errors %}<div class="text-danger small mt-1">{{ form.reference.errors }}</div>{% endif %}
-            </div>
-
-            <div class="col-12">
-              <label class="form-label fw-bold small text-muted text-uppercase">{{ form.notes.label }}</label>
-              {{ form.notes }}
-              {% if form.notes.errors %}<div class="text-danger small mt-1">{{ form.notes.errors }}</div>{% endif %}
-            </div>
-          </div>
-
-          <button type="submit" class="btn btn-primary w-100 py-3 fw-bold mt-4 shadow-sm">
-            <i class="bi bi-check-circle me-2"></i>Record & Finalize Payment
-          </button>
+          {% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}
+          <div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div>
+          <div class="al-form-actions"><button type="submit" class="btn btn-primary px-4"><i class="bi bi-check-circle me-2"></i>Record & Finalize Payment</button></div>
         </form>
       </div>
     </div>
   </div>
 </div>
 
-<style>
-    .form-control, .form-select {
-        border-radius: 10px;
-        padding: 0.65rem 1rem;
-        border: 1px solid #e2e8f0;
-        background-color: #f8fafc;
-    }
-    .form-control:focus, .form-select:focus {
-        border-color: var(--primary);
-        box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.1);
-        background-color: #fff;
-    }
-</style>
+
 
 <script>
     // Simple auto-fill logic
