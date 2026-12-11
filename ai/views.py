@@ -1,9 +1,6 @@
-import json
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -11,7 +8,10 @@ from django.views.decorators.http import require_POST
 from core.utils import get_default_school
 from schools.models import SchoolUser
 from .models import AIWorkspaceAccess, AIConversation, AIMessage
-from .services import create_report_for_chat, detect_report_request, request_completion
+from .services import (
+    build_school_data_context, create_report_for_chat, detect_data_question,
+    detect_report_request, request_completion,
+)
 
 
 def _owner_context(request):
@@ -25,7 +25,7 @@ def _owner_context(request):
         membership is not None and membership.role in {"admin", "headmaster"}
     )
     if not is_owner:
-        raise PermissionDenied("The AI Assistant is currently available to the school owner or an authorised school administrator.")
+        raise PermissionDenied("The AI Assistant is available to the school owner or an authorised school administrator.")
     access, _ = AIWorkspaceAccess.objects.get_or_create(school=school)
     return school, access
 
@@ -37,14 +37,12 @@ def assistant(request):
     conversation_id = request.GET.get("conversation")
     conversation = None
     if conversation_id:
-        conversation = get_object_or_404(
-            AIConversation, pk=conversation_id, school=school, user=request.user
-        )
+        conversation = get_object_or_404(AIConversation, pk=conversation_id, school=school, user=request.user)
     elif conversations and request.GET.get("new") != "1":
         conversation = conversations[0]
     if request.method == "POST":
         if access.status != "approved":
-            messages.error(request, "AI access must be approved by BC Labs before you can chat.")
+            messages.error(request, "AI access must first be approved by an AcademiaLink platform administrator.")
             return redirect("ai:assistant")
         prompt = (request.POST.get("message") or "").strip()
         if not prompt:
@@ -52,8 +50,7 @@ def assistant(request):
             return redirect("ai:assistant")
         if not conversation:
             conversation = AIConversation.objects.create(
-                school=school, user=request.user,
-                title=prompt[:70] or "New conversation",
+                school=school, user=request.user, title=prompt[:70] or "New conversation",
             )
         AIMessage.objects.create(conversation=conversation, role="user", content=prompt)
         report_type = detect_report_request(prompt)
@@ -61,34 +58,42 @@ def assistant(request):
             try:
                 report = create_report_for_chat(request, report_type, prompt)
                 answer = (
-                    f"I generated the {report['label']} using the school's Report Builder and your permitted campus scope. "
+                    f"I generated the {report['label']} using the Report Builder and your permitted campus scope. "
                     f"The report contains {report['row_count']} records."
                 )
                 if report["date_from"] or report["date_to"]:
                     answer += f" Date filters: {report['date_from'] or 'earliest'} to {report['date_to'] or 'latest'}."
-                answer += f"\n\n[Open report]({report['builder_url']}) · [Download Excel]({report['excel_url']}) · [Download PDF]({report['pdf_url']})."
                 AIMessage.objects.create(
                     conversation=conversation, role="assistant", content=answer,
                     metadata={"report": report},
                 )
             except Exception as exc:
-                AIMessage.objects.create(
-                    conversation=conversation, role="assistant",
-                    content=f"I could not generate that report: {exc}",
-                )
+                AIMessage.objects.create(conversation=conversation, role="assistant", content=f"I could not generate that report: {exc}")
         else:
             history = list(conversation.messages.order_by("-created_at")[:12])
             history.reverse()
-            provider_messages = [{
-                "role": "system",
-                "content": (
-                    f"You are AcademiaLink AI, the school management assistant for {school.name}. "
-                    "The user is an authorised school owner/administrator. Your autonomy is recommendation-only: "
-                    "never claim to execute actions, edit records, approve items, send messages, or change settings. "
-                    "Explain uncertainty, do not invent school statistics, and direct report requests to the central report generator. "
-                    "If the user asks for a report, state that you can generate supported report types from the Report Builder."
-                ),
-            }]
+            system_prompt = (
+                f"You are AcademiaLink AI for {school.name}. You are assisting an authorised school owner/administrator. "
+                "Your autonomy is recommendation-only. Never claim to edit records, approve items, send messages, or change settings. "
+                "Use supplied school data aggregates as the only source for school-specific numeric claims. "
+                "Never infer student names, phone numbers, or private details from aggregate data. "
+                "If no school data context is supplied, say that you cannot verify the requested school-specific figure. "
+                "Explain uncertainty and recommend actions for a human to review."
+            )
+            provider_messages = [{"role": "system", "content": system_prompt}]
+            data_type = detect_data_question(prompt)
+            if data_type:
+                try:
+                    context = build_school_data_context(request, data_type, prompt)
+                    provider_messages.append({
+                        "role": "system",
+                        "content": "Authorised live school data context (aggregate only): " + __import__("json").dumps(context, default=str),
+                    })
+                except Exception as exc:
+                    provider_messages.append({
+                        "role": "system",
+                        "content": f"School data could not be accessed for this question: {exc}. Do not guess any school-specific figures.",
+                    })
             provider_messages.extend({"role": item.role, "content": item.content} for item in history)
             try:
                 answer = request_completion(provider_messages)
@@ -98,12 +103,11 @@ def assistant(request):
         conversation.save(update_fields=["updated_at"])
         return redirect(f"/ai/?conversation={conversation.pk}")
 
+    initial_prompt = request.GET.get("prompt", "")
     return render(request, "ai/assistant.html", {
-        "school": school,
-        "access": access,
-        "conversations": conversations,
-        "conversation": conversation,
-        "chat_messages": conversation.messages.all() if conversation else [],
+        "school": school, "access": access, "conversations": conversations,
+        "conversation": conversation, "chat_messages": conversation.messages.all() if conversation else [],
+        "initial_prompt": initial_prompt,
     })
 
 
@@ -121,5 +125,5 @@ def request_access(request):
     access.approved_at = None
     access.review_note = ""
     access.save()
-    messages.success(request, "Your AcademiaLink AI access request has been sent to BC Labs for approval.")
+    messages.success(request, "Your AI access request has been sent to an AcademiaLink platform administrator.")
     return redirect("ai:assistant")
