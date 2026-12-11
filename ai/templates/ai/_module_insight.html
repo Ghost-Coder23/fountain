@@ -1,0 +1,9 @@
+<div class="card border-0 mb-4" style="background:linear-gradient(110deg,#f5f9ff,#fff);border:1px solid #e1eaf5!important">
+  <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+    <div class="d-flex align-items-center gap-3">
+      <span class="d-grid place-items-center rounded-3" style="width:42px;height:42px;background:#e7f0fb;color:#2f6da8"><i class="bi bi-stars fs-5"></i></span>
+      <div><div class="fw-bold">AcademiaLink AI insight</div><div class="small text-secondary">{{ ai_prompt_label|default:"Ask AI to analyse the information in this module." }}</div></div>
+    </div>
+    <a class="btn btn-sm btn-outline-primary" href="{% url 'ai:assistant' %}?prompt={{ ai_prompt|urlencode }}">Ask AI <i class="bi bi-arrow-up-right ms-1"></i></a>
+  </div>
+</div>
