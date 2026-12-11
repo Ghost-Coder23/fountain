@@ -37,6 +37,7 @@ urlpatterns = [
     path('academics/', include('academics.urls')),
     path('results/', include('results.urls')),
     path('reports/', include('reports.urls')),
+    path('ai/', include('ai.urls')),
     # New modules
     path('attendance/', include('attendance.urls')),
     path('fees/', include('fees.urls')),
