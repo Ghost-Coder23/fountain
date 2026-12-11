@@ -120,6 +120,9 @@ def _aggregate_context(labels, rows, filters):
     """Summarise records without sending names, phone numbers or row-level PII to the model."""
     summary = {"record_count": len(rows), "filters": filters, "field_summaries": {}}
     for index, label in enumerate(labels):
+        sensitive_label = any(token in label.lower() for token in ("name", "phone", "admission", "barcode", "notes", "marked by", "visitor"))
+        if sensitive_label:
+            continue
         values = [str(row[index]) for row in rows if index < len(row) and row[index] not in (None, "")]
         if not values:
             continue
