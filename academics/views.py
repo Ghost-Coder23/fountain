@@ -874,11 +874,19 @@ class StudentDetailView(DetailView):
         context['invoices'] = invoices
 
         # Totals for the student
+        from fees.models import StudentCredit
         total_invoiced = invoices.aggregate(t=Sum('amount'))['t'] or 0
-        total_paid = FeePayment.objects.filter(invoice__student=self.object, status='confirmed').aggregate(t=Sum('amount'))['t'] or 0
+        total_paid = FeePayment.objects.filter(
+            invoice__student=self.object, status='confirmed'
+        ).aggregate(t=Sum('applied_amount'))['t'] or 0
+        outstanding = invoices.aggregate(t=Sum('balance'))['t'] or 0
+        credit = StudentCredit.objects.filter(
+            school=self.object.school, student=self.object
+        ).first()
         context['student_total_invoiced'] = total_invoiced
         context['student_total_paid'] = total_paid
-        context['student_balance'] = total_invoiced - total_paid
+        context['student_balance'] = outstanding
+        context['student_credit_balance'] = credit.balance if credit else 0
         context['campus_enrollments'] = self.object.campus_enrollments.select_related('campus').order_by('-start_date')
         context['current_campus_enrollment'] = self.object.campus_enrollments.filter(is_current=True).select_related('campus').first()
         return context
