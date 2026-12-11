@@ -106,6 +106,7 @@ MODULE_NAVIGATION = {
     "communication": [("Messages", "messaging:list")],
     "notifications": [("Notifications", "notifications:list"), ("Announcements", "notifications:announcements")],
     "reports": [("Reports overview", "reports:dashboard"), ("Report Builder", "reports:builder"), ("Report layouts", "reports:layouts"), ("Attendance reports", "attendance:report"), ("Financial statements", "finance:financial_reports")],
+    "ai": [("AI Assistant", "ai:assistant")],
 }
 
 
