@@ -49,7 +49,7 @@
     {% for item in conversations %}<a class="ai-thread{% if conversation and item.pk == conversation.pk %} active{% endif %}" href="?conversation={{ item.pk }}">{{ item.title|truncatechars:34 }}</a>{% empty %}<p class="small text-secondary">Your conversations will appear here.</p>{% endfor %}
   </aside>
   <section class="ai-chat">
-    <header class="ai-chat-head"><div><strong>Ask AcademiaLink AI</strong><div class="small text-secondary">Recommendations and report generation · Human decisions remain in control</div></div><span class="badge text-bg-success">Approved</span></header>
+    <header class="ai-chat-head"><div><strong>Ask AcademiaLink AI</strong><div class="small text-secondary">Recommendations and report generation · Human decisions remain in control</div></div><div class="d-flex align-items-center gap-2"><a class="btn btn-sm btn-outline-secondary" href="{% url 'ai:usage' %}"><i class="bi bi-graph-up me-1"></i>Usage</a><span class="badge text-bg-success">Approved</span></div></header>
     <div class="ai-scroll" id="ai-scroll">
       {% for item in chat_messages %}
         <article class="ai-message {{ item.role }}">{{ item.content|linebreaksbr }}</article>
