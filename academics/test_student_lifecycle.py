@@ -144,6 +144,63 @@ class StudentLifecycleTests(TestCase):
         self.assertContains(response, "Test Learner")
         self.assertContains(response, "Archived students")
 
+    @patch("academics.views.send_welcome_email")
+    def test_admin_can_manually_register_student_and_create_campus_enrollment(self, send_email):
+        self.client.force_login(self.admin)
+        with self.captureOnCommitCallbacks(execute=True):
+            with patch("academics.views.get_default_school", return_value=self.school):
+                response = self.client.post(
+                    reverse("academics:student_add"),
+                    {
+                        "first_name": "Manual",
+                        "last_name": "Admission",
+                        "email": "manual.admission@example.test",
+                        "gender": "F",
+                        "address": "Harare",
+                        "phone": "0771234567",
+                        "current_class": "",
+                        "parent_name": "Guardian",
+                        "parent_phone": "0777654321",
+                        "parent_email": "guardian@example.test",
+                        "date_of_birth": "",
+                    },
+                )
+
+        self.assertEqual(response.status_code, 302)
+        student = Student.objects.get(user__email="manual.admission@example.test")
+        self.assertEqual(student.user.get_full_name(), "Manual Admission")
+        self.assertEqual(student.school_user.role, "student")
+        self.assertTrue(student.admission_number.startswith(str(date.today().year)))
+        self.assertTrue(student.campus_enrollments.filter(
+            campus=self.campus, is_current=True,
+        ).exists())
+        self.assertEqual(self.client.session["last_student_password"]["email"], student.user.email)
+        send_email.assert_called_once()
+
+    def test_manual_student_registration_rejects_an_existing_account_email(self):
+        self.client.force_login(self.admin)
+        with patch("academics.views.get_default_school", return_value=self.school):
+            response = self.client.post(
+                reverse("academics:student_add"),
+                {
+                    "first_name": "Duplicate",
+                    "last_name": "Account",
+                    "email": self.student_user.email,
+                    "gender": "F",
+                    "address": "Harare",
+                    "phone": "",
+                    "current_class": "",
+                    "parent_name": "",
+                    "parent_phone": "",
+                    "parent_email": "",
+                    "date_of_birth": "",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "already in use")
+        self.assertEqual(Student.objects.filter(school=self.school).count(), 1)
+
     def test_non_admin_cannot_restore_archived_student(self):
         teacher = get_user_model().objects.create_user(
             username="student-lifecycle-teacher", password="test-password",
