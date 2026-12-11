@@ -503,14 +503,79 @@ def financial_reports(request):
     equity_accounts = sum((row["amount"] for row in balance_sheet if row["account"].account_type == "equity"), Decimal("0.00"))
     total_equity = equity_accounts + accumulated_results
     balance_difference = total_assets - total_liabilities - total_equity
-    return render(request, "finance/financial_reports.html", {
+    context = {
         "school": school, "currency": currency, "start_date": start_date, "end_date": end_date,
         "date_error": date_error, "profit_loss": profit_loss, "balance_sheet": balance_sheet,
         "total_income": total_income, "total_expenses": total_expenses, "net_profit": net_profit,
         "cash_movement": cash_movement, "total_assets": total_assets, "total_liabilities": total_liabilities,
         "total_equity": total_equity, "equity_account_total": equity_accounts, "accumulated_results": accumulated_results,
         "balance_difference": balance_difference, "balance_sheet_balanced": balance_difference == Decimal("0.00"),
-    })
+    }
+    export_format = request.GET.get("format", "").lower()
+    if export_format == "excel":
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill
+        from django.http import HttpResponse
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Financial statements"
+        sheet.append([school.name])
+        sheet.append([f"Financial statements · {currency} · {start_date} to {end_date}"])
+        sheet.append(["Profit & Loss"])
+        sheet.append(["Account", "Type", "Amount"])
+        for row in profit_loss:
+            sheet.append([row["account"].name, row["account"].account_type.title(), float(row["amount"])])
+        sheet.append(["Total income", "", float(total_income)])
+        sheet.append(["Total expenses", "", float(total_expenses)])
+        sheet.append(["Net profit / (loss)", "", float(net_profit)])
+        sheet.append([])
+        sheet.append(["Statement of Financial Position"])
+        sheet.append(["Account", "Type", "Amount"])
+        for row in balance_sheet:
+            sheet.append([row["account"].name, row["account"].account_type.title(), float(row["amount"])])
+        sheet.append(["Total assets", "", float(total_assets)])
+        sheet.append(["Total liabilities", "", float(total_liabilities)])
+        sheet.append(["Total equity", "", float(total_equity)])
+        sheet.append(["Balance difference", "", float(balance_difference)])
+        for row in (4, 12):
+            for cell in sheet[row]:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill("solid", fgColor="285B91")
+        for column in sheet.columns:
+            letter = column[0].column_letter
+            sheet.column_dimensions[letter].width = min(max(max(len(str(c.value or "")) for c in column) + 2, 14), 42)
+        output = __import__("io").BytesIO()
+        workbook.save(output)
+        output.seek(0)
+        response = HttpResponse(output.read(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        response["Content-Disposition"] = f'attachment; filename="financial-statements-{currency}-{end_date}.xlsx"'
+        return response
+    if export_format == "pdf":
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4, landscape
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+        from django.http import HttpResponse
+        output = __import__("io").BytesIO()
+        doc = SimpleDocTemplate(output, pagesize=landscape(A4), rightMargin=28, leftMargin=28, topMargin=28, bottomMargin=28)
+        styles = getSampleStyleSheet()
+        story = [Paragraph(school.name, styles["Title"]), Paragraph(f"Financial statements · {currency} · {start_date} to {end_date}", styles["Heading2"]), Spacer(1, 12)]
+        pl_rows = [["Profit & Loss", "Type", "Amount"]]
+        pl_rows += [[row["account"].name, row["account"].account_type.title(), f'{currency} {row["amount"]:,.2f}'] for row in profit_loss]
+        pl_rows += [["Total income", "", f"{currency} {total_income:,.2f}"], ["Total expenses", "", f"{currency} {total_expenses:,.2f}"], ["Net profit / (loss)", "", f"{currency} {net_profit:,.2f}"]]
+        bs_rows = [["Statement of Financial Position", "Type", "Amount"]]
+        bs_rows += [[row["account"].name, row["account"].account_type.title(), f'{currency} {row["amount"]:,.2f}'] for row in balance_sheet]
+        bs_rows += [["Total assets", "", f"{currency} {total_assets:,.2f}"], ["Total liabilities", "", f"{currency} {total_liabilities:,.2f}"], ["Total equity", "", f"{currency} {total_equity:,.2f}"], ["Balance difference", "", f"{currency} {balance_difference:,.2f}"]]
+        for data in (pl_rows, bs_rows):
+            table = Table(data, repeatRows=1, colWidths=[330, 150, 150])
+            table.setStyle(TableStyle([("BACKGROUND", (0,0), (-1,0), colors.HexColor("#285B91")), ("TEXTCOLOR", (0,0), (-1,0), colors.white), ("GRID", (0,0), (-1,-1), .25, colors.HexColor("#D8E0EA")), ("ALIGN", (-1,1), (-1,-1), "RIGHT"), ("FONTSIZE", (0,0), (-1,-1), 8), ("ROWBACKGROUNDS", (0,1), (-1,-1), [colors.white, colors.HexColor("#F6F8FB")])]))
+            story.extend([table, Spacer(1, 14)])
+        doc.build(story)
+        output.seek(0)
+        response = HttpResponse(output.read(), content_type="application/pdf")
+        response["Content-Disposition"] = f'attachment; filename="financial-statements-{currency}-{end_date}.pdf"'
+        return response
+    return render(request, "finance/financial_reports.html", context)
 
 @login_required
 def bank_reconciliation(request):
