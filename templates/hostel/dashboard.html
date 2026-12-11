@@ -1,6 +1,7 @@
 {% extends "base_academialink.html" %}
 {% block title %}Hostel & Boarding · AcademiaLink{% endblock %}
 {% block content %}
+{% include 'ai/_module_insight.html' with ai_prompt='Analyse hostel occupancy, roll calls, leave passes and inspection trends using current school records.' ai_prompt_label='Review hostel operations and resident safety trends.' %}
 <div class="container-fluid py-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4"><div><p class="text-uppercase small text-primary fw-semibold mb-1">School operations</p><h1 class="h3 mb-1">Hostel & Boarding</h1><p class="text-muted mb-0">Accommodation, bed capacity and student residence management.</p></div><a class="btn btn-primary" href="{% url 'hostel:allocation_add' %}"><i class="bi bi-person-plus me-1"></i> Allocate a bed</a></div>
   <div class="row g-3 mb-4">{% for label,value in metrics %}<div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">{{ label }}</div><div class="display-6 fw-semibold">{{ value }}</div></div></div></div>{% endfor %}</div>
