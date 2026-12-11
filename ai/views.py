@@ -64,7 +64,14 @@ def assistant(request):
                     failures.append(f"{report_type}: {exc}")
             if generated_reports:
                 answer = "I generated " + str(len(generated_reports)) + " report(s) using the Report Builder and your permitted campus scope."
-                answer += " Record counts: " + "; ".join(f"{item['label']}: {item['row_count']}" for item in generated_reports) + "."
+                details = []
+                for item in generated_reports:
+                    if item.get("summary"):
+                        details.append(f"{item['label']}: {item['summary']}")
+                    elif item.get("row_count") is not None:
+                        details.append(f"{item['label']}: {item['row_count']} records")
+                if details:
+                    answer += " " + "; ".join(details) + "."
                 if failures:
                     answer += " Some requested reports could not be generated: " + "; ".join(failures)
                 AIMessage.objects.create(
