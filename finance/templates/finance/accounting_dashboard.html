@@ -2,6 +2,7 @@
 {% block title %}Full Accounting · AcademiaLink{% endblock %}
 {% block page_title %}Full Accounting{% endblock %}
 {% block content %}
+{% include 'ai/_module_insight.html' with ai_prompt='Explain the school accounting position and highlight financial trends using authorised financial reports.' ai_prompt_label='Ask AI to explain the accounting position.' %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"><div><div class="small text-uppercase text-primary fw-bold mb-2">Professional finance workspace · {{ year }}</div><h1 class="h3 fw-bold mb-1">Accounting overview</h1><p class="text-secondary mb-0">Double-entry books, financial controls and reporting in one place.</p></div><div class="d-flex gap-2"><a href="{% url 'finance:accounting_periods' %}" class="btn btn-outline-secondary">Chart of accounts</a>{% if can_manage %}<a href="{% url 'finance:journal_create' %}" class="btn btn-primary">New journal entry</a>{% endif %}</div></div>
 <div class="d-flex justify-content-end mb-3"><form method="get" class="d-flex align-items-center gap-2"><label class="small text-secondary">Currency</label><select name="currency" class="form-select form-select-sm" onchange="this.form.submit()" style="width:110px">{% for code in currencies %}<option value="{{ code }}" {% if code == currency %}selected{% endif %}>{{ code }}</option>{% endfor %}</select></form></div>
 <div class="row g-3 mb-4">
