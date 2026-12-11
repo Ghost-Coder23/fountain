@@ -16,6 +16,9 @@ if not SECRET_KEY:
         raise ImproperlyConfigured("DJANGO_SECRET_KEY must be configured when DEBUG is disabled.")
     SECRET_KEY = "django-insecure-local-development-only-change-before-deployment"
 
+# Keep this value stable across deployments; changing it makes stored school AI tokens unreadable.
+ACADEMIALINK_AI_ENCRYPTION_KEY = os.environ.get("ACADEMIALINK_AI_ENCRYPTION_KEY", SECRET_KEY)
+
 def env_list(name, default=""):
     return [value.strip() for value in os.environ.get(name, default).split(",") if value.strip()]
 
