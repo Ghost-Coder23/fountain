@@ -65,7 +65,7 @@ def create_report_for_chat(request, report_type, prompt):
     date_to = None
     if date_from:
         remainder = prompt[date_from.end():]
-        date_to = re.search(r"\\b(20\\d{2}-\\d{2}-\\d{2})\\b", remainder)
+        date_to = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", remainder)
     filters = {"date_from": date_from.group(1) if date_from else "", "date_to": date_to.group(1) if date_to else ""}
     name = f"AI {spec['label']} {date.today().isoformat()}"
     definition, _ = ReportDefinition.objects.update_or_create(
