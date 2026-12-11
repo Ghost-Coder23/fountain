@@ -49,7 +49,7 @@ DATA_QUESTION_KEYWORDS = {
     "library_loans": ("library", "loan", "borrowed", "overdue book"),
     "inventory_assets": ("inventory", "asset", "stock"),
     "canteen_sales": ("canteen", "meal sales"),
-    "financial_statements": ("financial", "accounting", "profit", "loss", "balance sheet", "trial balance", "income statement"),
+    "financial_statements": ("financial", "accounting", "profit", "loss", "balance sheet", "income statement"),
 }
 
 
@@ -257,7 +257,8 @@ def request_completion(messages):
         raise RuntimeError("The AI provider is not configured. Add OPENROUTER_API_KEY to the AcademiaLink deployment environment.")
     model = os.environ.get("ACADEMIALINK_AI_MODEL", "openai/gpt-4o-mini").strip()
     payload = json.dumps({
-        "model": model, "messages": messages, "temperature": 0.2, "max_tokens": 900,
+        "model": model, "messages": messages, "temperature": 0.2,
+        "max_tokens": max(128, min(int(os.environ.get("ACADEMIALINK_AI_MAX_TOKENS", "900")), 4000)),
     }).encode("utf-8")
     req = urllib.request.Request(
         "https://openrouter.ai/api/v1/chat/completions", data=payload,
