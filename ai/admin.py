@@ -8,6 +8,7 @@ class AIWorkspaceAccessAdmin(admin.ModelAdmin):
     list_filter = ("status",)
     search_fields = ("school__name", "school__subdomain", "requested_by__username")
     readonly_fields = ("requested_at", "approved_at", "approved_by", "updated_at")
+    fields = ("school", "status", "requested_by", "requested_at", "approved_by", "approved_at", "review_note", "monthly_token_limit", "updated_at")
 
     def has_add_permission(self, request):
         return False
