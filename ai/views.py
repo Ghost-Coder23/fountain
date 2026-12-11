@@ -65,7 +65,7 @@ def assistant(request):
                     f"The report contains {report['row_count']} records."
                 )
                 if report["date_from"] or report["date_to"]:
-                    answer += f" Date filters: {report['date_from'] or 'earliest'} to {report['date_to'] or 'latest']}."
+                    answer += f" Date filters: {report['date_from'] or 'earliest'} to {report['date_to'] or 'latest'}."
                 answer += f"\n\n[Open report]({report['builder_url']}) · [Download Excel]({report['excel_url']}) · [Download PDF]({report['pdf_url']})."
                 AIMessage.objects.create(
                     conversation=conversation, role="assistant", content=answer,
