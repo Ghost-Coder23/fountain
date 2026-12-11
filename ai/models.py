@@ -1,5 +1,9 @@
 from django.conf import settings
 from django.db import models
+from cryptography.fernet import Fernet, InvalidToken
+import base64
+import hashlib
+from django.conf import settings
 
 
 class AIWorkspaceAccess(models.Model):
@@ -18,7 +22,35 @@ class AIWorkspaceAccess(models.Model):
     approved_at = models.DateTimeField(null=True, blank=True)
     review_note = models.TextField(blank=True)
     monthly_token_limit = models.PositiveIntegerField(default=200000, help_text="Maximum AI tokens for this school per calendar month. Set to 0 for unlimited use.")
+    provider_api_key_encrypted = models.TextField(blank=True, editable=False)
+    provider_model = models.CharField(max_length=120, default="openai/gpt-4o-mini")
+    provider_name = models.CharField(max_length=40, default="openrouter")
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def provider_is_configured(self):
+        return bool(self.provider_api_key_encrypted)
+
+    @staticmethod
+    def _token_cipher():
+        secret = str(settings.SECRET_KEY).encode("utf-8")
+        key = base64.urlsafe_b64encode(hashlib.sha256(secret + b":academialink-ai-provider-token").digest())
+        return Fernet(key)
+
+    def set_provider_api_key(self, raw_key):
+        raw_key = (raw_key or "").strip()
+        if raw_key:
+            self.provider_api_key_encrypted = self._token_cipher().encrypt(raw_key.encode("utf-8")).decode("ascii")
+        else:
+            self.provider_api_key_encrypted = ""
+
+    def get_provider_api_key(self):
+        if not self.provider_api_key_encrypted:
+            return ""
+        try:
+            return self._token_cipher().decrypt(self.provider_api_key_encrypted.encode("ascii")).decode("utf-8")
+        except (InvalidToken, ValueError, UnicodeDecodeError) as exc:
+            raise ValueError("The saved AI provider token cannot be decrypted. Re-enter the token in AI Settings.") from exc
 
     class Meta:
         verbose_name = "AI workspace access"
