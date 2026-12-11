@@ -3,14 +3,14 @@
 {% block page_title %}Upload Signature{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
-  <div class="col-md-6">
-    <div class="card">
+  <div class="col-12 col-lg-8">
+    <div class="card al-form-card">
       <div class="card-header">Upload Your Signature</div>
       <div class="card-body">
-        <form method="post" enctype="multipart/form-data">{% csrf_token %}
-          {{ form.as_p }}
-          <button type="submit" class="btn btn-primary">Upload</button>
-          <a href="{% url 'school_settings' %}" class="btn btn-secondary ms-2">Cancel</a>
+        <form class="al-form-shell" method="post" enctype="multipart/form-data">{% csrf_token %}
+          {% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}<div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div>
+          <div class="al-form-actions"><button type="submit" class="btn btn-primary">Upload</button>
+          <a href="{% url 'school_settings' %}" class="btn btn-light">Cancel</a></div>
         </form>
       </div>
     </div>
