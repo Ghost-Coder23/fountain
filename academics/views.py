@@ -698,18 +698,41 @@ class StudentCreateView(SchoolRoleMixin, CreateView):
         import re
         import secrets
         from django.contrib.auth.models import User
-        from django.utils import timezone
 
         school = get_default_school()
         email = form.cleaned_data["email"].strip()
         first_name = form.cleaned_data["first_name"].strip()
         last_name = form.cleaned_data["last_name"].strip()
 
-        with transaction.atomic():
-            # Lock the tenant row while assigning the next admission number so
-            # two simultaneous admissions cannot receive the same sequence.
-            admission_number = _next_student_admission_number(school)
+        if email and User.objects.filter(email__iexact=email).exists():
+            form.add_error("email", "This email address is already in use by another account.")
+            return self.form_invalid(form)
 
+        with transaction.atomic():
+            # Admission numbers are globally unique, so the allocator serializes
+            # number generation before a student account is created.
+            admission_number = _next_student_admission_number(school)
+            base_username = re.sub(
+                r"[^a-z0-9.]+", ".",
+                f"{first_name}.{last_name}".lower(),
+            ).strip(".") or "student"
+            username = base_username
+            suffix = 1
+            while User.objects.filter(username=username).exists():
+                username = f"{base_username}{suffix}"
+                suffix += 1
+
+            password = secrets.token_urlsafe(12)
+            user = User.objects.create_user(
+                username=username,
+                email=email,
+                password=password,
+                first_name=first_name,
+                last_name=last_name,
+            )
+            school_user = SchoolUser.objects.create(
+                user=user, school=school, role="student", is_active=True,
+            )
             form.instance.admission_number = admission_number
             form.instance.user = user
             form.instance.school = school
@@ -724,17 +747,16 @@ class StudentCreateView(SchoolRoleMixin, CreateView):
             if email:
                 transaction.on_commit(
                     lambda: send_welcome_email(
-                        self.request, user, school, is_new_user=is_new_user
+                        self.request, user, school, is_new_user=True
                     )
                 )
 
-        if is_new_user and password:
-            self.request.session["last_student_password"] = {
-                "name": user.get_full_name(),
-                "email": user.email or "No email provided",
-                "password": password,
-            }
-            self.request.session.pop("show_password_once", None)
+        self.request.session["last_student_password"] = {
+            "name": user.get_full_name(),
+            "email": user.email or "No email provided",
+            "password": password,
+        }
+        self.request.session.pop("show_password_once", None)
         messages.success(
             self.request,
             f"Student {user.get_full_name()} registered. Admission number: {admission_number}",
