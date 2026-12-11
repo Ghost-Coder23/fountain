@@ -2,6 +2,7 @@
 {% block title %}Reports & Analytics{% endblock %}
 {% block page_title %}Reports & Analytics{% endblock %}
 {% block content %}
+{% include 'ai/_module_insight.html' with ai_prompt='Summarise the key school performance indicators from the available authorised reports.' ai_prompt_label='Ask AI for a school-wide management summary.' %}
 <style>
 .report-home{--rh-line:#e7edf4;--rh-muted:#718096;color:#1f2d3d}
 .report-home .rh-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:22px}
