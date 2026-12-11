@@ -2,6 +2,7 @@
 {% block title %}Inventory & Assets{% endblock %}
 {% block page_title %}Inventory & Assets{% endblock %}
 {% block content %}
+{% include 'ai/_module_insight.html' with ai_prompt='Analyse inventory levels, low stock and stocktake variances using current school records.' ai_prompt_label='Review stock levels and asset trends.' %}
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
   <div><h2 class="h5 fw-bold mb-1">Asset register</h2><p class="text-muted small mb-0">Track campus assets, stock movements and current availability.</p></div>
   <div class="d-flex gap-2 flex-wrap">
