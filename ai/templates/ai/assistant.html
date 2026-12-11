@@ -24,19 +24,14 @@
 </style>
 {% endblock %}
 {% block content %}
-{% if access.status != "approved" %}
+{% if not access.provider_is_configured %}
 <section class="ai-gate">
   <div class="ai-brand-icon mx-auto mb-3"><i class="bi bi-stars"></i></div>
-  <h1 class="h4 fw-bold">AcademiaLink AI</h1>
-  <p class="text-secondary">Your school's AI workspace requires AcademiaLink platform approval. Once approved, the school owner can chat with AI and request supported school reports from one place.</p>
-  {% if access.status == "pending" %}
-    <span class="badge text-bg-warning mb-3">Approval pending</span>
-    <p class="small text-secondary">Your request has been submitted. The assistant will become available after an AcademiaLink platform administrator approves this school.</p>
-  {% elif access.status == "rejected" or access.status == "suspended" %}
-    <span class="badge text-bg-secondary mb-3">{{ access.get_status_display }}</span>
-    {% if access.review_note %}<p class="small text-secondary">{{ access.review_note }}</p>{% endif %}
-    <form method="post" action="{% url 'ai:request_access' %}">{% csrf_token %}<button class="btn btn-primary">Request access again</button></form>
-  {% else %}
+  <h1 class="h4 fw-bold">Connect AcademiaLink AI</h1>
+  <p class="text-secondary">Add your school's OpenRouter API token to enable AI chat, school insights and report generation. No access request or manual approval is required.</p>
+  <a class="btn btn-primary" href="{% url 'ai:settings' %}"><i class="bi bi-key me-1"></i>Configure AI provider</a>
+</section>
+{% else %}
     <form method="post" action="{% url 'ai:request_access' %}">{% csrf_token %}<button class="btn btn-primary"><i class="bi bi-send me-1"></i>Request AI access</button></form>
   {% endif %}
 </section>
@@ -49,7 +44,7 @@
     {% for item in conversations %}<a class="ai-thread{% if conversation and item.pk == conversation.pk %} active{% endif %}" href="?conversation={{ item.pk }}">{{ item.title|truncatechars:34 }}</a>{% empty %}<p class="small text-secondary">Your conversations will appear here.</p>{% endfor %}
   </aside>
   <section class="ai-chat">
-    <header class="ai-chat-head"><div><strong>Ask AcademiaLink AI</strong><div class="small text-secondary">Recommendations and report generation · Human decisions remain in control</div></div><div class="d-flex align-items-center gap-2"><a class="btn btn-sm btn-outline-secondary" href="{% url 'ai:usage' %}"><i class="bi bi-graph-up me-1"></i>Usage</a><span class="badge text-bg-success">Approved</span></div></header>
+    <header class="ai-chat-head"><div><strong>Ask AcademiaLink AI</strong><div class="small text-secondary">Recommendations and report generation · Human decisions remain in control</div></div><div class="d-flex align-items-center gap-2"><a class="btn btn-sm btn-outline-secondary" href="{% url 'ai:usage' %}"><i class="bi bi-graph-up me-1"></i>Usage</a><a class="btn btn-sm btn-outline-secondary" href="{% url 'ai:settings' %}"><i class="bi bi-gear me-1"></i>Settings</a><span class="badge text-bg-success">Connected</span></div></header>
     <div class="ai-scroll" id="ai-scroll">
       {% for item in chat_messages %}
         <article class="ai-message {{ item.role }}">{{ item.content|linebreaksbr }}</article>
