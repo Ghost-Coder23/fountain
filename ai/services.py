@@ -61,7 +61,7 @@ def create_report_for_chat(request, report_type, prompt):
     if not spec:
         raise PermissionDenied("That report is not available through the current Report Builder.")
 
-    date_from = re.search(r"\\b(20\\d{2}-\\d{2}-\\d{2})\\b", prompt)
+    date_from = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", prompt)
     date_to = None
     if date_from:
         remainder = prompt[date_from.end():]
