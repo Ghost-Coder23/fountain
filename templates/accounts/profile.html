@@ -21,7 +21,7 @@
 <div class="al-form-field" style="grid-column:1/-1"><label for="profile-bio">Bio</label>
 <textarea id="profile-bio" name="bio" class="form-control" rows="3">{{ form.bio.value|default:'' }}</textarea></div>
 </div>
-<div class="mt-4 d-flex gap-2">
+<div class="al-form-actions">
 <button type="submit" class="btn btn-primary">Save Changes</button>
 	<a href="{% url 'accounts:change_password' %}" class="btn btn-outline-secondary">Change Password</a>
 </div>
