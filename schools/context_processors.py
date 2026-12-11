@@ -20,6 +20,7 @@ MODULE_NAVIGATION = {
     "canteen": [("Canteen overview", "canteen:dashboard"), ("Menu", "canteen:menu"), ("Sales", "canteen:sales")],
     "discipline": [("Discipline overview", "discipline:dashboard"), ("Record a case", "discipline:case_add")],
     "reports": [("Reports overview", "reports:dashboard"), ("Report Builder", "reports:builder"), ("Report layouts", "reports:layouts")],
+    "ai": [("AI Assistant", "ai:assistant")],
     "audit": [("Audit Trail", "audittrail:dashboard")],
     "communication": [("Messages", "messaging:list")],
     "notifications": [("Notifications", "notifications:list"), ("Announcements", "notifications:announcements")],
@@ -50,7 +51,7 @@ NAV_ICONS = {
     "Bank reconciliation": "arrow-left-right", "Suppliers": "truck", "Supplier bills": "file-earmark-text",
     "Tax settings": "percent", "Tax report": "file-earmark-bar-graph", "Opening balances": "box-arrow-in-down",
     "Accounting periods": "calendar2-range", "Timetable overview": "calendar-week", "Timetables": "calendar2-week",
-    "Inventory overview": "boxes", "Transport overview": "signpost-split", "Routes & stops": "map", "Vehicles": "truck-front", "Drivers": "person-vcard", "Student allocations": "person-lines-fill", "Hostel overview": "house-gear", "Boarding houses": "house", "Rooms & beds": "grid-3x3-gap", "Resident register": "person-badge", "Messages": "chat-dots", "Notifications": "bell", "Announcements": "megaphone", "Settings": "gear",
+    "Inventory overview": "boxes", "Transport overview": "signpost-split", "Routes & stops": "map", "Vehicles": "truck-front", "Drivers": "person-vcard", "Student allocations": "person-lines-fill", "Hostel overview": "house-gear", "Boarding houses": "house", "Rooms & beds": "grid-3x3-gap", "Resident register": "person-badge", "Messages": "chat-dots", "Notifications": "bell", "Announcements": "megaphone", "AI Assistant": "stars", "Settings": "gear",
 }
 
 
@@ -148,6 +149,8 @@ def school_context(request):
         active_module_key = "transport"
     elif namespace == "hostel":
         active_module_key = "hostel"
+    elif namespace == "ai":
+        active_module_key = "ai"
     elif namespace == "library":
         active_module_key = "library"
     elif namespace == "lms":
