@@ -78,6 +78,34 @@ class StudentLifecycleTests(TestCase):
         self.assertFalse(form.is_valid())
         self.assertIn("current_class", form.errors)
 
+    def test_student_form_only_offers_classes_from_accessible_campuses(self):
+        from academics.models import AcademicYear, ClassLevel, ClassSection
+
+        other_campus = Campus.objects.create(
+            school=self.school, name="North Campus", code="NORTH",
+        )
+        year = AcademicYear.objects.create(
+            school=self.school, campus=other_campus, name="2027",
+            education_stage="primary", start_date=date(2027, 1, 1),
+            end_date=date(2027, 12, 31),
+        )
+        level = ClassLevel.objects.create(
+            school=self.school, name="Grade 1", education_stage="primary",
+        )
+        north_section = ClassSection.objects.create(
+            school=self.school, campus=other_campus, class_level=level,
+            academic_year=year, section_name="A",
+        )
+
+        form = StudentForm(
+            school=self.school,
+            campuses=Campus.objects.filter(pk=self.campus.pk),
+        )
+
+        self.assertFalse(form.fields["current_class"].queryset.filter(
+            pk=north_section.pk
+        ).exists())
+
     def test_archiving_preserves_student_and_disables_school_membership(self):
         self.client.force_login(self.admin)
         with patch("academics.views.get_default_school", return_value=self.school), patch(
