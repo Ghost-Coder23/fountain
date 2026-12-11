@@ -2,75 +2,61 @@
 {% block title %}Parent Registration — {{ current_school.name }}{% endblock %}
 {% block page_title %}Parent Registration{% endblock %}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-6">
-    <div class="card">
-      <div class="card-header text-center">
-        <h4>Join {{ current_school.name }} Parent Portal</h4>
-        <p class="text-muted">Register to access your child's results and reports</p>
+<main class="al-page container py-5">
+  <div class="row justify-content-center">
+    <div class="col-12 col-md-9 col-lg-7">
+      <div class="text-center mb-4">
+        <div class="al-app-tile-icon mx-auto mb-3"><i class="bi bi-people-fill"></i></div>
+        <h1 class="h3 fw-bold mb-2">Join {{ current_school.name }}</h1>
+        <p class="text-muted mb-0">Create your parent portal account to access your child's results and reports.</p>
       </div>
-      <div class="card-body p-4">
-        <form method="post">
-          {% csrf_token %}
-          <div class="mb-3">
-            <label class="form-label fw-bold">Student Admission Number *</label>
-            {{ form.student_admission.label_tag }}
-            {{ form.student_admission }}
-            {% if form.student_admission.errors %}
-              <div class="invalid-feedback d-block">{{ form.student_admission.errors.0 }}</div>
-            {% endif %}
-            <div class="form-text">Enter your child's admission number (e.g. 2024001)</div>
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-bold">Your First Name *</label>
-            {{ form.parent_first_name }}
-            {% if form.parent_first_name.errors %}
-              <div class="invalid-feedback d-block">{{ form.parent_first_name.errors.0 }}</div>
-            {% endif %}
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-bold">Your Last Name *</label>
-            {{ form.parent_last_name }}
-            {% if form.parent_last_name.errors %}
-              <div class="invalid-feedback d-block">{{ form.parent_last_name.errors.0 }}</div>
-            {% endif %}
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-bold">Your Email *</label>
-            {{ form.parent_email }}
-            {% if form.parent_email.errors %}
-              <div class="invalid-feedback d-block">{{ form.parent_email.errors.0 }}</div>
-            {% endif %}
-          </div>
-          <div class="row">
-            <div class="col-md-6 mb-3">
-              <label class="form-label fw-bold">Password *</label>
-              {{ form.password1 }}
-              {% if form.password1.errors %}
-                <div class="invalid-feedback d-block">{{ form.password1.errors.0 }}</div>
-              {% endif %}
+      <div class="card al-form-card">
+        <div class="card-body">
+          <form class="al-form-shell" method="post" novalidate>
+            {% csrf_token %}
+            {% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}
+            <div class="al-form-grid">
+              <div class="al-form-field" style="grid-column:1/-1">
+                <label for="{{ form.student_admission.id_for_label }}">Student admission number<span class="al-form-required">*</span></label>
+                {{ form.student_admission }}
+                {% if form.student_admission.errors %}<small class="al-form-error">{{ form.student_admission.errors.0 }}</small>{% endif %}
+                <small class="al-form-help">Enter the admission number provided by the school (for example, 2024001).</small>
+              </div>
+              <div class="al-form-field">
+                <label for="{{ form.parent_first_name.id_for_label }}">Your first name<span class="al-form-required">*</span></label>
+                {{ form.parent_first_name }}
+                {% if form.parent_first_name.errors %}<small class="al-form-error">{{ form.parent_first_name.errors.0 }}</small>{% endif %}
+              </div>
+              <div class="al-form-field">
+                <label for="{{ form.parent_last_name.id_for_label }}">Your last name<span class="al-form-required">*</span></label>
+                {{ form.parent_last_name }}
+                {% if form.parent_last_name.errors %}<small class="al-form-error">{{ form.parent_last_name.errors.0 }}</small>{% endif %}
+              </div>
+              <div class="al-form-field" style="grid-column:1/-1">
+                <label for="{{ form.parent_email.id_for_label }}">Email address<span class="al-form-required">*</span></label>
+                {{ form.parent_email }}
+                {% if form.parent_email.errors %}<small class="al-form-error">{{ form.parent_email.errors.0 }}</small>{% endif %}
+              </div>
+              <div class="al-form-field">
+                <label for="{{ form.password1.id_for_label }}">Password<span class="al-form-required">*</span></label>
+                {{ form.password1 }}
+                {% if form.password1.errors %}<small class="al-form-error">{{ form.password1.errors.0 }}</small>{% endif %}
+              </div>
+              <div class="al-form-field">
+                <label for="{{ form.password2.id_for_label }}">Confirm password<span class="al-form-required">*</span></label>
+                {{ form.password2 }}
+                {% if form.password2.errors %}<small class="al-form-error">{{ form.password2.errors.0 }}</small>{% endif %}
+              </div>
             </div>
-            <div class="col-md-6 mb-3">
-              <label class="form-label fw-bold">Confirm Password *</label>
-              {{ form.password2 }}
-              {% if form.password2.errors %}
-                <div class="invalid-feedback d-block">{{ form.password2.errors.0 }}</div>
-              {% endif %}
+            <div class="al-form-actions">
+              <a href="{% url 'accounts:login' %}" class="btn btn-light">Back to login</a>
+              <button type="submit" class="btn btn-primary px-4">Create parent account</button>
             </div>
-          </div>
-          {% if form.non_field_errors %}
-            <div class="alert alert-danger">{{ form.non_field_errors.0 }}</div>
-          {% endif %}
-          <button type="submit" class="btn btn-primary w-100 btn-lg">Register Now</button>
-        </form>
-        <div class="text-center mt-4">
-          <small class="text-muted">
-            Already registered? <a href="{% url 'accounts:login' %}">Login here</a>
-          </small>
+          </form>
         </div>
       </div>
+      <p class="text-center text-muted small mt-3">Already registered? <a href="{% url 'accounts:login' %}">Sign in</a></p>
     </div>
   </div>
-</div>
+</main>
 {% endblock %}
-
