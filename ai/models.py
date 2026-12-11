@@ -1,0 +1,56 @@
+from django.conf import settings
+from django.db import models
+
+
+class AIWorkspaceAccess(models.Model):
+    STATUS_CHOICES = [
+        ("not_requested", "Not requested"),
+        ("pending", "Pending BC Labs approval"),
+        ("approved", "Approved"),
+        ("rejected", "Rejected"),
+        ("suspended", "Suspended"),
+    ]
+    school = models.OneToOneField("schools.School", on_delete=models.CASCADE, related_name="ai_workspace_access")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="not_requested")
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="ai_access_requests")
+    requested_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="approved_ai_workspaces")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "AI workspace access"
+        verbose_name_plural = "AI workspace access"
+
+    def __str__(self):
+        return f"{self.school} — {self.get_status_display()}"
+
+
+class AIConversation(models.Model):
+    school = models.ForeignKey("schools.School", on_delete=models.CASCADE, related_name="ai_conversations")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_conversations")
+    title = models.CharField(max_length=180, default="New conversation")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-updated_at",)
+
+    def __str__(self):
+        return self.title
+
+
+class AIMessage(models.Model):
+    ROLE_CHOICES = [("user", "User"), ("assistant", "Assistant")]
+    conversation = models.ForeignKey(AIConversation, on_delete=models.CASCADE, related_name="messages")
+    role = models.CharField(max_length=12, choices=ROLE_CHOICES)
+    content = models.TextField()
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at",)
+
+    def __str__(self):
+        return f"{self.role}: {self.content[:60]}"
