@@ -1,0 +1,18 @@
+{% extends "base_academialink.html" %}
+{% block title %}AI Usage | AcademiaLink{% endblock %}
+{% block page_title %}AI Usage{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div><h1 class="h3 fw-bold mb-1">AI usage</h1><p class="text-secondary mb-0">Provider usage and monthly school token allowance.</p></div>
+  <a class="btn btn-outline-secondary btn-sm" href="{% url 'ai:assistant' %}"><i class="bi bi-arrow-left me-1"></i>Back to assistant</a>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3"><div class="card h-100"><div class="card-body"><div class="small text-secondary">Requests</div><div class="fs-3 fw-bold">{{ totals.requests|default:0 }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="card h-100"><div class="card-body"><div class="small text-secondary">All-time tokens</div><div class="fs-3 fw-bold">{{ totals.total_tokens|default:0 }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="card h-100"><div class="card-body"><div class="small text-secondary">This month</div><div class="fs-3 fw-bold">{{ month_tokens }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="card h-100"><div class="card-body"><div class="small text-secondary">Remaining this month</div><div class="fs-3 fw-bold">{% if remaining_tokens == None %}Unlimited{% else %}{{ remaining_tokens }}{% endif %}</div><div class="small text-secondary">{% if monthly_token_limit %}Limit: {{ monthly_token_limit }} tokens{% else %}No monthly token cap{% endif %}</div></div></div></div>
+</div>
+<div class="card"><div class="card-header bg-white fw-semibold">Recent requests</div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Date</th><th>User</th><th>Model</th><th>Prompt tokens</th><th>Completion tokens</th><th>Total</th><th>Provider cost</th></tr></thead><tbody>
+{% for event in events %}<tr><td>{{ event.created_at|date:"d M Y H:i" }}</td><td>{{ event.user|default:"—" }}</td><td>{{ event.model }}</td><td>{{ event.prompt_tokens }}</td><td>{{ event.completion_tokens }}</td><td>{{ event.total_tokens }}</td><td>{% if event.provider_cost != None %}${{ event.provider_cost }}{% else %}Not supplied{% endif %}</td></tr>{% empty %}<tr><td colspan="7" class="text-center text-secondary py-4">No provider requests have been recorded yet.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}
