@@ -537,10 +537,11 @@ def financial_reports(request):
         sheet.append(["Total liabilities", "", float(total_liabilities)])
         sheet.append(["Total equity", "", float(total_equity)])
         sheet.append(["Balance difference", "", float(balance_difference)])
-        for row in (4, 12):
-            for cell in sheet[row]:
-                cell.font = Font(bold=True, color="FFFFFF")
-                cell.fill = PatternFill("solid", fgColor="285B91")
+        for row in sheet.iter_rows():
+            if row and row[0].value == "Account":
+                for cell in row:
+                    cell.font = Font(bold=True, color="FFFFFF")
+                    cell.fill = PatternFill("solid", fgColor="285B91")
         for column in sheet.columns:
             letter = column[0].column_letter
             sheet.column_dimensions[letter].width = min(max(max(len(str(c.value or "")) for c in column) + 2, 14), 42)
