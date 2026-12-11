@@ -1,0 +1,30 @@
+{% extends "base_academialink.html" %}
+{% block title %}AI Settings | AcademiaLink{% endblock %}
+{% block page_title %}AI Settings{% endblock %}
+{% block extra_css %}
+<style>
+.ai-settings{max-width:850px;margin:0 auto}.ai-settings-card{background:#fff;border:1px solid #e5eaf1;border-radius:16px;box-shadow:0 3px 14px rgba(20,40,68,.035)}.ai-settings-card .form-control{min-height:46px}.ai-key-status{display:flex;align-items:center;gap:10px;padding:13px 15px;border-radius:11px;background:#f5f8fc}
+</style>
+{% endblock %}
+{% block content %}
+<div class="ai-settings">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div><h1 class="h3 fw-bold mb-1">AI provider settings</h1><p class="text-secondary mb-0">Connect your school's own OpenRouter account.</p></div>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'ai:assistant' %}"><i class="bi bi-arrow-left me-1"></i>Back to AI Assistant</a>
+  </div>
+  <section class="ai-settings-card p-4">
+    <div class="ai-key-status mb-4">
+      <i class="bi bi-shield-lock fs-4 text-primary"></i>
+      <div><div class="fw-semibold">{% if access.provider_is_configured %}Provider token connected{% else %}No provider token connected{% endif %}</div><div class="small text-secondary">{% if access.provider_is_configured %}Your token is encrypted at rest. It is never displayed after saving.{% else %}Add an OpenRouter token below to activate AI for this school.{% endif %}</div></div>
+    </div>
+    <form method="post" action="{% url 'ai:save_settings' %}">
+      {% csrf_token %}
+      <div class="mb-3"><label class="form-label fw-semibold" for="provider_api_key">OpenRouter API token</label><input class="form-control" id="provider_api_key" name="provider_api_key" type="password" autocomplete="new-password" placeholder="{% if access.provider_is_configured %}Enter a new token to replace the saved token{% else %}Paste your OpenRouter API token{% endif %}"><div class="form-text">Create or manage your token in <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">OpenRouter Keys</a>. The token is encrypted before it is stored in the school's database.</div></div>
+      <div class="mb-4"><label class="form-label fw-semibold" for="provider_model">OpenRouter model ID</label><input class="form-control" id="provider_model" name="provider_model" maxlength="120" value="{{ provider_model }}" required><div class="form-text">Default: openai/gpt-4o-mini. You can use another model available to your OpenRouter account.</div></div>
+      {% if access.provider_is_configured %}<div class="form-check mb-4"><input class="form-check-input" type="checkbox" name="clear_provider_key" id="clear_provider_key"><label class="form-check-label" for="clear_provider_key">Remove the saved provider token</label></div>{% endif %}
+      <div class="d-flex justify-content-end gap-2"><a class="btn btn-light" href="{% url 'ai:assistant' %}">Cancel</a><button class="btn btn-primary" type="submit">Save AI settings</button></div>
+    </form>
+  </section>
+  <div class="small text-secondary mt-3"><i class="bi bi-info-circle me-1"></i>Provider charges are billed by OpenRouter to the account that owns the token. AcademiaLink records usage for school-level monitoring and applies the configured monthly token limit.</div>
+</div>
+{% endblock %}
