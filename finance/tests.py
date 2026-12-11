@@ -143,7 +143,9 @@ class FeeLedgerIntegrationTests(TestCase):
             method="cash", status="confirmed",
         )
         credit = StudentCredit.objects.get(school=self.school, student=self.student)
+        self.invoice.refresh_from_db()
         self.assertEqual(credit.balance, Decimal("20.00"))
+        self.assertEqual(payment.applied_amount, Decimal("100.00"))
         self.assertEqual(self.invoice.balance, Decimal("0.00"))
 
         payment.status = "reversed"
