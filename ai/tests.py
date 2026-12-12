@@ -1,7 +1,10 @@
 import json
+from io import BytesIO
+from openpyxl import Workbook
 from unittest.mock import patch
 from django.test import SimpleTestCase, override_settings
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.template.loader import get_template
 from .views import _read_import_file, _prepare_import_records
 from .models import AIWorkspaceAccess
 from .services import _aggregate_context, detect_report_request, detect_report_requests, detect_data_question, request_completion
@@ -173,3 +176,22 @@ class AIImportFileParsingTests(SimpleTestCase):
         uploaded = SimpleUploadedFile("bad.csv", b"subject_name\n\xff", content_type="text/csv")
         with self.assertRaisesMessage(ValueError, "UTF-8"):
             _read_import_file(uploaded)
+
+    def test_xlsx_subjects_are_supported(self):
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.append(["Subject Name", "Code"])
+        sheet.append(["Science", "SCI"])
+        buffer = BytesIO()
+        workbook.save(buffer)
+        uploaded = SimpleUploadedFile(
+            "subjects.xlsx", buffer.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        headers, rows = _read_import_file(uploaded)
+        target, records = _prepare_import_records(headers, rows)
+        self.assertEqual(target, "subjects")
+        self.assertEqual(records[0]["name"], "Science")
+
+    def test_ai_message_template_compiles(self):
+        get_template("ai/_message_list.html")
