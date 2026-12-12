@@ -6,10 +6,10 @@
 <div class="d-flex justify-content-between align-items-center mb-4">
   <div>
     <h4 class="fw-bold mb-0"></h4>
-    <p class="text-muted small">Track revenue, spending, and school net position for {{ billing_period.label }}.</p>
+    <p class="text-muted small">Track fee billing, collections and outstanding balances for {{ billing_period.label }}.</p>
   </div>
   <div class="d-flex gap-2">
-    <a href="{% url 'fees:expense_list' %}" class="btn btn-outline-danger"><i class="bi bi-dash-circle me-1"></i>Record Expense</a>
+    {% if show_expenses %}<a href="{% url 'fees:expense_list' %}" class="btn btn-outline-danger"><i class="bi bi-dash-circle me-1"></i>Record Expense</a>{% endif %}
     <a href="{% url 'fees:quick_payment' %}?{{ period_query }}" class="btn btn-outline-primary"><i class="bi bi-lightning-charge me-1"></i>Quick Payment</a>
     <a href="{% url 'fees:create_invoice' %}?{{ period_query }}" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i>New Invoice</a>
   </div>
@@ -44,6 +44,7 @@
       </div>
     </div>
   </div>
+  {% if show_expenses %}
   <div class="col-md-3">
     <div class="card border-0 shadow-sm rounded-4 h-100">
       <div class="card-body">
@@ -62,6 +63,7 @@
       </div>
     </div>
   </div>
+  {% endif %}
   <div class="col-md-3">
     <div class="card border-0 shadow-sm rounded-4 h-100">
       <div class="card-body">
@@ -128,6 +130,7 @@
       </div>
     </div>
 
+    {% if show_expenses %}
     <div class="card border-0 shadow-sm rounded-4">
       <div class="card-header bg-transparent border-0 pt-4 px-4 d-flex justify-content-between align-items-center">
         <h6 class="fw-bold mb-0 text-danger"><i class="bi bi-dash-circle me-2"></i>Recent Expenses</h6>
@@ -156,6 +159,7 @@
         </div>
       </div>
     </div>
+    {% endif %}
   </div>
 
   <div class="col-lg-4">
