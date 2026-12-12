@@ -364,6 +364,7 @@ def fee_structure_edit(request, pk):
 
 
 @login_required
+@require_POST
 @require_role(['admin', 'headmaster'])
 def fee_structure_delete(request, pk):
     school = get_default_school()
