@@ -1,10 +1,13 @@
+from datetime import date
+from decimal import Decimal
 from django.test import TestCase
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from schools.models import School, SchoolUser, Campus, CampusUserAssignment
-from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, VehicleMaintenance, TransportIncident
+from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, VehicleMaintenance, TransportIncident, TransportFeeSchedule, TransportFeeCharge
 from academics.models import Student, ParentStudentLink
+from fees.models import FeeInvoice
 
 
 class TransportIntegrityTests(TestCase):
@@ -324,3 +327,83 @@ class TransportPermissionActionTests(TestCase):
             )
             with self.subTest(route_name=route_name):
                 self.assertEqual(permission_action_for_request(request), "edit")
+
+
+
+class TransportFeeWorkflowTests(TransportIntegrityTests):
+    def setUp(self):
+        super().setUp()
+        from unittest.mock import patch
+        self.admin_user = get_user_model().objects.create_user(
+            username="transport-fee-admin", password="test-pass"
+        )
+        self.admin_membership = SchoolUser.objects.create(
+            user=self.admin_user, school=self.school, role="admin", is_active=True
+        )
+        self.client.force_login(self.admin_user)
+        self.patches = [
+            patch("transport.views._school", return_value=self.school),
+            patch(
+                "transport.views._campuses",
+                return_value=Campus.objects.filter(school=self.school, is_active=True),
+            ),
+            patch("transport.views.user_can_access_module", return_value=True),
+            patch("core.module_access_middleware.get_default_school", return_value=self.school),
+            patch("core.module_access_middleware.user_can_access_module", return_value=True),
+        ]
+        for mocked in self.patches:
+            mocked.start()
+            self.addCleanup(mocked.stop)
+
+    def test_fee_schedule_generates_prorated_student_invoice_once(self):
+        from django.urls import reverse
+        response = self.client.post(
+            reverse("transport:fee_schedule_add"),
+            {
+                "route": self.route.pk, "amount": "100.00", "currency": "USD",
+                "effective_from": "2026-12-01", "effective_to": "",
+                "due_day": "5", "prorate_partial_months": "on", "is_active": "on",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        schedule = TransportFeeSchedule.objects.get(route=self.route)
+        allocation = StudentTransportAllocation.objects.create(
+            school=self.school, campus=self.campus, student=self.student,
+            route=self.route, pickup_stop=self.pickup, dropoff_stop=self.dropoff,
+            start_date=date(2026, 12, 16),
+        )
+        response = self.client.post(
+            reverse("transport:fee_invoices_generate"),
+            {"month": "12", "year": "2026"},
+        )
+        self.assertEqual(response.status_code, 302)
+        invoice = FeeInvoice.objects.get(school=self.school, student=self.student)
+        self.assertEqual(invoice.billing_month, 12)
+        self.assertEqual(invoice.billing_year, 2026)
+        self.assertEqual(invoice.currency, "USD")
+        self.assertEqual(invoice.amount, Decimal("51.61"))
+        charge = TransportFeeCharge.objects.get(allocation=allocation)
+        self.assertEqual(charge.schedule, schedule)
+        self.assertEqual(charge.invoice, invoice)
+        self.assertEqual(charge.period_start, date(2026, 12, 1))
+
+        self.client.post(
+            reverse("transport:fee_invoices_generate"),
+            {"month": "12", "year": "2026"},
+        )
+        self.assertEqual(FeeInvoice.objects.filter(school=self.school, student=self.student).count(), 1)
+        self.assertEqual(TransportFeeCharge.objects.filter(allocation=allocation).count(), 1)
+
+    def test_overlapping_active_route_fee_schedules_are_rejected(self):
+        TransportFeeSchedule.objects.create(
+            school=self.school, route=self.route, amount=Decimal("100.00"),
+            currency="USD", effective_from=date(2026, 1, 1),
+            effective_to=date(2026, 12, 31), created_by=self.admin_membership,
+        )
+        overlapping = TransportFeeSchedule(
+            school=self.school, route=self.route, amount=Decimal("120.00"),
+            currency="USD", effective_from=date(2026, 6, 1),
+            created_by=self.admin_membership,
+        )
+        with self.assertRaises(ValidationError):
+            overlapping.save()
