@@ -9,6 +9,7 @@ from core.permissions import has_school_permission
 # Keep these prefixes aligned with installed application URL configurations.
 # Specific prefixes must appear before broader parent prefixes.
 MODULE_ROUTE_PREFIXES = (
+    ("/school/access-control/", "access-control"),
     ("/academics/students/", "students"),
     ("/academics/", "academics"),
     ("/attendance/", "attendance"),
