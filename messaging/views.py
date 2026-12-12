@@ -1,6 +1,7 @@
 from core.utils import get_default_school
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.http import JsonResponse, Http404
@@ -101,6 +102,7 @@ def chat_view(request, conversation_id):
 
 
 @login_required
+@require_POST
 def start_conversation(request, user_id):
     """Start or resume a conversation with another active member of this school."""
     school = get_default_school()
