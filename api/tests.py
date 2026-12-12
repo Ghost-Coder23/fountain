@@ -1,3 +1,41 @@
-from django.test import TestCase
+from types import SimpleNamespace
 
-# Create your tests here.
+from django.test import SimpleTestCase
+
+from .views import (
+    _instance_is_in_campus_scope,
+    _validated_relations_are_in_scope,
+)
+
+
+class OfflineSyncScopeTests(SimpleTestCase):
+    def test_sync_rejects_foreign_school_relationships(self):
+        school = SimpleNamespace(pk=10)
+        related = SimpleNamespace(_meta=object(), school_id=11)
+        self.assertFalse(_validated_relations_are_in_scope(
+            {"student": related}, school, None
+        ))
+
+    def test_sync_accepts_same_school_relationships(self):
+        school = SimpleNamespace(pk=10)
+        related = SimpleNamespace(_meta=object(), school_id=10)
+        self.assertTrue(_validated_relations_are_in_scope(
+            {"student": related}, school, None
+        ))
+
+    def test_sync_rejects_foreign_campus_relationships(self):
+        school = SimpleNamespace(pk=10)
+        related = SimpleNamespace(_meta=object(), school_id=10, campus_id=22)
+        self.assertFalse(_validated_relations_are_in_scope(
+            {"class_section": related}, school, [21]
+        ))
+
+    def test_sync_allows_records_only_within_assigned_campus(self):
+        allowed = SimpleNamespace(campus_id=21)
+        denied = SimpleNamespace(campus_id=22)
+        self.assertTrue(_instance_is_in_campus_scope(allowed, [21]))
+        self.assertFalse(_instance_is_in_campus_scope(denied, [21]))
+
+    def test_school_wide_role_can_sync_all_campuses(self):
+        record = SimpleNamespace(campus_id=22)
+        self.assertTrue(_instance_is_in_campus_scope(record, None))
