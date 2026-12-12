@@ -1,5 +1,8 @@
 from core.utils import get_default_school
 from core.services import ensure_core_modules, user_can_access_module
+from core.permissions import has_school_permission
+from schools.models import CampusUserAssignment
+from academics.models import ParentStudentLink
 """
 EduCore API Views — Fixed
 FIXES:
@@ -39,6 +42,83 @@ from .serializers import (
 from fees.models import FeeStructure, FeeInvoice, FeePayment, Expense, ExpenseCategory
 
 
+
+def _campus_ids_for_membership(membership):
+    """Return allowed campus IDs, or None for school-wide roles."""
+    if membership.role in {"admin", "headmaster", "central_bursar"}:
+        return None
+    return list(CampusUserAssignment.objects.filter(
+        school_user=membership, is_active=True
+    ).values_list("campus_id", flat=True))
+
+
+def _related_object_school_id(value):
+    if value is None:
+        return None
+    school_id = getattr(value, "school_id", None)
+    if school_id is not None:
+        return school_id
+    for relation in ("invoice", "session", "student", "class_section",
+                     "current_class", "academic_year", "school_user"):
+        related = getattr(value, relation, None)
+        if related is None:
+            continue
+        school_id = getattr(related, "school_id", None)
+        if school_id is not None:
+            return school_id
+        academic_year = getattr(related, "academic_year", None)
+        school_id = getattr(academic_year, "school_id", None) if academic_year else None
+        if school_id is not None:
+            return school_id
+    return None
+
+
+def _related_object_campus_id(value):
+    if value is None:
+        return None
+    campus_id = getattr(value, "campus_id", None)
+    if campus_id is not None:
+        return campus_id
+    for relation in ("class_section", "current_class", "session", "student",
+                     "invoice", "attendance_session"):
+        related = getattr(value, relation, None)
+        if related is None:
+            continue
+        campus_id = getattr(related, "campus_id", None)
+        if campus_id is not None:
+            return campus_id
+        for nested in ("class_section", "current_class", "student"):
+            nested_obj = getattr(related, nested, None)
+            campus_id = getattr(nested_obj, "campus_id", None) if nested_obj else None
+            if campus_id is not None:
+                return campus_id
+    return None
+
+
+def _validated_relations_are_in_scope(validated_data, school, campus_ids):
+    """Reject cross-school and cross-campus foreign-key references."""
+    for value in validated_data.values():
+        values = value if isinstance(value, (list, tuple, set)) else (value,)
+        for item in values:
+            if not hasattr(item, "_meta"):
+                continue
+            related_school_id = _related_object_school_id(item)
+            if related_school_id is not None and related_school_id != school.pk:
+                return False
+            if campus_ids is not None:
+                related_campus_id = _related_object_campus_id(item)
+                if related_campus_id is not None and related_campus_id not in campus_ids:
+                    return False
+    return True
+
+
+def _instance_is_in_campus_scope(instance, campus_ids):
+    if campus_ids is None:
+        return True
+    campus_id = _related_object_campus_id(instance)
+    return campus_id is None or campus_id in campus_ids
+
+
 class InitialSyncView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -46,51 +126,88 @@ class InitialSyncView(APIView):
         school = get_default_school()
         if not school:
             return Response({"error": "School context not found"}, status=404)
-        if not request.user.is_superuser and not SchoolUser.objects.filter(
+        membership = SchoolUser.objects.filter(
             user=request.user, school=school, is_active=True
-        ).exists():
+        ).first()
+        if not request.user.is_superuser and membership is None:
             return Response({"error": "You are not an active member of this school."}, status=403)
         ensure_core_modules(school)
 
+        module_keys = ("students", "academics", "attendance", "examinations",
+                       "fees", "communication", "notifications")
         access = {
             key: user_can_access_module(user=request.user, school=school, module_key=key)
-            for key in ("students", "academics", "attendance", "examinations", "fees", "communication", "notifications")
+                 and has_school_permission(request.user, key, "read", school)
+            for key in module_keys
         }
+        campus_ids = _campus_ids_for_membership(membership) if membership else None
+
+        student_records = Student.objects.filter(school=school)
+        if membership and membership.role == "parent":
+            student_records = student_records.filter(parent_links__parent=membership).distinct()
+        elif membership and membership.role == "student":
+            student_records = student_records.filter(school_user=membership)
+        elif campus_ids is not None:
+            if campus_ids:
+                from django.db.models import Q
+                student_records = student_records.filter(
+                    Q(campus_enrollments__is_current=True, campus_enrollments__campus_id__in=campus_ids)
+                    | Q(current_class__campus_id__in=campus_ids)
+                ).distinct()
+            else:
+                student_records = student_records.none()
+
+        class_sections = ClassSection.objects.filter(school=school)
+        attendance_sessions = AttendanceSession.objects.filter(school=school)
+        if campus_ids is not None:
+            class_sections = class_sections.filter(campus_id__in=campus_ids)
+            attendance_sessions = attendance_sessions.filter(class_section__campus_id__in=campus_ids)
+
+        user_directory_allowed = has_school_permission(request.user, "users", "read", school)
+        invoices = FeeInvoice.objects.filter(school=school, student__in=student_records)
+        payments = FeePayment.objects.filter(invoice__school=school, invoice__student__in=student_records)
+        results = StudentResult.objects.filter(student__in=student_records)
 
         data = {
             "school": SchoolSerializer(school).data,
             "academic_years": AcademicYearSerializer(AcademicYear.objects.filter(school=school), many=True).data,
             "class_levels": ClassLevelSerializer(ClassLevel.objects.filter(school=school), many=True).data,
             "subjects": SubjectSerializer(Subject.objects.filter(school=school), many=True).data,
-            "class_sections": ClassSectionSerializer(ClassSection.objects.filter(school=school), many=True).data,
-            "students": StudentSerializer(Student.objects.filter(school=school), many=True).data,
+            "class_sections": ClassSectionSerializer(class_sections, many=True).data,
+            "students": StudentSerializer(student_records, many=True).data,
             "terms": TermSerializer(Term.objects.filter(academic_year__school=school), many=True).data,
             "grade_scales": GradeScaleSerializer(GradeScale.objects.filter(school=school), many=True).data,
             "announcements": AnnouncementSerializer(Announcement.objects.filter(school=school), many=True).data,
-            "teachers": SchoolUserSerializer(SchoolUser.objects.filter(school=school, role='teacher'), many=True).data,
-            "school_users": SchoolUserSerializer(SchoolUser.objects.filter(school=school), many=True).data,
             "fee_structures": FeeStructureSerializer(FeeStructure.objects.filter(school=school), many=True).data,
             "expense_categories": ExpenseCategorySerializer(ExpenseCategory.objects.filter(school=school), many=True).data,
         }
 
+        if user_directory_allowed:
+            data["teachers"] = SchoolUserSerializer(
+                SchoolUser.objects.filter(school=school, role="teacher", is_active=True), many=True
+            ).data
+            data["school_users"] = SchoolUserSerializer(
+                SchoolUser.objects.filter(school=school, is_active=True), many=True
+            ).data
+
         data["attendance_sessions"] = AttendanceSessionSerializer(
-            AttendanceSession.objects.filter(school=school).order_by('-date')[:100], many=True
+            attendance_sessions.order_by("-date")[:100], many=True
         ).data
         data["fee_invoices"] = FeeInvoiceSerializer(
-            FeeInvoice.objects.filter(school=school).order_by('-issued_date')[:100], many=True
+            invoices.order_by("-issued_date")[:100], many=True
         ).data
         data["fee_payments"] = FeePaymentSerializer(
-            FeePayment.objects.filter(invoice__school=school).order_by('-payment_date')[:100], many=True
+            payments.order_by("-payment_date")[:100], many=True
         ).data
         data["expenses"] = ExpenseSerializer(
-            Expense.objects.filter(school=school).order_by('-date')[:100], many=True
+            Expense.objects.filter(school=school).order_by("-date")[:100], many=True
         ).data
         data["results"] = StudentResultSerializer(
-            StudentResult.objects.filter(student__school=school).order_by('-created_at')[:200], many=True
+            results.order_by("-created_at")[:200], many=True
         ).data
 
         module_payloads = {
-            "students": ("students", "teachers", "school_users"),
+            "students": ("students",),
             "academics": ("academic_years", "class_levels", "subjects", "class_sections"),
             "attendance": ("attendance_sessions",),
             "examinations": ("terms", "grade_scales", "results"),
@@ -101,6 +218,9 @@ class InitialSyncView(APIView):
             if not access[module_key]:
                 for payload_key in payload_keys:
                     data.pop(payload_key, None)
+        if not user_directory_allowed:
+            data.pop("teachers", None)
+            data.pop("school_users", None)
 
         return Response(data)
 
@@ -130,17 +250,17 @@ class BatchSyncView(APIView):
         results = []
 
         model_map = {
-            'student': (Student, StudentSerializer, "students"),
-            'attendance_session': (AttendanceSession, AttendanceSessionSerializer, "attendance"),
-            'attendance_record': (AttendanceRecord, AttendanceRecordSerializer, "attendance"),
-            'student_result': (StudentResult, StudentResultSerializer, "examinations"),
-            'fee_invoice': (FeeInvoice, FeeInvoiceSerializer, "fees"),
-            'fee_payment': (FeePayment, FeePaymentSerializer, "fees"),
-            'fee_structure': (FeeStructure, FeeStructureSerializer, "fees"),
-            'expense_category': (ExpenseCategory, ExpenseCategorySerializer, "fees"),
-            'expense': (Expense, ExpenseSerializer, "fees"),
-            'announcement': (Announcement, AnnouncementSerializer, "communication"),
-            'school_user': (SchoolUser, SchoolUserSerializer, "students"),
+            'student': (Student, StudentSerializer, "students", "school"),
+            'attendance_session': (AttendanceSession, AttendanceSessionSerializer, "attendance", "school"),
+            'attendance_record': (AttendanceRecord, AttendanceRecordSerializer, "attendance", "session__school"),
+            'student_result': (StudentResult, StudentResultSerializer, "examinations", "student__school"),
+            'fee_invoice': (FeeInvoice, FeeInvoiceSerializer, "fees", "school"),
+            'fee_payment': (FeePayment, FeePaymentSerializer, "fees", "invoice__school"),
+            'fee_structure': (FeeStructure, FeeStructureSerializer, "fees", "school"),
+            'expense_category': (ExpenseCategory, ExpenseCategorySerializer, "fees", "school"),
+            'expense': (Expense, ExpenseSerializer, "fees", "school"),
+            'announcement': (Announcement, AnnouncementSerializer, "communication", "school"),
+            'school_user': (SchoolUser, SchoolUserSerializer, "users", "school"),
         }
 
         for op in operations:
@@ -170,8 +290,12 @@ class BatchSyncView(APIView):
                 })
                 continue
 
-            model_class, serializer_class, module_key = model_map[model_name]
-            if not user_can_access_module(
+            model_class, serializer_class, module_key, school_lookup = model_map[model_name]
+            action = {"create": "create", "update": "edit", "delete": "delete"}.get(op_type)
+            if action is None:
+                results.append({"id": client_id, "status": "error", "message": "Unsupported sync operation."})
+                continue
+            if module_key != "users" and not user_can_access_module(
                 user=request.user, school=school, module_key=module_key
             ):
                 results.append({
@@ -180,14 +304,29 @@ class BatchSyncView(APIView):
                     "message": "You do not have access to this application.",
                 })
                 continue
+            if not has_school_permission(request.user, module_key, action, school):
+                results.append({
+                    "id": client_id,
+                    "status": "error",
+                    "message": f"Your role does not permit {action} in this application.",
+                })
+                continue
 
-            # FIX: each operation gets its own atomic block.
-            # Previously one big transaction.atomic() meant a single bad fee
-            # payment rolled back all attendance records in the same batch.
+            campus_ids = None
+            membership = SchoolUser.objects.filter(
+                user=request.user, school=school, is_active=True
+            ).first()
+            if membership and not request.user.is_superuser:
+                campus_ids = _campus_ids_for_membership(membership)
+
+            # FIX: every lookup is tenant-scoped; never update another school's row by primary key.
             try:
                 with transaction.atomic():
-                    if op_type in ['create', 'update']:
-                        instance = model_class.objects.filter(id=client_id).first()
+                    scoped_queryset = model_class.objects.filter(**{school_lookup: school})
+                    if op_type in ["create", "update"]:
+                        instance = scoped_queryset.filter(id=client_id).first() if client_id else None
+                        if instance and not _instance_is_in_campus_scope(instance, campus_ids):
+                            raise PermissionError("This record belongs to a campus outside your assignment.")
 
                         if instance:
                             # Conflict resolution: last-write-wins via updated_at
@@ -205,19 +344,19 @@ class BatchSyncView(APIView):
                             serializer = serializer_class(data=data)
 
                         if serializer.is_valid():
+                            if not _validated_relations_are_in_scope(serializer.validated_data, school, campus_ids):
+                                results.append({
+                                    "id": client_id, "status": "error",
+                                    "message": "A related record belongs to another school or an unauthorised campus.",
+                                })
+                                continue
                             if instance:
                                 serializer.save()
                             else:
-                                if client_id:
-                                    if hasattr(model_class, 'school'):
-                                        serializer.save(id=client_id, school=school)
-                                    else:
-                                        serializer.save(id=client_id)
+                                if hasattr(model_class, 'school'):
+                                    serializer.save(id=client_id, school=school) if client_id else serializer.save(school=school)
                                 else:
-                                    if hasattr(model_class, 'school'):
-                                        serializer.save(school=school)
-                                    else:
-                                        serializer.save()
+                                    serializer.save(id=client_id) if client_id else serializer.save()
                             results.append({
                                 "id": client_id,
                                 "status": "success",
@@ -230,11 +369,16 @@ class BatchSyncView(APIView):
                                 "errors": serializer.errors
                             })
 
-                    elif op_type == 'delete':
-                        instance = model_class.objects.filter(id=client_id).first()
+                    elif op_type == "delete":
+                        instance = model_class.objects.filter(**{school_lookup: school}, id=client_id).first()
+                        if instance and not _instance_is_in_campus_scope(instance, campus_ids):
+                            raise PermissionError("This record belongs to a campus outside your assignment.")
                         if instance:
-                            instance.is_deleted = True
-                            instance.save()
+                            if hasattr(instance, "is_deleted"):
+                                instance.is_deleted = True
+                                instance.save(update_fields=["is_deleted"])
+                            else:
+                                instance.delete()
                             results.append({"id": client_id, "status": "success"})
                         else:
                             results.append({"id": client_id, "status": "not_found"})
