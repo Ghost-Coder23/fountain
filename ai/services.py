@@ -65,6 +65,13 @@ DATA_QUESTION_KEYWORDS = {
     "lms_submissions": ("lms", "assignment", "submission", "course", "learning management"),
     "lms_quiz_attempts": ("quiz", "quiz attempt", "online test"),
     "discipline_cases": ("discipline", "safeguarding", "behaviour", "behavior", "incident case"),
+    "admission_applications": ("admission application", "applications received", "applicants", "admission pipeline"),
+    "parent_links": ("parent accounts", "parents linked", "parent student links", "guardians linked"),
+    "timetable_entries": ("timetable", "period schedule", "class schedule", "teacher timetable"),
+    "supplier_bills": ("supplier bills", "supplier invoices", "vendor bills", "accounts payable"),
+    "supplier_payments": ("supplier payments", "payments to suppliers", "vendor payments"),
+    "bank_reconciliations": ("bank reconciliation", "reconciled bank", "unreconciled bank"),
+    "library_purchase_orders": ("library purchase orders", "books ordered", "library procurement"),
 }
 
 
@@ -135,6 +142,13 @@ REPORT_PERMISSION_MODULES = {
     "lms_submissions": "academics",
     "lms_quiz_attempts": "academics",
     "discipline_cases": "students",
+    "admission_applications": "admissions",
+    "parent_links": "students",
+    "timetable_entries": "timetable",
+    "supplier_bills": "accounting",
+    "supplier_payments": "accounting",
+    "bank_reconciliations": "accounting",
+    "library_purchase_orders": "library",
 }
 
 
@@ -249,7 +263,115 @@ def _financial_data_context(request, prompt):
     }
 
 
+
+def _operational_data_context(request, data_type, prompt):
+    """Read-only aggregates for operational models not exposed by Report Builder."""
+    from django.db.models import Count, Sum
+    from reports.report_builder_views import _accessible_campus_ids
+
+    school = get_default_school()
+    module = REPORT_PERMISSION_MODULES.get(data_type)
+    if school is None or not module or not has_school_permission(request.user, module, "read", school):
+        raise PermissionDenied("Your role is not allowed to analyse this module's data.")
+    campus_ids = _accessible_campus_ids(request, school)
+    filters = _prompt_filters(prompt, data_type)
+    date_from = date.fromisoformat(filters["date_from"]) if filters["date_from"] else None
+    date_to = date.fromisoformat(filters["date_to"]) if filters["date_to"] else None
+    data = {"record_count": 0, "filters": filters}
+
+    if data_type == "admission_applications":
+        from academics.models import AdmissionApplication
+        qs = AdmissionApplication.objects.filter(school=school)
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        if date_from:
+            qs = qs.filter(application_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(application_date__lte=date_to)
+        data["record_count"] = qs.count()
+        data["by_status"] = dict(qs.values_list("status").annotate(total=Count("id")).values_list("status", "total"))
+        data["by_campus"] = list(qs.values("campus__name").annotate(total=Count("id")).order_by("campus__name"))
+
+    elif data_type == "parent_links":
+        from academics.models import ParentStudentLink
+        qs = ParentStudentLink.objects.filter(student__school=school)
+        if campus_ids is not None:
+            qs = qs.filter(student__current_class__campus_id__in=campus_ids)
+        data["record_count"] = qs.count()
+        data["unique_parent_accounts"] = qs.values("parent_id").distinct().count()
+        data["linked_students"] = qs.values("student_id").distinct().count()
+        data["by_relationship"] = dict(qs.values_list("relationship").annotate(total=Count("id")).values_list("relationship", "total"))
+
+    elif data_type == "timetable_entries":
+        from timetable.models import TimetableEntry
+        if campus_ids is not None:
+            raise PermissionDenied("Timetable records do not currently carry campus ownership, so this dataset is available only to school-wide administrators.")
+        qs = TimetableEntry.objects.filter(school=school, timetable__published=True)
+        data["record_count"] = qs.count()
+        data["published_timetables"] = qs.values("timetable_id").distinct().count()
+        data["by_class"] = list(qs.values("timetable__school_class__class_name").annotate(periods=Count("id")).order_by("timetable__school_class__class_name")[:30])
+        data["by_subject"] = list(qs.values("subject__name").annotate(periods=Count("id")).order_by("-periods")[:20])
+        data["instruction"] = "Only published timetable entries are included. Timetable entries do not currently have campus ownership."
+
+    elif data_type in {"supplier_bills", "supplier_payments", "bank_reconciliations"}:
+        if campus_ids is not None:
+            raise PermissionDenied("Financial records in this dataset are school-wide and cannot yet be safely filtered by campus. Ask a school-wide accounting administrator.")
+        from finance.models import SupplierBill, SupplierPayment, BankReconciliation
+        if data_type == "supplier_bills":
+            qs = SupplierBill.objects.filter(school=school)
+            if date_from:
+                qs = qs.filter(issue_date__gte=date_from)
+            if date_to:
+                qs = qs.filter(issue_date__lte=date_to)
+            data["record_count"] = qs.count()
+            data["by_status"] = dict(qs.values_list("status").annotate(total=Count("id")).values_list("status", "total"))
+            totals = qs.aggregate(billed=Sum("amount"), paid=Sum("paid_amount"))
+            data["total_billed"] = str(totals["billed"] or 0)
+            data["total_paid"] = str(totals["paid"] or 0)
+            data["outstanding"] = str((totals["billed"] or 0) - (totals["paid"] or 0))
+        elif data_type == "supplier_payments":
+            qs = SupplierPayment.objects.filter(school=school, status="confirmed")
+            if date_from:
+                qs = qs.filter(payment_date__gte=date_from)
+            if date_to:
+                qs = qs.filter(payment_date__lte=date_to)
+            data["record_count"] = qs.count()
+            data["total_paid"] = str(qs.aggregate(total=Sum("amount"))["total"] or 0)
+            data["by_currency"] = "Supplier payments use the linked bill's currency; totals must be interpreted per currency."
+        else:
+            qs = BankReconciliation.objects.filter(school=school)
+            if date_from:
+                qs = qs.filter(period_end__gte=date_from)
+            if date_to:
+                qs = qs.filter(period_end__lte=date_to)
+            data["record_count"] = qs.count()
+            data["matched_items"] = sum(item.items.count() for item in qs.only("id"))
+            data["differences_by_currency"] = list(qs.values("currency").annotate(reconciliations=Count("id"), difference=Sum("statement_balance") - Sum("opening_balance")).order_by("currency"))
+
+    elif data_type == "library_purchase_orders":
+        from library.models import LibraryPurchaseOrder
+        qs = LibraryPurchaseOrder.objects.filter(school=school)
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        if date_from:
+            qs = qs.filter(order_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(order_date__lte=date_to)
+        data["record_count"] = qs.count()
+        data["by_status"] = dict(qs.values_list("status").annotate(total=Count("id")).values_list("status", "total"))
+        data["total_order_value"] = str(sum((order.total_cost for order in qs.prefetch_related("lines")), start=0))
+        data["by_campus"] = list(qs.values("campus__name").annotate(total=Count("id")).order_by("campus__name"))
+
+    return {
+        "school": school.name,
+        "dataset": data_type.replace("_", " ").title(),
+        "data": data,
+        "instruction": "Read-only aggregates from live records in the authorised school/campus scope. No names, contact details, notes, or row-level personal information are sent to the AI provider. State any scope limitations explicitly.",
+    }
+
 def build_school_data_context(request, report_type, prompt):
+    if report_type in {"admission_applications", "parent_links", "timetable_entries", "supplier_bills", "supplier_payments", "bank_reconciliations", "library_purchase_orders"}:
+        return _operational_data_context(request, report_type, prompt)
     if report_type == "financial_statements":
         return _financial_data_context(request, prompt)
     school, spec, labels, rows, filters = _report_rows(request, report_type, prompt)
