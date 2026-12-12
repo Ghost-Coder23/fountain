@@ -105,3 +105,27 @@ class AIUsageEvent(models.Model):
 
     def __str__(self):
         return f"{self.school} · {self.model} · {self.total_tokens} tokens"
+
+
+class AIImportBatch(models.Model):
+    TARGET_CHOICES = [
+        ("subjects", "Academic subjects"),
+        ("class_levels", "Class / grade levels"),
+    ]
+    STATUS_CHOICES = [("draft", "Awaiting approval"), ("imported", "Imported")]
+    school = models.ForeignKey("schools.School", on_delete=models.CASCADE, related_name="ai_import_batches")
+    conversation = models.ForeignKey(AIConversation, null=True, blank=True, on_delete=models.SET_NULL, related_name="import_batches")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_import_batches")
+    file_name = models.CharField(max_length=255)
+    target_module = models.CharField(max_length=30, choices=TARGET_CHOICES)
+    records = models.JSONField(default=list)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
+    imported_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    imported_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        return f"{self.file_name} · {self.get_target_module_display()} · {self.status}"
