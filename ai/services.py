@@ -142,9 +142,9 @@ REPORT_PERMISSION_MODULES = {
     "lms_submissions": "academics",
     "lms_quiz_attempts": "academics",
     "discipline_cases": "students",
-    "admission_applications": "admissions",
+    "admission_applications": "academics",
     "parent_links": "students",
-    "timetable_entries": "timetable",
+    "timetable_entries": "academics",
     "supplier_bills": "accounting",
     "supplier_payments": "accounting",
     "bank_reconciliations": "accounting",
@@ -296,7 +296,7 @@ def _operational_data_context(request, data_type, prompt):
         from academics.models import ParentStudentLink
         qs = ParentStudentLink.objects.filter(student__school=school)
         if campus_ids is not None:
-            qs = qs.filter(student__current_class__campus_id__in=campus_ids)
+            qs = qs.filter(student__campus_enrollments__is_current=True, student__campus_enrollments__campus_id__in=campus_ids).distinct()
         data["record_count"] = qs.count()
         data["unique_parent_accounts"] = qs.values("parent_id").distinct().count()
         data["linked_students"] = qs.values("student_id").distinct().count()
