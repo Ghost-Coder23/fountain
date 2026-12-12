@@ -626,7 +626,7 @@ def fee_invoices_generate(request):
             )
             for allocation in allocations:
                 if TransportFeeCharge.objects.filter(
-                    allocation=allocation, period_start=period_start
+                    schedule=schedule, allocation=allocation, period_start=period_start
                 ).exists():
                     skipped_count += 1
                     continue
