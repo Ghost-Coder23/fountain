@@ -16,3 +16,10 @@ class FeePaymentMethodTests(TestCase):
         request.user = self.user
         response = views.record_payment(request, invoice_pk=1)
         self.assertEqual(response.status_code, 405)
+
+
+    def test_fee_structure_delete_rejects_get_requests(self):
+        request = self.factory.get("/fees/structures/1/delete/")
+        request.user = self.user
+        response = views.fee_structure_delete(request, pk=1)
+        self.assertEqual(response.status_code, 405)
