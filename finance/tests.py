@@ -654,10 +654,10 @@ class BasicCashbookViewTests(TestCase):
             self.assertNotIn(unassigned.id, visible_ids)
             self.assertEqual(self.client.get(reverse(
                 "finance:basic_transaction_detail", kwargs={"entry_id": hidden.id}
-            )).status_code, 404)
+            )).status_code, 403)
             self.assertEqual(self.client.get(reverse(
                 "finance:basic_transaction_detail", kwargs={"entry_id": unassigned.id}
-            )).status_code, 404)
+            )).status_code, 403)
 
     def test_invalid_date_range_is_reported_and_returns_no_rows(self):
         from unittest.mock import patch
