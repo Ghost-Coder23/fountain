@@ -57,15 +57,15 @@ class Migration(migrations.Migration):
             options={"ordering": ("-period_start", "allocation__student__admission_number")},
         ),
         migrations.AddConstraint(
-            model_name="transportfeechargE".lower(),
+            model_name="transportfeecharge",
             constraint=models.UniqueConstraint(fields=("allocation", "period_start"), name="unique_transport_fee_charge_period"),
         ),
         migrations.AddConstraint(
-            model_name="transportfeechargE".lower(),
+            model_name="transportfeecharge",
             constraint=models.CheckConstraint(condition=models.Q(("amount__gt", 0)), name="transport_fee_charge_positive"),
         ),
         migrations.AddConstraint(
-            model_name="transportfeechargE".lower(),
+            model_name="transportfeecharge",
             constraint=models.CheckConstraint(condition=models.Q(("period_end__gte", models.F("period_start"))), name="transport_fee_charge_period_valid"),
         ),
     ]
