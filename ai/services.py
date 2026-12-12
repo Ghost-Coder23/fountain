@@ -93,14 +93,22 @@ def detect_report_requests(message):
     return list(dict.fromkeys(matches))
 
 
-def detect_data_question(message):
+def detect_data_questions(message):
+    """Resolve every explicitly mentioned live-data domain in a question."""
     text = (message or "").lower()
     matches = []
     for report_type, phrases in DATA_QUESTION_KEYWORDS.items():
         score = max((len(phrase) for phrase in phrases if phrase in text), default=0)
         if score:
             matches.append((score, report_type))
-    return max(matches)[1] if matches else None
+    # More specific phrases win; retain deterministic catalogue order for ties.
+    matches.sort(key=lambda item: item[0], reverse=True)
+    return list(dict.fromkeys(report_type for _score, report_type in matches))
+
+
+def detect_data_question(message):
+    matches = detect_data_questions(message)
+    return matches[0] if matches else None
 
 
 def _prompt_filters(prompt, report_type):
