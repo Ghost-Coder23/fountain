@@ -16,13 +16,42 @@ from reports.report_builder_views import REPORTS
 
 class AIReportIntentTests(SimpleTestCase):
     def test_every_report_builder_dataset_has_an_ai_data_intent(self):
-        self.assertEqual(set(REPORTS), set(DATA_QUESTION_KEYWORDS))
+        self.assertTrue(set(REPORTS).issubset(DATA_QUESTION_KEYWORDS))
 
     def test_every_report_builder_dataset_has_a_module_permission_mapping(self):
-        self.assertEqual(set(REPORTS), set(REPORT_PERMISSION_MODULES))
+        self.assertTrue(set(REPORTS).issubset(REPORT_PERMISSION_MODULES))
         self.assertEqual(REPORT_PERMISSION_MODULES["fee_invoices"], "fees")
         self.assertEqual(REPORT_PERMISSION_MODULES["results"], "examinations")
         self.assertEqual(REPORT_PERMISSION_MODULES["lms_submissions"], "academics")
+
+    def test_operational_datasets_have_explicit_module_permissions(self):
+        expected = {
+            "admission_applications": "admissions",
+            "parent_links": "students",
+            "timetable_entries": "timetable",
+            "supplier_bills": "accounting",
+            "supplier_payments": "accounting",
+            "bank_reconciliations": "accounting",
+            "library_purchase_orders": "library",
+        }
+        for dataset, module in expected.items():
+            with self.subTest(dataset=dataset):
+                self.assertEqual(REPORT_PERMISSION_MODULES[dataset], module)
+                self.assertIn(dataset, DATA_QUESTION_KEYWORDS)
+
+    def test_detects_operational_data_questions(self):
+        examples = [
+            ("admission_applications", "How many admission applications were received?"),
+            ("parent_links", "How many parent accounts are linked?"),
+            ("timetable_entries", "Show the published class timetable"),
+            ("supplier_bills", "What are our supplier bills?"),
+            ("supplier_payments", "How much did we pay to suppliers?"),
+            ("bank_reconciliations", "Show bank reconciliation status"),
+            ("library_purchase_orders", "How many library purchase orders were made?"),
+        ]
+        for expected, question in examples:
+            with self.subTest(question=question):
+                self.assertEqual(detect_data_question(question), expected)
     def test_detects_attendance_report(self):
         self.assertEqual(detect_report_request("Generate the attendance report"), "attendance")
 
