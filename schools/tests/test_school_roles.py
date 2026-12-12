@@ -376,3 +376,16 @@ class SchoolRolePermissionTests(TestCase):
             )
             with self.subTest(route_name=route_name):
                 self.assertEqual(permission_action_for_request(request), expected)
+
+
+    def test_lms_roles_can_perform_their_required_workflows(self):
+        from core.permissions import default_role_permissions
+        teacher = default_role_permissions("teacher")["lms"]
+        student = default_role_permissions("student")["lms"]
+        parent = default_role_permissions("parent")["lms"]
+        self.assertTrue(all(teacher[action] for action in ("read", "create", "edit", "approve")))
+        self.assertTrue(student["read"])
+        self.assertTrue(student["create"])
+        self.assertFalse(student["approve"])
+        self.assertTrue(parent["read"])
+        self.assertFalse(parent["create"])
