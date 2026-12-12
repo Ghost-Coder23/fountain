@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 from django.conf import settings
@@ -213,6 +214,7 @@ class EmploymentContract(models.Model):
     pay_frequency = models.CharField(max_length=12, choices=PAY_FREQUENCIES, default="monthly")
     base_salary = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal("0.00"))])
     currency = models.CharField(max_length=3, choices=CURRENCIES, default="USD")
+    salary_structure = models.ForeignKey("SalaryStructure", null=True, blank=True, on_delete=models.PROTECT, related_name="contracts")
     nec_classification = models.CharField(max_length=80, blank=True, help_text="Applicable education-sector NEC employer classification.")
     nec_grade = models.CharField(max_length=24, blank=True)
     signed_on = models.DateField(null=True, blank=True)
@@ -248,3 +250,227 @@ class EmploymentContract(models.Model):
 
     def __str__(self):
         return f"{self.contract_number} · {self.employee}"
+
+
+class SalaryComponent(models.Model):
+    """Reusable, school-owned earning, deduction or employer-cost definition."""
+    CATEGORIES = [("earning", "Earning"), ("deduction", "Employee deduction"), ("employer", "Employer contribution")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hr_salary_components")
+    code = models.CharField(max_length=32)
+    name = models.CharField(max_length=120)
+    category = models.CharField(max_length=12, choices=CATEGORIES)
+    taxable = models.BooleanField(default=True)
+    pensionable = models.BooleanField(default=False)
+    recurring_default = models.BooleanField(default=True)
+    active = models.BooleanField(default=True)
+    description = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("category", "name")
+        constraints = [models.UniqueConstraint(fields=("school", "code"), name="hr_unique_salary_component_code")]
+
+    def __str__(self):
+        return f"{self.code} · {self.name}"
+
+
+class SalaryStructure(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hr_salary_structures")
+    code = models.CharField(max_length=32)
+    name = models.CharField(max_length=120)
+    pay_frequency = models.CharField(max_length=12, choices=EmploymentContract.PAY_FREQUENCIES, default="monthly")
+    description = models.TextField(blank=True)
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name",)
+        constraints = [models.UniqueConstraint(fields=("school", "code"), name="hr_unique_salary_structure_code")]
+
+    def __str__(self):
+        return self.name
+
+
+class SalaryStructureLine(models.Model):
+    AMOUNT_TYPES = [("fixed", "Fixed amount"), ("percent_basic", "Percentage of basic salary")]
+    structure = models.ForeignKey(SalaryStructure, on_delete=models.CASCADE, related_name="lines")
+    component = models.ForeignKey(SalaryComponent, on_delete=models.PROTECT, related_name="structure_lines")
+    sequence = models.PositiveSmallIntegerField(default=10)
+    amount_type = models.CharField(max_length=16, choices=AMOUNT_TYPES, default="fixed")
+    amount = models.DecimalField(max_digits=16, decimal_places=4, default=Decimal("0.0000"), validators=[MinValueValidator(Decimal("0"))])
+    currency = models.CharField(max_length=3, choices=EmploymentContract.CURRENCIES, default="USD")
+    effective_from = models.DateField()
+    effective_to = models.DateField(null=True, blank=True)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("sequence", "id")
+        constraints = [models.UniqueConstraint(fields=("structure", "component", "effective_from"), name="hr_unique_structure_component_date")]
+
+    def clean(self):
+        if self.structure_id and self.component_id and self.structure.school_id != self.component.school_id:
+            raise ValidationError("Salary structure and component must belong to the same school.")
+        if self.effective_to and self.effective_to < self.effective_from:
+            raise ValidationError({"effective_to": "End date cannot be before start date."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class EmployeePayItem(models.Model):
+    """Employee-specific recurring or one-off amount; never executable code."""
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="pay_items")
+    component = models.ForeignKey(SalaryComponent, on_delete=models.PROTECT, related_name="employee_items")
+    amount = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal("0.00"))])
+    currency = models.CharField(max_length=3, choices=EmploymentContract.CURRENCIES)
+    start_date = models.DateField()
+    end_date = models.DateField(null=True, blank=True)
+    is_recurring = models.BooleanField(default=True)
+    active = models.BooleanField(default=True)
+    reference = models.CharField(max_length=80, blank=True)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="created_hr_pay_items")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-start_date", "component__name")
+        indexes = [models.Index(fields=("employee", "active", "start_date"), name="hr_employee_pay_item_idx")]
+
+    def clean(self):
+        if self.employee_id and self.component_id and self.employee.school_id != self.component.school_id:
+            raise ValidationError("Employee and salary component must belong to the same school.")
+        if self.end_date and self.end_date < self.start_date:
+            raise ValidationError({"end_date": "End date cannot be before start date."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class StatutoryRuleSet(models.Model):
+    AUTHORITIES = [("zimra", "ZIMRA"), ("nssa", "NSSA"), ("nec", "NEC"), ("apwcs", "APWCS"), ("other", "Other")]
+    CURRENCIES = [("USD", "USD"), ("ZWG", "ZiG"), ("BOTH", "Both"), ("ANY", "Not currency-specific")]
+    STATUSES = [("draft", "Draft"), ("approved", "Approved"), ("retired", "Retired")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hr_statutory_rule_sets")
+    authority = models.CharField(max_length=12, choices=AUTHORITIES)
+    code = models.CharField(max_length=48)
+    name = models.CharField(max_length=160)
+    version = models.CharField(max_length=40)
+    currency_scope = models.CharField(max_length=8, choices=CURRENCIES, default="ANY")
+    effective_from = models.DateField()
+    effective_to = models.DateField(null=True, blank=True)
+    source_title = models.CharField(max_length=200)
+    source_reference = models.CharField(max_length=120, blank=True)
+    source_url = models.URLField(blank=True)
+    publication_date = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=STATUSES, default="draft", db_index=True)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="approved_hr_rule_sets")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-effective_from", "authority", "code")
+        constraints = [models.UniqueConstraint(fields=("school", "authority", "code", "version", "currency_scope"), name="hr_unique_statutory_rule_version")]
+
+    def clean(self):
+        if self.effective_to and self.effective_to < self.effective_from:
+            raise ValidationError({"effective_to": "End date cannot be before start date."})
+        if self.status == "approved" and (not self.approved_by_id or not self.approved_at):
+            raise ValidationError("Approved rule sets require an approver and approval timestamp.")
+        if self.status == "approved":
+            overlapping = StatutoryRuleSet.objects.filter(
+                school_id=self.school_id, authority=self.authority, code=self.code,
+                currency_scope=self.currency_scope, status="approved",
+                effective_from__lte=self.effective_to or date.max,
+            ).exclude(pk=self.pk).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=self.effective_from))
+            if overlapping.exists():
+                raise ValidationError("Approved rule periods for this authority, code and currency cannot overlap.")
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = StatutoryRuleSet.objects.get(pk=self.pk)
+            if previous.status == "approved":
+                protected = ("school_id", "authority", "code", "name", "version", "currency_scope", "effective_from", "effective_to", "source_title", "source_reference", "source_url", "publication_date")
+                if any(getattr(previous, field) != getattr(self, field) for field in protected):
+                    raise ValidationError("Approved statutory rule versions are immutable. Create a new version instead.")
+                if self.status not in ("approved", "retired"):
+                    raise ValidationError("An approved statutory rule set cannot return to draft.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.authority.upper()} · {self.name} · {self.version}"
+
+
+class StatutoryRuleItem(models.Model):
+    RULE_TYPES = [("tax_band", "Tax band"), ("contribution", "Contribution"), ("levy", "Levy"), ("credit", "Tax credit"), ("ceiling", "Insurable earnings ceiling"), ("minimum_wage", "Minimum wage"), ("fixed", "Fixed amount")]
+    rule_set = models.ForeignKey(StatutoryRuleSet, on_delete=models.CASCADE, related_name="items")
+    code = models.CharField(max_length=48)
+    label = models.CharField(max_length=160)
+    rule_type = models.CharField(max_length=16, choices=RULE_TYPES)
+    currency = models.CharField(max_length=3, choices=[("USD", "USD"), ("ZWG", "ZiG"), ("BOTH", "Both")], default="USD")
+    threshold_from = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))])
+    threshold_to = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))])
+    rate_percent = models.DecimalField(max_digits=9, decimal_places=5, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))])
+    employee_rate_percent = models.DecimalField(max_digits=9, decimal_places=5, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))])
+    employer_rate_percent = models.DecimalField(max_digits=9, decimal_places=5, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))])
+    fixed_amount = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))])
+    ceiling_amount = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))])
+    institution_classification = models.CharField(max_length=100, blank=True)
+    grade = models.CharField(max_length=32, blank=True)
+    sequence = models.PositiveSmallIntegerField(default=10)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ("sequence", "threshold_from", "id")
+        constraints = [models.UniqueConstraint(fields=("rule_set", "code", "currency", "institution_classification", "grade"), name="hr_unique_statutory_rule_item")]
+
+    def clean(self):
+        if self.threshold_from is not None and self.threshold_to is not None and self.threshold_to < self.threshold_from:
+            raise ValidationError({"threshold_to": "Upper threshold cannot be below lower threshold."})
+        if self.rule_type == "minimum_wage" and (not self.institution_classification or not self.grade):
+            raise ValidationError("Minimum-wage rules require an institution classification and grade.")
+        if self.rule_set_id and self.rule_set.status != "draft":
+            if self.pk:
+                original = StatutoryRuleItem.objects.get(pk=self.pk)
+                if any(getattr(original, f.attname) != getattr(self, f.attname) for f in self._meta.fields if f.name != "id"):
+                    raise ValidationError("Items in approved or retired statutory rule sets are immutable.")
+            else:
+                raise ValidationError("Items cannot be added after a statutory rule set is approved.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class PayrollExchangeRate(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hr_exchange_rates")
+    base_currency = models.CharField(max_length=3, choices=EmploymentContract.CURRENCIES)
+    quote_currency = models.CharField(max_length=3, choices=EmploymentContract.CURRENCIES)
+    effective_date = models.DateField()
+    rate = models.DecimalField(max_digits=20, decimal_places=8, validators=[MinValueValidator(Decimal("0.00000001"))], help_text="Quote currency units for one unit of base currency.")
+    source = models.CharField(max_length=160)
+    source_url = models.URLField(blank=True)
+    status = models.CharField(max_length=12, choices=[("draft", "Draft"), ("approved", "Approved"), ("retired", "Retired")], default="draft")
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="approved_hr_exchange_rates")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-effective_date",)
+        constraints = [models.UniqueConstraint(fields=("school", "base_currency", "quote_currency", "effective_date"), name="hr_unique_exchange_rate_date")]
+
+    def clean(self):
+        if self.base_currency == self.quote_currency:
+            raise ValidationError("Base and quote currencies must be different.")
+        if self.status == "approved" and (not self.approved_by_id or not self.approved_at):
+            raise ValidationError("Approved exchange rates require an approver and timestamp.")
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = PayrollExchangeRate.objects.get(pk=self.pk)
+            if previous.status == "approved" and any(getattr(previous, f) != getattr(self, f) for f in ("school_id", "base_currency", "quote_currency", "effective_date", "rate", "source", "source_url")):
+                raise ValidationError("Approved exchange rates are immutable. Add a new effective-dated rate.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
