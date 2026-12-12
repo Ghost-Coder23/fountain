@@ -1074,12 +1074,11 @@ def docs_usage(request):
     return render(request, 'analytics/docs_usage.html', {'school': school})
 
 
+@login_required
 def dev_create_demo_headmaster(request):
-    """Development helper: create a demo headmaster account and log in.
-    Only works when settings.DEBUG is True.
-    """
-    if not settings.DEBUG:
-        return HttpResponse('Not available', status=404)
+    """Development helper restricted to an authenticated local superuser."""
+    if not settings.DEBUG or not request.user.is_superuser:
+        return HttpResponse("Not available", status=404)
     User = get_user_model()
     username = 'demo_headmaster'
     password = 'Headmaster123!'
