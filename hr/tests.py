@@ -100,8 +100,9 @@ from .models import (
     SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet,
     EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry,
     PayrollPeriod, PayrollRun, PayrollLine, PayrollPaymentBatch,
+    StaffAttendance, OvertimeRequest, WorkEntry,
 )
-from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary)
+from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request)
 
 
 class PayrollConfigurationTests(HRFoundationTests):
@@ -342,3 +343,68 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
                 start_date=date(2026, 2, 15), end_date=date(2026, 3, 15),
                 payment_date=date(2026, 3, 20),
             )
+
+
+class HRTimeAndLeaveWorkflowTests(HRFoundationTests):
+    def test_leave_approval_consumes_ledger_balance_once(self):
+        leave_type = LeaveType.objects.create(
+            school=self.school, code="ANNUAL", name="Annual leave", paid=True,
+        )
+        LeaveBalanceEntry.objects.create(
+            employee=self.employee, leave_type=leave_type,
+            entry_date=date(2026, 1, 1), days=Decimal("10.00"), entry_type="opening",
+        )
+        request = LeaveRequest.objects.create(
+            employee=self.employee, leave_type=leave_type,
+            start_date=date(2026, 2, 2), end_date=date(2026, 2, 4),
+            requested_days=Decimal("3.00"),
+        )
+        approved = review_leave_request(
+            request=request, reviewer=self.user, approve=True, review_note="Approved",
+        )
+        self.assertEqual(approved.status, "approved")
+        balance = sum(LeaveBalanceEntry.objects.filter(
+            employee=self.employee, leave_type=leave_type,
+        ).values_list("days", flat=True), Decimal("0.00"))
+        self.assertEqual(balance, Decimal("7.00"))
+        with self.assertRaises(ValidationError):
+            review_leave_request(request=approved, reviewer=self.user, approve=True)
+
+    def test_leave_approval_rejects_insufficient_balance(self):
+        leave_type = LeaveType.objects.create(
+            school=self.school, code="ANNUAL2", name="Annual leave",
+        )
+        request = LeaveRequest.objects.create(
+            employee=self.employee, leave_type=leave_type,
+            start_date=date(2026, 2, 2), end_date=date(2026, 2, 5),
+            requested_days=Decimal("4.00"),
+        )
+        with self.assertRaises(ValidationError):
+            review_leave_request(request=request, reviewer=self.user, approve=True)
+        request.refresh_from_db()
+        self.assertEqual(request.status, "pending")
+
+    def test_attendance_creates_approved_work_entry(self):
+        attendance = record_staff_attendance(
+            employee=self.employee, attendance_date=date(2026, 2, 2),
+            status="present", recorded_by=self.user,
+            hours_worked=Decimal("8.00"), campus=self.campus,
+        )
+        self.assertEqual(attendance.status, "present")
+        work = WorkEntry.objects.get(employee=self.employee, source="attendance")
+        self.assertEqual(work.regular_hours, Decimal("8.00"))
+        self.assertTrue(work.approved)
+
+    def test_overtime_requires_approval_before_work_entry(self):
+        overtime = OvertimeRequest.objects.create(
+            employee=self.employee, work_date=date(2026, 2, 2),
+            hours=Decimal("2.50"), reason="Exam supervision",
+            requested_by=self.user,
+        )
+        self.assertFalse(WorkEntry.objects.filter(source="overtime").exists())
+        reviewed = review_overtime_request(
+            request=overtime, reviewer=self.user, approve=True, review_note="Approved",
+        )
+        self.assertEqual(reviewed.status, "approved")
+        work = WorkEntry.objects.get(employee=self.employee, source="overtime")
+        self.assertEqual(work.overtime_hours, Decimal("2.50"))
