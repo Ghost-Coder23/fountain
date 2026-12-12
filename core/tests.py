@@ -332,3 +332,43 @@ class StagingWorkspaceAccessTests(TestCase):
         self.assertTrue(school.is_demo)
         self.assertEqual(membership.role, "admin")
         self.assertTrue(school.campuses.filter(code="MAIN", is_default=True).exists())
+
+
+class WorkspaceModuleVisibilityTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Workspace Visibility School",
+            subdomain="workspace-visibility",
+            email="workspace-visibility@example.test",
+            status="active",
+        )
+        self.user = get_user_model().objects.create_user(
+            username="workspace-teacher", password="test-password"
+        )
+        self.membership = SchoolUser.objects.create(
+            user=self.user, school=self.school, role="teacher", is_active=True
+        )
+        self.module = ModuleDefinition.objects.get(key="fees")
+        self.installation = SchoolModule.objects.create(
+            school=self.school, module=self.module, is_installed=True, is_enabled=True
+        )
+        self.request = SimpleNamespace(user=self.user)
+
+    def test_builtin_role_does_not_see_app_without_read_permission(self):
+        from .platform_views import _user_can_access_module
+        self.assertFalse(
+            _user_can_access_module(self.request, self.membership, self.installation)
+        )
+
+    def test_export_only_custom_role_does_not_see_app(self):
+        from schools.models import SchoolRole
+        role = SchoolRole.objects.create(
+            school=self.school, name="Fees export only",
+            permissions={"fees": {"export": True}},
+        )
+        self.membership.custom_role = role
+        self.membership.save(update_fields=["custom_role"])
+        from .platform_views import _user_can_access_module
+        self.assertFalse(
+            _user_can_access_module(self.request, self.membership, self.installation)
+        )
