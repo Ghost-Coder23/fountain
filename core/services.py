@@ -153,6 +153,11 @@ def user_can_access_module(*, user, school, module_key):
         is_installed=True,
         is_enabled=True,
     ).first()
+    if installation is None and ModuleDefinition.objects.filter(key=module_key, is_core=True).exists():
+        ensure_core_modules(school)
+        installation = SchoolModule.objects.select_related("module").filter(
+            school=school, module__key=module_key, is_installed=True, is_enabled=True
+        ).first()
     if installation is None or not installation.has_valid_entitlement:
         return False
     if membership.role == "parent":
