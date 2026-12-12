@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition
+from .models import (Department, Employee, EmployeeCampusAssignment, EmployeePayItem, EmploymentContract, JobPosition, PayrollExchangeRate, SalaryComponent, SalaryStructure, SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet)
 
 
 @admin.register(Department)
@@ -39,7 +39,6 @@ class EmploymentContractAdmin(admin.ModelAdmin):
     search_fields = ("contract_number", "employee__employee_number", "employee__first_name", "employee__last_name")
     readonly_fields = ("created_at", "updated_at")
 
-from .models import EmployeePayItem, PayrollExchangeRate, SalaryComponent, SalaryStructure, SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet
 
 @admin.register(SalaryComponent)
 class SalaryComponentAdmin(admin.ModelAdmin):
@@ -48,11 +47,17 @@ class SalaryComponentAdmin(admin.ModelAdmin):
     search_fields = ("code", "name")
 
 
+class SalaryStructureLineInline(admin.TabularInline):
+    model = SalaryStructureLine
+    extra = 0
+
+
 @admin.register(SalaryStructure)
 class SalaryStructureAdmin(admin.ModelAdmin):
     list_display = ("code", "name", "school", "pay_frequency", "active")
     list_filter = ("school", "pay_frequency", "active")
     search_fields = ("code", "name")
+    inlines = (SalaryStructureLineInline,)
 
 
 @admin.register(SalaryStructureLine)
