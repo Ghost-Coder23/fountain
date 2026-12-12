@@ -821,7 +821,8 @@ def school_role_edit(request, pk=None):
     selected = role.permissions if role else {}
     module_rows = []
     for module in MODULES:
-        module_rows.append(dict(module, actions=[dict(action, checked=bool(selected.get(module['key'], {}).get(action['key'], False))) for action in ACTIONS]))
+        module_permissions = selected.get(module["key"], {})
+        module_rows.append(dict(module, actions=[dict(action, checked=bool(module_permissions.get(action["key"], module_permissions.get("read", False) if action["key"] == "access" else False))) for action in ACTIONS]))
     return render(request, 'schools/role_edit.html', {'school': school, 'role': role, 'modules': module_rows})
 
 @login_required
