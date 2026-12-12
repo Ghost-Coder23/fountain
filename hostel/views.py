@@ -22,7 +22,7 @@ def _school(request):
 
 
 def _campuses(request, school):
-    campuses = campuses
+    campuses = Campus.objects.filter(school=school, is_active=True)
     if request.user.is_superuser:
         return campuses
     member = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
