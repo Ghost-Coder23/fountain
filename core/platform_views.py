@@ -682,16 +682,28 @@ def apps_catalogue(request):
     })
 
 
+def _module_action_json(request, module, installation, message, error=None):
+    if request.headers.get("X-Requested-With") != "XMLHttpRequest":
+        return None
+    return JsonResponse({
+        "ok": error is None, "module_key": module.key, "module_name": module.name,
+        "is_installed": bool(installation and installation.is_installed),
+        "is_enabled": bool(installation and installation.is_enabled and installation.has_valid_entitlement),
+        "message": message, "error": error or "",
+    }, status=400 if error else 200)
+
 @login_required
 @require_POST
 def install_school_module(request, module_key):
     school, membership = _school_and_membership(request)
     if not _can_manage_modules(request, membership):
         raise PermissionDenied("Only authorised school administrators can install applications.")
-
     module = get_object_or_404(ModuleDefinition, key=module_key, is_listed=True)
     if module.availability_status != "available":
-        messages.info(request, f"{module.name} is listed in the roadmap and is not yet available to install.")
+        message = f"{module.name} is not yet available to install."
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"ok": False, "error": message}, status=400)
+        messages.info(request, message)
         return redirect("core:apps")
     try:
         installation = install_module(school=school, module_key=module.key, actor=request.user)
@@ -699,18 +711,20 @@ def install_school_module(request, module_key):
         try:
             installation = activate_module(school=school, module_key=module.key, actor=request.user)
         except ValidationError as activation_error:
-            messages.warning(
-                request,
-                f"{module.name} is installed, but needs attention before it can appear in the workspace: "
-                + " ".join(activation_error.messages),
-            )
+            message = f"{module.name} is installed, but needs attention: " + " ".join(activation_error.messages)
+            messages.warning(request, message)
         else:
             record_event(school=school, actor=request.user, action="activate", module=module.key, summary=f"Activated {module.name} after installation", obj=installation, request=request)
-            messages.success(request, f"{module.name} is installed and active. It is now available in your workspace.")
+            message = f"{module.name} is installed and active. It is now available in your workspace."
+            messages.success(request, message)
     except ValidationError as exc:
-        messages.error(request, " ".join(exc.messages))
-    return redirect("core:apps")
-
+        message = " ".join(exc.messages)
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"ok": False, "error": message}, status=400)
+        messages.error(request, message)
+        return redirect("core:apps")
+    ajax = _module_action_json(request, module, installation, message)
+    return ajax if ajax is not None else redirect("core:apps")
 
 @login_required
 @require_POST
