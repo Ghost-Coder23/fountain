@@ -714,3 +714,15 @@ class HRPayrollConfigurationViewTests(HRFoundationTests):
         rate.rate = Decimal("26.00000000")
         with self.assertRaises(ValidationError):
             rate.save()
+
+
+class HRPayrollRolePermissionTests(TestCase):
+    def test_central_bursar_has_payroll_access_but_teacher_does_not(self):
+        from core.permissions import default_role_permissions
+        central = default_role_permissions("central_bursar")["hr-payroll"]
+        teacher = default_role_permissions("teacher")["hr-payroll"]
+        self.assertTrue(central["access"])
+        self.assertTrue(central["read"])
+        self.assertTrue(central["approve"])
+        self.assertFalse(teacher["access"])
+        self.assertFalse(teacher["read"])
