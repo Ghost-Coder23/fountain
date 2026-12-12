@@ -53,7 +53,8 @@ def default_role_permissions(role):
         grant("communication", "read", "create"); grant("reports", "read", "export")
     elif role == "teacher":
         grant("students", "read"); grant("academics", "read"); grant("attendance", "read", "create", "edit")
-        grant("examinations", "read", "create", "edit"); grant("communication", "read", "create"); grant("reports", "read")
+        grant("examinations", "read", "create", "edit"); grant("communication", "read", "create")
+        grant("notifications", "read"); grant("timetable", "read"); grant("reports", "read")
     elif role == "senior":
         for module in ("students", "academics", "attendance", "examinations", "reports", "communication"): grant(module, "read", "create", "edit", "export")
         grant("examinations", "approve")
