@@ -25,6 +25,14 @@ MODULE_ROUTE_PREFIXES = (
     ("/inventory/", "inventory"),
     ("/messages/", "communication"),
     ("/notifications/", "notifications"),
+    ("/audit/", "audit"),
+    ("/ai/", "ai"),
+    ("/library/", "library"),
+    ("/lms/", "lms"),
+    ("/hostel/", "hostel"),
+    ("/transport/", "transport"),
+    ("/canteen/", "canteen"),
+    ("/discipline/", "discipline"),
 )
 
 
