@@ -340,6 +340,7 @@ class SchoolRolePermissionTests(TestCase):
             "/transport/": "transport",
             "/canteen/": "canteen",
             "/discipline/": "discipline",
+            "/hr/": "hr-payroll",
         }
         for prefix, module_key in expected.items():
             with self.subTest(prefix=prefix):
@@ -349,7 +350,7 @@ class SchoolRolePermissionTests(TestCase):
         from unittest.mock import patch
         middleware = ModuleAccessMiddleware(lambda request: None)
         for prefix, module_key in MODULE_ROUTE_PREFIXES:
-            if module_key not in {"audit", "ai", "library", "lms", "hostel", "transport", "canteen", "discipline"}:
+            if module_key not in {"audit", "ai", "library", "lms", "hostel", "transport", "canteen", "discipline", "hr-payroll"}:
                 continue
             request = RequestFactory().get(prefix)
             request.user = self.user
