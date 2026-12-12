@@ -804,11 +804,18 @@ def app_detail(request, module_key):
     can_access = bool(installation and installation.is_installed and installation.is_enabled and installation.has_valid_entitlement and _user_can_access_module(request, membership, installation))
     if not can_manage and not can_access:
         raise PermissionDenied("You do not have permission to view this application.")
+    workspace_url = "/apps/"
+    if MODULE_NAVIGATION.get(module.key):
+        try:
+            workspace_url = reverse(MODULE_NAVIGATION[module.key][0][1])
+        except NoReverseMatch:
+            pass
     return render(request, "core/app_detail.html", {
         "school": school, "module": module, "installation": installation,
         "can_manage_modules": can_manage, "is_active": can_access,
         "is_enabled": bool(installation and installation.is_installed and installation.is_enabled and installation.has_valid_entitlement),
         "is_installed": bool(installation and installation.is_installed),
+        "workspace_url": workspace_url,
         "role_choices": SchoolUser.ROLE_CHOICES,
     })
 
