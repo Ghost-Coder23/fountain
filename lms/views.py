@@ -264,10 +264,12 @@ def quiz_start(request,pk):
  if attempt.status!="in_progress":
   return redirect("lms:quiz_detail",pk=quiz.pk)
  now=timezone.now()
- deadline=(
-  attempt.started_at+timedelta(minutes=quiz.time_limit_minutes)
-  if quiz.time_limit_minutes else None
- )
+ deadlines=[]
+ if quiz.time_limit_minutes:
+  deadlines.append(attempt.started_at+timedelta(minutes=quiz.time_limit_minutes))
+ if quiz.due_at:
+  deadlines.append(quiz.due_at)
+ deadline=min(deadlines) if deadlines else None
  if deadline and now>=deadline:
   _expire_quiz_attempt(attempt)
   messages.warning(request,"Your quiz time has expired. Your attempt has been submitted.")
