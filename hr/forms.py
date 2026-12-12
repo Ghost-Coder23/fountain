@@ -1,9 +1,8 @@
 from django import forms
 
-from academics.models import Student
-from schools.models import Campus, SchoolUser
+from schools.models import SchoolUser
 
-from .models import Department, Employee, EmploymentContract, JobPosition, SalaryStructure
+from .models import Department, Employee, EmploymentContract, JobPosition, SalaryStructure, LeaveRequest, LeaveType, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun
 
 
 class DepartmentForm(forms.ModelForm):
@@ -73,3 +72,72 @@ class EmploymentContractForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["employee"].queryset = employees
         self.fields["salary_structure"].queryset = SalaryStructure.objects.filter(school=school, active=True).order_by("name")
+
+
+
+class LeaveRequestForm(forms.ModelForm):
+    class Meta:
+        model = LeaveRequest
+        fields = ("employee", "leave_type", "start_date", "end_date", "requested_days", "reason")
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "reason": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, employees, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["employee"].queryset = employees
+        self.fields["leave_type"].queryset = LeaveType.objects.filter(school=school, active=True).order_by("name")
+
+
+class StaffAttendanceForm(forms.ModelForm):
+    class Meta:
+        model = StaffAttendance
+        fields = ("employee", "campus", "attendance_date", "status", "check_in", "check_out", "hours_worked", "notes")
+        widgets = {
+            "attendance_date": forms.DateInput(attrs={"type": "date"}),
+            "check_in": forms.TimeInput(attrs={"type": "time"}),
+            "check_out": forms.TimeInput(attrs={"type": "time"}),
+        }
+
+    def __init__(self, *args, employees, campuses, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["employee"].queryset = employees
+        self.fields["campus"].queryset = campuses
+
+
+class OvertimeRequestForm(forms.ModelForm):
+    class Meta:
+        model = OvertimeRequest
+        fields = ("employee", "work_date", "hours", "reason")
+        widgets = {
+            "work_date": forms.DateInput(attrs={"type": "date"}),
+            "reason": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, employees, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["employee"].queryset = employees
+
+
+class PayrollPeriodForm(forms.ModelForm):
+    class Meta:
+        model = PayrollPeriod
+        fields = ("name", "start_date", "end_date", "payment_date")
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "payment_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+
+class PayrollRunForm(forms.ModelForm):
+    class Meta:
+        model = PayrollRun
+        fields = ("period", "run_number", "notes")
+        widgets = {"notes": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["period"].queryset = PayrollPeriod.objects.filter(school=school, status__in=("open", "processing")).order_by("-start_date")
