@@ -286,6 +286,12 @@ class TransportViewWorkflowTests(TransportIntegrityTests):
         notice = Notification.objects.get(school=self.school, recipient=parent_user)
         self.assertEqual(notice.notification_type, "warning")
         self.assertIn("contact the school office", notice.message)
+        staff_notice = Notification.objects.get(
+            school=self.school, recipient=self.admin_user,
+            title="Transport incident recorded",
+        )
+        self.assertEqual(staff_notice.notification_type, "warning")
+        self.assertIn("Review the incident register", staff_notice.message)
 
     def test_maintenance_and_incident_records_are_not_open_to_teacher_role(self):
         from django.urls import reverse
