@@ -3,14 +3,33 @@ from functools import wraps
 from django.core.exceptions import PermissionDenied
 
 MODULES = [
-    {"key":"students","label":"Students"}, {"key":"academics","label":"Academics"},
-    {"key":"attendance","label":"Attendance"}, {"key":"examinations","label":"Examinations"},
-    {"key":"fees","label":"Fees"}, {"key":"basic-finance","label":"Basic Finance"},
-    {"key":"accounting","label":"Accounting"}, {"key":"hostel","label":"Hostel & Boarding"},
-    {"key":"transport","label":"Transport"}, {"key":"library","label":"Library"},
-    {"key":"hr","label":"HR & Payroll"}, {"key":"inventory","label":"Inventory & Procurement"},
-    {"key":"communication","label":"Communication"}, {"key":"reports","label":"Reports & Analytics"},
-    {"key":"users","label":"Users & Roles"}, {"key":"settings","label":"School Settings"},
+    {"key":"students","label":"Students"},
+    {"key":"academics","label":"Academics"},
+    {"key":"timetable","label":"Timetable"},
+    {"key":"attendance","label":"Attendance"},
+    {"key":"examinations","label":"Examinations"},
+    {"key":"fees","label":"Fees"},
+    {"key":"basic-finance","label":"Basic Accounting"},
+    {"key":"accounting","label":"Full Accounting"},
+    {"key":"library","label":"Library"},
+    {"key":"lms","label":"Learning Management System"},
+    {"key":"hostel","label":"Hostel & Boarding"},
+    {"key":"transport","label":"Transport"},
+    {"key":"canteen","label":"Canteen & Meals"},
+    {"key":"discipline","label":"Discipline & Safeguarding"},
+    {"key":"inventory","label":"Inventory"},
+    {"key":"assets-maintenance","label":"Assets & Maintenance"},
+    {"key":"health","label":"Health & Clinic"},
+    {"key":"hr-payroll","label":"HR & Payroll"},
+    {"key":"communication","label":"Communication"},
+    {"key":"notifications","label":"Notifications"},
+    {"key":"reports","label":"Reports & Analytics"},
+    {"key":"audit","label":"Audit Trail"},
+    {"key":"ai","label":"AI Assistant"},
+    {"key":"portals","label":"Parent & Student Portal"},
+    {"key":"users","label":"Users & Roles"},
+    {"key":"settings","label":"School Settings"},
+    {"key":"hr","label":"HR (legacy permission key)"},
 ]
 ACTIONS = [{"key":key,"label":label} for key,label in [("access","Open app"),("read","Read"),("create","Create"),("edit","Edit"),("delete","Delete"),("approve","Approve"),("export","Export")]]
 ALL_ACTIONS = [item["key"] for item in ACTIONS]
@@ -39,7 +58,7 @@ def default_role_permissions(role):
         for module in ("students", "academics", "attendance", "examinations", "reports", "communication"): grant(module, "read", "create", "edit", "export")
         grant("examinations", "approve")
     elif role in {"student", "parent"}:
-        for module in ("students", "academics", "attendance", "examinations", "fees", "communication", "reports"): grant(module, "read")
+        for module in ("students", "academics", "attendance", "examinations", "fees", "communication", "notifications", "reports", "portals", "lms", "timetable"): grant(module, "read")
     return permissions
 
 def has_school_permission(user, module, action, school=None):
