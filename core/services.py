@@ -36,7 +36,7 @@ def ensure_core_modules(school):
                 "is_installed": True,
                 "is_enabled": True,
                 "entitlement_status": "not_required",
-                "allowed_roles": ["admin", "headmaster"] if module.key in {"audit", "ai"} else [],
+                "allowed_roles": ["admin", "headmaster"] if module.key in {"audit", "ai", "access-control"} else [],
                 "installed_at": now,
                 "enabled_at": now,
             },
@@ -169,12 +169,15 @@ def user_can_access_module(*, user, school, module_key):
         role = membership.custom_role
         if not role.is_active or role.school_id != school.pk:
             return False
+        if installation.allowed_roles and membership.role not in installation.allowed_roles:
+            return False
         permission_module = {
             "timetable": "academics",
             "notifications": "communication",
             "audit": "users",
         }.get(module_key, module_key)
-        return any(bool(value) for value in role.permissions.get(permission_module, {}).values())
+        module_permissions = role.permissions.get(permission_module, {})
+        return bool(module_permissions.get("access", module_permissions.get("read", False)))
     if module_key == "basic-finance":
         from schools.models import CampusUserAssignment
         if CampusUserAssignment.objects.filter(
