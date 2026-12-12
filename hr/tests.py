@@ -497,6 +497,11 @@ class PAYECalculationEngineTests(HRFoundationTests):
                 school=self.school, taxable_by_currency={"USD": Decimal("100.00")},
                 on_date=date(2026, 2, 28),
             )
+        with self.assertRaisesMessage(ValidationError, "cannot be negative"):
+            calculate_paye_from_approved_rules(
+                school=self.school, taxable_by_currency={"USD": Decimal("-1.00")},
+                on_date=date(2026, 2, 28),
+            )
         self._create_usd_tax_rules()
         with self.assertRaisesMessage(ValidationError, "approved USD-to-ZiG exchange rate"):
             calculate_paye_from_approved_rules(
