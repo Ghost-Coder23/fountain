@@ -69,7 +69,7 @@ DATA_QUESTION_KEYWORDS = {
     "parent_links": ("parent accounts", "parents linked", "parent student links", "guardians linked"),
     "timetable_entries": ("timetable", "period schedule", "class schedule", "teacher timetable"),
     "supplier_bills": ("supplier bills", "supplier invoices", "vendor bills", "accounts payable"),
-    "supplier_payments": ("supplier payments", "payments to suppliers", "vendor payments"),
+    "supplier_payments": ("supplier payments", "payments to suppliers", "pay to suppliers", "vendor payments"),
     "bank_reconciliations": ("bank reconciliation", "reconciled bank", "unreconciled bank"),
     "library_purchase_orders": ("library purchase orders", "books ordered", "library procurement"),
 }
