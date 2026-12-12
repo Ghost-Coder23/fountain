@@ -1,6 +1,8 @@
+import json
+from unittest.mock import patch
 from django.test import SimpleTestCase, override_settings
 from .models import AIWorkspaceAccess
-from .services import _aggregate_context, detect_report_request, detect_report_requests, detect_data_question
+from .services import _aggregate_context, detect_report_request, detect_report_requests, detect_data_question, request_completion
 
 
 class AIReportIntentTests(SimpleTestCase):
@@ -68,3 +70,55 @@ class AIProviderTokenEncryptionTests(SimpleTestCase):
         access.set_provider_api_key("")
         self.assertFalse(access.provider_is_configured)
         self.assertEqual(access.get_provider_api_key(), "")
+
+
+class AIProviderAdapterTests(SimpleTestCase):
+    @override_settings(ACADEMIALINK_AI_ENCRYPTION_KEY="provider-test-secret")
+    def _access(self, provider, model):
+        access = AIWorkspaceAccess(provider_name=provider, provider_model=model)
+        access.set_provider_api_key("test-provider-key-123456789012345")
+        return access
+
+    def _mock_response(self, payload):
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self): return json.dumps(payload).encode("utf-8")
+        return Response()
+
+    @patch("ai.services.urllib.request.urlopen")
+    def test_openai_uses_openai_endpoint_and_bearer_auth(self, mocked):
+        mocked.return_value = self._mock_response({"choices": [{"message": {"content": "Hello"}}], "usage": {"prompt_tokens": 4, "completion_tokens": 2, "total_tokens": 6}})
+        answer, usage, model = request_completion([{"role": "user", "content": "Hi"}], self._access("openai", "gpt-4o-mini"))
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.openai.com/v1/chat/completions")
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-provider-key-123456789012345")
+        self.assertEqual((answer, model, usage["total_tokens"]), ("Hello", "gpt-4o-mini", 6))
+
+    @patch("ai.services.urllib.request.urlopen")
+    def test_anthropic_maps_system_prompt_and_usage(self, mocked):
+        mocked.return_value = self._mock_response({"content": [{"type": "text", "text": "Claude reply"}], "usage": {"input_tokens": 8, "output_tokens": 3}})
+        answer, usage, model = request_completion([{"role": "system", "content": "Be concise"}, {"role": "user", "content": "Hi"}], self._access("anthropic", "claude-3-5-haiku-latest"))
+        request = mocked.call_args.args[0]
+        body = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(request.full_url, "https://api.anthropic.com/v1/messages")
+        self.assertEqual(request.get_header("X-api-key"), "test-provider-key-123456789012345")
+        self.assertEqual(body["system"], "Be concise")
+        self.assertEqual(body["messages"][0]["role"], "user")
+        self.assertEqual((answer, usage["total_tokens"], model), ("Claude reply", 11, "claude-3-5-haiku-latest"))
+
+    @patch("ai.services.urllib.request.urlopen")
+    def test_gemini_maps_messages_and_usage(self, mocked):
+        mocked.return_value = self._mock_response({"candidates": [{"content": {"parts": [{"text": "Gemini reply"}]}}], "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 4, "totalTokenCount": 9}})
+        answer, usage, model = request_completion([{"role": "system", "content": "Be concise"}, {"role": "assistant", "content": "Earlier"}, {"role": "user", "content": "Hi"}], self._access("gemini", "gemini-2.0-flash"))
+        request = mocked.call_args.args[0]
+        body = json.loads(request.data.decode("utf-8"))
+        self.assertIn("/models/gemini-2.0-flash:generateContent", request.full_url)
+        self.assertEqual(body["systemInstruction"]["parts"][0]["text"], "Be concise")
+        self.assertEqual(body["contents"][0]["role"], "model")
+        self.assertEqual((answer, usage["total_tokens"], model), ("Gemini reply", 9, "gemini-2.0-flash"))
+
+    def test_unknown_provider_is_rejected(self):
+        access = self._access("unsupported", "model-x")
+        with self.assertRaisesMessage(RuntimeError, "Unsupported AI provider"):
+            request_completion([{"role": "user", "content": "Hi"}], access)
