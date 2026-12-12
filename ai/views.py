@@ -19,6 +19,7 @@ from core.utils import get_default_school
 from schools.models import SchoolUser
 from .models import AIWorkspaceAccess, AIConversation, AIMessage, AIUsageEvent, AIImportBatch
 from .student_imports import prepare_student_roster, create_student_roster
+from .staff_imports import prepare_staff_roster, create_staff_roster
 from .services import (
     build_school_data_context, create_report_for_chat, detect_data_questions,
     detect_report_request, detect_report_requests, get_max_response_tokens, request_completion,
@@ -79,6 +80,10 @@ def _read_import_file(uploaded):
 
 
 def _prepare_import_records(headers, rows, school=None):
+    if ({"email", "work_email", "staff_email"} & set(headers)) and ({"role", "staff_role"} & set(headers)) and ({"first_name", "given_name"} & set(headers)) and ({"last_name", "surname", "family_name"} & set(headers)):
+        if school is None:
+            raise ValueError("A school workspace is required to validate a staff roster.")
+        return prepare_staff_roster(headers, rows, school)
     if ({"admission_number", "admission_no", "student_number"} & set(headers)) and ({"first_name", "given_name"} & set(headers)) and ({"last_name", "surname", "family_name"} & set(headers)):
         if school is None:
             raise ValueError("A school workspace is required to validate a student roster.")
@@ -173,7 +178,7 @@ def assistant(request):
                 )
                 upload_context = {
                     'file_name': uploaded.name, 'destination': import_batch.get_target_module_display(),
-                    'source_headers': headers, 'row_count': len(prepared_rows), 'sample': (prepared_rows[:8] if target != 'students' else []), 'personal_data_protected': target == 'students',
+                    'source_headers': headers, 'row_count': len(prepared_rows), 'sample': (prepared_rows[:8] if target not in {'students', 'staff'} else []), 'personal_data_protected': target in {'students', 'staff'},
                 }
             except ValueError as exc:
                 if request.headers.get('x-requested-with') == 'XMLHttpRequest':
@@ -333,6 +338,8 @@ def confirm_import(request, batch_id):
                 created += 1
         elif batch.target_module == "students":
             created = create_student_roster(batch, request.user)
+        elif batch.target_module == "staff":
+            created = create_staff_roster(batch)
         else:
             raise PermissionDenied("This import destination is not supported.")
         batch.status = "imported"
