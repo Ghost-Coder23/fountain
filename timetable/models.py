@@ -4,7 +4,7 @@ from django.contrib.auth.models import User
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.core.exceptions import ValidationError
 from core.models import TenantManager, SyncBaseModel
-from schools.models import School
+from schools.models import School, Campus
 
 
 class Subject(SyncBaseModel):
@@ -84,6 +84,7 @@ class Classroom(SyncBaseModel):
     ]
 
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name='timetable_classrooms')
+    campus = models.ForeignKey(Campus, null=True, blank=True, on_delete=models.PROTECT, related_name='timetable_classrooms')
     room_name = models.CharField(max_length=100)
     capacity = models.PositiveIntegerField(default=30)
     room_type = models.CharField(max_length=20, choices=ROOM_TYPES, default='standard')
@@ -96,6 +97,8 @@ class Classroom(SyncBaseModel):
 
     def clean(self):
         super().clean()
+        if self.campus_id and self.campus.school_id != self.school_id:
+            raise ValidationError({'campus': 'Classroom campus must belong to this school.'})
         if self.capacity < 1:
             raise ValidationError({'capacity': 'Classroom capacity must be at least one.'})
 
@@ -109,6 +112,7 @@ class Classroom(SyncBaseModel):
 
 class SchoolClass(SyncBaseModel):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name='timetable_classes')
+    campus = models.ForeignKey(Campus, null=True, blank=True, on_delete=models.PROTECT, related_name='timetable_classes')
     class_name = models.CharField(max_length=100)
     grade_level = models.PositiveIntegerField()
     section = models.CharField(max_length=10)
@@ -125,6 +129,8 @@ class SchoolClass(SyncBaseModel):
 
     def clean(self):
         super().clean()
+        if self.campus_id and self.campus.school_id != self.school_id:
+            raise ValidationError({'campus': 'Class campus must belong to this school.'})
         if self.class_teacher_id and self.class_teacher.school_id != self.school_id:
             raise ValidationError({'class_teacher': 'Class teacher must belong to this school.'})
 
@@ -228,6 +234,10 @@ class TimetableEntry(SyncBaseModel):
             related_id = getattr(self, f'{field}_id', None)
             if related_id and getattr(self, field).school_id != self.school_id:
                 raise ValidationError({field: f'{field.title()} must belong to this school.'})
+        if self.timetable_id and self.classroom_id:
+            class_campus_id = self.timetable.school_class.campus_id
+            if class_campus_id and self.classroom.campus_id != class_campus_id:
+                raise ValidationError({'classroom': 'Classroom must belong to the timetable class campus.'})
         if self.timetable_id and self.day_of_week and self.period_id:
             duplicate = TimetableEntry.objects.filter(
                 school_id=self.school_id, timetable_id=self.timetable_id,
