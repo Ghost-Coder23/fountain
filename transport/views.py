@@ -17,7 +17,7 @@ from core.permissions import has_school_permission
 from schools.models import Campus, CampusUserAssignment, SchoolUser
 from academics.models import ParentStudentLink
 from notifications.models import Notification
-from fees.models import FeeInvoice
+from fees.models import FeeInvoice, FeeStructure
 from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, TransportRun, TransportRunAttendance, VehicleMaintenance, TransportIncident, TransportFeeSchedule, TransportFeeCharge
 from .forms import DriverForm, VehicleForm, RouteForm, RouteStopForm, AllocationForm, TransportRunForm, RunAttendanceForm, VehicleMaintenanceForm, TransportIncidentForm, TransportFeeScheduleForm
 
@@ -558,6 +558,7 @@ def fee_schedules(request):
         "schedules": schedules,
         "month": timezone.localdate().month,
         "year": timezone.localdate().year,
+        "month_choices": FeeStructure.MONTH_CHOICES,
     })
 
 
