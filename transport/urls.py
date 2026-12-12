@@ -31,4 +31,7 @@ urlpatterns = [
     path("incidents/", views.incidents, name="incidents"),
     path("incidents/add/", views.incident_add, name="incident_add"),
     path("incidents/<int:pk>/resolve/", views.incident_resolve, name="incident_resolve"),
+    path("fees/", views.fee_schedules, name="fee_schedules"),
+    path("fees/add/", views.fee_schedule_add, name="fee_schedule_add"),
+    path("fees/generate-invoices/", views.fee_invoices_generate, name="fee_invoices_generate"),
 ]
