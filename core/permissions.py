@@ -12,7 +12,7 @@ MODULES = [
     {"key":"communication","label":"Communication"}, {"key":"reports","label":"Reports & Analytics"},
     {"key":"users","label":"Users & Roles"}, {"key":"settings","label":"School Settings"},
 ]
-ACTIONS = [{"key":key,"label":label} for key,label in [("read","Read"),("create","Create"),("edit","Edit"),("delete","Delete"),("approve","Approve"),("export","Export")]]
+ACTIONS = [{"key":key,"label":label} for key,label in [("access","Open app"),("read","Read"),("create","Create"),("edit","Edit"),("delete","Delete"),("approve","Approve"),("export","Export")]]
 ALL_ACTIONS = [item["key"] for item in ACTIONS]
 ALL_MODULES = [item["key"] for item in MODULES]
 
@@ -22,6 +22,7 @@ def _all_permissions(enabled=False):
 def default_role_permissions(role):
     permissions = _all_permissions()
     def grant(module, *actions):
+        if actions: permissions[module]["access"] = True
         for action in actions: permissions[module][action] = True
     if role in {"admin", "headmaster"}: return _all_permissions(True)
     if role == "central_bursar":
@@ -56,7 +57,10 @@ def has_school_permission(user, module, action, school=None):
     if membership.custom_role_id:
         role = membership.custom_role
         if not role.is_active or role.school_id != school.pk: return False
-        return bool(role.permissions.get(module, {}).get(action, False))
+        module_permissions = role.permissions.get(module, {})
+        if action == "access" and "access" not in module_permissions:
+            return bool(module_permissions.get("read", False))
+        return bool(module_permissions.get(action, False))
     return bool(default_role_permissions(membership.role).get(module, {}).get(action, False))
 
 def school_permission_required(module, action):
