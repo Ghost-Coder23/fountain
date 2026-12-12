@@ -55,6 +55,61 @@ class ModuleLifecycleTests(TestCase):
         self.assertTrue(installation.is_installed)
         self.assertTrue(installation.is_enabled)
 
+
+    def test_ajax_install_returns_json_and_activates_module(self):
+        SchoolUser.objects.create(user=self.user, school=self.school, role="admin", is_active=True)
+        self.client.force_login(self.user)
+        with patch("core.platform_views.record_event"):
+            response = self.client.post(
+                f"/apps/{self.students.key}/install/",
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                HTTP_ACCEPT="application/json",
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["module_key"], self.students.key)
+        self.assertTrue(response.json()["is_installed"])
+        self.assertTrue(response.json()["is_enabled"])
+
+    def test_ajax_activation_and_deactivation_return_json_without_redirects(self):
+        SchoolUser.objects.create(user=self.user, school=self.school, role="admin", is_active=True)
+        self.client.force_login(self.user)
+        install_module(school=self.school, module_key=self.students.key, actor=self.user)
+        with patch("core.platform_views.record_event"):
+            activated = self.client.post(
+                f"/apps/{self.students.key}/activate/",
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+            self.assertEqual(activated.status_code, 200)
+            self.assertTrue(activated.json()["is_enabled"])
+            deactivated = self.client.post(
+                f"/apps/{self.students.key}/deactivate/",
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+        self.assertEqual(deactivated.status_code, 200)
+        self.assertTrue(deactivated.json()["is_installed"])
+        self.assertFalse(deactivated.json()["is_enabled"])
+        self.assertEqual(SchoolModule.objects.get(school=self.school, module=self.students).is_enabled, False)
+
+    def test_ajax_activation_validation_error_is_json(self):
+        SchoolUser.objects.create(user=self.user, school=self.school, role="admin", is_active=True)
+        self.client.force_login(self.user)
+        with patch("core.platform_views.record_event"):
+            response = self.client.post(
+                f"/apps/{self.library.key}/activate/",
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["ok"])
+        self.assertIn("dependency", response.json()["error"].lower())
+
+    def test_non_ajax_activation_keeps_redirect_fallback(self):
+        SchoolUser.objects.create(user=self.user, school=self.school, role="admin", is_active=True)
+        self.client.force_login(self.user)
+        install_module(school=self.school, module_key=self.students.key, actor=self.user)
+        with patch("core.platform_views.record_event"):
+            response = self.client.post(f"/apps/{self.students.key}/activate/")
+        self.assertEqual(response.status_code, 302)
+
     def test_school_operations_and_lms_apps_have_correct_availability(self):
         expected = {
             "transport", "hostel", "library", "lms", "assets-maintenance",
