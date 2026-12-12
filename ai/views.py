@@ -20,7 +20,7 @@ from schools.models import SchoolUser
 from .models import AIWorkspaceAccess, AIConversation, AIMessage, AIUsageEvent, AIImportBatch
 from .student_imports import prepare_student_roster, create_student_roster
 from .services import (
-    build_school_data_context, create_report_for_chat, detect_data_question,
+    build_school_data_context, create_report_for_chat, detect_data_questions,
     detect_report_request, detect_report_requests, get_max_response_tokens, request_completion,
 )
 
