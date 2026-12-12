@@ -127,6 +127,25 @@ class SchoolRolePermissionTests(TestCase):
         with self.assertRaises(PermissionDenied):
             middleware.process_view(request, lambda request: None, (), {})
 
+    def test_campus_custom_role_cannot_open_professional_accounting(self):
+        module = ModuleDefinition.objects.get(key="accounting")
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=module,
+            defaults={"is_installed": True, "is_enabled": True},
+        )
+        role = SchoolRole.objects.create(
+            school=self.school, name="Campus finance viewer",
+            permissions={"accounting": {"access": True, "read": True, "export": True}},
+        )
+        self.membership.custom_role = role
+        self.membership.save(update_fields=["custom_role"])
+        self.assertFalse(user_can_access_module(
+            user=self.user, school=self.school, module_key="accounting"
+        ))
+        self.assertFalse(has_school_permission(
+            self.user, "accounting", "read", self.school
+        ))
+
     def test_custom_role_must_have_app_access_even_when_read_is_granted(self):
         module = ModuleDefinition.objects.get(key="fees")
         SchoolModule.objects.update_or_create(
