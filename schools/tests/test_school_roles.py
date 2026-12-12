@@ -393,3 +393,23 @@ class SchoolRolePermissionTests(TestCase):
         self.assertFalse(student["approve"])
         self.assertTrue(parent["read"])
         self.assertFalse(parent["create"])
+        self.assertTrue(default_role_permissions("parent")["communication"]["create"])
+
+
+    def test_messaging_get_routes_require_read_and_post_routes_require_create(self):
+        from django.urls.resolvers import ResolverMatch
+        cases = [
+            ("list", "GET", "read"),
+            ("chat", "GET", "read"),
+            ("get_messages", "GET", "read"),
+            ("chat", "POST", "create"),
+            ("start", "POST", "create"),
+        ]
+        for route_name, method, expected in cases:
+            request = getattr(RequestFactory(), method.lower())("/")
+            request.resolver_match = ResolverMatch(
+                lambda request: None, (), {}, url_name=route_name,
+                app_names=["messaging"], namespaces=["messaging"],
+            )
+            with self.subTest(route_name=route_name, method=method):
+                self.assertEqual(permission_action_for_request(request), expected)
