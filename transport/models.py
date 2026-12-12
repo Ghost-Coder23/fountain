@@ -373,8 +373,15 @@ class TransportFeeSchedule(models.Model):
                 raise ValidationError("An active fee schedule already overlaps this route and effective period.")
 
     def save(self, *args, **kwargs):
+        if self.pk and self.charges.exists():
+            raise ValidationError("A transport fee schedule with issued invoices is locked; create a new effective-dated schedule instead.")
         self.full_clean()
         return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.charges.exists():
+            raise ValidationError("A transport fee schedule with issued invoices cannot be deleted.")
+        return super().delete(*args, **kwargs)
 
     def __str__(self):
         return f"{self.route.name} · {self.currency} {self.amount} from {self.effective_from}"
@@ -417,5 +424,10 @@ class TransportFeeCharge(models.Model):
                 raise ValidationError("Transport fee invoice billing period must match its charge period.")
 
     def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Issued transport fee charges are immutable.")
         self.full_clean()
         return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Issued transport fee charges cannot be deleted.")
