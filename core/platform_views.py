@@ -127,13 +127,11 @@ def _user_can_access_module(request, membership, installation):
         module_permissions = role.permissions.get(permission_module, {})
         return role.is_active and bool(module_permissions.get("access", module_permissions.get("read", False)))
     allowed_roles = installation.allowed_roles
-    if allowed_roles and membership.role not in allowed_roles:
-        return False
     if installation.module.key == "basic-finance" and CampusUserAssignment.objects.filter(
         school_user=membership, is_active=True, role="bursar"
     ).exists():
         return True
-    return has_school_permission(request.user, installation.module.key, "access")
+    return not allowed_roles or membership.role in allowed_roles
 
 
 def _can_manage_modules(request, membership):
