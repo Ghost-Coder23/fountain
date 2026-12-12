@@ -286,6 +286,8 @@ class PayrollProfileAndLeaveLedgerTests(HRFoundationTests):
         with self.assertRaises(ValidationError):
             opening.save()
         with self.assertRaises(ValidationError):
+            opening.delete()
+        with self.assertRaises(ValidationError):
             LeaveBalanceEntry.objects.create(
                 employee=self.employee, leave_type=leave_type,
                 entry_date=date(2026, 2, 2), days=Decimal("1.00"),
