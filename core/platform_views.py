@@ -735,15 +735,26 @@ def activate_school_module(request, module_key):
 
     module = get_object_or_404(ModuleDefinition, key=module_key, is_listed=True)
     if module.availability_status != "available":
-        messages.info(request, f"{module.name} is still on the roadmap and cannot be activated yet.")
+        message = f"{module.name} is still on the roadmap and cannot be activated yet."
+        ajax = _module_action_json(request, module, None, message, error=message)
+        if ajax is not None:
+            return ajax
+        messages.info(request, message)
         return redirect("core:apps")
     try:
         installation = activate_module(school=school, module_key=module.key, actor=request.user)
         record_event(school=school, actor=request.user, action="activate", module=module.key, summary=f"Activated {module.name}", obj=installation, request=request)
-        messages.success(request, f"{module.name} is now active.")
+        message = f"{module.name} is now active."
+        messages.success(request, message)
     except ValidationError as exc:
-        messages.error(request, " ".join(exc.messages))
-    return redirect("core:apps")
+        message = " ".join(exc.messages)
+        ajax = _module_action_json(request, module, locals().get("installation"), message, error=message)
+        if ajax is not None:
+            return ajax
+        messages.error(request, message)
+        return redirect("core:apps")
+    ajax = _module_action_json(request, module, installation, message)
+    return ajax if ajax is not None else redirect("core:apps")
 
 
 @login_required
@@ -757,10 +768,17 @@ def deactivate_school_module(request, module_key):
     try:
         installation = deactivate_module(school=school, module_key=module.key)
         record_event(school=school, actor=request.user, action="deactivate", module=module.key, summary=f"Deactivated {module.name}; existing data retained", obj=installation, request=request)
-        messages.success(request, f"{module.name} has been deactivated. Its data has been preserved.")
+        message = f"{module.name} has been deactivated. Its data has been preserved."
+        messages.success(request, message)
     except ValidationError as exc:
-        messages.error(request, " ".join(exc.messages))
-    return redirect("core:apps")
+        message = " ".join(exc.messages)
+        ajax = _module_action_json(request, module, locals().get("installation"), message, error=message)
+        if ajax is not None:
+            return ajax
+        messages.error(request, message)
+        return redirect("core:apps")
+    ajax = _module_action_json(request, module, installation, message)
+    return ajax if ajax is not None else redirect("core:apps")
 
 
 @login_required
