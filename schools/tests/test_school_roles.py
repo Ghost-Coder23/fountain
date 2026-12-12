@@ -89,8 +89,10 @@ class SchoolRolePermissionTests(TestCase):
         self.membership.role = "admin"
         self.membership.save(update_fields=["role"])
         self.client.login(username="teacher", password="test")
-        response = self.client.get(reverse("school_roles"))
-        self.assertEqual(response.status_code, 200)
+        from unittest.mock import patch
+        with patch("schools.views.get_default_school", return_value=self.school):
+            response = self.client.get(reverse("school_roles"))
+        self.assertEqual(response.status_code, 200, response.content.decode())
         self.assertContains(response, "Roles & permissions")
 
     def test_create_only_permission_does_not_require_read(self):
