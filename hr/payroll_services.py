@@ -351,12 +351,16 @@ def calculate_paye_from_approved_rules(*, school, taxable_by_currency, on_date):
     treatment. The caller must pass taxable amounts after approved exemptions
     and allowable deductions.
     """
-    amounts = {
+    if set(taxable_by_currency) - {"USD", "ZWG"}:
+        raise ValidationError("PAYE supports only USD and ZiG remuneration.")
+    raw_amounts = {
         currency: Decimal(value).quantize(Decimal("0.01"))
         for currency, value in taxable_by_currency.items()
-        if Decimal(value) > 0
     }
-    if not amounts or set(amounts) - {"USD", "ZWG"}:
+    if any(value < 0 for value in raw_amounts.values()):
+        raise ValidationError("Taxable remuneration cannot be negative.")
+    amounts = {currency: value for currency, value in raw_amounts.items() if value > 0}
+    if not amounts:
         raise ValidationError("PAYE requires positive taxable remuneration in USD and/or ZiG.")
     mixed = len(amounts) == 2
     table_currency = "USD" if mixed or "USD" in amounts else "ZWG"
