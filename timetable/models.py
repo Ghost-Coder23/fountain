@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import User
 from django.core.validators import MinValueValidator, MaxValueValidator
+from django.core.exceptions import ValidationError
 from core.models import TenantManager, SyncBaseModel
 from schools.models import School
 
@@ -18,6 +19,15 @@ class Subject(SyncBaseModel):
     class Meta:
         ordering = ['name']
         unique_together = ['school', 'code']
+
+    def clean(self):
+        super().clean()
+        if self.periods_per_week < 1:
+            raise ValidationError({'periods_per_week': 'At least one period per week is required.'})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} ({self.code})"
@@ -46,9 +56,19 @@ class Teacher(SyncBaseModel):
     def __str__(self):
         return self.name
 
-    def save(self, *args, **kwargs):
+    def clean(self):
+        super().clean()
         if not self.available_days:
             self.available_days = [1, 2, 3, 4, 5]
+        if not isinstance(self.available_days, list) or any(day not in [1, 2, 3, 4, 5] for day in self.available_days):
+            raise ValidationError({'available_days': 'Select valid weekdays (Monday to Friday).'})
+        if self.max_periods_per_day < 1:
+            raise ValidationError({'max_periods_per_day': 'Maximum periods per day must be at least one.'})
+        if self.pk and self.subjects.exclude(school_id=self.school_id).exists():
+            raise ValidationError({'subjects': 'A teacher can only be assigned subjects from the same school.'})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
         super().save(*args, **kwargs)
 
 
@@ -73,6 +93,15 @@ class Classroom(SyncBaseModel):
     class Meta:
         ordering = ['room_name']
 
+    def clean(self):
+        super().clean()
+        if self.capacity < 1:
+            raise ValidationError({'capacity': 'Classroom capacity must be at least one.'})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.room_name} ({self.get_room_type_display()})"
 
@@ -93,6 +122,15 @@ class SchoolClass(SyncBaseModel):
         ordering = ['grade_level', 'section']
         verbose_name_plural = 'School Classes'
 
+    def clean(self):
+        super().clean()
+        if self.class_teacher_id and self.class_teacher.school_id != self.school_id:
+            raise ValidationError({'class_teacher': 'Class teacher must belong to this school.'})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
     def __str__(self):
         return self.class_name
 
@@ -110,6 +148,15 @@ class Period(SyncBaseModel):
 
     class Meta:
         ordering = ['order', 'start_time']
+
+    def clean(self):
+        super().clean()
+        if self.start_time and self.end_time and self.end_time <= self.start_time:
+            raise ValidationError({'end_time': 'Period end time must be later than its start time.'})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.label} ({self.start_time.strftime('%H:%M')} - {self.end_time.strftime('%H:%M')})"
@@ -139,6 +186,15 @@ class Timetable(SyncBaseModel):
     def __str__(self):
         return f"{self.school_class} - {self.academic_year} {self.get_term_display()}"
 
+    def clean(self):
+        super().clean()
+        if self.school_class_id and self.school_class.school_id != self.school_id:
+            raise ValidationError({'school_class': 'Class must belong to this school.'})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
     def entry_count(self):
         return self.entries.count()
 
@@ -162,6 +218,26 @@ class TimetableEntry(SyncBaseModel):
 
     class Meta:
         ordering = ['day_of_week', 'period__order']
+
+    def clean(self):
+        super().clean()
+        if self.timetable_id and self.school_id and self.timetable.school_id != self.school_id:
+            raise ValidationError({'timetable': 'Timetable must belong to this school.'})
+        for field in ('period', 'subject', 'teacher', 'classroom'):
+            related_id = getattr(self, f'{field}_id', None)
+            if related_id and getattr(self, field).school_id != self.school_id:
+                raise ValidationError({field: f'{field.title()} must belong to this school.'})
+        if self.timetable_id and self.day_of_week and self.period_id:
+            duplicate = TimetableEntry.objects.filter(
+                school_id=self.school_id, timetable_id=self.timetable_id,
+                day_of_week=self.day_of_week, period_id=self.period_id,
+            ).exclude(pk=self.pk)
+            if duplicate.exists():
+                raise ValidationError('This class already has an entry in that day and period.')
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return (
