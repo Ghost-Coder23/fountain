@@ -96,7 +96,10 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
             message="No teachers defined. Please add teachers first."
         )
 
-    classrooms = list(Classroom.objects.filter(school=school))
+    classroom_queryset = Classroom.objects.filter(school=school)
+    if timetable.school_class.campus_id:
+        classroom_queryset = classroom_queryset.filter(campus_id=timetable.school_class.campus_id)
+    classrooms = list(classroom_queryset)
     if not classrooms:
         return GenerationOutcome(
             success=False, entries_created=0,
