@@ -63,7 +63,7 @@
       {% csrf_token %}
       <div class="ai-compose-box">
         <textarea id="ai-prompt" name="message" maxlength="4000" rows="2" placeholder="Message AcademiaLink AI…">{{ initial_prompt|default:""|escape }}</textarea>
-        <div class="d-flex flex-wrap align-items-center gap-2 px-3 pt-2"><label class="btn btn-sm btn-light border mb-0" for="ai-data-file"><i class="bi bi-paperclip me-1"></i>Attach CSV / Excel</label><input id="ai-data-file" name="data_file" type="file" accept=".csv,.xlsx" class="form-control form-control-sm" style="max-width:260px"><span class="small text-secondary">Up to 5 MB · 500 rows · Subjects and class levels only · Sample is sent to your selected AI provider; do not upload student or financial data yet</span></div>
+        <div class="d-flex flex-wrap align-items-center gap-2 px-3 pt-2"><label class="btn btn-sm btn-light border mb-0" for="ai-data-file"><i class="bi bi-paperclip me-1"></i>Attach CSV / Excel</label><input id="ai-data-file" name="data_file" type="file" accept=".csv,.xlsx" class="form-control form-control-sm" style="max-width:260px"><span class="small text-secondary">Up to 5 MB · 500 rows · Subjects, class levels and student rosters · Student names and personal details are never sent to the AI provider</span></div>
         <div class="ai-compose-foot"><span><i class="bi bi-shield-check me-1"></i>Recommendations only · Your records stay under human control</span><button class="btn btn-primary btn-sm ai-send" id="ai-send" type="submit"><i class="bi bi-send me-1"></i>Send</button></div>
       </div>
       <div class="small text-secondary text-center mt-2">Enter to send · Shift + Enter for a new line</div>
