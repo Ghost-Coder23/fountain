@@ -10,13 +10,19 @@ from .models import AIWorkspaceAccess, AIImportBatch, AIConversation
 from schools.models import School
 from academics.models import Student, StudentCampusEnrollment
 from .student_imports import prepare_student_roster, create_student_roster
-from .services import DATA_QUESTION_KEYWORDS, _aggregate_context, detect_report_request, detect_report_requests, detect_data_question, detect_data_questions, request_completion
+from .services import DATA_QUESTION_KEYWORDS, REPORT_PERMISSION_MODULES, _aggregate_context, detect_report_request, detect_report_requests, detect_data_question, detect_data_questions, request_completion
 from reports.report_builder_views import REPORTS
 
 
 class AIReportIntentTests(SimpleTestCase):
     def test_every_report_builder_dataset_has_an_ai_data_intent(self):
         self.assertEqual(set(REPORTS), set(DATA_QUESTION_KEYWORDS))
+
+    def test_every_report_builder_dataset_has_a_module_permission_mapping(self):
+        self.assertEqual(set(REPORTS), set(REPORT_PERMISSION_MODULES))
+        self.assertEqual(REPORT_PERMISSION_MODULES["fee_invoices"], "fees")
+        self.assertEqual(REPORT_PERMISSION_MODULES["results"], "examinations")
+        self.assertEqual(REPORT_PERMISSION_MODULES["lms_submissions"], "academics")
     def test_detects_attendance_report(self):
         self.assertEqual(detect_report_request("Generate the attendance report"), "attendance")
 
