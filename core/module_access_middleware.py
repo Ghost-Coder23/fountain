@@ -26,6 +26,15 @@ MODULE_ROUTE_PREFIXES = (
     ("/inventory/", "inventory"),
     ("/messages/", "communication"),
     ("/notifications/", "notifications"),
+    ("/audit/", "audit"),
+    ("/ai/", "ai"),
+    ("/library/", "library"),
+    ("/lms/", "lms"),
+    ("/hostel/", "hostel"),
+    ("/transport/", "transport"),
+    ("/canteen/", "canteen"),
+    ("/discipline/", "discipline"),
+    ("/school/access-control/", "access-control"),
 )
 
 
@@ -116,10 +125,9 @@ class ModuleAccessMiddleware:
                     raise PermissionDenied("This record is not linked to your parent account.")
             return None
         if membership and membership.custom_role_id:
-            permission_module = {
-                "timetable": "academics",
-                "notifications": "communication",
-            }.get(module_key, module_key)
+            role = membership.custom_role
+            legacy_permission_module = {"timetable": "academics", "notifications": "communication", "audit": "users"}.get(module_key, module_key)
+            permission_module = module_key if module_key in role.permissions else legacy_permission_module
             action = permission_action_for_request(request)
             if not has_school_permission(request.user, permission_module, action, school):
                 raise PermissionDenied("Your assigned role does not permit this action.")
