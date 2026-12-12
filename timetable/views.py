@@ -746,7 +746,7 @@ def import_from_academics(request):
               'teacher_subject_links_created': 0}
     teacher_map = {}
     subject_map = {}
-    class_map = {}
+    active_campus_count = school.campuses.filter(is_active=True).count()
 
     with transaction.atomic():
         for source in AcademicSubject.objects.filter(school=school).order_by('pk'):
@@ -784,8 +784,10 @@ def import_from_academics(request):
                     counts['teachers_updated'] += 1
             teacher_map[source.pk] = target
 
-        for source in ClassSection.objects.filter(school=school).select_related('class_level', 'class_teacher').order_by('pk'):
+        for source in ClassSection.objects.filter(school=school).select_related('class_level', 'class_teacher', 'campus').order_by('pk'):
             class_name = f'{source.class_level.name} {source.section_name}'
+            if active_campus_count > 1:
+                class_name = f'{class_name} ({source.campus.name})'
             class_teacher = teacher_map.get(source.class_teacher_id) if source.class_teacher_id else None
             target = SchoolClass.objects.filter(school=school, class_name=class_name).first()
             created = target is None
@@ -801,7 +803,6 @@ def import_from_academics(request):
                 target.section = source.section_name
                 target.class_teacher = class_teacher
             target.save()
-            class_map[source.pk] = target
             counts['classes_created' if created else 'classes_updated'] += 1
 
         assignments = TeacherSubjectAssignment.objects.filter(
