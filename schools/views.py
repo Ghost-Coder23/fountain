@@ -18,7 +18,7 @@ from django.utils.decorators import method_decorator
 from django.core.mail import send_mail
 from django.core.exceptions import PermissionDenied
 from django.views.decorators.cache import cache_control
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 from django.conf import settings
 from django.views.decorators.csrf import ensure_csrf_cookie
 import os
