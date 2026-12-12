@@ -211,13 +211,15 @@ def teacher_delete(request, pk):
 def teacher_schedule(request, pk):
     school = _school_for_request(request)
     teacher = _school_object(Teacher, request, pk=pk)
-    entries = (
-        TimetableEntry.objects
-        .filter(school=school, teacher=teacher, timetable__school=school, timetable__published=True)
-        .filter(timetable__school_class__campus__in=(_campuses_for_request(request, school) or Campus.objects.filter(school=school, is_active=True)))
-        .select_related('period', 'subject', 'classroom', 'timetable__school_class')
-        .order_by('day_of_week', 'period__order')
+    entries = TimetableEntry.objects.filter(
+        school=school, teacher=teacher, timetable__school=school, timetable__published=True
     )
+    campuses = _campuses_for_request(request, school)
+    if campuses is not None:
+        entries = entries.filter(timetable__school_class__campus__in=campuses)
+    entries = entries.select_related(
+        'period', 'subject', 'classroom', 'timetable__school_class'
+    ).order_by('day_of_week', 'period__order')
     return JsonResponse({'teacher': teacher.name, 'entries': [
         {
             'id': str(e.id),
@@ -241,7 +243,9 @@ def teacher_schedule(request, pk):
 def classroom_list(request):
     school = _school_for_request(request)
     classrooms = _campus_scoped(Classroom.objects.filter(school=school), request, school, "campus").select_related("campus")
-    campuses = _campuses_for_request(request, school) or Campus.objects.filter(school=school, is_active=True)
+    campuses = _campuses_for_request(request, school)
+    if campuses is None:
+        campuses = Campus.objects.filter(school=school, is_active=True)
     return render(request, 'timetable/classrooms.html', {'classrooms': classrooms, 'campuses': campuses})
 
 
@@ -254,7 +258,7 @@ def classroom_create(request):
     campuses = _campuses_for_request(request, school)
     campus = Campus.objects.filter(school=school, is_active=True, pk=data.get("campus_id")).first() if data.get("campus_id") else (
         campuses.first() if campuses is not None and campuses.count() == 1 else
-        school.campuses.filter(is_default=True, is_active=True).first() if campuses is None else None
+        (school.campuses.filter(is_default=True, is_active=True).first() or school.campuses.filter(is_active=True).first()) if campuses is None else None
     )
     if campus is None or (campuses is not None and not campuses.filter(pk=campus.pk).exists()):
         return JsonResponse({"error": "Choose a campus you are authorised to manage."}, status=403)
@@ -309,7 +313,9 @@ def class_list(request):
     school = _school_for_request(request)
     classes = _campus_scoped(SchoolClass.objects.filter(school=school), request, school, "campus").select_related('class_teacher', 'campus')
     teachers = Teacher.objects.filter(school=school)
-    campuses = _campuses_for_request(request, school) or Campus.objects.filter(school=school, is_active=True)
+    campuses = _campuses_for_request(request, school)
+    if campuses is None:
+        campuses = Campus.objects.filter(school=school, is_active=True)
     return render(request, 'timetable/classes.html', {
         'classes': classes, 'teachers': teachers, 'campuses': campuses
     })
@@ -798,6 +804,9 @@ def api_periods(request):
 def import_from_academics(request):
     """Synchronise timetable master data from the active school's Academics records."""
     school = _school_for_request(request)
+    membership = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
+    if not request.user.is_superuser and (not membership or membership.role not in {"admin", "headmaster"}):
+        raise PermissionDenied("Only school administrators can synchronise timetable master data.")
 
     try:
         from academics.models import Subject as AcademicSubject, ClassSection, TeacherSubjectAssignment
