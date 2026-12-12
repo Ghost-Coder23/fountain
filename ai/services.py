@@ -72,6 +72,9 @@ DATA_QUESTION_KEYWORDS = {
     "supplier_payments": ("supplier payments", "payments to suppliers", "pay to suppliers", "vendor payments"),
     "bank_reconciliations": ("bank reconciliation", "reconciled bank", "unreconciled bank"),
     "library_purchase_orders": ("library purchase orders", "books ordered", "library procurement"),
+    "notifications": ("my notifications", "unread notifications", "notification summary"),
+    "announcements": ("school announcements", "active announcements", "announcements"),
+    "audit_events": ("audit trail", "audit events", "who changed", "system activity log"),
 }
 
 
@@ -149,6 +152,9 @@ REPORT_PERMISSION_MODULES = {
     "supplier_payments": "accounting",
     "bank_reconciliations": "accounting",
     "library_purchase_orders": "library",
+    "notifications": "communication",
+    "announcements": "communication",
+    "audit_events": "users",
 }
 
 
@@ -366,6 +372,43 @@ def _operational_data_context(request, data_type, prompt):
                 for currency, values in sorted(totals.items())
             ]
 
+    elif data_type == "notifications":
+        from notifications.models import Notification
+        qs = Notification.objects.filter(school=school, recipient=request.user)
+        if date_from:
+            qs = qs.filter(created_at__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(created_at__date__lte=date_to)
+        data["record_count"] = qs.count()
+        data["unread_count"] = qs.filter(is_read=False).count()
+        data["by_type"] = list(qs.values("notification_type").annotate(total=Count("id")).order_by("notification_type"))
+        data["instruction"] = "This dataset contains only notifications addressed to the currently authenticated user, not other staff or families."
+
+    elif data_type == "announcements":
+        from notifications.models import Announcement
+        qs = Announcement.objects.filter(school=school, is_active=True)
+        if date_from:
+            qs = qs.filter(created_at__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(created_at__date__lte=date_to)
+        data["record_count"] = qs.count()
+        data["by_audience"] = list(qs.values("audience").annotate(total=Count("id")).order_by("audience"))
+
+    elif data_type == "audit_events":
+        from audittrail.models import AuditEvent
+        if campus_ids is not None:
+            qs = AuditEvent.objects.filter(school=school, campus_id__in=campus_ids)
+        else:
+            qs = AuditEvent.objects.filter(school=school)
+        if date_from:
+            qs = qs.filter(created_at__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(created_at__date__lte=date_to)
+        data["record_count"] = qs.count()
+        data["by_action"] = list(qs.values("action").annotate(total=Count("id")).order_by("action"))
+        data["by_module"] = list(qs.values("module").annotate(total=Count("id")).order_by("-total")[:20])
+        data["instruction"] = "Only event counts by action and module are shared; actor names, summaries, object IDs, reasons, IP addresses and change payloads are withheld."
+
     elif data_type == "library_purchase_orders":
         from library.models import LibraryPurchaseOrder
         qs = LibraryPurchaseOrder.objects.filter(school=school)
@@ -388,7 +431,7 @@ def _operational_data_context(request, data_type, prompt):
     }
 
 def build_school_data_context(request, report_type, prompt):
-    if report_type in {"admission_applications", "parent_links", "timetable_entries", "supplier_bills", "supplier_payments", "bank_reconciliations", "library_purchase_orders"}:
+    if report_type in {"admission_applications", "parent_links", "timetable_entries", "supplier_bills", "supplier_payments", "bank_reconciliations", "library_purchase_orders", "notifications", "announcements", "audit_events"}:
         return _operational_data_context(request, report_type, prompt)
     if report_type == "financial_statements":
         return _financial_data_context(request, prompt)
