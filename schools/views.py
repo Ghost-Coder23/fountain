@@ -744,6 +744,49 @@ def _school_admin_required(view_func):
 
 
 @login_required
+def access_control(request):
+    """Central school access-control workspace for administrators."""
+    school = get_default_school()
+    if not _is_school_admin(request.user, school):
+        raise PermissionDenied("Only school administrators can manage access control.")
+
+    from core.models import ModuleDefinition, SchoolModule
+    from core.services import ensure_core_modules
+    from schools.models import Campus
+
+    ensure_core_modules(school)
+    installations = {
+        item.module_id: item
+        for item in SchoolModule.objects.filter(
+            school=school, is_installed=True
+        ).select_related("module")
+    }
+    module_rows = []
+    for module in ModuleDefinition.objects.filter(is_listed=True).order_by("sort_order", "name"):
+        installation = installations.get(module.pk)
+        if not installation:
+            continue
+        module_rows.append({
+            "module": module,
+            "installation": installation,
+            "allowed_roles": installation.allowed_roles,
+        })
+
+    return render(request, "schools/access_control.html", {
+        "school": school,
+        "module_rows": module_rows,
+        "role_choices": SchoolUser.ROLE_CHOICES,
+        "roles": SchoolRole.objects.filter(school=school).prefetch_related("members"),
+        "members": SchoolUser.objects.filter(school=school, is_active=True).select_related(
+            "user", "custom_role"
+        ).order_by("role", "user__last_name", "user__first_name"),
+        "campuses": Campus.objects.filter(school=school, is_active=True),
+        "active_user_count": SchoolUser.objects.filter(school=school, is_active=True).count(),
+        "installed_app_count": len(installations),
+    })
+
+
+@login_required
 @_school_admin_required
 def school_roles(request):
     """List custom permission profiles for the active school."""
