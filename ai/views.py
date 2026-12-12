@@ -79,7 +79,7 @@ def _read_import_file(uploaded):
 
 
 def _prepare_import_records(headers, rows, school=None):
-    if "admission_number" in headers and "first_name" in headers and "last_name" in headers:
+    if ({"admission_number", "admission_no", "student_number"} & set(headers)) and ({"first_name", "given_name"} & set(headers)) and ({"last_name", "surname", "family_name"} & set(headers)):
         if school is None:
             raise ValueError("A school workspace is required to validate a student roster.")
         return prepare_student_roster(headers, rows, school)
