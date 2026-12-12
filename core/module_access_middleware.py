@@ -129,7 +129,11 @@ class ModuleAccessMiddleware:
         if membership and membership.role not in {"admin", "headmaster"}:
             role = membership.custom_role if membership.custom_role_id else None
             legacy_permission_module = {"timetable": "academics", "notifications": "communication", "audit": "users"}.get(module_key, module_key)
-            permission_module = module_key if role and module_key in role.permissions else legacy_permission_module
+            permission_module = (
+                module_key if role and module_key in role.permissions
+                else legacy_permission_module if role
+                else module_key
+            )
             action = permission_action_for_request(request)
             if not has_school_permission(request.user, permission_module, action, school):
                 raise PermissionDenied("Your assigned role does not permit this action.")
