@@ -603,6 +603,62 @@ class BasicCashbookViewTests(TestCase):
             self.assertEqual(detail.status_code, 200)
             self.assertContains(detail, "This transaction has been reversed.")
 
+    def test_campus_bursar_cashbook_is_limited_to_assigned_campus(self):
+        from unittest.mock import patch
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from schools.models import Campus, CampusUserAssignment, SchoolUser
+
+        assigned = self.school.campuses.get(is_default=True)
+        other = Campus.objects.create(school=self.school, name="Other Campus", code="OTHER")
+        user = get_user_model().objects.create_user(username="limited-bursar", password="test")
+        membership = SchoolUser.objects.create(
+            user=user, school=self.school, role="teacher", is_active=True
+        )
+        CampusUserAssignment.objects.create(
+            school_user=membership, campus=assigned, role="bursar", is_active=True
+        )
+        visible = post_entry(
+            school=self.school, journal=self.journal, description="Assigned campus cash",
+            currency="USD", campus=assigned,
+            lines=[
+                {"account": self.accounts["1000"], "debit": "40.00"},
+                {"account": self.accounts["4100"], "credit": "40.00"},
+            ],
+        )
+        hidden = post_entry(
+            school=self.school, journal=self.journal, description="Other campus cash",
+            currency="USD", campus=other,
+            lines=[
+                {"account": self.accounts["1000"], "debit": "20.00"},
+                {"account": self.accounts["4100"], "credit": "20.00"},
+            ],
+        )
+        unassigned = post_entry(
+            school=self.school, journal=self.journal, description="Unassigned legacy cash",
+            currency="USD",
+            lines=[
+                {"account": self.accounts["1000"], "debit": "10.00"},
+                {"account": self.accounts["4100"], "credit": "10.00"},
+            ],
+        )
+        self.client.force_login(user)
+        with patch("core.module_access_middleware.get_default_school", return_value=self.school), patch(
+            "finance.module_views.get_default_school", return_value=self.school
+        ):
+            response = self.client.get(reverse("finance:basic_transactions"))
+            self.assertEqual(response.status_code, 200)
+            visible_ids = [item.id for item in response.context["entries"]]
+            self.assertIn(visible.id, visible_ids)
+            self.assertNotIn(hidden.id, visible_ids)
+            self.assertNotIn(unassigned.id, visible_ids)
+            self.assertEqual(self.client.get(reverse(
+                "finance:basic_transaction_detail", kwargs={"entry_id": hidden.id}
+            )).status_code, 404)
+            self.assertEqual(self.client.get(reverse(
+                "finance:basic_transaction_detail", kwargs={"entry_id": unassigned.id}
+            )).status_code, 404)
+
     def test_invalid_date_range_is_reported_and_returns_no_rows(self):
         from unittest.mock import patch
         from django.urls import reverse
