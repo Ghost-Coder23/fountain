@@ -1,9 +1,11 @@
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from django.test import SimpleTestCase
 
 from .views import (
     _instance_is_in_campus_scope,
+    _scope_staff_queryset,
     _related_object_campus_id,
     _validated_relations_are_in_scope,
 )
@@ -44,6 +46,20 @@ class OfflineSyncScopeTests(SimpleTestCase):
         self.assertEqual(_related_object_campus_id(payment), 21)
         self.assertTrue(_instance_is_in_campus_scope(payment, [21]))
         self.assertFalse(_instance_is_in_campus_scope(payment, [22]))
+
+    def test_staff_directory_scope_filters_to_assigned_campuses(self):
+        queryset = Mock()
+        _scope_staff_queryset(queryset, [4, 7])
+        queryset.filter.assert_called_once_with(
+            campus_assignments__is_active=True,
+            campus_assignments__campus_id__in=[4, 7],
+        )
+        queryset.filter.return_value.distinct.assert_called_once_with()
+
+    def test_staff_directory_scope_returns_no_records_without_assignments(self):
+        queryset = Mock()
+        _scope_staff_queryset(queryset, [])
+        queryset.none.assert_called_once_with()
 
     def test_school_wide_role_can_sync_all_campuses(self):
         record = SimpleNamespace(campus_id=22)
