@@ -191,7 +191,7 @@ The exact account mapping is school-configurable and validated against the schoo
 - Salary component catalogue, salary structures, effective-dated structure lines and employee recurring/one-off pay items (initial configuration models and a pre-statutory salary preview service are implemented).
 - Statutory rule versioning and NEC grade/classification configuration with source evidence and immutable approved versions (initial rule-set/item models are implemented; no unverified statutory rates are seeded).
 - Currency and exchange-rate records with explicit quote direction and approval (initial model implemented).
-- Payroll calendars and periods, then calculation engine unit tests with accountant-approved reference examples.
+- A rule-driven progressive PAYE calculation service now reads approved, effective-dated ZIMRA rule sets, applies credits before the AIDS Levy, and supports USD-only, ZiG-only and mixed USD/ZiG taxable remuneration using an approved USD-to-ZWG rate. Synthetic tests cover progressive bands, credits, levy order, mixed-currency apportionment and missing-rule failures. This service is not yet wired into the payroll-run snapshot or complete net-pay pipeline.
 - Use `docs/ODOO_PAYROLL_REFERENCE_GUIDE.md` as the functional workflow and UAT baseline, not as a source of current statutory rates.
 
 ### Phase 4 — Payroll execution
