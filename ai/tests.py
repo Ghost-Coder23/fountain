@@ -10,7 +10,7 @@ from .models import AIWorkspaceAccess, AIImportBatch, AIConversation
 from schools.models import School
 from academics.models import Student, StudentCampusEnrollment
 from .student_imports import prepare_student_roster, create_student_roster
-from .services import _aggregate_context, detect_report_request, detect_report_requests, detect_data_question, request_completion
+from .services import _aggregate_context, detect_report_request, detect_report_requests, detect_data_question, detect_data_questions, request_completion
 
 
 class AIReportIntentTests(SimpleTestCase):
@@ -55,6 +55,12 @@ class AIReportIntentTests(SimpleTestCase):
 
     def test_detects_lms_data_question(self):
         self.assertEqual(detect_data_question("How are assignment submissions progressing?"), "lms_submissions")
+
+    def test_detects_multiple_live_data_domains_in_one_question(self):
+        self.assertEqual(
+            set(detect_data_questions("Compare attendance, outstanding fees and library loans")),
+            {"attendance", "fee_invoices", "library_loans"},
+        )
 
     def test_detects_data_questions_for_all_report_builder_domains(self):
         examples = {
