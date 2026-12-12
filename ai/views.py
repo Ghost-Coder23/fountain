@@ -2,6 +2,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
+from django.http import JsonResponse
+from django.template.loader import render_to_string
 from django.utils import timezone
 from django.db.models import Sum, Count
 from django.views.decorators.http import require_POST
@@ -49,10 +51,12 @@ def assistant(request):
         if not prompt:
             messages.warning(request, "Enter a question for AcademiaLink AI.")
             return redirect("ai:assistant")
+        created_conversation = False
         if not conversation:
             conversation = AIConversation.objects.create(
                 school=school, user=request.user, title=prompt[:70] or "New conversation",
             )
+            created_conversation = True
         AIMessage.objects.create(conversation=conversation, role="user", content=prompt)
         report_types = detect_report_requests(prompt)
         if report_types:
@@ -131,6 +135,20 @@ def assistant(request):
                     answer = str(exc)
                 AIMessage.objects.create(conversation=conversation, role="assistant", content=answer)
         conversation.save(update_fields=["updated_at"])
+        if request.headers.get("x-requested-with") == "XMLHttpRequest":
+            messages_html = render_to_string(
+                "ai/_message_list.html",
+                {"chat_messages": conversation.messages.all()},
+                request=request,
+            )
+            return JsonResponse({
+                "ok": True,
+                "conversation_id": conversation.pk,
+                "conversation_title": conversation.title,
+                "conversation_url": f"/ai/?conversation={conversation.pk}",
+                "created_conversation": created_conversation,
+                "messages_html": messages_html,
+            })
         return redirect(f"/ai/?conversation={conversation.pk}")
 
     initial_prompt = request.GET.get("prompt", "")
