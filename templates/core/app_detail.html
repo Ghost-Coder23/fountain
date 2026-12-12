@@ -32,7 +32,7 @@
         {% if module.requires_subscription and not installation.has_valid_entitlement %}
           <button class="btn btn-light" disabled>Subscription required</button>
         {% elif not is_installed %}
-          <form method="post" action="{% url 'core:install_module' module.key %}">{% csrf_token %}<button class="btn btn-light fw-bold px-4" type="submit"><i class="bi bi-download me-2"></i>Install application</button></form>
+          <form method="post" action="{% url 'core:install_module' module.key %}" data-module-install data-workspace-url="{{ workspace_url }}">{% csrf_token %}<button class="btn btn-light fw-bold px-4" type="submit"><i class="bi bi-download me-2"></i>Install application</button></form>
         {% elif not is_enabled %}
           <span class="badge text-bg-light text-dark p-2 mb-1">Installed · inactive</span>
           <form method="post" action="{% url 'core:activate_module' module.key %}">{% csrf_token %}<button class="btn btn-light fw-bold px-4" type="submit"><i class="bi bi-power me-2"></i>Activate application</button></form>
@@ -108,4 +108,34 @@
   </form>
 </section>
 {% endif %}
+{% endblock %}
+
+
+{% block extra_js %}
+<script>
+(function(){
+ const form=document.querySelector("[data-module-install]");
+ if(!form)return;
+ form.addEventListener("submit",async function(event){
+   event.preventDefault();
+   const button=form.querySelector("button[type=submit]");
+   if(!button||button.disabled)return;
+   const original=button.innerHTML;
+   button.disabled=true;
+   button.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>Installing…';
+   try{
+     const response=await fetch(form.action,{method:"POST",body:new FormData(form),credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest","Accept":"application/json"}});
+     const data=await response.json();
+     if(!response.ok||!data.ok)throw new Error(data.error||"Installation could not be completed.");
+     form.outerHTML='<span class="badge text-bg-success p-2 mb-2">Installed and active</span><span class="small text-white-50 d-block mb-3">'+data.message+'</span><a class="btn btn-light fw-bold px-4" href="'+form.dataset.workspaceUrl+'"><i class="bi bi-box-arrow-in-right me-2"></i>Open application</a>';
+   }catch(error){
+     button.disabled=false;
+     button.innerHTML=original;
+     let alert=form.querySelector("[role=alert]");
+     if(!alert){alert=document.createElement("div");alert.className="small text-warning mt-2";alert.setAttribute("role","alert");form.appendChild(alert);}
+     alert.textContent=error.message||"Installation failed. Please try again.";
+   }
+ });
+})();
+</script>
 {% endblock %}
