@@ -752,3 +752,64 @@ class HRPayrollRolePermissionTests(TestCase):
         self.assertTrue(central["approve"])
         self.assertFalse(teacher["access"])
         self.assertFalse(teacher["read"])
+
+
+
+class PayrollRunDetailViewTests(HRFoundationTests):
+    def setUp(self):
+        super().setUp()
+        self.membership.role = "admin"
+        self.membership.save(update_fields=["role"])
+        self.client.force_login(self.user)
+        self.workspace_patch = patch(
+            "hr.views._payroll_workspace",
+            return_value=(self.school, self.membership, self.school.campuses.all()),
+        )
+        self.workspace_patch.start()
+        self.addCleanup(self.workspace_patch.stop)
+        self.period = PayrollPeriod.objects.create(
+            school=self.school, name="December 2026",
+            start_date=date(2026, 12, 1), end_date=date(2026, 12, 31),
+            payment_date=date(2026, 12, 31),
+        )
+        self.run = PayrollRun.objects.create(
+            school=self.school, period=self.period, run_number="PR-2026-12",
+            status="calculated",
+        )
+        PayrollLine.objects.create(
+            run=self.run, employee=self.employee, component_code="BASIC",
+            component_label="Basic salary", category="earning",
+            amount=Decimal("650.00"), currency="USD",
+            taxable=True, pensionable=True, source="contract",
+        )
+
+    def test_payroll_run_detail_shows_currency_summary_and_component_lines(self):
+        response = self.client.get(
+            reverse("hr:payroll_run_detail", kwargs={"pk": self.run.pk})
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["employee_count"], 1)
+        self.assertEqual(response.context["line_count"], 1)
+        self.assertEqual(
+            response.context["currency_summary"]["USD"]["gross_earnings"],
+            Decimal("650.00"),
+        )
+        self.assertFalse(response.context["is_final_payroll"])
+
+    def test_payroll_run_detail_cannot_read_another_school_run(self):
+        other = School.objects.create(
+            name="Other Payroll Detail School", subdomain="other-payroll-detail",
+            email="other-payroll-detail@example.test", status="active",
+        )
+        other_period = PayrollPeriod.objects.create(
+            school=other, name="Other December",
+            start_date=date(2026, 12, 1), end_date=date(2026, 12, 31),
+            payment_date=date(2026, 12, 31),
+        )
+        other_run = PayrollRun.objects.create(
+            school=other, period=other_period, run_number="OTHER-PR-1",
+        )
+        response = self.client.get(
+            reverse("hr:payroll_run_detail", kwargs={"pk": other_run.pk})
+        )
+        self.assertEqual(response.status_code, 404)
