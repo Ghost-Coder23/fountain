@@ -109,6 +109,22 @@ class SchoolRolePermissionTests(TestCase):
         self.assertFalse(has_school_permission(self.user, "fees", "read", self.school))
         self.assertTrue(has_school_permission(self.user, "fees", "create", self.school))
 
+    def test_builtin_teacher_is_denied_finance_write_at_route_boundary(self):
+        module = ModuleDefinition.objects.get(key="fees")
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=module,
+            defaults={"is_installed": True, "is_enabled": True},
+        )
+        request = RequestFactory().post("/fees/invoices/add/")
+        request.user = self.user
+        request.resolver_match = ResolverMatch(
+            lambda request: None, (), {}, url_name="invoice_add",
+            app_names=["fees"], namespaces=["fees"],
+        )
+        middleware = ModuleAccessMiddleware(lambda request: None)
+        with self.assertRaises(PermissionDenied):
+            middleware.process_view(request, lambda request: None, (), {})
+
     def test_custom_role_must_have_app_access_even_when_read_is_granted(self):
         module = ModuleDefinition.objects.get(key="fees")
         SchoolModule.objects.update_or_create(
