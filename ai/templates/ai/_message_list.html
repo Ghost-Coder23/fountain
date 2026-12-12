@@ -14,6 +14,34 @@
       </div>
     </div>
   {% endfor %}
+
+  {% if item.metadata.import_draft %}
+    <div class="ai-report-card mt-2">
+      <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+        <div class="fw-semibold"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Import preview · {{ item.metadata.import_draft.target_label }}</div>
+        <span class="badge text-bg-warning">Awaiting your approval</span>
+      </div>
+      <div class="small text-secondary mt-1">{{ item.metadata.import_draft.file_name }} · {{ item.metadata.import_draft.row_count }} rows detected</div>
+      <div class="table-responsive mt-2">
+        <table class="table table-sm table-bordered mb-2">
+          <thead><tr>{% for key, value in item.metadata.import_draft.preview.0.items %}<th>{{ key|title }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for row in item.metadata.import_draft.preview %}
+              <tr>{% for key, value in row.items %}<td>{{ value }}</td>{% endfor %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <form method="post" action="{{ item.metadata.import_draft.confirm_url }}" onsubmit="return confirm('Import these records into {{ item.metadata.import_draft.target_label }}? Existing matching records will be skipped.');">
+        {% csrf_token %}
+        <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check2-circle me-1"></i>Confirm and import {{ item.metadata.import_draft.row_count }} records</button>
+      </form>
+      <div class="small text-secondary mt-2">Nothing is written until you confirm. Matching existing records are skipped.</div>
+    </div>
+  {% endif %}
+  {% if item.metadata.import_result %}
+    <div class="small text-success mt-2"><i class="bi bi-check-circle me-1"></i>Import finished · {{ item.metadata.import_result.created }} new records created.</div>
+  {% endif %}
   {% if item.metadata.report %}
     <div class="d-flex flex-wrap gap-2">
       <a class="btn btn-sm btn-outline-primary" href="{{ item.metadata.report.builder_url }}">Open report</a>
