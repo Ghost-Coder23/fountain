@@ -24,7 +24,7 @@ class AIWorkspaceAccess(models.Model):
     monthly_token_limit = models.PositiveIntegerField(default=200000, help_text="Maximum AI tokens for this school per calendar month. Set to 0 for unlimited use.")
     provider_api_key_encrypted = models.TextField(blank=True, editable=False)
     provider_model = models.CharField(max_length=120, default="openai/gpt-4o-mini")
-    provider_name = models.CharField(max_length=40, default="openrouter")
+    provider_name = models.CharField(max_length=40, choices=[("openrouter", "OpenRouter"), ("openai", "OpenAI"), ("anthropic", "Anthropic"), ("gemini", "Google Gemini")], default="openrouter")
     updated_at = models.DateTimeField(auto_now=True)
 
     @property
