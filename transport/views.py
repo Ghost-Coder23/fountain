@@ -23,7 +23,7 @@ def _school(request):
 
 
 def _campuses(request, school):
-    campuses = campuses
+    campuses = Campus.objects.filter(school=school, is_active=True)
     if request.user.is_superuser:
         return campuses
     member = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
@@ -41,9 +41,9 @@ def dashboard(request):
     campuses = _campuses(request, school)
     context = {
         "school": school,
-        "metrics": [("Vehicles", TransportVehicle.objects.filter(school=school, campus__in=campuses).count()), ("Active drivers", TransportDriver.objects.filter(school=school, is_active=True).count()), ("Active routes", TransportRoute.objects.filter(school=school, is_active=True).count()), ("Students allocated", StudentTransportAllocation.objects.filter(school=school, is_active=True).count())],
-        "routes": TransportRoute.objects.filter(school=school, is_active=True).select_related("campus", "vehicle", "driver").annotate(student_count=Count("allocations", filter=Q(allocations__is_active=True))),
-        "today_runs": TransportRun.objects.filter(school=school, service_date=timezone.localdate()).select_related("route", "route__driver", "route__vehicle"),
+        "metrics": [("Vehicles", TransportVehicle.objects.filter(school=school, campus__in=campuses).count()), ("Active drivers", TransportDriver.objects.filter(school=school, campus__in=campuses, is_active=True).count()), ("Active routes", TransportRoute.objects.filter(school=school, campus__in=campuses, is_active=True).count()), ("Students allocated", StudentTransportAllocation.objects.filter(school=school, campus__in=campuses, is_active=True).count())],
+        "routes": TransportRoute.objects.filter(school=school, campus__in=campuses, is_active=True).select_related("campus", "vehicle", "driver").annotate(student_count=Count("allocations", filter=Q(allocations__is_active=True))),
+        "today_runs": TransportRun.objects.filter(school=school, campus__in=campuses, service_date=timezone.localdate()).select_related("route", "route__driver", "route__vehicle"),
     }
     return render(request, "transport/dashboard.html", context)
 
