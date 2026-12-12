@@ -171,3 +171,91 @@ class CampusScopedAccessTests(TestCase):
         )
         SchoolUser.objects.create(user=user, school=school, role="teacher", is_active=True)
         self.assertFalse(_campuses(SimpleNamespace(user=user), school).exists())
+
+
+
+class TransportViewWorkflowTests(TransportIntegrityTests):
+    def setUp(self):
+        super().setUp()
+        from unittest.mock import patch
+        self.admin_user = get_user_model().objects.create_user(
+            username="transport-admin", password="test-pass"
+        )
+        self.admin_membership = SchoolUser.objects.create(
+            user=self.admin_user, school=self.school, role="admin", is_active=True
+        )
+        self.client.force_login(self.admin_user)
+        self.school_patch = patch("transport.views._school", return_value=self.school)
+        self.campus_patch = patch(
+            "transport.views._campuses",
+            return_value=Campus.objects.filter(school=self.school, is_active=True),
+        )
+        self.school_patch.start()
+        self.campus_patch.start()
+        self.addCleanup(self.school_patch.stop)
+        self.addCleanup(self.campus_patch.stop)
+
+    def test_daily_transport_run_can_be_started_marked_and_completed(self):
+        from django.urls import reverse
+        from .models import TransportRun, TransportRunAttendance
+        response = self.client.post(
+            reverse("transport:run_add"),
+            {"route": self.route.pk, "service_date": "2026-12-12",
+             "direction": "pickup", "notes": "Morning service"},
+        )
+        self.assertEqual(response.status_code, 302)
+        run = TransportRun.objects.get(route=self.route, service_date="2026-12-12")
+        response = self.client.get(reverse("transport:run_start", kwargs={"pk": run.pk}))
+        self.assertEqual(response.status_code, 405)
+        response = self.client.post(reverse("transport:run_start", kwargs={"pk": run.pk}))
+        self.assertEqual(response.status_code, 302)
+        run.refresh_from_db()
+        self.assertEqual(run.status, "in_progress")
+        response = self.client.post(
+            reverse("transport:run_detail", kwargs={"pk": run.pk}),
+            {"allocation_id": self._allocate_student().pk, "status": "picked_up", "notes": ""},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            TransportRunAttendance.objects.get(run=run).status, "picked_up"
+        )
+        response = self.client.post(
+            reverse("transport:run_complete", kwargs={"pk": run.pk})
+        )
+        self.assertEqual(response.status_code, 302)
+        run.refresh_from_db()
+        self.assertEqual(run.status, "completed")
+        self.assertIsNotNone(run.completed_at)
+
+    def _allocate_student(self):
+        from .models import StudentTransportAllocation
+        return StudentTransportAllocation.objects.get_or_create(
+            school=self.school, campus=self.campus, student=self.student,
+            route=self.route, pickup_stop=self.pickup, dropoff_stop=self.dropoff,
+            start_date="2026-12-01",
+        )[0]
+
+    def test_maintenance_and_incident_records_are_not_open_to_teacher_role(self):
+        from django.urls import reverse
+        teacher = get_user_model().objects.create_user(
+            username="transport-teacher", password="test-pass"
+        )
+        SchoolUser.objects.create(
+            user=teacher, school=self.school, role="teacher", is_active=True
+        )
+        self.client.force_login(teacher)
+        response = self.client.get(reverse("transport:maintenance"))
+        self.assertEqual(response.status_code, 403)
+        response = self.client.get(reverse("transport:incidents"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_admin_can_open_transport_operations_pages(self):
+        from django.urls import reverse
+        for name in (
+            "transport:dashboard", "transport:drivers", "transport:vehicles",
+            "transport:routes", "transport:allocations", "transport:runs",
+            "transport:maintenance", "transport:incidents",
+        ):
+            with self.subTest(route=name):
+                response = self.client.get(reverse(name))
+                self.assertEqual(response.status_code, 200)
