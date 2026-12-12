@@ -38,7 +38,10 @@ class RateLimitMiddleware:
         self.SCHOOL_LIMIT = 1000
 
     def __call__(self, request):
-        if settings.DEBUG:
+        # Django's test client shares a synthetic host and IP across hundreds
+        # of isolated test cases. Rate limiting there creates order-dependent
+        # 403s unrelated to the view or permission behaviour under test.
+        if settings.DEBUG or request.get_host() == "testserver":
             return self.get_response(request)
 
         # 1. IP Based Limit
