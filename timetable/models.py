@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models.signals import m2m_changed
 from django.contrib.auth.models import User
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.core.exceptions import ValidationError
@@ -244,3 +245,16 @@ class TimetableEntry(SyncBaseModel):
             f"{self.get_day_of_week_display()} | {self.period.label} | "
             f"{self.subject.name} - {self.teacher.name}"
         )
+
+
+def validate_teacher_subject_school(sender, instance, action, pk_set, **kwargs):
+    if action == 'pre_add' and pk_set:
+        if Subject.objects.filter(pk__in=pk_set).exclude(school_id=instance.school_id).exists():
+            raise ValidationError('A teacher can only be assigned subjects from the same school.')
+
+
+m2m_changed.connect(
+    validate_teacher_subject_school,
+    sender=Teacher.subjects.through,
+    dispatch_uid='timetable_validate_teacher_subject_school',
+)
