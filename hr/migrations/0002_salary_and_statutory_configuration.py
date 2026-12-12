@@ -109,7 +109,7 @@ class Migration(migrations.Migration):
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
                 ("code", models.CharField(max_length=48)), ("label", models.CharField(max_length=160)),
                 ("rule_type", models.CharField(choices=[("tax_band", "Tax band"), ("contribution", "Contribution"), ("levy", "Levy"), ("credit", "Tax credit"), ("ceiling", "Insurable earnings ceiling"), ("minimum_wage", "Minimum wage"), ("fixed", "Fixed amount")], max_length=16)),
-                ("currency", models.CharField(choices=[("USD", "USD"), ("ZWG", "ZiG"), ("BOTH", "Both")], default="USD", max_length=3)),
+                ("currency", models.CharField(choices=[("USD", "USD"), ("ZWG", "ZiG"), ("BOTH", "Both")], default="USD", max_length=4)),
                 ("threshold_from", models.DecimalField(blank=True, decimal_places=2, max_digits=16, null=True, validators=[django.core.validators.MinValueValidator(Decimal("0"))])),
                 ("threshold_to", models.DecimalField(blank=True, decimal_places=2, max_digits=16, null=True, validators=[django.core.validators.MinValueValidator(Decimal("0"))])),
                 ("rate_percent", models.DecimalField(blank=True, decimal_places=5, max_digits=9, null=True, validators=[django.core.validators.MinValueValidator(Decimal("0"))])),
