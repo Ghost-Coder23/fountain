@@ -1,0 +1,69 @@
+{% extends "base_academialink.html" %}
+{% block title %}Payroll run {{ run.run_number }} | AcademiaLink{% endblock %}
+{% block page_title %}Payroll run breakdown{% endblock %}
+{% block content %}
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+      <div class="text-muted small">Payroll / {{ run.period.name }}</div>
+      <h2 class="h4 mb-1">{{ run.run_number }}</h2>
+      <div class="text-muted small">{{ run.period.start_date }} – {{ run.period.end_date }} · {{ run.get_status_display }}</div>
+    </div>
+    <a class="btn btn-outline-secondary" href="{% url 'hr:payroll_run_list' %}">Back to payroll runs</a>
+  </div>
+
+  <div class="alert alert-warning" role="alert">
+    <strong>Pre-statutory preview only.</strong>
+    This breakdown shows contractual salary components. It is not a final net-pay statement and must not be used to pay staff or file statutory returns.
+  </div>
+
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Employees</div><div class="fs-3 fw-semibold">{{ employee_count }}</div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Component lines</div><div class="fs-3 fw-semibold">{{ line_count }}</div></div></div></div>
+    <div class="col-12 col-xl-6"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Calculation status</div><div class="fw-semibold">{{ run.get_status_display }}</div><div class="small text-muted">Calculated {{ run.calculated_at|default:"Not yet calculated" }}</div></div></div></div>
+  </div>
+
+  <h3 class="h6 mb-3">Currency summary</h3>
+  <div class="row g-3 mb-4">
+    {% for currency, totals in currency_summary.items %}
+    <div class="col-12 col-xl-6">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white fw-semibold">{{ currency }}</div>
+        <div class="card-body">
+          <div class="d-flex justify-content-between py-1"><span class="text-muted">Gross earnings</span><strong>{{ totals.gross_earnings|floatformat:2 }}</strong></div>
+          <div class="d-flex justify-content-between py-1"><span class="text-muted">Employee deductions</span><strong>{{ totals.employee_deductions|floatformat:2 }}</strong></div>
+          <div class="d-flex justify-content-between py-1"><span class="text-muted">Employer contributions</span><strong>{{ totals.employer_contributions|floatformat:2 }}</strong></div>
+        </div>
+      </div>
+    </div>
+    {% empty %}
+    <div class="col-12"><div class="card border-0 shadow-sm"><div class="card-body text-muted">No payroll lines have been calculated yet.</div></div></div>
+    {% endfor %}
+  </div>
+
+  <h3 class="h6 mb-3">Employee component lines</h3>
+  <div class="card border-0 shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead><tr><th>Employee</th><th>Component</th><th>Category</th><th>Currency</th><th class="text-end">Amount</th><th>Taxable</th><th>Pensionable</th><th>Source</th></tr></thead>
+        <tbody>
+          {% for line in lines %}
+          <tr>
+            <td><strong>{{ line.employee.display_name }}</strong><div class="small text-muted">{{ line.employee.employee_number }}</div></td>
+            <td>{{ line.component_label }}<div class="small text-muted">{{ line.component_code }}</div></td>
+            <td>{{ line.get_category_display }}</td>
+            <td>{{ line.currency }}</td>
+            <td class="text-end fw-semibold">{{ line.amount|floatformat:2 }}</td>
+            <td>{% if line.taxable %}Yes{% else %}No{% endif %}</td>
+            <td>{% if line.pensionable %}Yes{% else %}No{% endif %}</td>
+            <td>{{ line.source }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="text-center text-muted py-5">No component lines yet. Calculate the contractual preview first.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
