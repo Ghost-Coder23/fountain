@@ -413,7 +413,6 @@ def calculate_paye_from_approved_rules(*, school, taxable_by_currency, on_date):
     if mixed:
         total_taxable_usd = taxable_usd
         usd_share = amounts["USD"] / total_taxable_usd
-        zig_share = (amounts["ZWG"] / rate) / total_taxable_usd
 
         def apportion_component(component_amount):
             usd_amount = (component_amount * usd_share).quantize(Decimal("0.01"))
@@ -528,3 +527,134 @@ def calculate_contributions_from_approved_rules(
             "rule_item": item.code,
         }
     return {"authority": authority, "code": code, "results": results}
+
+
+
+def calculate_employee_statutory_components(*, contract, earning_lines, on_date):
+    """Compose an employee's Zimbabwe statutory payroll components from approved rules.
+
+    This calculates PAYE/Aids Levy, NSSA, education NEC, APWCS and authorised
+    union dues. It deliberately accepts already-prorated earning lines; the
+    payroll run must not call it until its school calendar and work-entry
+    proration stage has produced those lines.
+    """
+    school = contract.employee.school
+    employee = contract.employee
+    profile = EmployeePayrollProfile.objects.filter(employee=employee).first()
+
+    taxable_by_currency = {}
+    pensionable_by_currency = {}
+    gross_by_currency = {}
+    for line in earning_lines:
+        if line.get("category") != "earning":
+            continue
+        currency = line["currency"]
+        amount = Decimal(line["amount"]).quantize(Decimal("0.01"))
+        if amount < 0:
+            raise ValidationError("Payroll earning components cannot be negative.")
+        gross_by_currency[currency] = gross_by_currency.get(currency, Decimal("0.00")) + amount
+        if line.get("taxable"):
+            taxable_by_currency[currency] = taxable_by_currency.get(currency, Decimal("0.00")) + amount
+        if line.get("pensionable"):
+            pensionable_by_currency[currency] = pensionable_by_currency.get(currency, Decimal("0.00")) + amount
+
+    statutory_lines = []
+    summaries = {}
+
+    if taxable_by_currency:
+        paye = calculate_paye_from_approved_rules(
+            school=school, taxable_by_currency=taxable_by_currency, on_date=on_date,
+        )
+        summaries["paye"] = paye
+        for currency, amount in paye["currency_paye_liabilities"].items():
+            if amount:
+                statutory_lines.append({
+                    "code": "PAYE", "label": "PAYE", "category": "deduction",
+                    "amount": amount, "currency": currency, "taxable": False,
+                    "pensionable": False, "source": "statutory",
+                    "reference": f"ZIMRA PAYE {paye['rule_versions']['paye']}",
+                })
+        for currency, amount in paye["currency_aids_levy_liabilities"].items():
+            if amount:
+                statutory_lines.append({
+                    "code": "AIDS_LEVY", "label": "AIDS Levy", "category": "deduction",
+                    "amount": amount, "currency": currency, "taxable": False,
+                    "pensionable": False, "source": "statutory",
+                    "reference": f"ZIMRA AIDS Levy {paye['rule_versions']['aids_levy']}",
+                })
+
+    def append_contribution_lines(*, code, label, result, employee_code=None, employer_code=None):
+        for currency, amounts in result["results"].items():
+            if amounts["employee_amount"]:
+                statutory_lines.append({
+                    "code": employee_code or f"{code}_EE",
+                    "label": f"{label} (employee)", "category": "deduction",
+                    "amount": amounts["employee_amount"], "currency": currency,
+                    "taxable": False, "pensionable": False, "source": "statutory",
+                    "reference": f"{result['authority']} {code} {amounts['rule_version']}:{amounts['rule_item']}",
+                })
+            if amounts["employer_amount"]:
+                statutory_lines.append({
+                    "code": employer_code or f"{code}_ER",
+                    "label": f"{label} (employer)", "category": "employer",
+                    "amount": amounts["employer_amount"], "currency": currency,
+                    "taxable": False, "pensionable": False, "source": "statutory",
+                    "reference": f"{result['authority']} {code} {amounts['rule_version']}:{amounts['rule_item']}",
+                })
+
+    if pensionable_by_currency:
+        dob = employee.date_of_birth
+        if dob is None:
+            raise ValidationError(
+                f"{employee.employee_number} needs a date of birth before NSSA eligibility can be assessed."
+            )
+        age = on_date.year - dob.year - ((on_date.month, on_date.day) < (dob.month, dob.day))
+        if age < 65:
+            nssa = calculate_contributions_from_approved_rules(
+                school=school, authority="nssa", code="PENSION",
+                currency_scope="BOTH", bases_by_currency=pensionable_by_currency,
+                on_date=on_date,
+            )
+            summaries["nssa"] = nssa
+            append_contribution_lines(code="NSSA", label="NSSA pension", result=nssa)
+
+    if gross_by_currency:
+        if not contract.nec_classification or not contract.nec_grade:
+            raise ValidationError(
+                f"{employee.employee_number} needs an education NEC classification and grade before payroll can be finalised."
+            )
+        nec = calculate_contributions_from_approved_rules(
+            school=school, authority="nec", code="LEVY", currency_scope="BOTH",
+            bases_by_currency=gross_by_currency, on_date=on_date,
+            institution_classification=contract.nec_classification,
+            grade=contract.nec_grade, rule_type="levy",
+        )
+        summaries["nec"] = nec
+        append_contribution_lines(code="NEC", label="Education NEC levy", result=nec)
+
+        apwcs_category = profile.apwcs_category if profile else ""
+        apwcs = calculate_contributions_from_approved_rules(
+            school=school, authority="apwcs", code="APWCS", currency_scope="BOTH",
+            bases_by_currency=gross_by_currency, on_date=on_date,
+            institution_classification=apwcs_category, rule_type="contribution",
+        )
+        if any(item["employee_amount"] for item in apwcs["results"].values()):
+            raise ValidationError("APWCS rules must be employer-funded; employee rates must be zero.")
+        summaries["apwcs"] = apwcs
+        append_contribution_lines(code="APWCS", label="APWCS", result=apwcs)
+
+    if profile and profile.union_member and profile.union_stop_order_authorised and gross_by_currency:
+        union = calculate_contributions_from_approved_rules(
+            school=school, authority="other", code="UNION_DUES", currency_scope="BOTH",
+            bases_by_currency=gross_by_currency, on_date=on_date,
+            rule_type="contribution",
+        )
+        if any(item["employer_amount"] for item in union["results"].values()):
+            raise ValidationError("Union dues rules must not create employer contributions.")
+        summaries["union_dues"] = union
+        append_contribution_lines(
+            code="UNION_DUES", label="Authorised union dues", result=union,
+            employee_code="UNION_DUES",
+        )
+
+    return {"lines": statutory_lines, "summaries": summaries}
