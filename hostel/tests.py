@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.utils import timezone
-from schools.models import School, SchoolUser
+from schools.models import School, SchoolUser, Campus, CampusUserAssignment
 from academics.models import Student
 from .models import HostelBuilding, HostelRoom, HostelBed, BoardingAllocation, HostelInspection, HostelIncident
 
@@ -182,3 +182,44 @@ class HostelInspectionAndIncidentTests(HostelIntegrityTests):
         )
         with self.assertRaises(ValidationError):
             incident.save()
+
+
+
+class CampusScopedAccessTests(TestCase):
+    def test_non_admin_scope_contains_only_assigned_campuses(self):
+        from types import SimpleNamespace
+        from .views import _campuses
+        school = School.objects.create(
+            name="Campus Scope School", subdomain="campus-scope-hostel",
+            email="campus-scope@example.test", status="active",
+        )
+        first = school.campuses.get(code="MAIN")
+        second = Campus.objects.create(school=school, name="North Campus", code="NORTH")
+        user = get_user_model().objects.create_user(
+            username="campus-scope-hostel", password="test"
+        )
+        membership = SchoolUser.objects.create(
+            user=user, school=school, role="teacher", is_active=True
+        )
+        CampusUserAssignment.objects.create(
+            school_user=membership, campus=first, role="teacher", is_active=True
+        )
+        request = SimpleNamespace(user=user)
+        self.assertEqual(
+            set(_campuses(request, school).values_list("pk", flat=True)),
+            {first.pk},
+        )
+        self.assertNotIn(second.pk, set(_campuses(request, school).values_list("pk", flat=True)))
+
+    def test_non_admin_without_assignment_sees_no_campuses(self):
+        from types import SimpleNamespace
+        from .views import _campuses
+        school = School.objects.create(
+            name="Unassigned Campus School", subdomain="unassigned-hostel",
+            email="unassigned@example.test", status="active",
+        )
+        user = get_user_model().objects.create_user(
+            username="unassigned-hostel", password="test"
+        )
+        SchoolUser.objects.create(user=user, school=school, role="teacher", is_active=True)
+        self.assertFalse(_campuses(SimpleNamespace(user=user), school).exists())
