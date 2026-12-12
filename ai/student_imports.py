@@ -15,6 +15,21 @@ User = get_user_model()
 
 def prepare_student_roster(headers, rows, school):
     """Validate and stage a roster without creating accounts or student records."""
+    aliases = {
+        "admission_no": "admission_number", "student_number": "admission_number",
+        "student_id": "admission_number", "given_name": "first_name",
+        "surname": "last_name", "family_name": "last_name",
+        "dob": "date_of_birth", "birth_date": "date_of_birth",
+        "student_address": "address", "gender": "gender",
+        "student_phone": "phone", "guardian_name": "parent_name",
+        "guardian_phone": "parent_phone", "guardian_email": "parent_email",
+        "campus_name": "campus",
+    }
+    rows = [
+        {aliases.get(key, key): value for key, value in row.items()}
+        for row in rows
+    ]
+    headers = [aliases.get(key, key) for key in headers]
     required = {"admission_number", "first_name", "last_name", "gender", "address"}
     missing = required - set(headers)
     if missing:
