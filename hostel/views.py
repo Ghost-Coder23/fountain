@@ -60,18 +60,18 @@ def dashboard(request):
         bed_count=Count("rooms__beds", filter=Q(rooms__beds__is_active=True), distinct=True),
         occupied_count=Count("rooms__beds__allocations", filter=Q(rooms__beds__allocations__is_active=True), distinct=True),
     )
-    total_beds = HostelBed.objects.filter(room__building__school=school, room__building__campus__in=campuses, building__campus__in=campuses, room__building__campus__in=campuses, is_active=True).count()
+    total_beds = HostelBed.objects.filter(room__building__school=school, room__building__campus__in=campuses, is_active=True).count()
     occupied = BoardingAllocation.objects.filter(school=school, campus__in=campuses, is_active=True).count()
     context = {
         "school": school,
         "buildings": buildings,
         "metrics": [
             ("Buildings", HostelBuilding.objects.filter(school=school, campus__in=campuses, is_active=True).count()),
-            ("Rooms", HostelRoom.objects.filter(building__school=school, building__campus__in=campuses, building__campus__in=campuses, is_active=True).count()),
+            ("Rooms", HostelRoom.objects.filter(building__school=school, building__campus__in=campuses, is_active=True).count()),
             ("Available beds", max(total_beds - occupied, 0)),
             ("Students boarding", occupied),
-            ("On leave", HostelLeavePass.objects.filter(school=school, status="out").count()),
-            ("Visitors on site", HostelVisitorLog.objects.filter(school=school, checked_out_at__isnull=True).count()),
+            ("On leave", HostelLeavePass.objects.filter(school=school, campus__in=campuses, status="out").count()),
+            ("Visitors on site", HostelVisitorLog.objects.filter(school=school, campus__in=campuses, checked_out_at__isnull=True).count()),
         ],
     }
     return render(request, "hostel/dashboard.html", context)
@@ -98,7 +98,7 @@ def building_add(request):
 def rooms(request):
     school = _school(request)
     campuses = _campuses(request, school)
-    items = HostelRoom.objects.filter(building__school=school, building__campus__in=campuses, building__campus__in=campuses).select_related("building", "building__campus").annotate(
+    items = HostelRoom.objects.filter(building__school=school, building__campus__in=campuses).select_related("building", "building__campus").annotate(
         occupied=Count("beds__allocations", filter=Q(beds__allocations__is_active=True), distinct=True)
     )
     return render(request, "hostel/rooms.html", {"rooms": items})
@@ -142,8 +142,9 @@ def allocation_add(request):
     form = AllocationForm(request.POST or None, school=school)
     form.fields["campus"].queryset = campuses
     form.fields["student"].queryset = form.fields["student"].queryset.filter(
-        current_class__campus__in=campuses
-    )
+        Q(current_class__campus__in=campuses)
+        | Q(campus_enrollments__is_current=True, campus_enrollments__campus__in=campuses)
+    ).distinct()
     form.fields["bed"].queryset = form.fields["bed"].queryset.filter(
         room__building__campus__in=campuses
     )
@@ -207,9 +208,9 @@ def beds(request, room_pk):
 def bed_edit(request, pk):
     school = _school(request)
     campuses = _campuses(request, school)
-    item = get_object_or_404(HostelBed, pk=pk, room__building__school=school, room__building__campus__in=campuses, building__campus__in=campuses)
+    item = get_object_or_404(HostelBed, pk=pk, room__building__school=school, room__building__campus__in=campuses)
     form = BedForm(request.POST or None, instance=item)
-    form.fields["room"].queryset = HostelRoom.objects.filter(building__school=school, building__campus__in=campuses, building__campus__in=campuses, is_active=True)
+    form.fields["room"].queryset = HostelRoom.objects.filter(building__school=school, building__campus__in=campuses, is_active=True)
     if request.method == "POST" and form.is_valid():
         try:
             bed = form.save()
@@ -402,7 +403,7 @@ def visitor_add(request):
 def visitor_checkout(request, pk):
     school = _school(request)
     campuses = _campuses(request, school)
-    visitor = get_object_or_404(HostelVisitorLog, pk=pk, school=school, checked_out_at__isnull=True)
+    visitor = get_object_or_404(HostelVisitorLog, pk=pk, school=school, campus__in=campuses, checked_out_at__isnull=True)
     visitor.checked_out_at = timezone.now()
     visitor.save()
     messages.success(request, "Visitor checked out.")
