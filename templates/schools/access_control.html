@@ -1,0 +1,84 @@
+{% extends "base_academialink.html" %}
+{% block title %}Access Control | AcademiaLink{% endblock %}
+{% block page_title %}Access Control{% endblock %}
+{% block extra_css %}
+<style>
+.ac-wrap{max-width:1360px;margin:0 auto;display:grid;gap:22px}
+.ac-hero{padding:26px 28px;border:1px solid #e5ebf2;border-radius:18px;background:linear-gradient(120deg,#fff,#f5f8fc)}
+.ac-hero h1{font-size:1.55rem;font-weight:800;letter-spacing:-.04em;color:#26364b;margin:0 0 6px}
+.ac-hero p{color:#738196;margin:0;max-width:760px;font-size:.88rem}
+.ac-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ac-stat,.ac-panel{background:#fff;border:1px solid #e5ebf2;border-radius:15px;padding:17px}
+.ac-stat strong{display:block;font-size:1.5rem;color:#2b405a;line-height:1.2}
+.ac-stat span{font-size:.76rem;color:#8190a2}
+.ac-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ac-shortcut{display:flex;align-items:center;gap:13px;padding:16px;border:1px solid #e5ebf2;border-radius:14px;color:inherit;text-decoration:none;background:#fff;transition:transform .18s,border-color .18s,box-shadow .18s}
+.ac-shortcut:hover{transform:translateY(-2px);border-color:#cbd9e8;box-shadow:0 9px 22px rgba(35,58,86,.07);color:inherit}
+.ac-shortcut i{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#edf4fc;color:#356b9f;font-size:1.15rem}
+.ac-shortcut strong{display:block;font-size:.88rem}.ac-shortcut small{display:block;color:#8290a1;font-size:.74rem;margin-top:2px}
+.ac-table{width:100%;border-collapse:collapse}.ac-table th,.ac-table td{padding:13px 10px;border-bottom:1px solid #edf1f5;text-align:left;vertical-align:middle;font-size:.82rem}.ac-table th{color:#8190a2;font-size:.68rem;text-transform:uppercase;letter-spacing:.06em}.ac-table tr:last-child td{border-bottom:0}
+.ac-role-list{display:flex;flex-wrap:wrap;gap:7px}.ac-role-list label{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid #e5ebf2;border-radius:8px;font-size:.74rem;color:#506176;background:#fff}.ac-role-list input{accent-color:#3978c5}
+.ac-help{font-size:.76rem;color:#8290a1}
+@media(max-width:800px){.ac-shortcuts{grid-template-columns:1fr}.ac-stats{gap:8px}.ac-table-wrap{overflow-x:auto}.ac-table{min-width:720px}}
+@media(max-width:480px){.ac-stats{grid-template-columns:1fr}.ac-hero{padding:20px}}
+@media(prefers-reduced-motion:reduce){.ac-shortcut{transition:none}.ac-shortcut:hover{transform:none}}
+</style>
+{% endblock %}
+{% block content %}
+<div class="ac-wrap">
+  <section class="ac-hero">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+      <div><div class="small text-uppercase fw-bold mb-2" style="letter-spacing:.1em;color:#8194aa">School security centre</div><h1>Who can see and do what?</h1><p>Control access to every installed application, assign staff to roles and campuses, and define exactly which actions each role can perform.</p></div>
+      <span class="badge rounded-pill text-bg-light border px-3 py-2"><i class="bi bi-shield-check me-1 text-success"></i>Administrator access</span>
+    </div>
+  </section>
+  <section class="ac-stats" aria-label="Access control summary">
+    <div class="ac-stat"><strong>{{ active_user_count }}</strong><span>Active school users</span></div>
+    <div class="ac-stat"><strong>{{ roles|length }}</strong><span>Custom permission roles</span></div>
+    <div class="ac-stat"><strong>{{ installed_app_count }}</strong><span>Installed applications</span></div>
+  </section>
+  <section class="ac-shortcuts" aria-label="Access management areas">
+    <a class="ac-shortcut" href="{% url 'user_management' %}"><i class="bi bi-people"></i><span><strong>Users & assignments</strong><small>Assign a standard or custom role to each person.</small></span></a>
+    <a class="ac-shortcut" href="{% url 'school_roles' %}"><i class="bi bi-shield-lock"></i><span><strong>Roles & permissions</strong><small>Set app access and individual actions for each role.</small></span></a>
+    <a class="ac-shortcut" href="{% url 'campuses' %}"><i class="bi bi-buildings"></i><span><strong>Campus assignments</strong><small>Control which campus a staff member belongs to.</small></span></a>
+  </section>
+  <section class="ac-panel">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2">
+      <div><h2 class="h5 fw-bold mb-1">Application visibility</h2><p class="small text-secondary mb-0">Choose which built-in school roles can open each installed app. Custom roles also need the “Open app” permission in their role profile.</p></div>
+    </div>
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead><tr><th>Application</th><th>Status</th><th>Who can open it?</th><th></th></tr></thead>
+        <tbody>
+        {% for item in module_rows %}
+          <tr>
+            <td><strong>{{ item.module.name }}</strong><div class="small text-secondary">{{ item.module.get_category_display }}</div></td>
+            <td>{% if item.installation.is_enabled and item.installation.has_valid_entitlement %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</td>
+            <td>
+              {% if item.module.is_core and item.module.key == "access-control" %}
+                <span class="small text-secondary">School administrators only</span>
+              {% else %}
+                <form method="post" action="{% url 'core:update_module_roles' item.module.key %}">
+                  {% csrf_token %}<input type="hidden" name="return_to" value="access_control">
+                  <div class="ac-role-list">
+                    <label><input type="checkbox" name="allow_all_roles" {% if not item.allowed_roles %}checked{% endif %}> All roles</label>
+                    {% for role_value, role_label in role_choices %}
+                      <label><input type="checkbox" name="allowed_roles" value="{{ role_value }}" {% if role_value in item.allowed_roles %}checked{% endif %}> {{ role_label }}</label>
+                    {% endfor %}
+                  </div>
+                  <button class="btn btn-sm btn-outline-primary mt-2" type="submit">Save app access</button>
+                </form>
+              {% endif %}
+            </td>
+            <td><a class="btn btn-sm btn-light border" href="{% url 'core:app_detail' item.module.key %}">Details</a></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4" class="text-center text-secondary py-4">No installed applications were found.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="ac-help mt-3 mb-0">Application visibility is only the first gate. The role’s Open app, Read, Create, Edit, Delete, Approve and Export permissions are enforced separately at protected routes.</p>
+  </section>
+</div>
+{% endblock %}
