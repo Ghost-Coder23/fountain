@@ -100,7 +100,7 @@ class ModuleLifecycleTests(TestCase):
             )
         self.assertEqual(response.status_code, 400)
         self.assertFalse(response.json()["ok"])
-        self.assertIn("required students", response.json()["error"].lower())
+        self.assertIn("install this module", response.json()["error"].lower())
 
     def test_non_ajax_activation_keeps_redirect_fallback(self):
         SchoolUser.objects.create(user=self.user, school=self.school, role="admin", is_active=True)
