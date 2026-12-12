@@ -102,7 +102,7 @@ from .models import (
     SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet,
     EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry,
     PayrollPeriod, PayrollRun, PayrollLine, PayrollPaymentBatch,
-    StaffAttendance, OvertimeRequest, WorkEntry, EmployeePayrollProfile, PayrollExchangeRate, StatutoryRuleSet,
+    StaffAttendance, OvertimeRequest, WorkEntry,
 )
 from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules)
 
