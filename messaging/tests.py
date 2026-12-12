@@ -1,7 +1,7 @@
 import json
 
 from django.contrib.auth import get_user_model
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404
 from django.test import RequestFactory, TestCase
 from unittest.mock import patch
@@ -85,3 +85,20 @@ class MessagingSchoolBoundaryTests(TestCase):
         with patch("messaging.views.get_default_school", return_value=self.school):
             with self.assertRaises(PermissionDenied):
                 views.get_messages_ajax(request, self.conversation.pk)
+
+    def test_message_sender_must_be_a_conversation_participant(self):
+        with self.assertRaises(ValidationError):
+            Message.objects.create(
+                conversation=self.conversation,
+                sender=self.outsider,
+                body="Attempted cross-school message",
+            )
+
+    def test_message_persistence_rejects_foreign_conversation_participant(self):
+        self.conversation.participants.add(self.outsider)
+        with self.assertRaises(ValidationError):
+            Message.objects.create(
+                conversation=self.conversation,
+                sender=self.sender,
+                body="Message in a contaminated conversation",
+            )
