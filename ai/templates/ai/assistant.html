@@ -59,11 +59,11 @@
     <div class="ai-scroll" id="ai-scroll">
       {% include "ai/_message_list.html" with chat_messages=chat_messages %}
     </div>
-    <form class="ai-compose" id="ai-compose" method="post">
+    <form class="ai-compose" id="ai-compose" method="post" enctype="multipart/form-data">
       {% csrf_token %}
       <div class="ai-compose-box">
-        <textarea id="ai-prompt" name="message" required maxlength="4000" rows="2" placeholder="Message AcademiaLink AI…">{{ initial_prompt|default:""|escape }}</textarea>
-        <div class="ai-compose-foot"><span><i class="bi bi-shield-check me-1"></i>Recommendations only · Your records stay under human control</span><button class="btn btn-primary btn-sm ai-send" id="ai-send" type="submit"><i class="bi bi-send me-1"></i>Send</button></div>
+        <textarea id="ai-prompt" name="message" maxlength="4000" rows="2" placeholder="Message AcademiaLink AI…">{{ initial_prompt|default:""|escape }}</textarea>
+        <div class="d-flex flex-wrap align-items-center gap-2 px-3 pt-2"><label class="btn btn-sm btn-light border mb-0" for="ai-data-file"><i class="bi bi-paperclip me-1"></i>Attach CSV / Excel</label><input id="ai-data-file" name="data_file" type="file" accept=".csv,.xlsx" class="form-control form-control-sm" style="max-width:260px"><span class="small text-secondary">Up to 5 MB · 500 rows · Subjects and class levels</span></div>\n        <div class="ai-compose-foot"><span><i class="bi bi-shield-check me-1"></i>Recommendations only · Your records stay under human control</span><button class="btn btn-primary btn-sm ai-send" id="ai-send" type="submit"><i class="bi bi-send me-1"></i>Send</button></div>
       </div>
       <div class="small text-secondary text-center mt-2">Enter to send · Shift + Enter for a new line</div>
     </form>
@@ -77,7 +77,7 @@
  const box=document.getElementById("ai-scroll");
  const input=document.getElementById("ai-prompt");
  const form=document.getElementById("ai-compose");
- const send=document.getElementById("ai-send");
+ const send=document.getElementById("ai-send");\n const fileInput=document.getElementById("ai-data-file");
  const threadList=document.getElementById("ai-thread-list");
  if(!box||!input||!form||!send)return;
 
@@ -137,7 +137,7 @@
    const originalPrompt=input.value;
    const userBubble=document.createElement("article");
    userBubble.className="ai-message user";
-   userBubble.textContent=prompt;
+   userBubble.textContent=displayPrompt;
    box.appendChild(userBubble);
    const typing=document.createElement("div");
    typing.className="ai-typing";
