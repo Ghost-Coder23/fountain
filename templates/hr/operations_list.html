@@ -29,6 +29,10 @@
           {% elif action_type == "run" and record.status == "draft" or action_type == "run" and record.status == "calculated" %}
             {% if record.status == "draft" or record.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_calculate' record.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary">Calculate preview</button></form>{% endif %}
             {% if record.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_review' record.pk %}">{% csrf_token %}<button class="btn btn-sm btn-primary">Mark reviewed</button></form>{% endif %}
+          {% elif action_type == "statutory" and record.status == "draft" %}
+            <div class="d-flex gap-2"><a class="btn btn-sm btn-outline-primary" href="{% url 'hr:statutory_rule_item_create' record.pk %}">Add rule item</a><form method="post" action="{% url 'hr:statutory_rule_approve' record.pk %}">{% csrf_token %}<button class="btn btn-sm btn-success">Approve & lock</button></form></div>
+          {% elif action_type == "exchange" and record.status == "draft" %}
+            <form method="post" action="{% url 'hr:exchange_rate_approve' record.pk %}">{% csrf_token %}<button class="btn btn-sm btn-success">Approve & lock</button></form>
           {% endif %}
         </div>
       {% empty %}
