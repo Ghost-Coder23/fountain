@@ -456,7 +456,7 @@ class TransportFeeWorkflowTests(TransportIntegrityTests):
             user=bursar_user, school=self.school, role="central_bursar", is_active=True
         )
         CampusUserAssignment.objects.create(
-            school_user=bursar_membership, campus=self.campus, is_active=True
+            school_user=bursar_membership, campus=self.campus, role="bursar", is_active=True
         )
         self.client.force_login(bursar_user)
         response = self.client.get(reverse("transport:fee_schedules"))
