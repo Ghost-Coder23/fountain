@@ -1,7 +1,9 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
@@ -12,7 +14,7 @@ from core.utils import get_default_school
 from schools.models import CampusUserAssignment, SchoolUser
 
 from .forms import DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm
-from .models import Department, Employee, EmploymentContract, JobPosition
+from .models import Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition
 
 
 def _workspace(request, action="read"):
@@ -74,10 +76,17 @@ def employee_create(request):
     school, member, campuses = _workspace(request, "create")
     form = EmployeeForm(request.POST or None, school=school, campuses=campuses)
     if request.method == "POST" and form.is_valid():
-        employee = form.save(commit=False)
-        employee.school = school
-        employee.created_by = request.user
-        employee.save()
+        with transaction.atomic():
+            employee = form.save(commit=False)
+            employee.school = school
+            employee.created_by = request.user
+            employee.save()
+            if employee.primary_campus_id:
+                EmployeeCampusAssignment.objects.get_or_create(
+                    employee=employee, campus=employee.primary_campus,
+                    start_date=employee.hire_date,
+                    defaults={"assignment_type": "primary", "is_active": True},
+                )
         messages.success(request, "Employee record created.")
         return redirect("hr:employee_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Add employee"})
@@ -90,9 +99,17 @@ def employee_edit(request, pk):
     employee = get_object_or_404(_employee_scope(school, member, campuses, request.user), pk=pk)
     form = EmployeeForm(request.POST or None, instance=employee, school=school, campuses=campuses)
     if request.method == "POST" and form.is_valid():
-        record = form.save(commit=False)
-        record.school = school
-        record.save()
+        previous_campus_id = employee.primary_campus_id
+        with transaction.atomic():
+            record = form.save(commit=False)
+            record.school = school
+            record.save()
+            if record.primary_campus_id and record.primary_campus_id != previous_campus_id:
+                EmployeeCampusAssignment.objects.get_or_create(
+                    employee=record, campus=record.primary_campus,
+                    start_date=timezone.localdate(),
+                    defaults={"assignment_type": "primary", "is_active": True},
+                )
         messages.success(request, "Employee record updated.")
         return redirect("hr:employee_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Edit employee"})
@@ -159,7 +176,9 @@ def contract_create(request):
     employees = _employee_scope(school, member, campuses, request.user)
     form = EmploymentContractForm(request.POST or None, request.FILES or None, school=school, employees=employees)
     if request.method == "POST" and form.is_valid():
-        record = form.save()
+        record = form.save(commit=False)
+        record.created_by = request.user
+        record.save()
         messages.success(request, "Employment contract created.")
         return redirect("hr:contract_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Add employment contract"})
