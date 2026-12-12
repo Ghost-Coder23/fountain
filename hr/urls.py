@@ -15,4 +15,9 @@ urlpatterns = [
     path("positions/add/", views.position_create, name="position_create"),
     path("contracts/", views.contract_list, name="contract_list"),
     path("contracts/add/", views.contract_create, name="contract_create"),
+    path("leave/", views.leave_list, name="leave_list"),
+    path("staff-attendance/", views.staff_attendance_list, name="staff_attendance_list"),
+    path("overtime/", views.overtime_list, name="overtime_list"),
+    path("payroll/periods/", views.payroll_period_list, name="payroll_period_list"),
+    path("payroll/runs/", views.payroll_run_list, name="payroll_run_list"),
 ]
