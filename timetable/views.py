@@ -732,70 +732,93 @@ def api_periods(request):
 @login_required
 @require_http_methods(["POST"])
 def import_from_academics(request):
+    """Synchronise timetable master data from the active school's Academics records."""
     school = _school_for_request(request)
-    """Import subjects, teachers, and classes from the academics app"""
-    school = _school_for_request(request)
-    
+
     try:
+        from academics.models import Subject as AcademicSubject, ClassSection, TeacherSubjectAssignment
         from schools.models import SchoolUser
-        from academics.models import Subject as AcademicSubject, ClassSection
     except ImportError:
         return JsonResponse({'success': False, 'error': 'Academics app not available'}, status=400)
-    
-    subjects_created = 0
-    teachers_created = 0
-    classes_created = 0
-    
+
+    counts = {'subjects_created': 0, 'subjects_updated': 0, 'teachers_created': 0,
+              'teachers_updated': 0, 'classes_created': 0, 'classes_updated': 0,
+              'teacher_subject_links_created': 0}
+    teacher_map = {}
+    subject_map = {}
+    class_map = {}
+
     with transaction.atomic():
-        # Import Subjects
-        academic_subjects = AcademicSubject.objects.filter(school=school)
-        for ac_subject in academic_subjects:
-            subject, created = Subject.objects.get_or_create(
-                school=school,
-                code=ac_subject.code or ac_subject.name[:20],
-                defaults={
-                    'name': ac_subject.name,
-                    'periods_per_week': 5,
-                    'color': '#6366f1',
-                }
+        for source in AcademicSubject.objects.filter(school=school).order_by('pk'):
+            code = (source.code or source.name[:20]).strip()[:20]
+            target, created = Subject.objects.get_or_create(
+                school=school, code=code,
+                defaults={'name': source.name, 'periods_per_week': 5, 'color': '#6366f1'},
             )
             if created:
-                subjects_created += 1
-        
-        # Import Teachers
-        teacher_school_users = SchoolUser.objects.filter(school=school, role='teacher', is_active=True)
-        for su in teacher_school_users:
-            teacher, created = Teacher.objects.get_or_create(
-                school=school,
-                email=su.user.email,
-                defaults={
-                    'name': su.user.get_full_name() or su.user.username,
-                    'available_days': [1, 2, 3, 4, 5],
-                    'max_periods_per_day': 6,
-                }
+                counts['subjects_created'] += 1
+            else:
+                changed = False
+                if target.name != source.name:
+                    target.name = source.name
+                    changed = True
+                if changed:
+                    target.save()
+                    counts['subjects_updated'] += 1
+            subject_map[source.pk] = target
+
+        for source in SchoolUser.objects.filter(school=school, role='teacher', is_active=True).select_related('user').order_by('pk'):
+            email = (source.user.email or f'{source.user.username}@academialink.invalid').strip().lower()
+            target, created = Teacher.objects.get_or_create(
+                school=school, email=email,
+                defaults={'name': source.user.get_full_name() or source.user.username,
+                          'available_days': [1, 2, 3, 4, 5], 'max_periods_per_day': 6},
             )
             if created:
-                teachers_created += 1
-        
-        # Import Classes
-        class_sections = ClassSection.objects.filter(school=school)
-        for cs in class_sections:
-            class_name = f"{cs.class_level.name} {cs.section_name}"
-            school_class, created = SchoolClass.objects.get_or_create(
-                school=school,
-                class_name=class_name,
-                defaults={
-                    'grade_level': cs.class_level.order or 1,
-                    'section': cs.section_name,
-                }
-            )
+                counts['teachers_created'] += 1
+            else:
+                name = source.user.get_full_name() or source.user.username
+                if target.name != name:
+                    target.name = name
+                    target.save()
+                    counts['teachers_updated'] += 1
+            teacher_map[source.pk] = target
+
+        for source in ClassSection.objects.filter(school=school).select_related('class_level', 'class_teacher').order_by('pk'):
+            class_name = f'{source.class_level.name} {source.section_name}'
+            class_teacher = teacher_map.get(source.class_teacher_id) if source.class_teacher_id else None
+            target = SchoolClass.objects.filter(school=school, class_name=class_name).first()
+            created = target is None
             if created:
-                classes_created += 1
-    
+                target = SchoolClass(
+                    school=school, class_name=class_name,
+                    grade_level=source.class_level.order or 1,
+                    section=source.section_name,
+                    class_teacher=class_teacher,
+                )
+            else:
+                target.grade_level = source.class_level.order or 1
+                target.section = source.section_name
+                target.class_teacher = class_teacher
+            target.save()
+            class_map[source.pk] = target
+            counts['classes_created' if created else 'classes_updated'] += 1
+
+        assignments = TeacherSubjectAssignment.objects.filter(
+            school=school, teacher__is_active=True
+        ).select_related('teacher', 'subject', 'class_section')
+        for assignment in assignments:
+            teacher = teacher_map.get(assignment.teacher_id)
+            subject = subject_map.get(assignment.subject_id)
+            if teacher and subject:
+                before = teacher.subjects.filter(pk=subject.pk).exists()
+                teacher.subjects.add(subject)
+                if not before:
+                    counts['teacher_subject_links_created'] += 1
+
     return JsonResponse({
         'success': True,
-        'subjects_created': subjects_created,
-        'teachers_created': teachers_created,
-        'classes_created': classes_created,
-        'message': f'Imported {subjects_created} subjects, {teachers_created} teachers, {classes_created} classes'
+        **counts,
+        'message': 'Academics and Timetable master data synchronised for this school.',
     })
+
