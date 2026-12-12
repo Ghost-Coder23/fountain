@@ -490,6 +490,7 @@ class StudentResultsView(DetailView):
 
 
 @login_required
+@require_POST
 @school_role_required(['headmaster'])
 def approve_all_results(request):
     if request.method == 'POST':
