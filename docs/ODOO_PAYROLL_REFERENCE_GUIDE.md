@@ -133,9 +133,11 @@ The first implementation slice now includes:
 - effective-dated USD/ZiG exchange-rate records with explicit quote direction;
 - a pre-statutory salary preview service that preserves currency lines independently;
 - a rule-driven progressive PAYE service that selects approved effective-dated ZIMRA rules, applies configured credits before the AIDS Levy, and supports USD, ZiG and mixed-currency taxable income with an approved USD-to-ZWG rate;
-- synthetic unit tests for progressive tax bands, credits, levy order, mixed-currency allocation and missing-rule guards.
+- synthetic unit tests for progressive tax bands, credits, levy order, mixed-currency allocation and missing-rule guards;
+- a statutory composition service for PAYE, AIDS Levy, age-gated NSSA, education NEC, employer-only APWCS and employee-authorised union dues;
+- HR screens for restricted employee payroll profiles, statutory schedule/item approval, exchange-rate approval and payroll-run component breakdowns.
 
-This is still not a complete payroll engine. The PAYE service is not yet integrated into payroll-run snapshots and does not replace the remaining NSSA, APWCS, education NEC, attendance proration, employee-specific tax credits, loans, payslips, payment exports, statutory schedules or accounting journal workflows. Production values must be independently verified and approved before use.
+This is still not a complete payroll engine. The statutory composition service is not yet integrated into payroll-run snapshots. Attendance/calendar proration, employee-specific tax credits, loans, payslips, payment exports, statutory returns and accounting journal workflows remain outstanding. Production values must be independently verified and approved before use.
 
 ## 9. Source limitations and interpretation
 
