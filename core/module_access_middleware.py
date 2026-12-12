@@ -36,6 +36,7 @@ MODULE_ROUTE_PREFIXES = (
     ("/transport/", "transport"),
     ("/canteen/", "canteen"),
     ("/discipline/", "discipline"),
+    ("/hr/", "hr-payroll"),
 )
 
 
