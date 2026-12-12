@@ -817,11 +817,11 @@ class PayrollRunDetailViewTests(HRFoundationTests):
 
 
 class EmployeeStatutoryPayrollCompositionTests(PayrollConfigurationTests):
-    def _approved_rule_set(self, authority, code, items):
+    def _approved_rule_set(self, authority, code, items, currency_scope="BOTH"):
         rule_set = StatutoryRuleSet.objects.create(
             school=self.school, authority=authority, code=code,
             name=f"{authority.upper()} {code}", version="TEST-2026-1",
-            currency_scope="BOTH", effective_from=date(2026, 1, 1),
+            currency_scope=currency_scope, effective_from=date(2026, 1, 1),
             source_title="Synthetic test schedule", source_reference="TEST-ONLY",
         )
         for item in items:
@@ -840,11 +840,11 @@ class EmployeeStatutoryPayrollCompositionTests(PayrollConfigurationTests):
             {"code": "BAND-2", "label": "Above 100", "rule_type": "tax_band",
              "currency": "USD", "threshold_from": Decimal("100"),
              "rate_percent": Decimal("10")},
-        ])
+        ], currency_scope="USD")
         self._approved_rule_set("zimra", "AIDS_LEVY", [
             {"code": "AIDS", "label": "AIDS Levy", "rule_type": "levy",
              "currency": "USD", "rate_percent": Decimal("3")},
-        ])
+        ], currency_scope="USD")
         self._approved_rule_set("nssa", "PENSION", [
             {"code": "NSSA-USD", "label": "NSSA pension", "rule_type": "contribution",
              "currency": "USD", "employee_rate_percent": Decimal("4.5"),
