@@ -412,6 +412,40 @@ class TransportFeeWorkflowTests(TransportIntegrityTests):
         with self.assertRaises(ValidationError):
             schedule.delete()
 
+    def test_sequential_fee_schedule_versions_can_both_bill_one_month(self):
+        from django.urls import reverse
+        allocation = StudentTransportAllocation.objects.create(
+            school=self.school, campus=self.campus, student=self.student,
+            route=self.route, pickup_stop=self.pickup, dropoff_stop=self.dropoff,
+            start_date=date(2026, 12, 1),
+        )
+        TransportFeeSchedule.objects.create(
+            school=self.school, route=self.route, amount=Decimal("100.00"),
+            currency="USD", effective_from=date(2026, 12, 1),
+            effective_to=date(2026, 12, 15), created_by=self.admin_membership,
+        )
+        TransportFeeSchedule.objects.create(
+            school=self.school, route=self.route, amount=Decimal("120.00"),
+            currency="USD", effective_from=date(2026, 12, 16),
+            created_by=self.admin_membership,
+        )
+        response = self.client.post(
+            reverse("transport:fee_invoices_generate"),
+            {"month": "12", "year": "2026"},
+        )
+        self.assertEqual(response.status_code, 302)
+        charges = TransportFeeCharge.objects.filter(allocation=allocation).order_by("period_start", "schedule__effective_from")
+        self.assertEqual(charges.count(), 2)
+        self.assertEqual(
+            sorted(charges.values_list("amount", flat=True)),
+            [Decimal("48.39"), Decimal("61.94")],
+        )
+        self.client.post(
+            reverse("transport:fee_invoices_generate"),
+            {"month": "12", "year": "2026"},
+        )
+        self.assertEqual(TransportFeeCharge.objects.filter(allocation=allocation).count(), 2)
+
     def test_overlapping_active_route_fee_schedules_are_rejected(self):
         TransportFeeSchedule.objects.create(
             school=self.school, route=self.route, amount=Decimal("100.00"),
