@@ -99,8 +99,9 @@ from .models import (
     EmployeePayItem, PayrollExchangeRate, SalaryComponent, SalaryStructure,
     SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet,
     EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry,
+    PayrollPeriod, PayrollRun, PayrollLine, PayrollPaymentBatch,
 )
-from .payroll_services import build_employee_pay_lines, effective_rule_set
+from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary)
 
 
 class PayrollConfigurationTests(HRFoundationTests):
@@ -288,4 +289,56 @@ class PayrollProfileAndLeaveLedgerTests(HRFoundationTests):
                 employee=self.employee, leave_type=leave_type,
                 entry_date=date(2026, 2, 2), days=Decimal("1.00"),
                 entry_type="taken",
+            )
+
+
+class PayrollRunWorkflowTests(PayrollConfigurationTests):
+    def setUp(self):
+        super().setUp()
+        self.period = PayrollPeriod.objects.create(
+            school=self.school, name="February 2026",
+            start_date=date(2026, 2, 1), end_date=date(2026, 2, 28),
+            payment_date=date(2026, 3, 5),
+        )
+        self.run = PayrollRun.objects.create(
+            school=self.school, period=self.period, run_number="PAY-2026-02",
+        )
+
+    def test_payroll_run_snapshots_contract_and_currency_lines(self):
+        PayrollStructureLine = SalaryStructureLine
+        PayrollStructureLine.objects.create(
+            structure=self.structure, component=self.component,
+            amount_type="fixed", amount=Decimal("100.00"),
+            currency="USD", effective_from=date(2026, 1, 1),
+        )
+        result = calculate_payroll_run(run=self.run, actor=self.user)
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.status, "calculated")
+        self.assertEqual(result["employee_count"], 1)
+        self.assertEqual(self.run.lines.filter(employee=self.employee).count(), 2)
+        summary = payroll_currency_summary(self.run)
+        self.assertEqual(summary["USD"]["gross_earnings"], Decimal("1100.00"))
+
+    def test_payroll_run_rejects_non_monthly_without_work_entry_proration(self):
+        self.contract.pay_frequency = "weekly"
+        self.contract.save()
+        with self.assertRaises(ValidationError):
+            calculate_payroll_run(run=self.run, actor=self.user)
+        self.assertEqual(self.run.lines.count(), 0)
+
+    def test_review_requires_calculation_and_approval_is_blocked_without_statutory_engine(self):
+        with self.assertRaises(ValidationError):
+            mark_payroll_run_reviewed(run=self.run, actor=self.user)
+        calculate_payroll_run(run=self.run, actor=self.user)
+        reviewed = mark_payroll_run_reviewed(run=self.run, actor=self.user)
+        self.assertEqual(reviewed.status, "reviewed")
+        with self.assertRaises(ValidationError):
+            approve_payroll_run(run=reviewed, actor=get_user_model().objects.create_user(username="payroll-approver"))
+
+    def test_payroll_period_rejects_overlapping_period(self):
+        with self.assertRaises(ValidationError):
+            PayrollPeriod.objects.create(
+                school=self.school, name="February alternative",
+                start_date=date(2026, 2, 15), end_date=date(2026, 3, 15),
+                payment_date=date(2026, 3, 20),
             )
