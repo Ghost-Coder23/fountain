@@ -58,7 +58,10 @@ def default_role_permissions(role):
     elif role == "senior":
         for module in ("students", "academics", "attendance", "examinations", "reports", "communication"): grant(module, "read", "create", "edit", "export")
         grant("examinations", "approve")
-    elif role in {"student", "parent"}:
+    elif role == "student":
+        for module in ("students", "academics", "attendance", "examinations", "fees", "communication", "notifications", "reports", "portals", "lms", "timetable"): grant(module, "read")
+        grant("lms", "create")
+    elif role == "parent":
         for module in ("students", "academics", "attendance", "examinations", "fees", "communication", "notifications", "reports", "portals", "lms", "timetable"): grant(module, "read")
     return permissions
 
