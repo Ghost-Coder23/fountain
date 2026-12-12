@@ -190,12 +190,6 @@ def user_can_access_module(*, user, school, module_key):
             school_user=membership, is_active=True, role="bursar"
         ).exists():
             return True
-    if module_key == "basic-finance":
-        from schools.models import CampusUserAssignment
-        if CampusUserAssignment.objects.filter(
-            school_user=membership, is_active=True, role="bursar"
-        ).exists():
-            return True
     return not installation.allowed_roles or membership.role in installation.allowed_roles
 
 
