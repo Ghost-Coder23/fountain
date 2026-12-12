@@ -53,7 +53,7 @@ def permission_action_for_request(request):
     route_action = str(route_kwargs.get("action", "")).lower()
     if route_action in {"approve", "reject", "resolve", "complete", "cancel", "checkout", "issue"}:
         return "approve"
-    if any(token in route_name for token in ("approve", "verify", "authorize", "review", "finalize", "finalise", "publish", "unpublish", "reverse", "void", "proceed", "refund", "resolve", "complete", "cancel", "post", "grade", "receive", "reconcile")):
+    if any(token in route_name for token in ("approve", "verify", "authorize", "review", "finalize", "finalise", "publish", "unpublish", "reverse", "void", "proceed", "refund", "resolve", "checkout", "complete", "cancel", "post", "grade", "receive", "reconcile")):
         return "approve"
     if any(token in route_name for token in ("delete", "remove", "deactivate")):
         return "delete"
