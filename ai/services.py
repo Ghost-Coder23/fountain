@@ -111,6 +111,33 @@ def detect_data_question(message):
     return matches[0] if matches else None
 
 
+
+REPORT_PERMISSION_MODULES = {
+    "students": "students",
+    "attendance": "attendance",
+    "fee_invoices": "fees",
+    "fee_payments": "fees",
+    "results": "examinations",
+    "transport_allocations": "transport",
+    "transport_runs": "transport",
+    "transport_maintenance": "transport",
+    "hostel_residents": "hostel",
+    "hostel_roll_calls": "hostel",
+    "hostel_leave_passes": "hostel",
+    "hostel_visitors": "hostel",
+    "hostel_inspections": "hostel",
+    "library_copies": "library",
+    "library_loans": "library",
+    "library_reservations": "library",
+    "inventory_assets": "inventory",
+    "inventory_stocktakes": "inventory",
+    "canteen_sales": "inventory",
+    "lms_submissions": "academics",
+    "lms_quiz_attempts": "academics",
+    "discipline_cases": "students",
+}
+
+
 def _prompt_filters(prompt, report_type):
     date_from = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", prompt)
     date_to = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", prompt[date_from.end():]) if date_from else None
@@ -127,8 +154,11 @@ def _report_rows(request, report_type, prompt=""):
     from reports.report_builder_views import REPORTS, _rows, _accessible_campus_ids
 
     school = get_default_school()
+    required_module = REPORT_PERMISSION_MODULES.get(report_type)
     if school is None or not has_school_permission(request.user, "reports", "read", school):
         raise PermissionDenied("Your role is not allowed to analyse school reports.")
+    if required_module and not has_school_permission(request.user, required_module, "read", school):
+        raise PermissionDenied(f"Your role is not allowed to analyse {required_module} data.")
     from reports.report_builder_views import _require_sensitive_report_access
     _require_sensitive_report_access(request, report_type, school)
     spec = REPORTS.get(report_type)
@@ -173,11 +203,8 @@ def _financial_data_context(request, prompt):
     from django.db.models import Sum
     from finance.models import JournalLine
     school = get_default_school()
-    if school is None or not (
-        has_school_permission(request.user, "accounting", "read", school)
-        or has_school_permission(request.user, "reports", "read", school)
-    ):
-        raise PermissionDenied("Your role is not allowed to analyse financial statements.")
+    if school is None or not has_school_permission(request.user, "accounting", "read", school):
+        raise PermissionDenied("Your role is not allowed to analyse financial statements. Accounting read access is required.")
     filters = _prompt_filters(prompt, "financial_statements")
     end_date = date.fromisoformat(filters["date_to"]) if filters["date_to"] else date.today()
     start_date = date.fromisoformat(filters["date_from"]) if filters["date_from"] else date(end_date.year, 1, 1)
