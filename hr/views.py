@@ -13,8 +13,8 @@ from core.services import user_can_access_module
 from core.utils import get_default_school
 from schools.models import CampusUserAssignment, SchoolUser
 
-from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm)
-from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun)
+from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm)
+from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate)
 from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed
 
 
@@ -371,3 +371,137 @@ def payroll_run_review(request, pk):
     mark_payroll_run_reviewed(run=run, actor=request.user)
     messages.success(request, "Payroll run marked reviewed. Final approval remains locked until statutory calculations are complete.")
     return redirect("hr:payroll_run_list")
+
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def employee_payroll_profile(request, pk):
+    school, member, campuses = _payroll_workspace(request, "edit")
+    employee = get_object_or_404(_employee_scope(school, member, campuses, request.user), pk=pk)
+    profile, _ = EmployeePayrollProfile.objects.get_or_create(employee=employee)
+    form = EmployeePayrollProfileForm(request.POST or None, instance=profile)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Restricted payroll profile updated.")
+        return redirect("hr:employee_list")
+    return render(request, "hr/form.html", {
+        "form": form, "page_heading": f"Payroll profile · {employee.display_name}",
+    })
+
+
+@login_required
+def statutory_rule_list(request):
+    school, member, campuses = _payroll_workspace(request)
+    records = StatutoryRuleSet.objects.filter(school=school).prefetch_related("items")
+    return render(request, "hr/operations_list.html", {
+        "records": records, "page_heading": "Statutory rule sets",
+        "columns": [("Authority", "get_authority_display"), ("Code", "code"), ("Version", "version"), ("Currency", "get_currency_scope_display"), ("Effective from", "effective_from"), ("Status", "get_status_display")],
+        "empty_message": "No statutory schedules have been configured.", "create_url": "hr:statutory_rule_create", "create_label": "Add rule set", "action_type": "statutory",
+    })
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def statutory_rule_create(request):
+    school, member, campuses = _payroll_workspace(request, "create")
+    form = StatutoryRuleSetForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        rule_set = form.save(commit=False)
+        rule_set.school = school
+        rule_set.save()
+        messages.success(request, "Draft statutory rule set created. Add its rule items before approval.")
+        return redirect("hr:statutory_rule_item_create", pk=rule_set.pk)
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Create statutory rule set"})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def statutory_rule_item_create(request, pk):
+    school, member, campuses = _payroll_workspace(request, "edit")
+    rule_set = get_object_or_404(StatutoryRuleSet, school=school, pk=pk, status="draft")
+    form = StatutoryRuleItemForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        item = form.save(commit=False)
+        item.rule_set = rule_set
+        try:
+            item.save()
+        except Exception as exc:
+            from django.core.exceptions import ValidationError
+            if not isinstance(exc, ValidationError):
+                raise
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Statutory rule item added.")
+            return redirect("hr:statutory_rule_list")
+    return render(request, "hr/form.html", {
+        "form": form, "page_heading": f"Add rule item · {rule_set.name}",
+    })
+
+
+@login_required
+@require_POST
+def statutory_rule_approve(request, pk):
+    school, member, campuses = _payroll_workspace(request, "approve")
+    rule_set = get_object_or_404(StatutoryRuleSet, school=school, pk=pk, status="draft")
+    if not rule_set.items.exists():
+        messages.error(request, "A statutory rule set must contain at least one rule item before approval.")
+        return redirect("hr:statutory_rule_list")
+    rule_set.status = "approved"
+    rule_set.approved_by = request.user
+    rule_set.approved_at = timezone.now()
+    try:
+        rule_set.save()
+    except Exception as exc:
+        from django.core.exceptions import ValidationError
+        if not isinstance(exc, ValidationError):
+            raise
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Statutory rule set approved and locked.")
+    return redirect("hr:statutory_rule_list")
+
+
+@login_required
+def payroll_exchange_rate_list(request):
+    school, member, campuses = _payroll_workspace(request)
+    records = PayrollExchangeRate.objects.filter(school=school)
+    return render(request, "hr/operations_list.html", {
+        "records": records, "page_heading": "Payroll exchange rates",
+        "columns": [("Pair", "base_currency"), ("Effective date", "effective_date"), ("Rate", "rate"), ("Source", "source"), ("Status", "get_status_display")],
+        "empty_message": "No payroll exchange rates have been configured.", "create_url": "hr:exchange_rate_create", "create_label": "Add exchange rate", "action_type": "exchange",
+    })
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def exchange_rate_create(request):
+    school, member, campuses = _payroll_workspace(request, "create")
+    form = PayrollExchangeRateForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        rate = form.save(commit=False)
+        rate.school = school
+        rate.save()
+        messages.success(request, "Draft exchange rate saved. It must be approved before mixed-currency payroll can use it.")
+        return redirect("hr:exchange_rate_list")
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Add payroll exchange rate"})
+
+
+@login_required
+@require_POST
+def exchange_rate_approve(request, pk):
+    school, member, campuses = _payroll_workspace(request, "approve")
+    rate = get_object_or_404(PayrollExchangeRate, school=school, pk=pk, status="draft")
+    rate.status = "approved"
+    rate.approved_by = request.user
+    rate.approved_at = timezone.now()
+    try:
+        rate.save()
+    except Exception as exc:
+        from django.core.exceptions import ValidationError
+        if not isinstance(exc, ValidationError):
+            raise
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Exchange rate approved and locked.")
+    return redirect("hr:exchange_rate_list")
