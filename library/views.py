@@ -4,6 +4,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.http import JsonResponse
 from django.utils import timezone
 from datetime import timedelta
 from django.views.decorators.http import require_POST
@@ -83,6 +84,36 @@ def copy_add(request,book_pk):
             messages.success(request,f"Copy {obj.accession_number} added.")
             return redirect("library:books")
     return render(request,"library/form.html",{"form":form,"title":f"Add copy · {book.title}","back_url":"library:books"})
+
+@login_required
+def copy_lookup(request):
+    """Resolve a scanned barcode or accession number inside the user's campus scope."""
+    school, campuses = _scope(request)
+    code = request.GET.get("code", "").strip()
+    if not code:
+        return JsonResponse({"ok": False, "error": "Scan or enter a barcode."}, status=400)
+    copy = LibraryCopy.objects.filter(
+        school=school, campus__in=campuses
+    ).filter(
+        Q(barcode__iexact=code) | Q(accession_number__iexact=code)
+    ).select_related("book", "campus").first()
+    if copy is None:
+        return JsonResponse({"ok": False, "error": "No matching copy was found in your campus scope."}, status=404)
+    if copy.status != "available":
+        return JsonResponse({
+            "ok": False,
+            "error": f"This copy is currently {copy.get_status_display().lower()}.",
+            "status": copy.status,
+        }, status=409)
+    return JsonResponse({
+        "ok": True,
+        "id": copy.pk,
+        "barcode": copy.barcode,
+        "accession_number": copy.accession_number,
+        "book_title": copy.book.title,
+        "campus": copy.campus.name,
+    })
+
 
 @login_required
 def loans(request):
