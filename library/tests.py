@@ -159,3 +159,16 @@ class LibraryBarcodeLookupTests(LibraryIntegrityTests):
   )
   response=self._lookup("FOREIGN-BAR-001")
   self.assertEqual(response.status_code,404)
+
+
+ def test_issue_form_renders_barcode_scanner_controls(self):
+  from . import views
+  request=self.factory.get("/library/loans/issue/")
+  request.user=self.admin
+  with patch("library.views.get_default_school",return_value=self.school), patch(
+   "library.views.user_can_access_module",return_value=True
+  ):
+   response=views.loan_add(request)
+  self.assertEqual(response.status_code,200)
+  self.assertContains(response,"Scan a copy barcode or accession number")
+  self.assertContains(response,"library-barcode-lookup")
