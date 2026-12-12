@@ -196,6 +196,20 @@ class SchoolRolePermissionTests(TestCase):
             with self.subTest(prefix=prefix):
                 self.assertEqual(configured[prefix], module_key)
 
+    def test_new_module_routes_are_denied_when_app_access_is_missing(self):
+        from unittest.mock import patch
+        middleware = ModuleAccessMiddleware(lambda request: None)
+        for prefix, module_key in MODULE_ROUTE_PREFIXES:
+            if module_key not in {"audit", "ai", "library", "lms", "hostel", "transport", "canteen", "discipline"}:
+                continue
+            request = RequestFactory().get(prefix)
+            request.user = self.user
+            with patch("core.module_access_middleware.get_default_school", return_value=self.school), patch(
+                "core.module_access_middleware.user_can_access_module", return_value=False
+            ):
+                with self.subTest(prefix=prefix), self.assertRaises(PermissionDenied):
+                    middleware.process_view(request, lambda request: None, (), {})
+
     def test_route_names_resolve_create_approve_export_and_edit_actions(self):
         cases = [
             ("record_payment", "POST", "create"),
