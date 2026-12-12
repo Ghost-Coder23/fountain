@@ -158,7 +158,7 @@ def assistant(request):
                 )
                 upload_context = {
                     'file_name': uploaded.name, 'destination': import_batch.get_target_module_display(),
-                    'row_count': len(prepared_rows), 'sample': prepared_rows[:8],
+                    'source_headers': headers, 'row_count': len(prepared_rows), 'sample': prepared_rows[:8],
                 }
             except ValueError as exc:
                 if request.headers.get('x-requested-with') == 'XMLHttpRequest':
