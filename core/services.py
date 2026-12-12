@@ -171,11 +171,8 @@ def user_can_access_module(*, user, school, module_key):
             return False
         if installation.allowed_roles and membership.role not in installation.allowed_roles:
             return False
-        permission_module = {
-            "timetable": "academics",
-            "notifications": "communication",
-            "audit": "users",
-        }.get(module_key, module_key)
+        legacy_permission_module = {"timetable": "academics", "notifications": "communication", "audit": "users"}.get(module_key, module_key)
+        permission_module = module_key if module_key in role.permissions else legacy_permission_module
         module_permissions = role.permissions.get(permission_module, {})
         return bool(module_permissions.get("access", module_permissions.get("read", False)))
     if module_key == "basic-finance":
