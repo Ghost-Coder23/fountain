@@ -123,9 +123,13 @@ class CanteenRefundTests(CanteenIntegrityTests):
   self.assertEqual(self.sale.refunds.aggregate(total=__import__("django.db.models",fromlist=["Sum"]).Sum("amount"))["total"],Decimal("2.50"))
 
 
-class CanteenRefundViewTests(CanteenRefundTests):
+class CanteenRefundViewTests(CanteenIntegrityTests):
  def setUp(self):
   super().setUp()
+  self.sale=MealSale.objects.create(
+   school=self.school,campus=self.campus,menu_item=self.item,student=self.student,
+   quantity=2,unit_price=Decimal("3.50"),total=Decimal("7.00"),
+  )
   self.admin=get_user_model().objects.create_user(username="canteen-refund-admin",password="test")
   self.admin_member=SchoolUser.objects.create(user=self.admin,school=self.school,role="admin",is_active=True)
   self.client.force_login(self.admin)
