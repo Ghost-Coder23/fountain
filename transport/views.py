@@ -37,6 +37,27 @@ def _notify_student_parents(*, school, student, title, message, notification_typ
         )
 
 
+def _notify_transport_staff(*, school, campus, title, message, notification_type="info"):
+    recipients = {
+        member.user_id: member.user
+        for member in SchoolUser.objects.filter(
+            school=school, role__in=("admin", "headmaster"), is_active=True
+        ).select_related("user")
+    }
+    campus_heads = CampusUserAssignment.objects.filter(
+        campus=campus, role="campus_head", is_active=True,
+        school_user__is_active=True,
+    ).select_related("school_user__user")
+    for assignment in campus_heads:
+        recipients[assignment.school_user.user_id] = assignment.school_user.user
+    for recipient in recipients.values():
+        Notification.objects.create(
+            school=school, recipient=recipient, title=title,
+            message=message, notification_type=notification_type,
+            link="/transport/incidents/",
+        )
+
+
 def _school(request, action="read"):
     school = get_default_school()
     if not school:
@@ -504,6 +525,13 @@ def incident_add(request):
         except ValidationError as exc:
             form.add_error(None, exc)
         else:
+            incident_level = "warning" if incident.severity in {"high", "critical"} else "info"
+            _notify_transport_staff(
+                school=school, campus=incident.campus,
+                title="Transport incident recorded",
+                message=f"A {incident.severity} transport incident ({incident.get_category_display()}) was recorded for {incident.route.name}. Review the incident register and follow-up actions.",
+                notification_type=incident_level,
+            )
             if incident.allocation_id and incident.severity in {"high", "critical"}:
                 _notify_student_parents(
                     school=school, student=incident.allocation.student,
@@ -511,7 +539,7 @@ def incident_add(request):
                     message="The school has recorded a transport incident involving your learner. Please contact the school office for verified details and follow-up.",
                     notification_type="warning",
                 )
-            messages.success(request, "Transport incident recorded.")
+            messages.success(request, "Transport incident recorded and the responsible school team has been notified.")
             return redirect("transport:incidents")
     return render(request, "transport/form.html", {"form": form, "title": "Record transport incident", "back_url": "transport:incidents"})
 
