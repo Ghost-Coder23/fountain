@@ -125,7 +125,7 @@ def assistant(request):
                 try:
                     answer, usage, model = request_completion(provider_messages, access)
                     AIUsageEvent.objects.create(
-                        school=school, user=request.user, conversation=conversation, model=model,
+                        school=school, user=request.user, conversation=conversation, provider=access.provider_name, model=model,
                         prompt_tokens=int(usage.get("prompt_tokens") or 0),
                         completion_tokens=int(usage.get("completion_tokens") or 0),
                         total_tokens=int(usage.get("total_tokens") or 0),
@@ -163,40 +163,44 @@ def assistant(request):
 @require_POST
 def save_ai_settings(request):
     school, access = _owner_context(request)
-    raw_key = (request.POST.get("provider_api_key") or "").strip()
-    model = (request.POST.get("provider_model") or "openai/gpt-4o-mini").strip()
+    provider = (request.POST.get('provider_name') or 'openrouter').strip().lower()
+    provider_models = {'openrouter': 'openai/gpt-4o-mini', 'openai': 'gpt-4o-mini', 'anthropic': 'claude-3-5-haiku-latest', 'gemini': 'gemini-2.0-flash'}
+    if provider not in provider_models:
+        messages.error(request, 'Choose a supported AI provider.')
+        return redirect('ai:settings')
+    raw_key = (request.POST.get('provider_api_key') or '').strip()
+    model = (request.POST.get('provider_model') or provider_models[provider]).strip()
     if len(model) > 120 or not model:
-        messages.error(request, "Enter a valid OpenRouter model identifier (maximum 120 characters).")
-        return redirect("ai:settings")
-    if request.POST.get("clear_provider_key") == "on":
-        access.set_provider_api_key("")
+        messages.error(request, 'Enter a valid model identifier (maximum 120 characters).')
+        return redirect('ai:settings')
+    if provider != access.provider_name and not raw_key:
+        messages.error(request, 'Enter an API key for the provider you selected. Keys are not shared between providers.')
+        return redirect('ai:settings')
+    if request.POST.get('clear_provider_key') == 'on':
+        access.set_provider_api_key('')
     elif raw_key:
         if len(raw_key) < 20:
-            messages.error(request, "That token looks too short. Check the OpenRouter token and try again.")
-            return redirect("ai:settings")
+            messages.error(request, 'That API key looks too short. Check it and try again.')
+            return redirect('ai:settings')
         access.set_provider_api_key(raw_key)
-    access.provider_name = "openrouter"
+    access.provider_name = provider
     access.provider_model = model
-    access.status = "approved" if access.provider_is_configured else "not_requested"
+    access.status = 'approved' if access.provider_is_configured else 'not_requested'
     access.requested_by = None
     access.requested_at = None
     access.approved_by = None
     access.approved_at = None
-    access.review_note = ""
+    access.review_note = ''
     access.save()
-    messages.success(request, "AI settings saved. Your provider token is encrypted and will not be shown again." if access.provider_is_configured else "AI provider token removed. Add a token whenever you want to reconnect AI.")
-    return redirect("ai:settings")
+    messages.success(request, 'AI settings saved. Your provider key is encrypted and will not be shown again.' if access.provider_is_configured else 'AI provider key removed. Add a key whenever you want to reconnect AI.')
+    return redirect('ai:settings')
 
 
 @login_required
 def ai_settings(request):
     school, access = _owner_context(request)
-    return render(request, "ai/settings.html", {
-        "school": school,
-        "access": access,
-        "provider_model": access.provider_model or "openai/gpt-4o-mini",
-    })
-
+    defaults = {'openrouter': 'openai/gpt-4o-mini', 'openai': 'gpt-4o-mini', 'anthropic': 'claude-3-5-haiku-latest', 'gemini': 'gemini-2.0-flash'}
+    return render(request, 'ai/settings.html', {'school': school, 'access': access, 'provider_model': access.provider_model or defaults.get(access.provider_name, defaults['openrouter'])})
 
 @login_required
 def usage_dashboard(request):
