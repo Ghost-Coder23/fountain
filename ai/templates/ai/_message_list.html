@@ -1,0 +1,38 @@
+{% for item in chat_messages %}
+  <article class="ai-message {{ item.role }}">
+    {% if item.role == "assistant" %}<span class="ai-message-label"><i class="bi bi-stars me-1"></i>AcademiaLink AI</span>{% endif %}
+    {{ item.content|linebreaksbr }}
+  </article>
+  {% for report in item.metadata.reports %}
+    <div class="ai-report-card">
+      <div class="fw-semibold small mb-1">{{ report.label }}{% if report.row_count != None %} · {{ report.row_count }} records{% endif %}</div>
+      {% if report.summary %}<div class="small text-secondary mb-2">{{ report.summary }}</div>{% endif %}
+      <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-outline-primary" href="{{ report.builder_url }}">Open report</a>
+        <a class="btn btn-sm btn-outline-success" href="{{ report.excel_url }}">Download Excel</a>
+        <a class="btn btn-sm btn-outline-danger" href="{{ report.pdf_url }}">Download PDF</a>
+      </div>
+    </div>
+  {% endfor %}
+  {% if item.metadata.report %}
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-sm btn-outline-primary" href="{{ item.metadata.report.builder_url }}">Open report</a>
+      <a class="btn btn-sm btn-outline-success" href="{{ item.metadata.report.excel_url }}">Download Excel</a>
+      <a class="btn btn-sm btn-outline-danger" href="{{ item.metadata.report.pdf_url }}">Download PDF</a>
+    </div>
+  {% endif %}
+{% empty %}
+  <div class="ai-welcome">
+    <div class="ai-welcome-orb"><i class="bi bi-stars"></i></div>
+    <span class="ai-eyebrow">YOUR SCHOOL INTELLIGENCE PARTNER</span>
+    <h2>What would you like to understand?</h2>
+    <p>Ask a question or generate a school report using information you are authorised to access.</p>
+    <div class="ai-suggestions">
+      <button type="button" class="ai-suggestion" data-prompt="Generate the student register report"><i class="bi bi-people me-1"></i>Student register</button>
+      <button type="button" class="ai-suggestion" data-prompt="Generate the attendance report"><i class="bi bi-calendar-check me-1"></i>Attendance report</button>
+      <button type="button" class="ai-suggestion" data-prompt="Generate the outstanding fees report"><i class="bi bi-wallet2 me-1"></i>Outstanding fees</button>
+      <button type="button" class="ai-suggestion" data-prompt="Generate the academic performance report"><i class="bi bi-mortarboard me-1"></i>Academic performance</button>
+      <button type="button" class="ai-suggestion" data-prompt="Generate the library loans report"><i class="bi bi-book me-1"></i>Library loans</button>
+    </div>
+  </div>
+{% endfor %}
