@@ -1,7 +1,11 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.db.models import Count, Q
+from datetime import date
+from calendar import monthrange
+import uuid
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -12,8 +16,9 @@ from core.permissions import has_school_permission
 from schools.models import Campus, CampusUserAssignment, SchoolUser
 from academics.models import ParentStudentLink
 from notifications.models import Notification
-from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, TransportRun, TransportRunAttendance, VehicleMaintenance, TransportIncident
-from .forms import DriverForm, VehicleForm, RouteForm, RouteStopForm, AllocationForm, TransportRunForm, RunAttendanceForm, VehicleMaintenanceForm, TransportIncidentForm
+from fees.models import FeeInvoice
+from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, TransportRun, TransportRunAttendance, VehicleMaintenance, TransportIncident, TransportFeeSchedule, TransportFeeCharge
+from .forms import DriverForm, VehicleForm, RouteForm, RouteStopForm, AllocationForm, TransportRunForm, RunAttendanceForm, VehicleMaintenanceForm, TransportIncidentForm, TransportFeeScheduleForm
 
 
 
@@ -527,3 +532,144 @@ def incident_resolve(request, pk):
     else:
         messages.success(request, "Transport incident marked as resolved.")
     return redirect("transport:incidents")
+
+
+
+def _require_transport_fee_billing(request, school):
+    if not user_can_access_module(user=request.user, school=school, module_key="fees"):
+        raise PermissionDenied("The Fees application must be active before Transport invoices can be generated.")
+    if not has_school_permission(request.user, "fees", "create", school):
+        raise PermissionDenied("Your role does not permit creating fee invoices.")
+    return SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+
+
+@login_required
+def fee_schedules(request):
+    school = _school(request, "read")
+    campuses = _campuses(request, school)
+    _require_transport_fee_billing(request, school)
+    schedules = TransportFeeSchedule.objects.filter(
+        school=school, route__campus__in=campuses
+    ).select_related("route", "route__campus", "created_by")
+    return render(request, "transport/fee_schedules.html", {
+        "schedules": schedules,
+        "month": timezone.localdate().month,
+        "year": timezone.localdate().year,
+    })
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def fee_schedule_add(request):
+    school = _school(request, "create")
+    campuses = _campuses(request, school)
+    _require_transport_fee_billing(request, school)
+    form = TransportFeeScheduleForm(request.POST or None, school=school)
+    form.fields["route"].queryset = form.fields["route"].queryset.filter(campus__in=campuses)
+    if request.method == "POST" and form.is_valid():
+        schedule = form.save(commit=False)
+        schedule.school = school
+        schedule.created_by = SchoolUser.objects.filter(
+            user=request.user, school=school, is_active=True
+        ).first()
+        try:
+            schedule.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Transport fee schedule saved.")
+            return redirect("transport:fee_schedules")
+    return render(request, "transport/form.html", {
+        "form": form, "title": "Create transport fee schedule",
+        "back_url": "transport:fee_schedules",
+    })
+
+
+@login_required
+@require_POST
+def fee_invoices_generate(request):
+    school = _school(request, "create")
+    campuses = _campuses(request, school)
+    membership = _require_transport_fee_billing(request, school)
+    try:
+        month = int(request.POST.get("month", ""))
+        year = int(request.POST.get("year", ""))
+        if month < 1 or month > 12 or year < 2000 or year > 2100:
+            raise ValueError
+    except (TypeError, ValueError):
+        messages.error(request, "Choose a valid billing month and year.")
+        return redirect("transport:fee_schedules")
+
+    period_start = date(year, month, 1)
+    last_day = monthrange(year, month)[1]
+    period_end = date(year, month, last_day)
+    schedules = TransportFeeSchedule.objects.filter(
+        school=school, route__campus__in=campuses, is_active=True,
+        effective_from__lte=period_end,
+    ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=period_start)).select_related(
+        "route", "route__campus"
+    )
+
+    created_count = 0
+    skipped_count = 0
+    with transaction.atomic():
+        for schedule in schedules:
+            allocations = StudentTransportAllocation.objects.select_for_update().filter(
+                school=school, campus__in=campuses, route=schedule.route,
+                is_active=True, start_date__lte=period_end,
+            ).filter(Q(end_date__isnull=True) | Q(end_date__gte=period_start)).select_related(
+                "student", "route"
+            )
+            for allocation in allocations:
+                if TransportFeeCharge.objects.filter(
+                    allocation=allocation, period_start=period_start
+                ).exists():
+                    skipped_count += 1
+                    continue
+                charge_start = max(period_start, allocation.start_date, schedule.effective_from)
+                charge_end = min(
+                    period_end,
+                    allocation.end_date or period_end,
+                    schedule.effective_to or period_end,
+                )
+                active_days = (charge_end - charge_start).days + 1
+                if active_days <= 0:
+                    continue
+                amount = Decimal(schedule.amount)
+                if schedule.prorate_partial_months and active_days < last_day:
+                    amount = (amount * Decimal(active_days) / Decimal(last_day)).quantize(Decimal("0.01"))
+                if amount <= 0:
+                    continue
+                due_date = date(year, month, min(schedule.due_day, last_day))
+                invoice = FeeInvoice.objects.create(
+                    school=school,
+                    student=allocation.student,
+                    fee_structure=None,
+                    billing_month=month,
+                    billing_year=year,
+                    billing_period_start=period_start,
+                    invoice_number=uuid.uuid4().hex[:10].upper(),
+                    amount=amount,
+                    currency=schedule.currency,
+                    amount_paid=Decimal("0.00"),
+                    balance=amount,
+                    due_date=due_date,
+                    issued_date=timezone.localdate(),
+                    notes=f"Transport charge · {schedule.route.name} · {period_start:%B %Y}",
+                    created_by=membership,
+                )
+                TransportFeeCharge.objects.create(
+                    school=school, schedule=schedule, allocation=allocation,
+                    invoice=invoice, period_start=period_start,
+                    period_end=period_end, amount=amount, currency=schedule.currency,
+                )
+                created_count += 1
+
+    messages.success(
+        request,
+        f"Created {created_count} transport invoice(s) for {period_start:%B %Y}; "
+        f"skipped {skipped_count} duplicate allocation(s).",
+    )
+    return redirect("transport:fee_schedules")
