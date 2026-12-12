@@ -93,6 +93,11 @@ class VehicleMaintenanceForm(StyledModelForm):
 
 
 class TransportIncidentForm(StyledModelForm):
+    occurred_at = forms.DateTimeField(
+        input_formats=["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M"],
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
+    )
+
     class Meta:
         model = TransportIncident
         fields = ("campus", "route", "run", "allocation", "category", "severity", "occurred_at", "location", "description", "immediate_action")
