@@ -470,6 +470,32 @@ class PAYECalculationEngineTests(HRFoundationTests):
         self.assertEqual(result["aids_levy"], Decimal("1.80"))
         self.assertEqual(result["currency_liabilities"], {"USD": Decimal("61.80")})
 
+    def test_zig_only_paye_uses_approved_zig_table_without_exchange_rate(self):
+        self._approved_rule_set(
+            code="PAYE", currency_scope="ZWG", version="TEST-ZWG-1",
+            items=[
+                {"code": "ZWG-BAND-1", "label": "0 onward", "rule_type": "tax_band",
+                 "currency": "ZWG", "threshold_from": Decimal("0"),
+                 "rate_percent": Decimal("10")},
+            ],
+        )
+        self._approved_rule_set(
+            code="AIDS_LEVY", currency_scope="ZWG", version="TEST-ZWG-AIDS-1",
+            items=[
+                {"code": "ZWG-AIDS", "label": "ZiG AIDS levy", "rule_type": "levy",
+                 "currency": "ZWG", "rate_percent": Decimal("3.00")},
+            ],
+        )
+        result = calculate_paye_from_approved_rules(
+            school=self.school, taxable_by_currency={"ZWG": Decimal("1000.00")},
+            on_date=date(2026, 2, 28),
+        )
+        self.assertEqual(result["table_currency"], "ZWG")
+        self.assertFalse(result["mixed_currency"])
+        self.assertEqual(result["paye_after_credits"], Decimal("100.00"))
+        self.assertEqual(result["aids_levy"], Decimal("3.00"))
+        self.assertEqual(result["currency_liabilities"], {"ZWG": Decimal("103.00")})
+
     def test_mixed_usd_and_zig_uses_usd_table_and_apportions_liability(self):
         self._create_usd_tax_rules()
         rate = PayrollExchangeRate.objects.create(
