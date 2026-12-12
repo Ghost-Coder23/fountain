@@ -70,10 +70,10 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
     except Timetable.DoesNotExist:
         return GenerationOutcome(success=False, entries_created=0, message="Timetable not found")
 
-    school = get_current_school()
+    school = timetable.school
 
     # Load all periods, separate teaching vs break
-    all_periods = list(Period.objects.order_by('order', 'start_time'))
+    all_periods = list(Period.objects.filter(school=school).order_by('order', 'start_time'))
     teaching_periods = [p for p in all_periods if not p.is_break]
 
     if not teaching_periods:
@@ -82,21 +82,21 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
             message="No teaching periods defined. Please add periods first."
         )
 
-    subjects = list(Subject.objects.all())
+    subjects = list(Subject.objects.filter(school=school))
     if not subjects:
         return GenerationOutcome(
             success=False, entries_created=0,
             message="No subjects defined. Please add subjects first."
         )
 
-    teachers = list(Teacher.objects.prefetch_related('subjects').all())
+    teachers = list(Teacher.objects.filter(school=school).prefetch_related('subjects'))
     if not teachers:
         return GenerationOutcome(
             success=False, entries_created=0,
             message="No teachers defined. Please add teachers first."
         )
 
-    classrooms = list(Classroom.objects.all())
+    classrooms = list(Classroom.objects.filter(school=school))
     if not classrooms:
         return GenerationOutcome(
             success=False, entries_created=0,
@@ -121,7 +121,7 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
     # Get entries from OTHER published timetables for cross-conflict checks
     other_entries = list(
         TimetableEntry.objects.filter(
-            timetable__published=True
+            school=school, timetable__school=school, timetable__published=True
         ).exclude(timetable_id=timetable_id)
     )
 
@@ -245,11 +245,11 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
 
     # Bulk create entries in a transaction
     with transaction.atomic():
-        TimetableEntry.objects.filter(timetable_id=timetable_id).delete()
+        TimetableEntry.objects.filter(timetable_id=timetable_id, school=school).delete()
         entries_to_create = [TimetableEntry(**e) for e in generated_entries]
         TimetableEntry.objects.bulk_create(entries_to_create)
         # Mark timetable as auto-generated
-        Timetable.objects.filter(pk=timetable_id).update(generated_by='auto')
+        Timetable.objects.filter(pk=timetable_id, school=school).update(generated_by='auto')
 
     logger.info(
         "Timetable %s generation complete: %d entries, %d conflicts",
