@@ -2,7 +2,7 @@ from django import forms
 
 from schools.models import SchoolUser
 
-from .models import Department, Employee, EmploymentContract, JobPosition, SalaryStructure, LeaveRequest, LeaveType, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun
+from .models import Department, Employee, EmploymentContract, JobPosition, SalaryStructure, LeaveRequest, LeaveType, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate
 
 
 class DepartmentForm(forms.ModelForm):
@@ -141,3 +141,51 @@ class PayrollRunForm(forms.ModelForm):
     def __init__(self, *args, school, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["period"].queryset = PayrollPeriod.objects.filter(school=school, status__in=("open", "processing")).order_by("-start_date")
+
+
+
+class EmployeePayrollProfileForm(forms.ModelForm):
+    class Meta:
+        model = EmployeePayrollProfile
+        fields = (
+            "tax_identifier", "nssa_number", "apwcs_category", "union_name",
+            "union_member", "union_stop_order_authorised", "bank_name",
+            "bank_branch", "account_name", "masked_account_reference",
+        )
+
+
+class StatutoryRuleSetForm(forms.ModelForm):
+    class Meta:
+        model = StatutoryRuleSet
+        fields = (
+            "authority", "code", "name", "version", "currency_scope",
+            "effective_from", "effective_to", "source_title",
+            "source_reference", "source_url", "publication_date",
+        )
+        widgets = {
+            "effective_from": forms.DateInput(attrs={"type": "date"}),
+            "effective_to": forms.DateInput(attrs={"type": "date"}),
+            "publication_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+
+class StatutoryRuleItemForm(forms.ModelForm):
+    class Meta:
+        model = StatutoryRuleItem
+        fields = (
+            "code", "label", "rule_type", "currency", "threshold_from",
+            "threshold_to", "rate_percent", "employee_rate_percent",
+            "employer_rate_percent", "fixed_amount", "ceiling_amount",
+            "institution_classification", "grade", "sequence", "notes",
+        )
+        widgets = {"notes": forms.Textarea(attrs={"rows": 2})}
+
+
+class PayrollExchangeRateForm(forms.ModelForm):
+    class Meta:
+        model = PayrollExchangeRate
+        fields = (
+            "base_currency", "quote_currency", "effective_date", "rate",
+            "source", "source_url",
+        )
+        widgets = {"effective_date": forms.DateInput(attrs={"type": "date"})}
