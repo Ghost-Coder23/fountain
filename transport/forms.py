@@ -1,7 +1,7 @@
 from django import forms
 from academics.models import Student
 from schools.models import Campus
-from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, VehicleMaintenance, TransportIncident
+from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, VehicleMaintenance, TransportIncident, TransportFeeSchedule
 
 
 class StyledModelForm(forms.ModelForm):
@@ -132,6 +132,32 @@ class TransportIncidentForm(StyledModelForm):
         from .models import TransportRun
         self.fields["run"].queryset = TransportRun.objects.filter(school=self.school)
         self.fields["allocation"].queryset = StudentTransportAllocation.objects.filter(school=self.school).select_related("student__user", "route")
+
+    def clean(self):
+        cleaned = super().clean()
+        self.instance.school = self.school
+        return cleaned
+
+
+
+class TransportFeeScheduleForm(StyledModelForm):
+    class Meta:
+        model = TransportFeeSchedule
+        fields = (
+            "route", "amount", "currency", "effective_from", "effective_to",
+            "due_day", "prorate_partial_months", "is_active",
+        )
+        widgets = {
+            "effective_from": forms.DateInput(attrs={"type": "date"}),
+            "effective_to": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        self.school = kwargs.pop("school")
+        super().__init__(*args, **kwargs)
+        self.fields["route"].queryset = TransportRoute.objects.filter(
+            school=self.school, is_active=True
+        ).select_related("campus")
 
     def clean(self):
         cleaned = super().clean()
