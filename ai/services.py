@@ -271,36 +271,64 @@ def get_max_response_tokens():
 
 
 def request_completion(messages, access):
-    """Call OpenRouter using the encrypted API token configured by this school."""
+    """Send a chat completion to the school selected, encrypted-key provider."""
     try:
         api_key = access.get_provider_api_key()
     except ValueError as exc:
         raise RuntimeError(str(exc)) from exc
+    provider = (access.provider_name or "openrouter").strip().lower()
+    model = (access.provider_model or "").strip()
     if not api_key:
-        raise RuntimeError("No AI provider token is configured for this school. Open AI Settings and add your OpenRouter API token.")
-    model = (access.provider_model or "openai/gpt-4o-mini").strip()
-    payload = json.dumps({
-        "model": model, "messages": messages, "temperature": 0.2,
-        "max_tokens": get_max_response_tokens(),
-    }).encode("utf-8")
-    req = urllib.request.Request(
-        "https://openrouter.ai/api/v1/chat/completions", data=payload,
-        headers={
-            "Authorization": f"Bearer {api_key}", "Content-Type": "application/json",
-            "HTTP-Referer": os.environ.get("ACADEMIALINK_PUBLIC_URL", "https://academialink-staging.onrender.com"),
-            "X-Title": "AcademiaLink AI",
-        }, method="POST",
-    )
+        raise RuntimeError("No AI provider key is configured for this school. Open AI Settings and add a key.")
+    if not model:
+        raise RuntimeError("No AI model is configured. Open AI Settings and select a model.")
+    headers = {"Content-Type": "application/json"}
+    if provider in {"openrouter", "openai"}:
+        if provider == "openrouter":
+            url = "https://openrouter.ai/api/v1/chat/completions"
+            headers.update({"Authorization": f"Bearer {api_key}", "HTTP-Referer": os.environ.get("ACADEMIALINK_PUBLIC_URL", "https://academialink-staging.onrender.com"), "X-Title": "AcademiaLink AI"})
+        else:
+            url = "https://api.openai.com/v1/chat/completions"
+            headers["Authorization"] = f"Bearer {api_key}"
+        payload = {"model": model, "messages": messages, "temperature": 0.2, "max_tokens": get_max_response_tokens()}
+    elif provider == "anthropic":
+        url = "https://api.anthropic.com/v1/messages"
+        headers.update({"x-api-key": api_key, "anthropic-version": "2023-06-01"})
+        system_parts = [item.get("content", "") for item in messages if item.get("role") == "system"]
+        chat_messages = [{"role": item.get("role"), "content": item.get("content", "")} for item in messages if item.get("role") in {"user", "assistant"}]
+        payload = {"model": model, "system": "\n\n".join(system_parts), "messages": chat_messages, "temperature": 0.2, "max_tokens": get_max_response_tokens()}
+    elif provider == "gemini":
+        from urllib.parse import quote
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='')}:generateContent?key={quote(api_key, safe='')}"
+        system_parts = [item.get("content", "") for item in messages if item.get("role") == "system"]
+        contents = [{"role": "model" if item.get("role") == "assistant" else "user", "parts": [{"text": item.get("content", "")}]} for item in messages if item.get("role") in {"user", "assistant"}]
+        payload = {"contents": contents, "generationConfig": {"temperature": 0.2, "maxOutputTokens": get_max_response_tokens()}}
+        if system_parts:
+            payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_parts)}]}
+    else:
+        raise RuntimeError("Unsupported AI provider. Choose OpenRouter, OpenAI, Anthropic or Google Gemini.")
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=35) as response:
             data = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read(1000).decode("utf-8", errors="replace")
-        raise RuntimeError(f"The AI provider returned HTTP {exc.code}. {detail}") from exc
+        raise RuntimeError(f"The {provider} provider returned HTTP {exc.code}. {detail}") from exc
     except (urllib.error.URLError, TimeoutError) as exc:
-        raise RuntimeError("AcademiaLink could not reach the AI provider. Please try again later.") from exc
-    choices = data.get("choices") or []
-    if not choices:
-        raise RuntimeError("The AI provider returned an empty response.")
-    usage = data.get("usage") or {}
-    return choices[0].get("message", {}).get("content", "").strip(), usage, model
+        raise RuntimeError(f"AcademiaLink could not reach {provider}. Please try again later.") from exc
+    if provider == "anthropic":
+        answer = "\n".join(item.get("text", "") for item in data.get("content", []) if item.get("type") == "text").strip()
+        raw = data.get("usage") or {}
+        usage = {"prompt_tokens": raw.get("input_tokens", 0), "completion_tokens": raw.get("output_tokens", 0), "total_tokens": (raw.get("input_tokens", 0) or 0) + (raw.get("output_tokens", 0) or 0)}
+    elif provider == "gemini":
+        candidates = data.get("candidates") or []
+        answer = "\n".join(part.get("text", "") for part in (candidates[0].get("content", {}).get("parts", []) if candidates else [])).strip()
+        raw = data.get("usageMetadata") or {}
+        usage = {"prompt_tokens": raw.get("promptTokenCount", 0), "completion_tokens": raw.get("candidatesTokenCount", 0), "total_tokens": raw.get("totalTokenCount", 0)}
+    else:
+        choices = data.get("choices") or []
+        answer = (choices[0].get("message", {}).get("content", "") if choices else "").strip()
+        usage = data.get("usage") or {}
+    if not answer:
+        raise RuntimeError(f"The {provider} provider returned an empty response.")
+    return answer, usage, model
