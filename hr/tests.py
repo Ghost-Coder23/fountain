@@ -102,7 +102,7 @@ from .models import (
     PayrollPeriod, PayrollRun, PayrollLine, PayrollPaymentBatch,
     StaffAttendance, OvertimeRequest, WorkEntry,
 )
-from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request)
+from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules)
 
 
 class PayrollConfigurationTests(HRFoundationTests):
@@ -410,3 +410,122 @@ class HRTimeAndLeaveWorkflowTests(HRFoundationTests):
         self.assertEqual(reviewed.status, "approved")
         work = WorkEntry.objects.get(employee=self.employee, source="overtime")
         self.assertEqual(work.overtime_hours, Decimal("2.50"))
+
+
+
+class PAYECalculationEngineTests(HRFoundationTests):
+    def _approved_rule_set(self, *, code, currency_scope, items, version):
+        rule_set = StatutoryRuleSet.objects.create(
+            school=self.school, authority="zimra", code=code,
+            name=code.replace("_", " ").title(), version=version,
+            currency_scope=currency_scope, effective_from=date(2026, 1, 1),
+            source_title="Synthetic test rule set",
+            source_reference="TEST-ONLY",
+        )
+        for item in items:
+            StatutoryRuleItem.objects.create(rule_set=rule_set, **item)
+        rule_set.status = "approved"
+        rule_set.approved_by = self.user
+        rule_set.approved_at = timezone.now()
+        rule_set.save()
+        return rule_set
+
+    def _create_usd_tax_rules(self):
+        self._approved_rule_set(
+            code="PAYE", currency_scope="USD", version="TEST-USD-1",
+            items=[
+                {"code": "BAND-1", "label": "0 to 100", "rule_type": "tax_band",
+                 "currency": "USD", "threshold_from": Decimal("0"),
+                 "threshold_to": Decimal("100"), "rate_percent": Decimal("0")},
+                {"code": "BAND-2", "label": "100 to 300", "rule_type": "tax_band",
+                 "currency": "USD", "threshold_from": Decimal("100"),
+                 "threshold_to": Decimal("300"), "rate_percent": Decimal("20")},
+                {"code": "BAND-3", "label": "Above 300", "rule_type": "tax_band",
+                 "currency": "USD", "threshold_from": Decimal("300"),
+                 "rate_percent": Decimal("25")},
+                {"code": "CREDIT", "label": "Test credit", "rule_type": "credit",
+                 "currency": "USD", "fixed_amount": Decimal("5.00")},
+            ],
+        )
+        self._approved_rule_set(
+            code="AIDS_LEVY", currency_scope="USD", version="TEST-AIDS-1",
+            items=[
+                {"code": "AIDS", "label": "Test AIDS levy", "rule_type": "levy",
+                 "currency": "USD", "rate_percent": Decimal("3.00")},
+            ],
+        )
+
+    def test_usd_paye_uses_progressive_bands_credits_then_aids_levy(self):
+        self._create_usd_tax_rules()
+        result = calculate_paye_from_approved_rules(
+            school=self.school, taxable_by_currency={"USD": Decimal("400.00")},
+            on_date=date(2026, 2, 28),
+        )
+        self.assertEqual(result["table_currency"], "USD")
+        self.assertEqual(result["paye_before_credits"], Decimal("65.00"))
+        self.assertEqual(result["credits_applied"], Decimal("5.00"))
+        self.assertEqual(result["paye_after_credits"], Decimal("60.00"))
+        self.assertEqual(result["aids_levy"], Decimal("1.80"))
+        self.assertEqual(result["currency_liabilities"], {"USD": Decimal("61.80")})
+
+    def test_mixed_usd_and_zig_uses_usd_table_and_apportions_liability(self):
+        self._create_usd_tax_rules()
+        rate = PayrollExchangeRate.objects.create(
+            school=self.school, base_currency="USD", quote_currency="ZWG",
+            effective_date=date(2026, 2, 1), rate=Decimal("25.00000000"),
+            source="Synthetic test rate",
+        )
+        rate.status = "approved"
+        rate.approved_by = self.user
+        rate.approved_at = timezone.now()
+        rate.save()
+        result = calculate_paye_from_approved_rules(
+            school=self.school,
+            taxable_by_currency={"USD": Decimal("200.00"), "ZWG": Decimal("5000.00")},
+            on_date=date(2026, 2, 28),
+        )
+        self.assertTrue(result["mixed_currency"])
+        self.assertEqual(result["table_currency"], "USD")
+        self.assertEqual(result["taxable_income_table_currency"], Decimal("400.00"))
+        self.assertEqual(result["currency_liabilities"]["USD"], Decimal("30.90"))
+        self.assertEqual(result["currency_liabilities"]["ZWG"], Decimal("772.50"))
+        self.assertEqual(result["rule_versions"]["paye"], "TEST-USD-1")
+
+    def test_paye_blocks_missing_approved_rule_sets_or_mixed_currency_rate(self):
+        with self.assertRaisesMessage(ValidationError, "Approved, effective-dated"):
+            calculate_paye_from_approved_rules(
+                school=self.school, taxable_by_currency={"USD": Decimal("100.00")},
+                on_date=date(2026, 2, 28),
+            )
+        self._create_usd_tax_rules()
+        with self.assertRaisesMessage(ValidationError, "approved USD-to-ZiG exchange rate"):
+            calculate_paye_from_approved_rules(
+                school=self.school,
+                taxable_by_currency={"USD": Decimal("100.00"), "ZWG": Decimal("2500.00")},
+                on_date=date(2026, 2, 28),
+            )
+
+    def test_paye_rejects_incomplete_tax_band_ranges(self):
+        self._approved_rule_set(
+            code="PAYE", currency_scope="USD", version="TEST-GAP-1",
+            items=[
+                {"code": "BAND-1", "label": "0 to 100", "rule_type": "tax_band",
+                 "currency": "USD", "threshold_from": Decimal("0"),
+                 "threshold_to": Decimal("100"), "rate_percent": Decimal("0")},
+                {"code": "BAND-2", "label": "150 onward", "rule_type": "tax_band",
+                 "currency": "USD", "threshold_from": Decimal("150"),
+                 "rate_percent": Decimal("20")},
+            ],
+        )
+        self._approved_rule_set(
+            code="AIDS_LEVY", currency_scope="USD", version="TEST-AIDS-GAP-1",
+            items=[
+                {"code": "AIDS", "label": "Test AIDS levy", "rule_type": "levy",
+                 "currency": "USD", "rate_percent": Decimal("3.00")},
+            ],
+        )
+        with self.assertRaisesMessage(ValidationError, "contiguous and start at zero"):
+            calculate_paye_from_approved_rules(
+                school=self.school, taxable_by_currency={"USD": Decimal("200.00")},
+                on_date=date(2026, 2, 28),
+            )
