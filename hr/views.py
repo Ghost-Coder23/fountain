@@ -14,7 +14,7 @@ from core.utils import get_default_school
 from schools.models import CampusUserAssignment, SchoolUser
 
 from .forms import DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm
-from .models import Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition
+from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun)
 
 
 def _workspace(request, action="read"):
@@ -182,3 +182,68 @@ def contract_create(request):
         messages.success(request, "Employment contract created.")
         return redirect("hr:contract_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Add employment contract"})
+
+
+def _payroll_workspace(request):
+    school, member, campuses = _workspace(request)
+    if not request.user.is_superuser and (member is None or member.role not in {"admin", "headmaster", "central_bursar"}):
+        raise PermissionDenied("Payroll records are restricted to authorised school finance and HR administrators.")
+    return school, member, campuses
+
+
+@login_required
+def leave_list(request):
+    school, member, campuses = _workspace(request)
+    employees = _employee_scope(school, member, campuses, request.user)
+    records = LeaveRequest.objects.filter(employee__in=employees).select_related("employee", "leave_type", "reviewed_by")
+    return render(request, "hr/operations_list.html", {
+        "records": records, "page_heading": "Leave management",
+        "columns": [("Employee", "employee"), ("Leave type", "leave_type"), ("From", "start_date"), ("To", "end_date"), ("Days", "requested_days"), ("Status", "get_status_display")],
+        "empty_message": "No leave requests have been submitted.",
+    })
+
+
+@login_required
+def staff_attendance_list(request):
+    school, member, campuses = _workspace(request)
+    employees = _employee_scope(school, member, campuses, request.user)
+    records = StaffAttendance.objects.filter(employee__in=employees).select_related("employee", "campus", "recorded_by")
+    return render(request, "hr/operations_list.html", {
+        "records": records, "page_heading": "Staff attendance",
+        "columns": [("Employee", "employee"), ("Date", "attendance_date"), ("Campus", "campus"), ("Status", "get_status_display"), ("Hours", "hours_worked")],
+        "empty_message": "No staff attendance has been recorded.",
+    })
+
+
+@login_required
+def overtime_list(request):
+    school, member, campuses = _workspace(request)
+    employees = _employee_scope(school, member, campuses, request.user)
+    records = OvertimeRequest.objects.filter(employee__in=employees).select_related("employee", "reviewed_by")
+    return render(request, "hr/operations_list.html", {
+        "records": records, "page_heading": "Overtime requests",
+        "columns": [("Employee", "employee"), ("Date", "work_date"), ("Hours", "hours"), ("Status", "get_status_display"), ("Reviewed by", "reviewed_by")],
+        "empty_message": "No overtime requests have been submitted.",
+    })
+
+
+@login_required
+def payroll_period_list(request):
+    school, member, campuses = _payroll_workspace(request)
+    records = PayrollPeriod.objects.filter(school=school)
+    return render(request, "hr/operations_list.html", {
+        "records": records, "page_heading": "Payroll periods",
+        "columns": [("Period", "name"), ("Start", "start_date"), ("End", "end_date"), ("Payment date", "payment_date"), ("Status", "get_status_display")],
+        "empty_message": "No payroll periods have been configured.",
+    })
+
+
+@login_required
+def payroll_run_list(request):
+    school, member, campuses = _payroll_workspace(request)
+    records = PayrollRun.objects.filter(school=school).select_related("period", "calculated_by", "reviewed_by", "approved_by")
+    return render(request, "hr/operations_list.html", {
+        "records": records, "page_heading": "Payroll runs",
+        "columns": [("Run", "run_number"), ("Period", "period"), ("Status", "get_status_display"), ("Calculated", "calculated_at"), ("Reviewed", "reviewed_at")],
+        "empty_message": "No payroll runs have been created.",
+    })
