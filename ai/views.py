@@ -18,6 +18,7 @@ from django.db import transaction
 from core.utils import get_default_school
 from schools.models import SchoolUser
 from .models import AIWorkspaceAccess, AIConversation, AIMessage, AIUsageEvent, AIImportBatch
+from .student_imports import prepare_student_roster, create_student_roster
 from .services import (
     build_school_data_context, create_report_for_chat, detect_data_question,
     detect_report_request, detect_report_requests, get_max_response_tokens, request_completion,
@@ -77,7 +78,11 @@ def _read_import_file(uploaded):
     return headers, records
 
 
-def _prepare_import_records(headers, rows):
+def _prepare_import_records(headers, rows, school=None):
+    if "admission_number" in headers and "first_name" in headers and "last_name" in headers:
+        if school is None:
+            raise ValueError("A school workspace is required to validate a student roster.")
+        return prepare_student_roster(headers, rows, school)
     subject_name_keys = ("subject_name", "subject", "name")
     level_name_keys = ("class_level", "class_level_name", "grade_level", "grade", "level", "level_name", "class_name", "class")
     subject_key = next((key for key in subject_name_keys if key in headers), None)
@@ -161,14 +166,14 @@ def assistant(request):
         if uploaded:
             try:
                 headers, raw_rows = _read_import_file(uploaded)
-                target, prepared_rows = _prepare_import_records(headers, raw_rows)
+                target, prepared_rows = _prepare_import_records(headers, raw_rows, school=school)
                 import_batch = AIImportBatch.objects.create(
                     school=school, conversation=conversation, created_by=request.user,
                     file_name=uploaded.name[:255], target_module=target, records=prepared_rows,
                 )
                 upload_context = {
                     'file_name': uploaded.name, 'destination': import_batch.get_target_module_display(),
-                    'source_headers': headers, 'row_count': len(prepared_rows), 'sample': prepared_rows[:8],
+                    'source_headers': headers, 'row_count': len(prepared_rows), 'sample': (prepared_rows[:8] if target != 'students' else []), 'personal_data_protected': target == 'students',
                 }
             except ValueError as exc:
                 if request.headers.get('x-requested-with') == 'XMLHttpRequest':
@@ -222,7 +227,7 @@ def assistant(request):
             if upload_context:
                 provider_messages.append({
                     'role': 'system',
-                    'content': 'The authorised administrator uploaded a school master-data spreadsheet. Analyse this sample, explain the proposed destination and field mapping, identify limitations, and remind the administrator that no records are written until they confirm the import. Do not claim that the import has happened. Spreadsheet sample (JSON): ' + json.dumps(upload_context, default=str),
+                    'content': 'The authorised administrator uploaded a school spreadsheet. Explain the proposed destination and field mapping, identify limitations, and remind the administrator that no records are written until they confirm. Do not claim that the import has happened. For student roster files, the application deliberately withholds all student personal data from the AI provider; only column names and row count are shared. Spreadsheet metadata (JSON): ' + json.dumps(upload_context, default=str),
                 })
             data_type = detect_data_question(prompt)
             if data_type:
@@ -326,6 +331,8 @@ def confirm_import(request, batch_id):
                     order=int(row.get("order") or 0),
                 )
                 created += 1
+        elif batch.target_module == "students":
+            created = create_student_roster(batch, request.user)
         else:
             raise PermissionDenied("This import destination is not supported.")
         batch.status = "imported"
