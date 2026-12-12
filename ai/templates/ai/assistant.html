@@ -77,7 +77,8 @@
  const box=document.getElementById("ai-scroll");
  const input=document.getElementById("ai-prompt");
  const form=document.getElementById("ai-compose");
- const send=document.getElementById("ai-send");\n const fileInput=document.getElementById("ai-data-file");
+ const send=document.getElementById("ai-send");
+ const fileInput=document.getElementById("ai-data-file");\n const fileInput=document.getElementById("ai-data-file");
  const threadList=document.getElementById("ai-thread-list");
  if(!box||!input||!form||!send)return;
 
@@ -133,7 +134,9 @@
  form.addEventListener("submit",async event=>{
    event.preventDefault();
    const prompt=input.value.trim();
-   if(!prompt||send.disabled)return;
+   const hasFile=!!(fileInput&&fileInput.files&&fileInput.files.length);
+   if((!prompt&&!hasFile)||send.disabled)return;
+   const displayPrompt=prompt||(hasFile?"Please analyse the uploaded file.":"");
    const originalPrompt=input.value;
    const userBubble=document.createElement("article");
    userBubble.className="ai-message user";
@@ -175,6 +178,7 @@
      updateThread(data);
      if(data.conversation_url)history.replaceState({}, "", data.conversation_url);
      bindSuggestions();
+     if(fileInput)fileInput.value="";
      scrollBottom();
    }catch(error){
      typing.remove();
