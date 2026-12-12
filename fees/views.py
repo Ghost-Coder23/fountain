@@ -826,7 +826,7 @@ def invoice_detail_fragment(request, pk):
     """Return rendered HTML fragment for a single invoice (AJAX/modal).
     """
     school = get_default_school()
-    invoice = get_object_or_404(FeeInvoice, pk=pk, school=school)
+    invoice = get_object_or_404(_accessible_invoices(request, school), pk=pk)
 
     # Render detail fragment
     html = render_to_string('fees/partials/invoice_detail_fragment.html', {'inv': invoice}, request=request)
