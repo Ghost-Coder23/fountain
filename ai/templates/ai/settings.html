@@ -1,5 +1,17 @@
 {% extends "base_academialink.html" %}
-{% block title %}AI Settings | AcademiaLink{% endblock %}
+{% block title %}AI Settings | AcademiaLink<script>
+(function(){
+ const provider=document.getElementById("provider_name");
+ const model=document.getElementById("provider_model");
+ const help=document.getElementById("provider-model-help");
+ const defaults={openrouter:"openai/gpt-4o-mini",openai:"gpt-4o-mini",anthropic:"claude-3-5-haiku-latest",gemini:"gemini-2.0-flash"};
+ const descriptions={openrouter:"Use a model slug available through OpenRouter, for example openai/gpt-4o-mini.",openai:"Use an OpenAI model ID, for example gpt-4o-mini.",anthropic:"Use an Anthropic model ID, for example claude-3-5-haiku-latest.",gemini:"Use a Gemini model ID, for example gemini-2.0-flash."};
+ let previous=provider.value;
+ provider.addEventListener("change",function(){if(model.value===defaults[previous]||!model.value)model.value=defaults[provider.value];help.textContent=descriptions[provider.value];previous=provider.value;});
+ help.textContent=descriptions[provider.value];
+})();
+</script>
+{% endblock %}
 {% block page_title %}AI Settings{% endblock %}
 {% block extra_css %}
 <style>
@@ -9,22 +21,29 @@
 {% block content %}
 <div class="ai-settings">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
-    <div><h1 class="h3 fw-bold mb-1">AI provider settings</h1><p class="text-secondary mb-0">Connect your school's own OpenRouter account.</p></div>
+    <div><h1 class="h3 fw-bold mb-1">AI provider settings</h1><p class="text-secondary mb-0">Connect your school's own AI provider. Choose a provider and enter its API key.</p></div>
     <a class="btn btn-outline-secondary btn-sm" href="{% url 'ai:assistant' %}"><i class="bi bi-arrow-left me-1"></i>Back to AI Assistant</a>
   </div>
   <section class="ai-settings-card p-4">
     <div class="ai-key-status mb-4">
       <i class="bi bi-shield-lock fs-4 text-primary"></i>
-      <div><div class="fw-semibold">{% if access.provider_is_configured %}Provider token connected{% else %}No provider token connected{% endif %}</div><div class="small text-secondary">{% if access.provider_is_configured %}Your token is encrypted at rest. It is never displayed after saving.{% else %}Add an OpenRouter token below to activate AI for this school.{% endif %}</div></div>
+      <div><div class="fw-semibold">{% if access.provider_is_configured %}{{ access.get_provider_name_display }} key connected{% else %}No provider key connected{% endif %}</div><div class="small text-secondary">{% if access.provider_is_configured %}Your key is encrypted at rest and is never displayed after saving.{% else %}Add an API key from the provider you want this school to use.{% endif %}</div></div>
     </div>
     <form method="post" action="{% url 'ai:save_settings' %}">
       {% csrf_token %}
-      <div class="mb-3"><label class="form-label fw-semibold" for="provider_api_key">OpenRouter API token</label><input class="form-control" id="provider_api_key" name="provider_api_key" type="password" autocomplete="new-password" placeholder="{% if access.provider_is_configured %}Enter a new token to replace the saved token{% else %}Paste your OpenRouter API token{% endif %}"><div class="form-text">Create or manage your token in <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">OpenRouter Keys</a>. The token is encrypted before it is stored in the school's database.</div></div>
-      <div class="mb-4"><label class="form-label fw-semibold" for="provider_model">OpenRouter model ID</label><input class="form-control" id="provider_model" name="provider_model" maxlength="120" value="{{ provider_model }}" required><div class="form-text">Default: openai/gpt-4o-mini. You can use another model available to your OpenRouter account.</div></div>
-      {% if access.provider_is_configured %}<div class="form-check mb-4"><input class="form-check-input" type="checkbox" name="clear_provider_key" id="clear_provider_key"><label class="form-check-label" for="clear_provider_key">Remove the saved provider token</label></div>{% endif %}
+      <div class="mb-3"><label class="form-label fw-semibold" for="provider_name">AI provider</label>
+        <select class="form-select" id="provider_name" name="provider_name">
+          <option value="openrouter" {% if access.provider_name == "openrouter" %}selected{% endif %}>OpenRouter (many models)</option>
+          <option value="openai" {% if access.provider_name == "openai" %}selected{% endif %}>OpenAI</option>
+          <option value="anthropic" {% if access.provider_name == "anthropic" %}selected{% endif %}>Anthropic (Claude)</option>
+          <option value="gemini" {% if access.provider_name == "gemini" %}selected{% endif %}>Google Gemini</option>
+        </select><div class="form-text">Changing providers requires the API key issued by that provider.</div>
+      </div>
+      <div class="mb-3"><label class="form-label fw-semibold" for="provider_api_key">Provider API key</label><input class="form-control" id="provider_api_key" name="provider_api_key" type="password" autocomplete="new-password" placeholder="{% if access.provider_is_configured %}Enter a new key to replace the saved key{% else %}Paste your provider API key{% endif %}"><div class="form-text">Keys are encrypted before they are stored in the school database. They are never sent to BC Labs.</div></div>
+      <div class="mb-4"><label class="form-label fw-semibold" for="provider_model">Model identifier</label><input class="form-control" id="provider_model" name="provider_model" maxlength="120" value="{{ provider_model }}" required><div class="form-text" id="provider-model-help">Use a model identifier enabled for your provider account.</div></div>
+      {% if access.provider_is_configured %}<div class="form-check mb-4"><input class="form-check-input" type="checkbox" name="clear_provider_key" id="clear_provider_key"><label class="form-check-label" for="clear_provider_key">Remove the saved provider key</label></div>{% endif %}
       <div class="d-flex justify-content-end gap-2"><a class="btn btn-light" href="{% url 'ai:assistant' %}">Cancel</a><button class="btn btn-primary" type="submit">Save AI settings</button></div>
     </form>
-  </section>
-  <div class="small text-secondary mt-3"><i class="bi bi-info-circle me-1"></i>Provider charges are billed by OpenRouter to the account that owns the token. AcademiaLink records usage for school-level monitoring and applies the configured monthly token limit.</div>
+  </section>  <div class="small text-secondary mt-3"><i class="bi bi-info-circle me-1"></i>Provider charges are billed directly by the selected provider to the account that owns the key. AcademiaLink records token usage for school-level monitoring and applies the configured monthly token limit.</div>
 </div>
 {% endblock %}
