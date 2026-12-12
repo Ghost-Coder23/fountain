@@ -436,6 +436,8 @@ def maintenance_add(request):
     campuses = _campuses(request, school)
     _require_transport_admin(request, school, "create")
     form = VehicleMaintenanceForm(request.POST or None, school=school)
+    form.fields["campus"].queryset = campuses
+    form.fields["vehicle"].queryset = form.fields["vehicle"].queryset.filter(campus__in=campuses)
     if request.method == "POST" and form.is_valid():
         record = form.save(commit=False)
         record.school = school
@@ -483,6 +485,10 @@ def incident_add(request):
     campuses = _campuses(request, school)
     _require_transport_admin(request, school, "create")
     form = TransportIncidentForm(request.POST or None, school=school)
+    form.fields["campus"].queryset = campuses
+    form.fields["route"].queryset = form.fields["route"].queryset.filter(campus__in=campuses)
+    form.fields["run"].queryset = form.fields["run"].queryset.filter(campus__in=campuses)
+    form.fields["allocation"].queryset = form.fields["allocation"].queryset.filter(campus__in=campuses)
     if request.method == "POST" and form.is_valid():
         incident = form.save(commit=False)
         incident.school = school
