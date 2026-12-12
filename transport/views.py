@@ -536,6 +536,17 @@ def incident_resolve(request, pk):
 
 
 
+def _fee_school(request, action="read"):
+    school = get_default_school()
+    if not school or not user_can_access_module(
+        user=request.user, school=school, module_key="fees"
+    ):
+        raise PermissionDenied("Fees is not active for this school or your role cannot access it.")
+    if not has_school_permission(request.user, "fees", action, school):
+        raise PermissionDenied("Your role does not permit this Fees action.")
+    return school
+
+
 def _require_transport_fee_billing(request, school, action="create"):
     if not user_can_access_module(user=request.user, school=school, module_key="fees"):
         raise PermissionDenied("The Fees application must be active before Transport invoices can be generated.")
@@ -548,7 +559,7 @@ def _require_transport_fee_billing(request, school, action="create"):
 
 @login_required
 def fee_schedules(request):
-    school = _school(request, "read")
+    school = _fee_school(request, "read")
     campuses = _campuses(request, school)
     _require_transport_fee_billing(request, school, "read")
     schedules = TransportFeeSchedule.objects.filter(
@@ -565,7 +576,7 @@ def fee_schedules(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def fee_schedule_add(request):
-    school = _school(request, "create")
+    school = _fee_school(request, "create")
     campuses = _campuses(request, school)
     _require_transport_fee_billing(request, school)
     form = TransportFeeScheduleForm(request.POST or None, school=school)
@@ -592,7 +603,7 @@ def fee_schedule_add(request):
 @login_required
 @require_POST
 def fee_invoices_generate(request):
-    school = _school(request, "create")
+    school = _fee_school(request, "create")
     campuses = _campuses(request, school)
     membership = _require_transport_fee_billing(request, school)
     try:
