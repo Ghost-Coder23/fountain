@@ -75,7 +75,6 @@ def build_employee_pay_lines(*, contract, on_date):
         employee=contract.employee,
         active=True,
         start_date__lte=on_date,
-        end_date__isnull=True,
     ).filter(
         Q(end_date__isnull=True) | Q(end_date__gte=on_date)
     ).select_related("component").order_by("component__code", "id")
