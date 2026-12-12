@@ -813,6 +813,8 @@ def update_module_roles(request, module_key):
     installation.save(update_fields=("allowed_roles", "updated_at"))
     record_event(school=school, actor=request.user, action="access", module=module.key, summary=f"Updated role access for {module.name}", obj=installation, changes={"allowed_roles": {"before": previous_roles, "after": list(installation.allowed_roles)}}, request=request)
     messages.success(request, f"Access rules for {module.name} have been updated.")
+    if request.POST.get("return_to") == "access_control":
+        return redirect("access_control")
     return redirect("core:apps")
 
 
