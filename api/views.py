@@ -331,6 +331,13 @@ class BatchSyncView(APIView):
                     "message": "You do not have access to this application.",
                 })
                 continue
+            if model_name in {"expense", "expense_category"} and campus_ids is not None:
+                results.append({
+                    "id": client_id,
+                    "status": "error",
+                    "message": "School-wide expense records are available only to central finance roles until campus-level expense ownership is enabled.",
+                })
+                continue
             if not has_school_permission(request.user, module_key, action, school):
                 results.append({
                     "id": client_id,
