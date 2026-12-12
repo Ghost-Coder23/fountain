@@ -473,6 +473,7 @@ def invoice_detail(request, pk):
 
 
 @login_required
+@require_POST
 def record_payment(request, invoice_pk):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
