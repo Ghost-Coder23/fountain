@@ -441,3 +441,77 @@ def calculate_paye_from_approved_rules(*, school, taxable_by_currency, on_date):
             "exchange_rate": exchange_rate.effective_date.isoformat() if exchange_rate else None,
         },
     }
+
+
+
+def calculate_contributions_from_approved_rules(
+    *, school, authority, code, currency_scope, bases_by_currency, on_date,
+    institution_classification="", grade="", rule_type="contribution",
+):
+    """Calculate employee/employer contributions from an approved rule schedule.
+
+    The rule item carries the effective rates and optional earnings ceiling.
+    Education NEC schedules must be selected by both employer classification
+    and employee grade so that a generic or neighbouring school category is
+    never applied by accident.
+    """
+    if authority == "nec" and (not institution_classification or not grade):
+        raise ValidationError("Education NEC contributions require the employer classification and employee grade.")
+    if rule_type not in {"contribution", "levy"}:
+        raise ValidationError("Contribution rules must be configured as contribution or levy items.")
+    if set(bases_by_currency) - {"USD", "ZWG"}:
+        raise ValidationError("Contributions support only USD and ZiG remuneration.")
+
+    rule_set = effective_rule_set(
+        school=school, authority=authority, code=code,
+        currency_scope=currency_scope, on_date=on_date,
+    )
+    if rule_set is None:
+        raise ValidationError(
+            f"An approved, effective-dated {authority.upper()} rule set ({code}) is required."
+        )
+
+    results = {}
+    for currency, raw_base in bases_by_currency.items():
+        base = Decimal(raw_base).quantize(Decimal("0.01"))
+        if base < 0:
+            raise ValidationError("Contribution assessment bases cannot be negative.")
+        if base == 0:
+            continue
+        candidates = rule_set.items.filter(
+            rule_type=rule_type, currency__in=(currency, "BOTH"),
+        )
+        if authority == "nec":
+            candidates = candidates.filter(
+                institution_classification=institution_classification,
+                grade=grade,
+            )
+        else:
+            candidates = candidates.filter(
+                institution_classification__in=("", institution_classification),
+                grade__in=("", grade),
+            )
+        item = next(iter(candidates.filter(currency=currency)), None) or candidates.order_by("sequence", "id").first()
+        if item is None:
+            raise ValidationError(
+                f"No {authority.upper()} {code} rule applies to {currency} remuneration"
+                + (f" for {institution_classification}, grade {grade}." if authority == "nec" else ".")
+            )
+        ceiling = Decimal(item.ceiling_amount) if item.ceiling_amount is not None else None
+        assessable = min(base, ceiling) if ceiling is not None else base
+        employee_rate = Decimal(item.employee_rate_percent or 0)
+        employer_rate = Decimal(item.employer_rate_percent or 0)
+        if employee_rate > 100 or employer_rate > 100:
+            raise ValidationError("Contribution rates cannot exceed 100 percent.")
+        results[currency] = {
+            "base": base,
+            "assessable_base": assessable,
+            "ceiling": ceiling,
+            "employee_rate_percent": employee_rate,
+            "employer_rate_percent": employer_rate,
+            "employee_amount": (assessable * employee_rate / Decimal("100")).quantize(Decimal("0.01")),
+            "employer_amount": (assessable * employer_rate / Decimal("100")).quantize(Decimal("0.01")),
+            "rule_version": rule_set.version,
+            "rule_item": item.code,
+        }
+    return {"authority": authority, "code": code, "results": results}
