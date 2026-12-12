@@ -299,7 +299,8 @@ def request_completion(messages, access):
         payload = {"model": model, "system": "\n\n".join(system_parts), "messages": chat_messages, "temperature": 0.2, "max_tokens": get_max_response_tokens()}
     elif provider == "gemini":
         from urllib.parse import quote
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='')}:generateContent?key={quote(api_key, safe='')}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='')}:generateContent"
+        headers["x-goog-api-key"] = api_key
         system_parts = [item.get("content", "") for item in messages if item.get("role") == "system"]
         contents = [{"role": "model" if item.get("role") == "assistant" else "user", "parts": [{"text": item.get("content", "")}]} for item in messages if item.get("role") in {"user", "assistant"}]
         payload = {"contents": contents, "generationConfig": {"temperature": 0.2, "maxOutputTokens": get_max_response_tokens()}}
