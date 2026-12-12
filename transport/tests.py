@@ -200,10 +200,18 @@ class TransportViewWorkflowTests(TransportIntegrityTests):
             "transport.views._campuses",
             return_value=Campus.objects.filter(school=self.school, is_active=True),
         )
-        self.school_patch.start()
-        self.campus_patch.start()
-        self.addCleanup(self.school_patch.stop)
-        self.addCleanup(self.campus_patch.stop)
+        self.middleware_school_patch = patch(
+            "core.module_access_middleware.get_default_school", return_value=self.school
+        )
+        self.middleware_access_patch = patch(
+            "core.module_access_middleware.user_can_access_module", return_value=True
+        )
+        for mocked in (
+            self.school_patch, self.campus_patch,
+            self.middleware_school_patch, self.middleware_access_patch,
+        ):
+            mocked.start()
+            self.addCleanup(mocked.stop)
 
     def test_daily_transport_run_can_be_started_marked_and_completed(self):
         from django.urls import reverse
