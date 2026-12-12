@@ -626,10 +626,10 @@ def bank_reconciliation(request):
                         )
                         reconciliation.full_clean()
                         reconciliation.save()
-                        BankReconciliationItem.objects.bulk_create([
-                            BankReconciliationItem(reconciliation=reconciliation, journal_line=line)
-                            for line in selected
-                        ])
+                        for line in selected:
+                            BankReconciliationItem.objects.create(
+                                reconciliation=reconciliation, journal_line=line,
+                            )
                         from audittrail.services import record_event
                         record_event(
                             school=school, actor=request.user, module="accounting",
