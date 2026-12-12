@@ -20,6 +20,63 @@ class SchoolRolePermissionTests(TestCase):
         self.user = User.objects.create_user(username="teacher", password="test")
         self.membership = SchoolUser.objects.create(user=self.user, school=self.school, role="teacher", is_active=True)
 
+
+    def test_builtin_role_action_permission_matrix(self):
+        matrix = {
+            "admin": {
+                "fees": {"read": True, "create": True, "edit": True, "delete": True, "approve": True, "export": True},
+                "attendance": {"read": True, "create": True, "edit": True, "delete": True, "approve": True, "export": True},
+                "users": {"read": True, "create": True, "edit": True, "delete": True, "approve": True, "export": True},
+            },
+            "headmaster": {
+                "fees": {"read": True, "create": True, "edit": True, "delete": True, "approve": True, "export": True},
+                "attendance": {"read": True, "create": True, "edit": True, "delete": True, "approve": True, "export": True},
+                "users": {"read": True, "create": True, "edit": True, "delete": True, "approve": True, "export": True},
+            },
+            "central_bursar": {
+                "fees": {"read": True, "create": True, "edit": True, "delete": False, "approve": True, "export": True},
+                "attendance": {"read": False, "create": False, "edit": False, "delete": False, "approve": False, "export": False},
+                "users": {"read": False, "create": False, "edit": False, "delete": False, "approve": False, "export": False},
+            },
+            "secretary": {
+                "fees": {"read": True, "create": True, "edit": False, "delete": False, "approve": False, "export": True},
+                "attendance": {"read": True, "create": True, "edit": True, "delete": False, "approve": False, "export": True},
+                "users": {"read": False, "create": False, "edit": False, "delete": False, "approve": False, "export": False},
+            },
+            "teacher": {
+                "fees": {"read": False, "create": False, "edit": False, "delete": False, "approve": False, "export": False},
+                "attendance": {"read": True, "create": True, "edit": True, "delete": False, "approve": False, "export": False},
+                "users": {"read": False, "create": False, "edit": False, "delete": False, "approve": False, "export": False},
+            },
+            "senior": {
+                "fees": {"read": False, "create": False, "edit": False, "delete": False, "approve": False, "export": False},
+                "attendance": {"read": True, "create": True, "edit": True, "delete": False, "approve": False, "export": True},
+                "users": {"read": False, "create": False, "edit": False, "delete": False, "approve": False, "export": False},
+            },
+            "student": {
+                "fees": {"read": True, "create": False, "edit": False, "delete": False, "approve": False, "export": False},
+                "attendance": {"read": True, "create": False, "edit": False, "delete": False, "approve": False, "export": False},
+                "users": {"read": False, "create": False, "edit": False, "delete": False, "approve": False, "export": False},
+            },
+            "parent": {
+                "fees": {"read": True, "create": False, "edit": False, "delete": False, "approve": False, "export": False},
+                "attendance": {"read": True, "create": False, "edit": False, "delete": False, "approve": False, "export": False},
+                "users": {"read": False, "create": False, "edit": False, "delete": False, "approve": False, "export": False},
+            },
+        }
+        actions = ("read", "create", "edit", "delete", "approve", "export")
+        for role_name, modules in matrix.items():
+            self.membership.role = role_name
+            self.membership.custom_role = None
+            self.membership.save(update_fields=["role", "custom_role"])
+            for module, permissions in modules.items():
+                for action in actions:
+                    with self.subTest(role=role_name, module=module, action=action):
+                        self.assertEqual(
+                            has_school_permission(self.user, module, action, self.school),
+                            permissions[action],
+                        )
+
     def test_builtin_teacher_defaults_are_restricted(self):
         self.assertTrue(has_school_permission(self.user, "attendance", "create", self.school))
         self.assertFalse(has_school_permission(self.user, "fees", "delete", self.school))
