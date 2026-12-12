@@ -46,7 +46,7 @@ def default_role_permissions(role):
     if role in {"admin", "headmaster"}: return _all_permissions(True)
     if role == "central_bursar":
         for module in ("fees", "basic-finance", "accounting"): grant(module, "read", "create", "edit", "approve", "export")
-        grant("students", "read"); grant("reports", "read", "export")
+        grant("students", "read"); grant("audit", "read"); grant("reports", "read", "export")
     elif role == "secretary":
         grant("students", "read", "create", "edit", "export"); grant("academics", "read")
         grant("attendance", "read", "create", "edit", "export"); grant("fees", "read", "create", "export")
