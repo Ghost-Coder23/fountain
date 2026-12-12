@@ -156,7 +156,7 @@ REPORT_PERMISSION_MODULES = {
     "notifications": "communication",
     "announcements": "communication",
     "audit_events": "users",
-    "staff_directory": "hr",
+    "staff_directory": "users",
 }
 
 
