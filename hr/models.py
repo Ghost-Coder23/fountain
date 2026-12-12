@@ -483,3 +483,101 @@ class PayrollExchangeRate(models.Model):
                 raise ValidationError("Approved exchange rates are immutable. Add a new effective-dated rate.")
         self.full_clean()
         return super().save(*args, **kwargs)
+
+
+
+class EmployeePayrollProfile(models.Model):
+    """Restricted payroll identifiers and payment metadata; no bank credentials are stored."""
+    employee = models.OneToOneField(Employee, on_delete=models.CASCADE, related_name="payroll_profile")
+    tax_identifier = models.CharField(max_length=80, blank=True)
+    nssa_number = models.CharField(max_length=80, blank=True)
+    apwcs_category = models.CharField(max_length=80, blank=True)
+    union_name = models.CharField(max_length=120, blank=True)
+    union_member = models.BooleanField(default=False)
+    union_stop_order_authorised = models.BooleanField(default=False)
+    bank_name = models.CharField(max_length=120, blank=True)
+    bank_branch = models.CharField(max_length=120, blank=True)
+    account_name = models.CharField(max_length=160, blank=True)
+    masked_account_reference = models.CharField(max_length=40, blank=True, help_text="Store only a masked account reference, never the full account number.")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def clean(self):
+        if self.union_stop_order_authorised and not self.union_member:
+            raise ValidationError({"union_stop_order_authorised": "A union stop order requires active union membership."})
+
+
+class LeaveType(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hr_leave_types")
+    code = models.CharField(max_length=24)
+    name = models.CharField(max_length=100)
+    paid = models.BooleanField(default=True)
+    requires_document = models.BooleanField(default=False)
+    annual_entitlement_days = models.DecimalField(max_digits=7, decimal_places=2, default=Decimal("0.00"), validators=[MinValueValidator(Decimal("0"))])
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("name",)
+        constraints = [models.UniqueConstraint(fields=("school", "code"), name="hr_unique_leave_type_code")]
+
+    def __str__(self):
+        return self.name
+
+
+class LeaveRequest(models.Model):
+    STATUSES = [("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"), ("cancelled", "Cancelled")]
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="leave_requests")
+    leave_type = models.ForeignKey(LeaveType, on_delete=models.PROTECT, related_name="requests")
+    start_date = models.DateField()
+    end_date = models.DateField()
+    requested_days = models.DecimalField(max_digits=7, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    reason = models.TextField(blank=True)
+    status = models.CharField(max_length=12, choices=STATUSES, default="pending", db_index=True)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="reviewed_hr_leave_requests")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ("-submitted_at",)
+
+    def clean(self):
+        if self.end_date < self.start_date:
+            raise ValidationError({"end_date": "Leave end date cannot be before its start date."})
+        if self.employee_id and self.leave_type_id and self.employee.school_id != self.leave_type.school_id:
+            raise ValidationError("Employee and leave type must belong to the same school.")
+        if self.status in ("approved", "rejected") and (not self.reviewed_by_id or not self.reviewed_at):
+            raise ValidationError("Reviewed leave requests require reviewer and review timestamp.")
+
+
+class LeaveBalanceEntry(models.Model):
+    """Append-only leave ledger: positive days accrue, negative days are consumed."""
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="leave_ledger")
+    leave_type = models.ForeignKey(LeaveType, on_delete=models.PROTECT, related_name="ledger_entries")
+    entry_date = models.DateField()
+    days = models.DecimalField(max_digits=8, decimal_places=2)
+    entry_type = models.CharField(max_length=16, choices=[
+        ("opening", "Opening balance"), ("accrual", "Accrual"), ("taken", "Leave taken"),
+        ("adjustment", "Adjustment"), ("reversal", "Reversal"),
+    ])
+    reference = models.CharField(max_length=100, blank=True)
+    note = models.CharField(max_length=240, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="created_hr_leave_entries")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("entry_date", "id")
+        indexes = [models.Index(fields=("employee", "leave_type", "entry_date"), name="hr_leave_ledger_idx")]
+
+    def clean(self):
+        if self.employee_id and self.leave_type_id and self.employee.school_id != self.leave_type.school_id:
+            raise ValidationError("Employee and leave type must belong to the same school.")
+        if self.entry_type == "taken" and self.days >= 0:
+            raise ValidationError({"days": "Leave taken must be recorded as a negative number of days."})
+        if self.entry_type in ("opening", "accrual") and self.days < 0:
+            raise ValidationError({"days": "Opening balances and accruals must be positive."})
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Leave ledger entries are immutable. Add a reversal or adjustment entry.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
