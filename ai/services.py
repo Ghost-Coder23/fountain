@@ -289,7 +289,7 @@ def _operational_data_context(request, data_type, prompt):
         if date_to:
             qs = qs.filter(application_date__lte=date_to)
         data["record_count"] = qs.count()
-        data["by_status"] = dict(qs.values_list("status").annotate(total=Count("id")).values_list("status", "total"))
+        data["by_status"] = dict(qs.values("status").annotate(total=Count("id")).values_list("status", "total"))
         data["by_campus"] = list(qs.values("campus__name").annotate(total=Count("id")).order_by("campus__name"))
 
     elif data_type == "parent_links":
@@ -300,7 +300,7 @@ def _operational_data_context(request, data_type, prompt):
         data["record_count"] = qs.count()
         data["unique_parent_accounts"] = qs.values("parent_id").distinct().count()
         data["linked_students"] = qs.values("student_id").distinct().count()
-        data["by_relationship"] = dict(qs.values_list("relationship").annotate(total=Count("id")).values_list("relationship", "total"))
+        data["by_relationship"] = dict(qs.values("relationship").annotate(total=Count("id")).values_list("relationship", "total"))
 
     elif data_type == "timetable_entries":
         from timetable.models import TimetableEntry
@@ -324,11 +324,12 @@ def _operational_data_context(request, data_type, prompt):
             if date_to:
                 qs = qs.filter(issue_date__lte=date_to)
             data["record_count"] = qs.count()
-            data["by_status"] = dict(qs.values_list("status").annotate(total=Count("id")).values_list("status", "total"))
-            totals = qs.aggregate(billed=Sum("amount"), paid=Sum("paid_amount"))
-            data["total_billed"] = str(totals["billed"] or 0)
-            data["total_paid"] = str(totals["paid"] or 0)
-            data["outstanding"] = str((totals["billed"] or 0) - (totals["paid"] or 0))
+            data["by_status"] = dict(qs.values("status").annotate(total=Count("id")).values_list("status", "total"))
+            data["totals_by_currency"] = list(
+                qs.values("currency").annotate(
+                    bills=Count("id"), billed=Sum("amount"), paid=Sum("paid_amount")
+                ).order_by("currency")
+            )
         elif data_type == "supplier_payments":
             qs = SupplierPayment.objects.filter(school=school, status="confirmed")
             if date_from:
@@ -336,8 +337,11 @@ def _operational_data_context(request, data_type, prompt):
             if date_to:
                 qs = qs.filter(payment_date__lte=date_to)
             data["record_count"] = qs.count()
-            data["total_paid"] = str(qs.aggregate(total=Sum("amount"))["total"] or 0)
-            data["by_currency"] = "Supplier payments use the linked bill's currency; totals must be interpreted per currency."
+            data["totals_by_currency"] = list(
+                qs.values("bill__currency").annotate(
+                    payments=Count("id"), total=Sum("amount")
+                ).order_by("bill__currency")
+            )
         else:
             qs = BankReconciliation.objects.filter(school=school)
             if date_from:
@@ -358,7 +362,7 @@ def _operational_data_context(request, data_type, prompt):
         if date_to:
             qs = qs.filter(order_date__lte=date_to)
         data["record_count"] = qs.count()
-        data["by_status"] = dict(qs.values_list("status").annotate(total=Count("id")).values_list("status", "total"))
+        data["by_status"] = dict(qs.values("status").annotate(total=Count("id")).values_list("status", "total"))
         data["total_order_value"] = str(sum((order.total_cost for order in qs.prefetch_related("lines")), start=0))
         data["by_campus"] = list(qs.values("campus__name").annotate(total=Count("id")).order_by("campus__name"))
 
