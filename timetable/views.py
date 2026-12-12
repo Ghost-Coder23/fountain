@@ -750,17 +750,23 @@ def import_from_academics(request):
 
     with transaction.atomic():
         for source in AcademicSubject.objects.filter(school=school).order_by('pk'):
-            code = (source.code or source.name[:20]).strip()[:20]
-            target, created = Subject.objects.get_or_create(
-                school=school, code=code,
-                defaults={'name': source.name, 'periods_per_week': 5, 'color': '#6366f1'},
-            )
-            if created:
+            code = (source.code or f'A{source.pk}').strip()[:20]
+            target = Subject.objects.filter(school=school, code=code).first()
+            if target is None:
+                target = Subject.objects.filter(school=school, name__iexact=source.name).first()
+            if target is None:
+                target = Subject.objects.create(
+                    school=school, code=code, name=source.name,
+                    periods_per_week=5, color='#6366f1',
+                )
                 counts['subjects_created'] += 1
             else:
                 changed = False
                 if target.name != source.name:
                     target.name = source.name
+                    changed = True
+                if target.code != code and not Subject.objects.filter(school=school, code=code).exclude(pk=target.pk).exists():
+                    target.code = code
                     changed = True
                 if changed:
                     target.save()
