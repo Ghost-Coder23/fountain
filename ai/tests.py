@@ -140,7 +140,7 @@ class AIImportFileParsingTests(SimpleTestCase):
     def test_csv_subjects_are_mapped_to_academic_subjects(self):
         uploaded = SimpleUploadedFile(
             "subjects.csv",
-            b"Subject Name,Code,Description\\nMathematics,MATH,Core subject\\nEnglish,ENG,Language\\n",
+            b"Subject Name,Code,Description\nMathematics,MATH,Core subject\nEnglish,ENG,Language\n",
             content_type="text/csv",
         )
         headers, rows = _read_import_file(uploaded)
@@ -170,6 +170,6 @@ class AIImportFileParsingTests(SimpleTestCase):
             _prepare_import_records(["subject_name"], [{"subject_name": ""}])
 
     def test_csv_requires_utf8(self):
-        uploaded = SimpleUploadedFile("bad.csv", b"subject_name\\n\\xff", content_type="text/csv")
+        uploaded = SimpleUploadedFile("bad.csv", b"subject_name\n\xff", content_type="text/csv")
         with self.assertRaisesMessage(ValueError, "UTF-8"):
             _read_import_file(uploaded)
