@@ -809,6 +809,10 @@ class PayrollRunDetailViewTests(HRFoundationTests):
             line.delete()
         with self.assertRaises(ValidationError):
             PayrollLine.objects.filter(run=self.run).delete()
+        with self.assertRaises(ValidationError):
+            PayrollLine.objects.filter(run=self.run).update(amount=Decimal("1.00"))
+        with self.assertRaises(ValidationError):
+            PayrollRun.objects.filter(pk=self.run.pk).delete()
         self.run.status = "calculated"
         self.run.reviewed_by = None
         self.run.reviewed_at = None
