@@ -97,3 +97,65 @@ class LibraryAcquisitionTests(LibraryIntegrityTests):
  def test_received_quantity_cannot_exceed_order_quantity(self):
   with self.assertRaises(ValidationError):
    LibraryPurchaseOrderLine(purchase_order=self.order,book=self.book,quantity=2,received_quantity=3,unit_cost="1.00").save()
+
+
+import json
+from django.http import Http404
+from django.test import RequestFactory
+from unittest.mock import patch
+
+
+class LibraryBarcodeLookupTests(LibraryIntegrityTests):
+ def setUp(self):
+  super().setUp()
+  self.admin=get_user_model().objects.create_user(username="library-barcode-admin")
+  SchoolUser.objects.create(user=self.admin,school=self.school,role="admin",is_active=True)
+  self.copy.barcode="LIB-BAR-001"
+  self.copy.save()
+  self.factory=RequestFactory()
+
+ def _lookup(self,code):
+  request=self.factory.get("/library/copies/lookup/",{"code":code})
+  request.user=self.admin
+  from . import views
+  with patch("library.views.get_default_school",return_value=self.school), patch(
+   "library.views.user_can_access_module",return_value=True
+  ):
+   return views.copy_lookup(request)
+
+ def test_barcode_lookup_returns_available_copy_for_issue_form(self):
+  response=self._lookup("LIB-BAR-001")
+  data=json.loads(response.content)
+  self.assertEqual(response.status_code,200)
+  self.assertTrue(data["ok"])
+  self.assertEqual(data["id"],self.copy.pk)
+  self.assertEqual(data["book_title"],self.book.title)
+
+ def test_barcode_lookup_accepts_accession_number(self):
+  response=self._lookup(self.copy.accession_number)
+  self.assertEqual(response.status_code,200)
+  self.assertEqual(json.loads(response.content)["id"],self.copy.pk)
+
+ def test_barcode_lookup_does_not_return_unavailable_copy(self):
+  self.copy.status="issued"
+  self.copy.save()
+  response=self._lookup("LIB-BAR-001")
+  self.assertEqual(response.status_code,409)
+  self.assertFalse(json.loads(response.content)["ok"])
+
+ def test_barcode_lookup_requires_a_scan_value(self):
+  response=self._lookup("")
+  self.assertEqual(response.status_code,400)
+
+ def test_barcode_lookup_hides_other_school_copies(self):
+  other=School.objects.create(
+   name="Foreign Library",subdomain="foreign-library-barcode",
+   email="foreign-library@example.test",
+  )
+  foreign_book=LibraryBook.objects.create(school=other,title="Foreign title")
+  LibraryCopy.objects.create(
+   school=other,campus=other.campuses.get(code="MAIN"),book=foreign_book,
+   accession_number="FOREIGN-001",barcode="FOREIGN-BAR-001",
+  )
+  response=self._lookup("FOREIGN-BAR-001")
+  self.assertEqual(response.status_code,404)
