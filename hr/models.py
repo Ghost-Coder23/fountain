@@ -582,6 +582,9 @@ class LeaveBalanceEntry(models.Model):
         self.full_clean()
         return super().save(*args, **kwargs)
 
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Leave ledger entries cannot be deleted. Add a reversal or adjustment entry.")
+
 
 
 class PayrollPeriod(models.Model):
