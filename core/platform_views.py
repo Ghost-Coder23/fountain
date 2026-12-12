@@ -110,6 +110,7 @@ MODULE_NAVIGATION = {
     "ai": [("AI Assistant", "ai:assistant")],
     "access-control": [("Access Control", "access_control")],
     "hr-payroll": [("HR overview", "hr:dashboard"), ("Employees", "hr:employee_list"), ("Departments", "hr:department_list"), ("Positions", "hr:position_list"), ("Employment contracts", "hr:contract_list")],
+    "hr-payroll": [("HR overview", "hr:dashboard"), ("Employees", "hr:employee_list"), ("Departments", "hr:department_list"), ("Positions", "hr:position_list"), ("Employment contracts", "hr:contract_list")],
 }
 
 
