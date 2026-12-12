@@ -82,13 +82,13 @@ class AIReportIntentTests(SimpleTestCase):
         self.assertEqual(detect_data_question("Summarise discipline incidents"), "discipline_cases")
 
     def test_detects_natural_language_library_questions(self):
-        examples = {
-            "library_reservations": "How many books are reserved?",
-            "library_reservations": "Show books on hold",
-            "library_copies": "How many books are in the library?",
-            "library_loans": "How many books have been checked out?",
-        }
-        for expected, question in examples.items():
+        examples = [
+            ("library_reservations", "How many books are reserved?"),
+            ("library_reservations", "Show books on hold"),
+            ("library_copies", "How many books are in the library?"),
+            ("library_loans", "How many books have been checked out?"),
+        ]
+        for expected, question in examples:
             with self.subTest(question=question):
                 self.assertEqual(detect_data_question(question), expected)
 
