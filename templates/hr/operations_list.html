@@ -1,0 +1,30 @@
+{% extends "base_academialink.html" %}
+{% block title %}{{ page_heading }} | AcademiaLink{% endblock %}
+{% block page_title %}{{ page_heading }}{% endblock %}
+{% block content %}
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><h2 class="h4 mb-1">{{ page_heading }}</h2><p class="text-muted mb-0">School-scoped HR &amp; Payroll records.</p></div>
+    <a class="btn btn-outline-secondary" href="{% url 'hr:dashboard' %}">Back to HR overview</a>
+  </div>
+  <div class="card border-0 shadow-sm">
+    <div class="list-group list-group-flush">
+      {% for record in records %}
+        <div class="list-group-item py-3">
+          <div class="fw-semibold">{{ record }}</div>
+          <div class="small text-muted mt-1">
+            {% if record.status %}{{ record.get_status_display }}{% endif %}
+            {% if record.start_date %} · {{ record.start_date }}{% endif %}
+            {% if record.end_date %} – {{ record.end_date }}{% endif %}
+            {% if record.attendance_date %} · {{ record.attendance_date }}{% endif %}
+            {% if record.work_date %} · {{ record.work_date }}{% endif %}
+            {% if record.payment_date %} · Payment {{ record.payment_date }}{% endif %}
+          </div>
+        </div>
+      {% empty %}
+        <div class="text-center text-muted py-5">{{ empty_message }}</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
