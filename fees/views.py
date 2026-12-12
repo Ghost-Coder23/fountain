@@ -10,6 +10,7 @@ from notifications.utils import log_activity
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.contrib import messages
 from django.http import HttpResponse, JsonResponse
 from django.db.models import Sum, Count, Q
@@ -24,6 +25,7 @@ from .forms import FeeStructureForm, FeeInvoiceForm, FeePaymentForm, PaymentConf
 from .periods import filter_invoices_for_period, get_selected_billing_period, period_query_string
 from academics.models import Student, ClassLevel, AcademicYear
 from schools.models import SchoolUser
+from schools.campus_services import get_accessible_campuses
 from django.contrib import messages
 
 
@@ -42,12 +44,83 @@ def require_role(roles):
     return decorator
 
 
+
+def _finance_manager(request, school):
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    return bool(request.user.is_superuser or (membership and membership.role in {"admin", "headmaster", "central_bursar"}))
+
+
+def _accessible_students(request, school):
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if request.user.is_superuser or (membership and membership.role in {"admin", "headmaster", "central_bursar"}):
+        return Student.objects.filter(school=school)
+    if membership is None:
+        return Student.objects.none()
+    if membership.role == "student":
+        return Student.objects.filter(school=school, school_user=membership)
+    if membership.role == "parent":
+        from academics.models import ParentStudentLink
+        child_ids = ParentStudentLink.objects.filter(
+            school=school, parent=membership
+        ).values_list("student_id", flat=True)
+        return Student.objects.filter(school=school, pk__in=child_ids)
+    campuses = get_accessible_campuses(request.user, school)
+    return Student.objects.filter(school=school).filter(
+        Q(current_class__campus__in=campuses)
+        | Q(campus_enrollments__is_current=True, campus_enrollments__campus__in=campuses)
+    ).distinct()
+
+
+def _accessible_fee_structures(request, school):
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    structures = FeeStructure.objects.filter(school=school)
+    if request.user.is_superuser or (membership and membership.role in {"admin", "headmaster", "central_bursar"}):
+        return structures
+    campuses = get_accessible_campuses(request.user, school)
+    return structures.filter(academic_year__campus__in=campuses)
+
+
+def _accessible_invoices(request, school):
+    return FeeInvoice.objects.filter(
+        school=school, student__in=_accessible_students(request, school)
+    )
+
+
+def _accessible_payments(request, school):
+    return FeePayment.objects.filter(invoice__in=_accessible_invoices(request, school))
+
+
+def _scope_fee_form(form, request, school):
+    students = _accessible_students(request, school)
+    structures = _accessible_fee_structures(request, school)
+    campuses = get_accessible_campuses(request.user, school)
+    if "student" in form.fields:
+        form.fields["student"].queryset = students.filter(is_active=True).select_related("user")
+    if "fee_structure" in form.fields:
+        form.fields["fee_structure"].queryset = structures
+    if "academic_year" in form.fields:
+        membership = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
+        if not request.user.is_superuser and not (membership and membership.role in {"admin", "headmaster", "central_bursar"}):
+            form.fields["academic_year"].queryset = form.fields["academic_year"].queryset.filter(campus__in=campuses)
+    if "term" in form.fields:
+        membership = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
+        if not request.user.is_superuser and not (membership and membership.role in {"admin", "headmaster", "central_bursar"}):
+            form.fields["term"].queryset = form.fields["term"].queryset.filter(academic_year__campus__in=campuses)
+    return form
+
+
 @login_required
 def fees_home(request):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
     billing_period = get_selected_billing_period(request, school)
-    invoices_for_period = filter_invoices_for_period(FeeInvoice.objects.filter(school=school, is_void=False), billing_period)
+    invoices_for_period = filter_invoices_for_period(_accessible_invoices(request, school).filter(is_void=False), billing_period)
 
     # Income Stats
     total_invoiced = invoices_for_period.aggregate(t=Sum('amount'))['t'] or 0
@@ -57,7 +130,7 @@ def fees_home(request):
     total_outstanding = total_invoiced - total_paid
 
     # Expense Stats
-    expenses_for_period = Expense.objects.filter(school=school)
+    expenses_for_period = Expense.objects.filter(school=school) if _finance_manager(request, school) else Expense.objects.none()
     if billing_period.get('start') and billing_period.get('end'):
         expenses_for_period = expenses_for_period.filter(date__gte=billing_period['start'], date__lte=billing_period['end'])
     total_expenses = expenses_for_period.aggregate(t=Sum('amount'))['t'] or 0
@@ -104,6 +177,8 @@ def fees_home(request):
 @require_role(['admin', 'headmaster', 'secretary'])
 def expense_list(request):
     school = get_default_school()
+    if not _finance_manager(request, school):
+        raise PermissionDenied("Expense records are restricted to authorised finance managers.")
     expenses = Expense.objects.filter(school=school).select_related('category')
     categories = ExpenseCategory.objects.filter(school=school)
     
@@ -147,10 +222,10 @@ def quick_payment(request):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
     billing_period = get_selected_billing_period(request, school)
-    form = QuickPaymentForm(school=school, selected_period=billing_period)
+    form = _scope_fee_form(QuickPaymentForm(school=school, selected_period=billing_period), request, school)
 
     if request.method == 'POST':
-        form = QuickPaymentForm(school=school, selected_period=billing_period, data=request.POST)
+        form = _scope_fee_form(QuickPaymentForm(school=school, selected_period=billing_period, data=request.POST), request, school)
         if form.is_valid():
             student = form.cleaned_data['student']
             structure = form.cleaned_data['fee_structure']
@@ -253,10 +328,10 @@ def quick_payment(request):
 @login_required
 def fee_structure_list(request):
     school = get_default_school()
-    structures = FeeStructure.objects.filter(school=school).select_related('class_level', 'academic_year', 'term')
-    form = FeeStructureForm(school=school)
+    structures = _accessible_fee_structures(request, school).select_related('class_level', 'academic_year', 'term')
+    form = _scope_fee_form(FeeStructureForm(school=school), request, school)
     if request.method == 'POST':
-        form = FeeStructureForm(school=school, data=request.POST)
+        form = _scope_fee_form(FeeStructureForm(school=school, data=request.POST), request, school)
         if form.is_valid():
             fs = form.save(commit=False)
             fs.school = school
@@ -271,7 +346,7 @@ def fee_structure_list(request):
 @require_role(['admin', 'headmaster', 'secretary'])
 def fee_structure_edit(request, pk):
     school = get_default_school()
-    structure = get_object_or_404(FeeStructure, pk=pk, school=school)
+    structure = get_object_or_404(_accessible_fee_structures(request, school), pk=pk)
     if request.method == 'POST':
         form = FeeStructureForm(school=school, data=request.POST, instance=structure)
         if form.is_valid():
@@ -302,7 +377,7 @@ def invoice_list(request):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
     billing_period = get_selected_billing_period(request, school)
-    qs = FeeInvoice.objects.filter(school=school).select_related('student__user', 'fee_structure')
+    qs = _accessible_invoices(request, school).select_related('student__user', 'fee_structure')
 
     status_filter = request.GET.get('status')
     # Student-centric filters should ignore the billing period so users can see
@@ -352,9 +427,9 @@ def create_invoice(request):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
     billing_period = get_selected_billing_period(request, school)
-    form = FeeInvoiceForm(school=school, selected_period=billing_period)
+    form = _scope_fee_form(FeeInvoiceForm(school=school, selected_period=billing_period), request, school)
     if request.method == 'POST':
-        form = FeeInvoiceForm(school=school, selected_period=billing_period, data=request.POST)
+        form = _scope_fee_form(FeeInvoiceForm(school=school, selected_period=billing_period, data=request.POST), request, school)
         if form.is_valid():
             invoice = form.save(commit=False)
             invoice.school = school
@@ -376,7 +451,7 @@ def create_invoice(request):
 @login_required
 def invoice_detail(request, pk):
     school = get_default_school()
-    invoice = get_object_or_404(FeeInvoice, pk=pk, school=school)
+    invoice = get_object_or_404(_accessible_invoices(request, school), pk=pk)
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
     if school_user and school_user.role == 'parent' and invoice.student.parent_email != request.user.email:
         messages.error(request, "You can only view invoices for your own children.")
@@ -398,7 +473,7 @@ def invoice_detail(request, pk):
 def record_payment(request, invoice_pk):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
-    invoice = get_object_or_404(FeeInvoice, pk=invoice_pk, school=school)
+    invoice = get_object_or_404(_accessible_invoices(request, school), pk=invoice_pk)
     if request.method == 'POST':
         payment_date_str = request.POST.get('payment_date')
         if payment_date_str:
@@ -441,7 +516,7 @@ def record_payment(request, invoice_pk):
 def edit_payment(request, payment_pk):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
-    payment = get_object_or_404(FeePayment, pk=payment_pk, invoice__school=school)
+    payment = get_object_or_404(_accessible_payments(request, school), pk=payment_pk)
     if request.method == 'POST':
         form = FeePaymentForm(data=request.POST, instance=payment)
         if form.is_valid():
@@ -499,7 +574,7 @@ def edit_payment(request, payment_pk):
 @login_required
 def student_fee_statement(request, student_id):
     school = get_default_school()
-    student = get_object_or_404(Student, id=student_id, school=school)
+    student = get_object_or_404(_accessible_students(request, school), id=student_id)
     school_user = SchoolUser.objects.filter(
         user=request.user, school=school, is_active=True
     ).first()
@@ -510,7 +585,7 @@ def student_fee_statement(request, student_id):
         ).exists():
             from django.http import Http404
             raise Http404("No fee statement is available for this student.")
-    invoices = FeeInvoice.objects.filter(student=student, school=school, is_void=False).prefetch_related('payments')
+    invoices = _accessible_invoices(request, school).filter(student=student, is_void=False).prefetch_related('payments')
     total_owed = invoices.aggregate(t=Sum('amount'))['t'] or 0
     # Calculate paid amount by summing confirmed payments directly
     total_paid = FeePayment.objects.filter(
@@ -531,9 +606,9 @@ def bulk_invoice(request):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
     billing_period = get_selected_billing_period(request, school)
-    structures = FeeStructure.objects.filter(school=school)
+    structures = _accessible_fee_structures(request, school)
     from academics.models import ClassSection
-    classes = ClassSection.objects.filter(school=school)
+    classes = ClassSection.objects.filter(school=school, campus__in=get_accessible_campuses(request.user, school))
 
     if request.method == 'POST':
         structure_id = request.POST.get('fee_structure')
@@ -541,9 +616,9 @@ def bulk_invoice(request):
         structure = get_object_or_404(FeeStructure, id=structure_id, school=school)
 
         if class_id:
-            students = Student.objects.filter(current_class_id=class_id, school=school, is_active=True)
+            students = _accessible_students(request, school).filter(current_class_id=class_id, is_active=True)
         else:
-            students = Student.objects.filter(school=school, is_active=True)
+            students = _accessible_students(request, school).filter(is_active=True)
 
         created = 0
         for student in students:
@@ -738,7 +813,7 @@ def invoice_list_fragment(request):
         return api_error('AJAX request expected', status=400)
     status = request.GET.get('status')
     school = get_default_school()
-    qs = FeeInvoice.objects.filter(school=school)
+    qs = _accessible_invoices(request, school)
     if status:
         qs = qs.filter(status=status)
     html = render_to_string('fees/_invoice_list_fragment.html', {'invoices': qs[:50]})
@@ -793,7 +868,7 @@ def run_generate_invoices(request):
 def void_and_replace_invoice(request, pk):
     """Void an invoice and create a replacement. Expects POST with 'reason'."""
     school = get_default_school()
-    inv = get_object_or_404(FeeInvoice, pk=pk, school=school)
+    inv = get_object_or_404(_accessible_invoices(request, school), pk=pk)
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
     if request.method != 'POST':
         return JsonResponse({'ok': False, 'error': 'POST required'}, status=405)
