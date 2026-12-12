@@ -581,3 +581,145 @@ class LeaveBalanceEntry(models.Model):
             raise ValidationError("Leave ledger entries are immutable. Add a reversal or adjustment entry.")
         self.full_clean()
         return super().save(*args, **kwargs)
+
+
+
+class PayrollPeriod(models.Model):
+    STATUSES = [("open", "Open"), ("processing", "Processing"), ("closed", "Closed")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hr_payroll_periods")
+    name = models.CharField(max_length=100)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    payment_date = models.DateField()
+    status = models.CharField(max_length=12, choices=STATUSES, default="open", db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-start_date",)
+        constraints = [
+            models.UniqueConstraint(fields=("school", "name"), name="hr_unique_payroll_period_name"),
+            models.CheckConstraint(condition=Q(end_date__gte=models.F("start_date")), name="hr_payroll_period_valid_dates"),
+            models.CheckConstraint(condition=Q(payment_date__gte=models.F("start_date")), name="hr_payroll_payment_not_before_period"),
+        ]
+
+    def clean(self):
+        if self.end_date and self.start_date and self.end_date < self.start_date:
+            raise ValidationError({"end_date": "Payroll period end cannot precede its start."})
+        if self.school_id and self.start_date and self.end_date:
+            overlap = PayrollPeriod.objects.filter(
+                school_id=self.school_id, start_date__lte=self.end_date, end_date__gte=self.start_date,
+            ).exclude(pk=self.pk)
+            if overlap.exists():
+                raise ValidationError("Payroll periods for this school cannot overlap.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class PayrollRun(models.Model):
+    STATUSES = [
+        ("draft", "Draft"), ("calculated", "Calculated"), ("reviewed", "Reviewed"),
+        ("approved", "Approved"), ("posted", "Posted"), ("paid", "Paid"), ("void", "Void"),
+    ]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hr_payroll_runs")
+    period = models.ForeignKey(PayrollPeriod, on_delete=models.PROTECT, related_name="runs")
+    run_number = models.CharField(max_length=48)
+    status = models.CharField(max_length=12, choices=STATUSES, default="draft", db_index=True)
+    calculation_version = models.CharField(max_length=40, default="academialink-prestatutory-v1")
+    calculated_at = models.DateTimeField(null=True, blank=True)
+    calculated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="calculated_hr_payroll_runs")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="reviewed_hr_payroll_runs")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="approved_hr_payroll_runs")
+    posted_at = models.DateTimeField(null=True, blank=True)
+    journal_reference = models.CharField(max_length=80, blank=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(fields=("school", "run_number"), name="hr_unique_payroll_run_number"),
+        ]
+
+    def clean(self):
+        if self.period_id and self.period.school_id != self.school_id:
+            raise ValidationError({"period": "Payroll period must belong to this school."})
+        if self.status in ("approved", "posted", "paid") and (not self.approved_by_id or not self.approved_at):
+            raise ValidationError("Approved payroll runs require an approver and approval timestamp.")
+        if self.status in ("posted", "paid") and not self.posted_at:
+            raise ValidationError("Posted payroll runs require a posting timestamp.")
+
+
+class PayrollLine(models.Model):
+    CATEGORIES = [("earning", "Earning"), ("deduction", "Employee deduction"), ("employer", "Employer contribution")]
+    run = models.ForeignKey(PayrollRun, on_delete=models.CASCADE, related_name="lines")
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="payroll_lines")
+    component_code = models.CharField(max_length=48)
+    component_label = models.CharField(max_length=160)
+    category = models.CharField(max_length=12, choices=CATEGORIES)
+    amount = models.DecimalField(max_digits=16, decimal_places=2)
+    currency = models.CharField(max_length=3, choices=EmploymentContract.CURRENCIES)
+    taxable = models.BooleanField(default=True)
+    pensionable = models.BooleanField(default=False)
+    source = models.CharField(max_length=32)
+    source_reference = models.CharField(max_length=100, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("employee__last_name", "employee__first_name", "category", "component_code")
+        indexes = [models.Index(fields=("run", "employee", "currency"), name="hr_payroll_line_lookup_idx")]
+
+    def clean(self):
+        if self.run_id and self.employee_id and self.run.school_id != self.employee.school_id:
+            raise ValidationError("Payroll run and employee must belong to the same school.")
+        if self.amount < 0:
+            raise ValidationError({"amount": "Payroll line amounts cannot be negative; use the deduction category."})
+
+    def save(self, *args, **kwargs):
+        if self.run_id and self.run.status not in ("draft", "calculated"):
+            raise ValidationError("Payroll lines are locked after review.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class PayrollPaymentBatch(models.Model):
+    STATUSES = [("draft", "Draft"), ("ready", "Ready for payment"), ("exported", "Exported"), ("paid", "Paid"), ("cancelled", "Cancelled")]
+    run = models.ForeignKey(PayrollRun, on_delete=models.PROTECT, related_name="payment_batches")
+    currency = models.CharField(max_length=3, choices=EmploymentContract.CURRENCIES)
+    payment_method = models.CharField(max_length=20, choices=[("bank", "Bank transfer"), ("cash", "Cash"), ("mobile", "Mobile money"), ("other", "Other")], default="bank")
+    status = models.CharField(max_length=12, choices=STATUSES, default="draft")
+    reference = models.CharField(max_length=80, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="created_hr_payment_batches")
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("run", "currency", "payment_method"), name="hr_unique_payroll_payment_batch")]
+
+    def clean(self):
+        if self.run_id and self.run.status not in ("approved", "posted", "paid"):
+            raise ValidationError("Payment batches can only be prepared from an approved payroll run.")
+
+
+class PayrollPayment(models.Model):
+    STATUSES = [("pending", "Pending"), ("paid", "Paid"), ("failed", "Failed"), ("reversed", "Reversed")]
+    batch = models.ForeignKey(PayrollPaymentBatch, on_delete=models.CASCADE, related_name="payments")
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="payroll_payments")
+    amount = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    currency = models.CharField(max_length=3, choices=EmploymentContract.CURRENCIES)
+    status = models.CharField(max_length=12, choices=STATUSES, default="pending")
+    payment_reference = models.CharField(max_length=100, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("batch", "employee"), name="hr_unique_employee_payroll_payment")]
+
+    def clean(self):
+        if self.batch_id and self.employee_id and self.batch.run.school_id != self.employee.school_id:
+            raise ValidationError("Payment batch and employee must belong to the same school.")
+        if self.batch_id and self.currency != self.batch.currency:
+            raise ValidationError("Payment currency must match the payment batch currency.")
