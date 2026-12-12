@@ -19,9 +19,9 @@
 .ai-compose{padding:15px 18px 13px;border-top:1px solid #edf1f5;background:#fff}
 .ai-compose-box{border:1px solid #dce4ee;border-radius:14px;padding:10px 12px 8px;transition:border-color .18s ease,box-shadow .18s ease}
 .ai-compose-box:focus-within{border-color:#8db2d8;box-shadow:0 0 0 4px rgba(57,120,197,.09)}
-.ai-compose textarea{display:block;width:100%;min-height:54px;max-height:170px;resize:vertical;border:0;padding:4px 2px;background:transparent;font:inherit;font-size:.9rem;outline:none}
+.ai-compose textarea{display:block;width:100%;min-height:54px;max-height:170px;resize:none;overflow-y:auto;border:0;padding:4px 2px;background:transparent;font:inherit;font-size:.9rem;line-height:1.55;outline:none}
 .ai-compose-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#8996a6;font-size:.72rem}
-.ai-send{min-width:88px;border-radius:9px}.ai-send:disabled{opacity:.65;cursor:wait}
+.ai-send{min-width:88px;border-radius:9px}.ai-send:disabled{opacity:.72;cursor:wait}.ai-error{align-self:flex-start;max-width:90%;padding:10px 13px;border:1px solid #f2c7c7;border-radius:11px;background:#fff5f5;color:#9b3434;font-size:.8rem;line-height:1.5;animation:ai-message-in .2s ease-out}.ai-compose textarea:disabled{opacity:.7;cursor:wait}.ai-chat{min-height:0}.ai-scroll{overscroll-behavior:contain}
 .ai-suggestions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:17px}.ai-suggestion{border:1px solid #e0e7ef;border-radius:10px;padding:9px 11px;background:#fff;color:#53657a;font-size:.76rem;cursor:pointer;transition:all .18s ease}.ai-suggestion:hover{border-color:#b9cde2;background:#f7faff;transform:translateY(-1px)}
 .ai-welcome{margin:auto;text-align:center;max-width:680px;padding:35px 10px}.ai-welcome-orb{height:62px;width:62px;margin:0 auto 16px;border-radius:20px;display:grid;place-items:center;font-size:1.7rem;color:#28639f;background:linear-gradient(145deg,#eaf2fc,#dceaff);box-shadow:0 8px 24px rgba(40,99,159,.12)}
 .ai-eyebrow{font-size:.66rem;font-weight:800;letter-spacing:.12em;color:#7e91a8}.ai-welcome h2{font-size:1.45rem;font-weight:750;color:#24364b;margin:9px 0}.ai-welcome p{font-size:.88rem;color:#7b899a;max-width:480px;margin:0 auto}
@@ -74,39 +74,117 @@
 {% block extra_js %}
 <script>
 (function(){
- const box=document.getElementById("ai-scroll"),input=document.getElementById("ai-prompt"),form=document.getElementById("ai-compose"),send=document.getElementById("ai-send"),threadList=document.getElementById("ai-thread-list");
- if(!box||!input||!form)return;
- const scrollBottom=()=>{box.scrollTop=box.scrollHeight;};
- scrollBottom();
- function bindSuggestions(){document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{input.value=button.dataset.prompt;input.focus();}));}
+ const box=document.getElementById("ai-scroll");
+ const input=document.getElementById("ai-prompt");
+ const form=document.getElementById("ai-compose");
+ const send=document.getElementById("ai-send");
+ const threadList=document.getElementById("ai-thread-list");
+ if(!box||!input||!form||!send)return;
+
+ const scrollBottom=()=>{box.scrollTo({top:box.scrollHeight,behavior:"smooth"});};
+ const bindSuggestions=()=>document.querySelectorAll("[data-prompt]").forEach(button=>{
+   if(button.dataset.bound==="1")return;
+   button.dataset.bound="1";
+   button.addEventListener("click",()=>{input.value=button.dataset.prompt||"";input.focus();input.dispatchEvent(new Event("input"));});
+ });
+ const setBusy=busy=>{
+   send.disabled=busy;
+   input.disabled=busy;
+   send.innerHTML=busy
+     ? '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Thinking…'
+     : '<i class="bi bi-send me-1"></i>Send';
+   form.setAttribute("aria-busy",String(busy));
+ };
+ const showError=message=>{
+   const notice=document.createElement("div");
+   notice.className="ai-error";
+   notice.setAttribute("role","alert");
+   notice.textContent=message;
+   box.appendChild(notice);
+   scrollBottom();
+ };
+ const updateThread=data=>{
+   if(!threadList||!data.conversation_id)return;
+   let link=threadList.querySelector('[data-conversation-id="'+String(data.conversation_id)+'"]');
+   if(!link){
+     link=document.createElement("a");
+     link.className="ai-thread";
+     link.href=data.conversation_url||("/ai/?conversation="+data.conversation_id);
+     link.dataset.conversationId=data.conversation_id;
+     link.textContent=data.conversation_title||"New conversation";
+     threadList.prepend(link);
+   }
+   threadList.querySelectorAll(".ai-thread").forEach(item=>{
+     item.classList.toggle("active",item.dataset.conversationId===String(data.conversation_id));
+   });
+ };
+ const fitInput=()=>{input.style.height="auto";input.style.height=Math.min(input.scrollHeight,170)+"px";};
+ input.addEventListener("input",fitInput);
+ input.addEventListener("keydown",event=>{
+   if(event.key==="Enter"&&!event.shiftKey&&!event.isComposing){
+     event.preventDefault();
+     form.requestSubmit();
+   }
+ });
  bindSuggestions();
- input.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();form.requestSubmit();}});
+ scrollBottom();
+ fitInput();
+
  form.addEventListener("submit",async event=>{
    event.preventDefault();
    const prompt=input.value.trim();
    if(!prompt||send.disabled)return;
-   const originalButton=send.innerHTML;
-   send.disabled=true;send.innerHTML='<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Sending';
-   const userBubble=document.createElement("article");userBubble.className="ai-message user";userBubble.textContent=prompt;box.appendChild(userBubble);
-   const typing=document.createElement("div");typing.className="ai-typing";typing.innerHTML='<span>AcademiaLink AI is thinking</span><span class="ai-typing-dots"><span></span><span></span><span></span></span>';box.appendChild(typing);scrollBottom();
+   const originalPrompt=input.value;
+   const userBubble=document.createElement("article");
+   userBubble.className="ai-message user";
+   userBubble.textContent=prompt;
+   box.appendChild(userBubble);
+   const typing=document.createElement("div");
+   typing.className="ai-typing";
+   typing.setAttribute("role","status");
+   typing.innerHTML='<span>AcademiaLink AI is thinking</span><span class="ai-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>';
+   box.appendChild(typing);
+   input.value="";
+   fitInput();
+   setBusy(true);
+   scrollBottom();
+
    try{
-     const response=await fetch(form.action||window.location.href,{method:"POST",body:new FormData(form),credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest","Accept":"application/json"}});
+     const response=await fetch(form.action||window.location.href,{
+       method:"POST",
+       body:new FormData(form),
+       credentials:"same-origin",
+       redirect:"follow",
+       headers:{
+         "X-Requested-With":"XMLHttpRequest",
+         "Accept":"application/json"
+       }
+     });
+     const contentType=response.headers.get("content-type")||"";
+     if(!contentType.includes("application/json")){
+       throw new Error(response.redirected
+         ? "Your session may have expired. Refresh the page, sign in again if needed, and retry."
+         : "The server returned a page instead of a chat response. Your message has not been confirmed.");
+     }
      const data=await response.json();
      if(!response.ok||!data.ok)throw new Error(data.error||"The message could not be sent. Please try again.");
-     box.innerHTML=data.messages_html;
-     input.value="";
-     if(data.conversation_url){
-       const existing=threadList.querySelector('[data-conversation-id="'+data.conversation_id+'"]');
-       if(!existing){
-         const link=document.createElement("a");link.className="ai-thread";link.href=data.conversation_url;link.dataset.conversationId=data.conversation_id;link.textContent=data.conversation_title;threadList.prepend(link);
-       }
-       threadList.querySelectorAll(".ai-thread").forEach(link=>link.classList.toggle("active",link.dataset.conversationId===String(data.conversation_id)));
-     }
-     bindSuggestions();scrollBottom();
+     if(typeof data.messages_html!=="string")throw new Error("The assistant response was incomplete. Please retry.");
+     const template=document.createElement("template");
+     template.innerHTML=data.messages_html;
+     box.replaceChildren(template.content.cloneNode(true));
+     updateThread(data);
+     if(data.conversation_url)history.replaceState({}, "", data.conversation_url);
+     bindSuggestions();
+     scrollBottom();
    }catch(error){
      typing.remove();
-     const notice=document.createElement("div");notice.className="alert alert-danger py-2 small";notice.textContent=error.message;box.appendChild(notice);scrollBottom();
-   }finally{send.disabled=false;send.innerHTML=originalButton;input.focus();}
+     showError(error.message||"Something went wrong. Please try again.");
+     input.value=originalPrompt;
+     fitInput();
+   }finally{
+     setBusy(false);
+     input.focus();
+   }
  });
 })();
 </script>
