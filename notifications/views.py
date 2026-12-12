@@ -138,6 +138,7 @@ def audit_log(request):
 
 
 @login_required
+@require_POST
 def undo_void_invoice(request, pk):
     """Allow undoing a void within a short grace period (e.g., 10 minutes)."""
     school = get_default_school()
