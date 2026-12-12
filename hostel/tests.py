@@ -223,3 +223,33 @@ class CampusScopedAccessTests(TestCase):
         )
         SchoolUser.objects.create(user=user, school=school, role="teacher", is_active=True)
         self.assertFalse(_campuses(SimpleNamespace(user=user), school).exists())
+
+
+class HostelPostOnlyActionTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="hostel-post-only-user", password="test"
+        )
+        from django.test import RequestFactory
+        self.factory = RequestFactory()
+
+    def test_leave_pass_action_rejects_get_requests(self):
+        from . import views
+        request = self.factory.get("/hostel/leave-passes/1/approve/")
+        request.user = self.user
+        response = views.leave_pass_action(request, 1, "approve")
+        self.assertEqual(response.status_code, 405)
+
+    def test_visitor_checkout_rejects_get_requests(self):
+        from . import views
+        request = self.factory.get("/hostel/visitors/1/checkout/")
+        request.user = self.user
+        response = views.visitor_checkout(request, 1)
+        self.assertEqual(response.status_code, 405)
+
+    def test_incident_resolution_rejects_get_requests(self):
+        from . import views
+        request = self.factory.get("/hostel/incidents/1/resolve/")
+        request.user = self.user
+        response = views.incident_resolve(request, 1)
+        self.assertEqual(response.status_code, 405)
