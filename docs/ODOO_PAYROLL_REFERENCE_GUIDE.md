@@ -138,3 +138,33 @@ This is configuration and pre-statutory calculation groundwork, not a complete p
 ## 9. Source limitations and interpretation
 
 The uploaded archive is an Odoo 19 module. Its README also mentions Odoo 16/17/18, while its manifest explicitly identifies version 19.0. The supplied UAT guide is a functional test plan, not evidence that all tests passed. The module contains fixed parameter/rule XML and historical currency field names; those values must not be treated as current law. AcademiaLink uses the archive as a reference for breadth, workflow and test coverage, while implementing its own tenant model, permission model, immutable audit history and verified statutory configuration.
+
+
+## 9. AcademiaLink implementation checkpoint — 12 December 2026
+
+The following foundations are present on the `academialink` branch:
+
+- Employee, department, position, campus assignment and employment-contract records.
+- School-owned salary components and salary structures with effective-dated lines.
+- Employee recurring and one-off pay items.
+- Source-backed, versioned statutory rule sets and rule items, with approval metadata and immutable approved versions.
+- Effective-dated USD/ZWG exchange-rate records with explicit base/quote direction.
+- Restricted employee payroll profile for tax/NSSA identifiers, NEC/APWCS category, union election and masked bank reference.
+- Leave types, requests, review workflow and append-only leave balance ledger.
+- Staff attendance, overtime requests, approved work-entry records.
+- Payroll periods, payroll runs, employee payroll-line snapshots, review state and payment batch/payment records.
+- School/campus-scoped HR registers and role-restricted payroll registers.
+
+### Explicitly not production-complete
+
+The current payroll run service is a contractual component preview, not a final net-pay calculation. The following gates remain before final approval, payslip publication, payment export or accounting posting:
+
+1. Attendance and approved leave proration against a configurable school calendar and working-day/hour basis.
+2. Complete Zimbabwe PAYE calculation for USD, ZiG and mixed-currency earnings using verified current ZIMRA tables and guidance.
+3. NSSA, APWCS and education NEC calculations with the correct eligibility, ceilings, employer classifications and effective dates.
+4. Tax credits, authorised union dues, loans/advances and other benefit deductions.
+5. Locked final payslip snapshots and statutory/management report outputs.
+6. School-specific accounting mappings, balanced journals by currency, and payment reconciliation.
+7. End-to-end security, campus isolation and user acceptance testing.
+
+The current service intentionally blocks final payroll approval until the statutory calculation engine and attendance proration are implemented. Do not bypass that guard or seed unverified tax tables merely to enable a demo.
