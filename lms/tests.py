@@ -82,3 +82,114 @@ class LMSStudentCampusScopeTests(LMSIntegrityTests):
   self.assertEqual(school,self.school)
   self.assertEqual(member,self.student_member)
   self.assertEqual(list(campuses.values_list("pk",flat=True)),[self.campus.pk])
+
+
+from datetime import timedelta
+from django.contrib.messages.storage.fallback import FallbackStorage
+from django.contrib.sessions.backends.db import SessionStore
+from django.test import RequestFactory
+from django.utils import timezone
+from unittest.mock import patch
+
+
+class LMSQuizWorkflowTests(LMSQuizIntegrityTests):
+ def setUp(self):
+  super().setUp()
+  self.quiz.is_published=True
+  self.quiz.time_limit_minutes=2
+  self.quiz.save()
+  self.factory=RequestFactory()
+
+ def _request(self,method,data=None):
+  request=getattr(self.factory,method)(f"/lms/quizzes/{self.quiz.pk}/start/",data or {})
+  request.user=self.student_user
+  request.session=SessionStore()
+  request._messages=FallbackStorage(request)
+  return request
+
+ def _scope_patches(self):
+  return (
+   patch("lms.views.get_default_school",return_value=self.school),
+   patch("lms.views.user_can_access_module",return_value=True),
+  )
+
+ def test_begin_attempt_records_start_time_and_redirects_to_attempt(self):
+  from . import views
+  request=self._request("post")
+  with self._scope_patches()[0], self._scope_patches()[1]:
+   response=views.quiz_begin(request,self.quiz.pk)
+  attempt=QuizAttempt.objects.get(quiz=self.quiz,student=self.student)
+  self.assertEqual(attempt.status,"in_progress")
+  self.assertIsNotNone(attempt.started_at)
+  self.assertIn(f"attempt_id={attempt.pk}",response.url)
+
+ def test_quiz_submission_automatically_marks_mcq_and_completes_attempt(self):
+  from . import views
+  attempt=QuizAttempt.objects.create(quiz=self.quiz,student=self.student)
+  request=self._request("post",{
+   "attempt_id":str(attempt.pk),
+   f"question_{self.mcq.pk}":str(self.correct.pk),
+  })
+  with self._scope_patches()[0], self._scope_patches()[1]:
+   response=views.quiz_start(request,self.quiz.pk)
+  attempt.refresh_from_db()
+  answer=QuizAnswer.objects.get(attempt=attempt,question=self.mcq)
+  self.assertEqual(response.status_code,302)
+  self.assertEqual(attempt.status,"graded")
+  self.assertEqual(attempt.mcq_score,Decimal("2"))
+  self.assertEqual(attempt.score,Decimal("2"))
+  self.assertEqual(answer.awarded_points,Decimal("2"))
+
+ def test_expired_attempt_is_closed_and_late_answers_are_not_accepted(self):
+  from . import views
+  attempt=QuizAttempt.objects.create(
+   quiz=self.quiz,student=self.student,
+   started_at=timezone.now()-timedelta(minutes=5),
+  )
+  request=self._request("post",{
+   "attempt_id":str(attempt.pk),
+   f"question_{self.mcq.pk}":str(self.correct.pk),
+  })
+  with self._scope_patches()[0], self._scope_patches()[1]:
+   response=views.quiz_start(request,self.quiz.pk)
+  attempt.refresh_from_db()
+  answer=QuizAnswer.objects.get(attempt=attempt,question=self.mcq)
+  self.assertEqual(response.status_code,302)
+  self.assertEqual(attempt.status,"graded")
+  self.assertEqual(attempt.mcq_score,Decimal("0"))
+  self.assertEqual(answer.awarded_points,Decimal("0"))
+
+ def test_written_questions_keep_attempt_pending_until_teacher_marks_them(self):
+  from . import views
+  written=QuizQuestion.objects.create(
+   quiz=self.quiz,prompt="Explain your method.",question_type=QuizQuestion.WRITTEN,
+   points=Decimal("3"),order=2,
+  )
+  attempt=QuizAttempt.objects.create(quiz=self.quiz,student=self.student)
+  request=self._request("post",{
+   "attempt_id":str(attempt.pk),
+   f"question_{self.mcq.pk}":str(self.correct.pk),
+   f"written_{written.pk}":"I used equivalent fractions.",
+  })
+  with self._scope_patches()[0], self._scope_patches()[1]:
+   response=views.quiz_start(request,self.quiz.pk)
+  attempt.refresh_from_db()
+  self.assertEqual(response.status_code,302)
+  self.assertEqual(attempt.status,"submitted")
+  self.assertEqual(attempt.mcq_score,Decimal("2"))
+  self.assertIsNone(attempt.score)
+
+ def test_begin_attempt_does_not_exceed_configured_attempt_limit(self):
+  from django.core.exceptions import PermissionDenied
+  from . import views
+  self.quiz.max_attempts=1
+  self.quiz.save()
+  previous=QuizAttempt.objects.create(quiz=self.quiz,student=self.student)
+  previous.status="graded"
+  previous.submitted_at=timezone.now()
+  previous.written_score=Decimal("0")
+  previous.save()
+  request=self._request("post")
+  with self._scope_patches()[0], self._scope_patches()[1]:
+   with self.assertRaises(PermissionDenied):
+    views.quiz_begin(request,self.quiz.pk)
