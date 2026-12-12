@@ -43,13 +43,17 @@ def permission_action_for_request(request):
 
     if any(token in route_name for token in ("export", "download", "print", "pdf", "excel", "csv")):
         return "export"
-    if any(token in route_name for token in ("approve", "verify", "authorize", "review", "finalize", "finalise", "publish", "unpublish", "reverse", "void", "proceed")):
+    route_kwargs = getattr(getattr(request, "resolver_match", None), "kwargs", {}) or {}
+    route_action = str(route_kwargs.get("action", "")).lower()
+    if route_action in {"approve", "reject", "resolve", "complete", "cancel", "checkout", "issue"}:
+        return "approve"
+    if any(token in route_name for token in ("approve", "verify", "authorize", "review", "finalize", "finalise", "publish", "unpublish", "reverse", "void", "proceed", "refund", "resolve", "complete", "cancel", "post", "grade", "receive", "reconcile")):
         return "approve"
     if any(token in route_name for token in ("delete", "remove", "deactivate")):
         return "delete"
     if any(token in route_name for token in ("edit", "update", "change", "toggle", "save", "config")):
         return "edit"
-    if any(token in route_name for token in ("add", "create", "new", "record", "pay", "payment", "generate", "bulk", "import", "start", "send", "mark", "entry", "enrol", "link")):
+    if any(token in route_name for token in ("add", "create", "new", "record", "pay", "payment", "generate", "bulk", "import", "start", "send", "mark", "entry", "enrol", "link", "chat", "message", "prompt", "ask", "submit")):
         return "create"
 
     method = request.method.upper()
