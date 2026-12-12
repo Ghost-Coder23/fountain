@@ -43,7 +43,7 @@ class Teacher(SyncBaseModel):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name='timetable_teachers')
     name = models.CharField(max_length=100)
     email = models.EmailField()
-    available_days = models.JSONField(default=list)  # list of ints 1-5
+    available_days = models.JSONField(default=list, blank=True)  # list of ints 1-5
     max_periods_per_day = models.PositiveIntegerField(default=6)
     subjects = models.ManyToManyField(Subject, blank=True, related_name='teachers')
 
