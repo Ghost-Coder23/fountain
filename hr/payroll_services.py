@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 
 from .models import EmployeePayItem, SalaryStructureLine, StatutoryRuleSet
 
@@ -74,7 +75,10 @@ def build_employee_pay_lines(*, contract, on_date):
         employee=contract.employee,
         active=True,
         start_date__lte=on_date,
-    ).filter(models_q_effective_to(on_date)).select_related("component").order_by("component__code", "id")
+        end_date__isnull=True,
+    ).filter(
+        Q(end_date__isnull=True) | Q(end_date__gte=on_date)
+    ).select_related("component").order_by("component__code", "id")
     for item in pay_items:
         lines.append({
             "code": item.component.code,
