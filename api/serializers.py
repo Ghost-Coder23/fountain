@@ -14,7 +14,7 @@ class UserSerializer(serializers.ModelSerializer):
 class SchoolSerializer(serializers.ModelSerializer):
     class Meta:
         model = School
-        fields = '__all__'
+        exclude = ("registration_token",)
 
 class SchoolUserSerializer(serializers.ModelSerializer):
     user = UserSerializer(read_only=True)
