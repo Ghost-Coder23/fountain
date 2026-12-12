@@ -244,6 +244,27 @@ class BankReconciliationItem(models.Model):
     class Meta:
         ordering = ("journal_line__entry__entry_date", "id")
 
+    def clean(self):
+        if not self.reconciliation_id or not self.journal_line_id:
+            return
+        reconciliation = self.reconciliation
+        line = self.journal_line
+        entry = line.entry
+        if entry.school_id != reconciliation.school_id:
+            raise ValidationError("The transaction must belong to the same school as the reconciliation.")
+        if line.account_id != reconciliation.account_id:
+            raise ValidationError("The transaction must use the bank or cash account being reconciled.")
+        if entry.currency != reconciliation.currency:
+            raise ValidationError("The transaction currency must match the reconciliation currency.")
+        if not (reconciliation.period_start <= entry.entry_date <= reconciliation.period_end):
+            raise ValidationError("The transaction date must fall within the reconciliation period.")
+        if entry.status != "posted":
+            raise ValidationError("Only posted transactions can be reconciled.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
 
 class Supplier(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="finance_suppliers")
