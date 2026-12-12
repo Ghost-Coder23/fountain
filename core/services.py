@@ -184,6 +184,12 @@ def user_can_access_module(*, user, school, module_key):
         permission_module = module_key if module_key in role.permissions else legacy_permission_module
         module_permissions = role.permissions.get(permission_module, {})
         return bool(module_permissions.get("access", module_permissions.get("read", False)))
+    if module_key in {"basic-finance", "fees"}:
+        from schools.models import CampusUserAssignment
+        if CampusUserAssignment.objects.filter(
+            school_user=membership, is_active=True, role="bursar"
+        ).exists():
+            return True
     if module_key == "basic-finance":
         from schools.models import CampusUserAssignment
         if CampusUserAssignment.objects.filter(
