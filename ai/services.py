@@ -349,8 +349,20 @@ def _operational_data_context(request, data_type, prompt):
             if date_to:
                 qs = qs.filter(period_end__lte=date_to)
             data["record_count"] = qs.count()
-            data["matched_items"] = sum(item.items.count() for item in qs.only("id"))
-            data["differences_by_currency"] = list(qs.values("currency").annotate(reconciliations=Count("id"), difference=Sum("statement_balance") - Sum("opening_balance")).order_by("currency"))
+            reconciliations = qs.prefetch_related("items__journal_line__entry")
+            totals = {}
+            matched_items = 0
+            for reconciliation in reconciliations:
+                currency = reconciliation.currency
+                bucket = totals.setdefault(currency, {"reconciliations": 0, "difference": 0})
+                bucket["reconciliations"] += 1
+                bucket["difference"] += reconciliation.difference
+                matched_items += reconciliation.items.count()
+            data["matched_items"] = matched_items
+            data["differences_by_currency"] = [
+                {"currency": currency, **values}
+                for currency, values in sorted(totals.items())
+            ]
 
     elif data_type == "library_purchase_orders":
         from library.models import LibraryPurchaseOrder
