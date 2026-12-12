@@ -183,12 +183,17 @@ class SchoolRolePermissionTests(TestCase):
     def test_access_control_workspace_is_admin_only(self):
         admin = User.objects.create_user(username="access-admin", password="test")
         SchoolUser.objects.create(user=admin, school=self.school, role="admin", is_active=True)
+        from unittest.mock import patch
+        from django.core.cache import cache
+        cache.clear()
         self.client.force_login(admin)
-        response = self.client.get(reverse("access_control"))
+        with patch("schools.views.get_default_school", return_value=self.school):
+            response = self.client.get(reverse("access_control"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Application visibility")
         self.client.force_login(self.user)
-        response = self.client.get(reverse("access_control"))
+        with patch("schools.views.get_default_school", return_value=self.school):
+            response = self.client.get(reverse("access_control"))
         self.assertEqual(response.status_code, 403)
 
     def test_existing_module_route_families_are_covered(self):
