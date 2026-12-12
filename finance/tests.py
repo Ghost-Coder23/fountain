@@ -245,6 +245,66 @@ class BankReconciliationTests(TestCase):
         self.assertEqual(reconciliation.calculated_closing_balance, Decimal("150.00"))
         self.assertEqual(reconciliation.difference, Decimal("0.00"))
 
+    def test_reconciliation_rejects_a_transaction_from_another_account(self):
+        from .models import BankReconciliation, BankReconciliationItem
+        other_bank = self.accounts["1000"]
+        other_entry = post_entry(
+            school=self.school, journal=self.journal, description="Cash deposit",
+            currency="USD",
+            lines=[
+                {"account": other_bank, "debit": "25.00"},
+                {"account": self.accounts["4100"], "credit": "25.00"},
+            ],
+        )
+        reconciliation = BankReconciliation.objects.create(
+            school=self.school, account=self.bank,
+            period_start=other_entry.entry_date, period_end=other_entry.entry_date,
+            currency="USD", opening_balance=Decimal("0.00"),
+            statement_balance=Decimal("25.00"),
+        )
+        with self.assertRaisesMessage(ValidationError, "must use the bank or cash account"):
+            BankReconciliationItem.objects.create(
+                reconciliation=reconciliation,
+                journal_line=other_entry.lines.get(account=other_bank),
+            )
+
+    def test_reconciliation_rejects_wrong_currency_and_out_of_period_transactions(self):
+        from datetime import timedelta
+        from .models import BankReconciliation, BankReconciliationItem
+        wrong_currency_entry = post_entry(
+            school=self.school, journal=self.journal, description="ZAR deposit",
+            currency="ZAR",
+            lines=[
+                {"account": self.bank, "debit": "50.00"},
+                {"account": self.accounts["4100"], "credit": "50.00"},
+            ],
+        )
+        reconciliation = BankReconciliation.objects.create(
+            school=self.school, account=self.bank,
+            period_start=self.entry.entry_date, period_end=self.entry.entry_date,
+            currency="USD", opening_balance=Decimal("0.00"),
+            statement_balance=Decimal("125.00"),
+        )
+        with self.assertRaisesMessage(ValidationError, "currency must match"):
+            BankReconciliationItem.objects.create(
+                reconciliation=reconciliation,
+                journal_line=wrong_currency_entry.lines.get(account=self.bank),
+            )
+
+        outside_entry = post_entry(
+            school=self.school, journal=self.journal, description="Next day deposit",
+            currency="USD", entry_date=self.entry.entry_date + timedelta(days=1),
+            lines=[
+                {"account": self.bank, "debit": "10.00"},
+                {"account": self.accounts["4100"], "credit": "10.00"},
+            ],
+        )
+        with self.assertRaisesMessage(ValidationError, "fall within the reconciliation period"):
+            BankReconciliationItem.objects.create(
+                reconciliation=reconciliation,
+                journal_line=outside_entry.lines.get(account=self.bank),
+            )
+
     def test_same_bank_line_cannot_be_reconciled_twice(self):
         from .models import BankReconciliation, BankReconciliationItem
         first = BankReconciliation.objects.create(
