@@ -15,7 +15,7 @@ from schools.models import CampusUserAssignment, SchoolUser
 
 from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm)
 from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate)
-from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed
+from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, payroll_currency_summary
 
 
 def _workspace(request, action="read"):
@@ -354,6 +354,26 @@ def payroll_run_create(request):
         messages.success(request, "Payroll run created in draft.")
         return redirect("hr:payroll_run_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Create payroll run"})
+
+
+@login_required
+def payroll_run_detail(request, pk):
+    school, member, campuses = _payroll_workspace(request)
+    run = get_object_or_404(
+        PayrollRun.objects.select_related("period", "calculated_by", "reviewed_by"),
+        school=school, pk=pk,
+    )
+    lines = run.lines.select_related("employee").order_by(
+        "employee__last_name", "employee__first_name", "currency", "category", "component_code"
+    )
+    return render(request, "hr/payroll_run_detail.html", {
+        "run": run,
+        "lines": lines,
+        "currency_summary": payroll_currency_summary(run),
+        "employee_count": lines.values("employee_id").distinct().count(),
+        "line_count": lines.count(),
+        "is_final_payroll": False,
+    })
 
 
 @login_required
