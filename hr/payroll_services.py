@@ -6,7 +6,7 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 
 from .models import (
-    EmployeePayItem, EmploymentContract, PayrollLine, PayrollPayment,
+    EmployeePayItem, EmployeePayrollProfile, EmploymentContract, PayrollLine, PayrollPayment,
     PayrollPaymentBatch, PayrollRun, SalaryStructureLine, StatutoryRuleSet,
 )
 
@@ -414,13 +414,24 @@ def calculate_paye_from_approved_rules(*, school, taxable_by_currency, on_date):
         total_taxable_usd = taxable_usd
         usd_share = amounts["USD"] / total_taxable_usd
         zig_share = (amounts["ZWG"] / rate) / total_taxable_usd
-        usd_tax = (total_tax * usd_share).quantize(Decimal("0.01"))
-        zig_tax = total_tax - usd_tax
+
+        def apportion_component(component_amount):
+            usd_amount = (component_amount * usd_share).quantize(Decimal("0.01"))
+            zig_usd_amount = component_amount - usd_amount
+            return {
+                "USD": usd_amount,
+                "ZWG": (zig_usd_amount * rate).quantize(Decimal("0.01")),
+            }
+
+        currency_paye_liabilities = apportion_component(tax_after_credits)
+        currency_aids_levy_liabilities = apportion_component(aids_levy)
         currency_liabilities = {
-            "USD": usd_tax,
-            "ZWG": (zig_tax * rate).quantize(Decimal("0.01")),
+            currency: currency_paye_liabilities[currency] + currency_aids_levy_liabilities[currency]
+            for currency in ("USD", "ZWG")
         }
     else:
+        currency_paye_liabilities = {table_currency: tax_after_credits}
+        currency_aids_levy_liabilities = {table_currency: aids_levy}
         currency_liabilities = {table_currency: total_tax}
 
     return {
@@ -435,6 +446,8 @@ def calculate_paye_from_approved_rules(*, school, taxable_by_currency, on_date):
         "aids_levy": aids_levy,
         "total_tax_table_currency": total_tax,
         "currency_liabilities": currency_liabilities,
+        "currency_paye_liabilities": currency_paye_liabilities,
+        "currency_aids_levy_liabilities": currency_aids_levy_liabilities,
         "rule_versions": {
             "paye": table.version,
             "aids_levy": levy_rules.version,
