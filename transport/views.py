@@ -4,12 +4,13 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Count, Q
 from datetime import date
+from decimal import Decimal
 from calendar import monthrange
 import uuid
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_http_methods
 from core.utils import get_default_school
 from core.services import user_can_access_module
 from core.permissions import has_school_permission
@@ -535,10 +536,10 @@ def incident_resolve(request, pk):
 
 
 
-def _require_transport_fee_billing(request, school):
+def _require_transport_fee_billing(request, school, action="create"):
     if not user_can_access_module(user=request.user, school=school, module_key="fees"):
         raise PermissionDenied("The Fees application must be active before Transport invoices can be generated.")
-    if not has_school_permission(request.user, "fees", "create", school):
+    if not has_school_permission(request.user, "fees", action, school):
         raise PermissionDenied("Your role does not permit creating fee invoices.")
     return SchoolUser.objects.filter(
         user=request.user, school=school, is_active=True
@@ -549,7 +550,7 @@ def _require_transport_fee_billing(request, school):
 def fee_schedules(request):
     school = _school(request, "read")
     campuses = _campuses(request, school)
-    _require_transport_fee_billing(request, school)
+    _require_transport_fee_billing(request, school, "read")
     schedules = TransportFeeSchedule.objects.filter(
         school=school, route__campus__in=campuses
     ).select_related("route", "route__campus", "created_by")
