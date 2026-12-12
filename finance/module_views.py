@@ -61,11 +61,13 @@ def basic_transactions(request):
         cash_out=Sum("lines__credit", filter=Q(lines__account__is_cash_account=True)),
     )
     if membership and membership.role not in {"admin", "headmaster", "central_bursar"}:
-        assigned_campuses = CampusUserAssignment.objects.filter(
+        assigned_campuses = list(CampusUserAssignment.objects.filter(
             school_user=membership, is_active=True, role="bursar"
-        ).values_list("campus_id", flat=True)
+        ).values_list("campus_id", flat=True))
         if assigned_campuses:
-            entries = entries.filter(Q(campus_id__in=assigned_campuses) | Q(campus__isnull=True))
+            entries = entries.filter(campus_id__in=assigned_campuses)
+        else:
+            entries = entries.none()
 
     kind = request.GET.get("kind", "all")
     if kind not in {"all", "money_in", "money_out", "fees"}:
@@ -133,10 +135,10 @@ def basic_transaction_detail(request, entry_id):
         from django.http import Http404
         raise Http404("Transaction not found.")
     if membership and membership.role not in {"admin", "headmaster", "central_bursar"}:
-        assigned = CampusUserAssignment.objects.filter(
+        assigned = set(CampusUserAssignment.objects.filter(
             school_user=membership, is_active=True, role="bursar"
-        ).values_list("campus_id", flat=True)
-        if assigned and entry.campus_id not in assigned and entry.campus_id is not None:
+        ).values_list("campus_id", flat=True))
+        if entry.campus_id not in assigned:
             raise PermissionDenied("You cannot view transactions for this campus.")
     return render(request, "finance/basic_transaction_detail.html", {
         "school": school, "entry": entry,
