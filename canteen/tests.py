@@ -125,35 +125,29 @@ class CanteenRefundTests(CanteenIntegrityTests):
 
 class CanteenRefundViewTests(CanteenRefundTests):
  def setUp(self):
-  from unittest.mock import patch
   super().setUp()
   self.admin=get_user_model().objects.create_user(username="canteen-refund-admin",password="test")
   self.admin_member=SchoolUser.objects.create(user=self.admin,school=self.school,role="admin",is_active=True)
   self.client.force_login(self.admin)
-  self.scope_patch=patch(
-   "canteen.views._scope",
-   return_value=(self.school,Campus.objects.filter(pk=self.campus.pk),self.admin_member),
-  )
-  self.scope_patch.start()
-  self.addCleanup(self.scope_patch.stop)
-  self.module_access_patch=patch(
-   "core.module_access_middleware.user_can_access_module",return_value=True
-  )
-  self.module_access_patch.start()
-  self.addCleanup(self.module_access_patch.stop)
 
  def test_admin_can_record_a_cash_refund_without_deleting_original_sale(self):
+  from unittest.mock import patch
   from django.urls import reverse
-  response=self.client.post(reverse("canteen:sale_refund",args=[self.sale.pk]),{
-   "amount":"2.50","reason":"Meal returned","refund_method":"cash",
-  })
-  self.assertRedirects(response,reverse("canteen:sales"))
+  with patch(
+   "canteen.views._scope",
+   return_value=(self.school,Campus.objects.filter(pk=self.campus.pk),self.admin_member),
+  ), patch("core.module_access_middleware.user_can_access_module",return_value=True):
+   response=self.client.post(reverse("canteen:sale_refund",args=[self.sale.pk]),{
+    "amount":"2.50","reason":"Meal returned","refund_method":"cash",
+   })
+   self.assertRedirects(response,reverse("canteen:sales"))
   self.assertTrue(MealSale.objects.filter(pk=self.sale.pk).exists())
   refund=MealSaleRefund.objects.get(sale=self.sale)
   self.assertEqual(refund.amount,Decimal("2.50"))
   self.assertEqual(refund.processed_by,self.admin)
 
  def test_student_account_refund_credits_the_original_meal_account(self):
+  from unittest.mock import patch
   from django.urls import reverse
   account=MealAccount.objects.create(school=self.school,campus=self.campus,student=self.student)
   MealAccountTransaction.objects.create(
@@ -166,10 +160,14 @@ class CanteenRefundViewTests(CanteenRefundTests):
   )
   self.sale.payment_method="student_account"
   self.sale.save()
-  response=self.client.post(reverse("canteen:sale_refund",args=[self.sale.pk]),{
-   "amount":"3.00","reason":"Returned meal","refund_method":"student_account",
-  })
-  self.assertRedirects(response,reverse("canteen:sales"))
+  with patch(
+   "canteen.views._scope",
+   return_value=(self.school,Campus.objects.filter(pk=self.campus.pk),self.admin_member),
+  ), patch("core.module_access_middleware.user_can_access_module",return_value=True):
+   response=self.client.post(reverse("canteen:sale_refund",args=[self.sale.pk]),{
+    "amount":"3.00","reason":"Returned meal","refund_method":"student_account",
+   })
+   self.assertRedirects(response,reverse("canteen:sales"))
   refund=MealSaleRefund.objects.get(sale=self.sale)
   transaction=MealAccountTransaction.objects.get(refund=refund)
   self.assertEqual(transaction.transaction_type,"credit")
