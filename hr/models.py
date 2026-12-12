@@ -723,3 +723,73 @@ class PayrollPayment(models.Model):
             raise ValidationError("Payment batch and employee must belong to the same school.")
         if self.batch_id and self.currency != self.batch.currency:
             raise ValidationError("Payment currency must match the payment batch currency.")
+
+
+
+class StaffAttendance(models.Model):
+    STATUSES = [("present", "Present"), ("absent", "Absent"), ("late", "Late"), ("excused", "Excused"), ("remote", "Remote")]
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="attendance_entries")
+    campus = models.ForeignKey(Campus, null=True, blank=True, on_delete=models.PROTECT, related_name="staff_attendance")
+    attendance_date = models.DateField()
+    status = models.CharField(max_length=12, choices=STATUSES, default="present")
+    check_in = models.TimeField(null=True, blank=True)
+    check_out = models.TimeField(null=True, blank=True)
+    hours_worked = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0.00"), validators=[MinValueValidator(Decimal("0"))])
+    notes = models.CharField(max_length=240, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="recorded_hr_attendance")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-attendance_date", "employee__last_name")
+        constraints = [models.UniqueConstraint(fields=("employee", "attendance_date"), name="hr_unique_staff_attendance_day")]
+
+    def clean(self):
+        if self.employee_id and self.campus_id and self.employee.school_id != self.campus.school_id:
+            raise ValidationError("Attendance campus must belong to the employee school.")
+        if self.check_in and self.check_out and self.check_out <= self.check_in:
+            raise ValidationError({"check_out": "Check-out must be later than check-in."})
+        if self.status in ("absent", "excused") and self.hours_worked:
+            raise ValidationError({"hours_worked": "Absent or excused staff cannot have worked hours."})
+
+
+class OvertimeRequest(models.Model):
+    STATUSES = [("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"), ("cancelled", "Cancelled")]
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="overtime_requests")
+    work_date = models.DateField()
+    hours = models.DecimalField(max_digits=6, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    reason = models.TextField()
+    status = models.CharField(max_length=12, choices=STATUSES, default="pending")
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="requested_hr_overtime")
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="reviewed_hr_overtime")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-work_date",)
+
+    def clean(self):
+        if self.status in ("approved", "rejected") and (not self.reviewed_by_id or not self.reviewed_at):
+            raise ValidationError("Reviewed overtime requests require a reviewer and timestamp.")
+
+
+class WorkEntry(models.Model):
+    SOURCES = [("attendance", "Staff attendance"), ("overtime", "Approved overtime"), ("manual", "Approved manual entry"), ("leave", "Approved leave")]
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="work_entries")
+    work_date = models.DateField()
+    source = models.CharField(max_length=16, choices=SOURCES)
+    regular_hours = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0.00"), validators=[MinValueValidator(Decimal("0"))])
+    overtime_hours = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0.00"), validators=[MinValueValidator(Decimal("0"))])
+    paid_days = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0.00"), validators=[MinValueValidator(Decimal("0"))])
+    approved = models.BooleanField(default=False)
+    reference = models.CharField(max_length=100, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="created_hr_work_entries")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("work_date", "employee__employee_number")
+        constraints = [models.UniqueConstraint(fields=("employee", "work_date", "source", "reference"), name="hr_unique_work_entry_source_ref")]
+
+    def clean(self):
+        if self.regular_hours < 0 or self.overtime_hours < 0 or self.paid_days < 0:
+            raise ValidationError("Work-entry quantities cannot be negative.")
