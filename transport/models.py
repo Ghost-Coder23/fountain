@@ -332,7 +332,20 @@ class TransportIncident(models.Model):
 
 
 
+class TransportFeeScheduleQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        if self.filter(charges__isnull=False).exists():
+            raise ValidationError("A transport fee schedule with issued invoices is locked.")
+        return super().update(**kwargs)
+
+    def delete(self):
+        if self.filter(charges__isnull=False).exists():
+            raise ValidationError("A transport fee schedule with issued invoices cannot be deleted.")
+        return super().delete()
+
+
 class TransportFeeSchedule(models.Model):
+    objects = TransportFeeScheduleQuerySet.as_manager()
     CURRENCIES = [("USD", "USD"), ("ZWG", "ZiG")]
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="transport_fee_schedules")
     route = models.ForeignKey(TransportRoute, on_delete=models.PROTECT, related_name="fee_schedules")
@@ -387,7 +400,16 @@ class TransportFeeSchedule(models.Model):
         return f"{self.route.name} · {self.currency} {self.amount} from {self.effective_from}"
 
 
+class TransportFeeChargeQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError("Issued transport fee charges are immutable.")
+
+    def delete(self):
+        raise ValidationError("Issued transport fee charges cannot be deleted.")
+
+
 class TransportFeeCharge(models.Model):
+    objects = TransportFeeChargeQuerySet.as_manager()
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="transport_fee_charges")
     schedule = models.ForeignKey(TransportFeeSchedule, on_delete=models.PROTECT, related_name="charges")
     allocation = models.ForeignKey(StudentTransportAllocation, on_delete=models.PROTECT, related_name="fee_charges")
