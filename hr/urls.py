@@ -27,6 +27,7 @@ urlpatterns = [
     path("payroll/periods/", views.payroll_period_list, name="payroll_period_list"),
     path("payroll/periods/add/", views.payroll_period_create, name="payroll_period_create"),
     path("payroll/runs/", views.payroll_run_list, name="payroll_run_list"),
+    path("payroll/runs/<int:pk>/", views.payroll_run_detail, name="payroll_run_detail"),
     path("payroll/runs/add/", views.payroll_run_create, name="payroll_run_create"),
     path("payroll/runs/<int:pk>/calculate/", views.payroll_run_calculate, name="payroll_run_calculate"),
     path("payroll/runs/<int:pk>/review/", views.payroll_run_review, name="payroll_run_review"),
