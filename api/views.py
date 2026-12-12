@@ -73,31 +73,26 @@ def _related_object_school_id(value):
     return None
 
 
-def _related_object_campus_id(value):
-    if value is None:
+def _related_object_campus_id(value, depth=0):
+    if value is None or depth > 4:
         return None
     campus_id = getattr(value, "campus_id", None)
     if campus_id is not None:
         return campus_id
     if hasattr(value, "campus_enrollments"):
-        current_enrollment = value.campus_enrollments.filter(is_current=True).values_list("campus_id", flat=True).first()
+        current_enrollment = value.campus_enrollments.filter(
+            is_current=True
+        ).values_list("campus_id", flat=True).first()
         if current_enrollment is not None:
             return current_enrollment
     for relation in ("class_section", "current_class", "session", "student",
-                     "invoice", "attendance_session"):
+                     "invoice", "attendance_session", "academic_year"):
         related = getattr(value, relation, None)
-        if related is None:
-            continue
-        campus_id = getattr(related, "campus_id", None)
-        if campus_id is not None:
-            return campus_id
-        for nested in ("class_section", "current_class", "student"):
-            nested_obj = getattr(related, nested, None)
-            campus_id = getattr(nested_obj, "campus_id", None) if nested_obj else None
+        if related is not None:
+            campus_id = _related_object_campus_id(related, depth + 1)
             if campus_id is not None:
                 return campus_id
     return None
-
 
 def _validated_relations_are_in_scope(validated_data, school, campus_ids):
     """Reject cross-school and cross-campus foreign-key references."""
@@ -259,7 +254,9 @@ class BatchSyncView(APIView):
         ).exists():
             return Response({"error": "You are not an active member of this school."}, status=403)
         ensure_core_modules(school)
-        operations = request.data.get('operations', [])
+        operations = request.data.get("operations", [])
+        if not isinstance(operations, list) or len(operations) > 500:
+            return Response({"error": "operations must be a list of at most 500 items."}, status=400)
         results = []
 
         model_map = {
@@ -277,10 +274,16 @@ class BatchSyncView(APIView):
         }
 
         for op in operations:
+            if not isinstance(op, dict):
+                results.append({"status": "error", "message": "Each operation must be an object."})
+                continue
             model_name = op.get('model')
             op_type = op.get('type')  # create, update, delete
-            data = op.get('data', {})
-            client_id = data.get('id')
+            data = op.get("data", {})
+            if not isinstance(data, dict):
+                results.append({"status": "error", "message": "Operation data must be an object."})
+                continue
+            client_id = data.get("id")
 
             # FIX: form_submission is the sync.js fallback model name for forms
             # that couldn't be identified. These are replayed directly to their
