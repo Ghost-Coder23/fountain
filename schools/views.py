@@ -562,10 +562,17 @@ from django.http import HttpResponse
 
 @login_required
 def registration_qr_code(request):
-    """Generates a QR code for parent registration"""
+    """Generates a QR code for parent registration for authorised school admins."""
     school = get_default_school()
     if not school:
         return HttpResponse("School not found", status=404)
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if not request.user.is_superuser and (
+        membership is None or membership.role not in {"admin", "headmaster"}
+    ):
+        raise PermissionDenied("Only school administrators can access the parent registration QR code.")
     
     # Construct the registration URL
     base_url = request.build_absolute_uri(reverse('parent_register'))
@@ -590,6 +597,7 @@ def registration_qr_code(request):
 
 
 @login_required
+@require_POST
 def toggle_registration(request):
     """Toggles parent self-registration status"""
     school = get_default_school()
@@ -608,6 +616,7 @@ def toggle_registration(request):
 
 
 @login_required
+@require_POST
 def regenerate_registration_token(request):
     """Regenerates the parent registration token (invalidates old QR codes)"""
     school = get_default_school()
