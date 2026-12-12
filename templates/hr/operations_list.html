@@ -5,21 +5,31 @@
 <div class="container-fluid py-3">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div><h2 class="h4 mb-1">{{ page_heading }}</h2><p class="text-muted mb-0">School-scoped HR &amp; Payroll records.</p></div>
-    <a class="btn btn-outline-secondary" href="{% url 'hr:dashboard' %}">Back to HR overview</a>
+    <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="{% url 'hr:dashboard' %}">HR overview</a>{% if create_url %}<a class="btn btn-primary" href="{% url create_url %}">{{ create_label }}</a>{% endif %}</div>
   </div>
   <div class="card border-0 shadow-sm">
     <div class="list-group list-group-flush">
       {% for record in records %}
-        <div class="list-group-item py-3">
-          <div class="fw-semibold">{{ record }}</div>
-          <div class="small text-muted mt-1">
-            {% if record.status %}{{ record.get_status_display }}{% endif %}
-            {% if record.start_date %} · {{ record.start_date }}{% endif %}
-            {% if record.end_date %} – {{ record.end_date }}{% endif %}
-            {% if record.attendance_date %} · {{ record.attendance_date }}{% endif %}
-            {% if record.work_date %} · {{ record.work_date }}{% endif %}
-            {% if record.payment_date %} · Payment {{ record.payment_date }}{% endif %}
+        <div class="list-group-item py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div>
+            <div class="fw-semibold">{{ record }}</div>
+            <div class="small text-muted mt-1">
+              {% if record.status %}{{ record.get_status_display }}{% endif %}
+              {% if record.start_date %} · {{ record.start_date }}{% endif %}
+              {% if record.end_date %} – {{ record.end_date }}{% endif %}
+              {% if record.attendance_date %} · {{ record.attendance_date }}{% endif %}
+              {% if record.work_date %} · {{ record.work_date }}{% endif %}
+              {% if record.payment_date %} · Payment {{ record.payment_date }}{% endif %}
+            </div>
           </div>
+          {% if action_type == "leave" and record.status == "pending" %}
+            <form method="post" action="{% url 'hr:leave_review' record.pk %}" class="d-flex gap-2">{% csrf_token %}<button class="btn btn-sm btn-success" name="decision" value="approve">Approve</button><button class="btn btn-sm btn-outline-danger" name="decision" value="reject">Reject</button></form>
+          {% elif action_type == "overtime" and record.status == "pending" %}
+            <form method="post" action="{% url 'hr:overtime_review' record.pk %}" class="d-flex gap-2">{% csrf_token %}<button class="btn btn-sm btn-success" name="decision" value="approve">Approve</button><button class="btn btn-sm btn-outline-danger" name="decision" value="reject">Reject</button></form>
+          {% elif action_type == "run" and record.status == "draft" or action_type == "run" and record.status == "calculated" %}
+            {% if record.status == "draft" or record.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_calculate' record.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary">Calculate preview</button></form>{% endif %}
+            {% if record.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_review' record.pk %}">{% csrf_token %}<button class="btn btn-sm btn-primary">Mark reviewed</button></form>{% endif %}
+          {% endif %}
         </div>
       {% empty %}
         <div class="text-center text-muted py-5">{{ empty_message }}</div>
