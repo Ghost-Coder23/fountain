@@ -19,7 +19,14 @@ def _scope(request):
  member=SchoolUser.objects.filter(user=request.user,school=school,is_active=True).first()
  if member is None and not request.user.is_superuser: raise PermissionDenied("You are not a member of this school.")
  campuses=Campus.objects.filter(school=school,is_active=True)
- if member and member.role not in {"admin","headmaster"} and not request.user.is_superuser:
+ if member and member.role == "student":
+  # Students are scoped through their current enrolment, not staff campus
+  # assignments. Without this, ordinary student accounts see an empty LMS.
+  student_campus_ids=Student.objects.filter(
+   school=school,school_user=member,is_active=True,current_class__isnull=False
+  ).values_list("current_class__campus_id",flat=True).distinct()
+  campuses=campuses.filter(pk__in=student_campus_ids)
+ elif member and member.role not in {"admin","headmaster"} and not request.user.is_superuser:
   ids=CampusUserAssignment.objects.filter(school_user=member,is_active=True).values_list("campus_id",flat=True)
   campuses=campuses.filter(pk__in=ids)
  return school,member,campuses
