@@ -92,13 +92,21 @@ class ModuleAccessMiddleware:
         if not request.user.is_authenticated or request.user.is_superuser:
             return None
 
-        module_key = next(
-            (
-                key for prefix, key in MODULE_ROUTE_PREFIXES
-                if request.path_info.startswith(prefix)
-            ),
-            None,
-        )
+        route_match = getattr(request, "resolver_match", None)
+        route_name = getattr(route_match, "url_name", "") or ""
+        app_names = getattr(route_match, "app_names", []) or []
+        if "transport" in app_names and route_name in {
+            "fee_schedules", "fee_schedule_add", "fee_invoices_generate",
+        }:
+            module_key = "fees"
+        else:
+            module_key = next(
+                (
+                    key for prefix, key in MODULE_ROUTE_PREFIXES
+                    if request.path_info.startswith(prefix)
+                ),
+                None,
+            )
         if module_key is None:
             return None
 
