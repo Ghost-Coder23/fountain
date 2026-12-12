@@ -1,6 +1,6 @@
 # AcademiaLink Feature Completion Matrix
 
-Last reviewed: 10 December 2026
+Last reviewed: 12 December 2026
 Working branch: `academialink`
 
 This matrix distinguishes catalogue availability from product completeness. A module marked "Available" can be installed, but that does not mean every feature in its long-term product scope is complete. The matrix is based on the current Django apps, URL routes, models, migrations and recent CI evidence; it is not a substitute for end-to-end browser acceptance testing with real school data.
@@ -32,7 +32,7 @@ This matrix distinguishes catalogue availability from product completeness. A mo
 | Assets & Maintenance | Planned | Catalogue entry only; basic Inventory is separate | Asset lifecycle, work orders, maintenance schedules, service providers, costs and service history |
 | Canteen & Meals | Available (initial workflows) | Campus-specific menu and prices, available/unavailable items, responsive multi-item POS cart, student and walk-in sales, payment method capture, grouped receipt references, auditable full/partial refund records with reason and refund method, refund caps against original sale totals, student meal accounts with immutable credit/debit ledger, top-ups, POS account debits with sufficient-funds checks and account-credit refunds, daily totals and campus-scoped Canteen Sales report. Sales remain separate from school fees and do not automatically create fee invoices. | Meal plans/subscriptions, inventory stock integration, dietary/allergen controls, kitchen preparation, parent pre-orders and browser acceptance |
 | Health & Clinic | Planned | Catalogue entry only | Clinic visits, incidents, medication records, consent, follow-up and strict access controls |
-| HR & Payroll | Planned | Catalogue entry only | Employee records, contracts, leave, attendance, payroll, payslips, statutory deductions and approvals |
+| HR & Payroll | In development | Initial domain foundation committed: school-scoped departments, job positions, employee records, campus assignments and USD/ZWG employment contracts | Employee CRUD and documents, leave, staff attendance, payroll configuration and engine, effective-dated Zimbabwe PAYE/NSSA/NEC rules, payslips, approvals, payment batches, accounting integration and browser acceptance |
 | Parent & Student Portal | Planned as a dedicated app | Limited parent-linked dashboard views already exist | Dedicated portals, authentication/onboarding, messaging, consent, documents, fee payments and mobile-first workflows |
 | Discipline & Safeguarding | Available (restricted initial workflows) | Administrator/headteacher-only case register, school/campus/student integrity checks, severity and category tracking, intervention assignments limited to school members, resolution workflow and manual guardian-contact log | Guardian messaging integration, referral workflows, immutable safeguarding audit events, finer-grained safeguarding roles, retention policies, escalation automation and browser acceptance |
 
