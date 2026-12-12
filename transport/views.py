@@ -10,8 +10,25 @@ from core.utils import get_default_school
 from core.services import user_can_access_module
 from core.permissions import has_school_permission
 from schools.models import Campus, CampusUserAssignment, SchoolUser
+from academics.models import ParentStudentLink
+from notifications.models import Notification
 from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, TransportRun, TransportRunAttendance, VehicleMaintenance, TransportIncident
 from .forms import DriverForm, VehicleForm, RouteForm, RouteStopForm, AllocationForm, TransportRunForm, RunAttendanceForm, VehicleMaintenanceForm, TransportIncidentForm
+
+
+
+def _notify_student_parents(*, school, student, title, message, notification_type="info"):
+    """Send an in-app notice only to explicitly linked parent/guardian accounts."""
+    links = ParentStudentLink.objects.filter(
+        school=school, student=student, parent__school=school,
+        parent__role="parent", parent__is_active=True,
+    ).select_related("parent__user")
+    for link in links:
+        Notification.objects.create(
+            school=school, recipient=link.parent.user, title=title,
+            message=message, notification_type=notification_type,
+            link="/notifications/",
+        )
 
 
 def _school(request, action="read"):
@@ -322,10 +339,26 @@ def run_detail(request, pk):
             if invalid_direction:
                 form.add_error("status", "Choose a status appropriate for this trip direction.")
             else:
+                previous = TransportRunAttendance.objects.filter(
+                    run=run, allocation=allocation
+                ).first()
+                previous_status = previous.status if previous else None
                 TransportRunAttendance.objects.update_or_create(
                     run=run, allocation=allocation,
                     defaults={"status": status, "notes": form.cleaned_data["notes"], "marked_by": request.user},
                 )
+                if status != previous_status and status in {"picked_up", "dropped_off", "absent"}:
+                    journey_state = {
+                        "picked_up": "has been picked up for the school journey",
+                        "dropped_off": "has arrived at the school drop-off point",
+                        "absent": "was marked absent from the scheduled school transport journey",
+                    }[status]
+                    _notify_student_parents(
+                        school=school, student=allocation.student,
+                        title="School transport update",
+                        message=f"{allocation.student} {journey_state} on {run.service_date} ({run.route.name}).",
+                        notification_type="attendance" if status == "absent" else "info",
+                    )
                 messages.success(request, f"Journey status updated for {allocation.student}.")
                 return redirect("transport:run_detail", pk=run.pk)
     else:
@@ -459,6 +492,13 @@ def incident_add(request):
         except ValidationError as exc:
             form.add_error(None, exc)
         else:
+            if incident.allocation_id and incident.severity in {"high", "critical"}:
+                _notify_student_parents(
+                    school=school, student=incident.allocation.student,
+                    title="School transport incident notice",
+                    message="The school has recorded a transport incident involving your learner. Please contact the school office for verified details and follow-up.",
+                    notification_type="warning",
+                )
             messages.success(request, "Transport incident recorded.")
             return redirect("transport:incidents")
     return render(request, "transport/form.html", {"form": form, "title": "Record transport incident", "back_url": "transport:incidents"})
