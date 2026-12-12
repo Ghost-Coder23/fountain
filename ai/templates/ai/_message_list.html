@@ -19,7 +19,7 @@
     <div class="ai-report-card mt-2">
       <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
         <div class="fw-semibold"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Import preview · {{ item.metadata.import_draft.target_label }}</div>
-        <span class="badge text-bg-warning">Awaiting your approval</span>
+        {% if item.metadata.import_draft.imported %}<span class="badge text-bg-success">Imported</span>{% else %}<span class="badge text-bg-warning">Awaiting your approval</span>{% endif %}
       </div>
       <div class="small text-secondary mt-1">{{ item.metadata.import_draft.file_name }} · {{ item.metadata.import_draft.row_count }} rows detected</div>
       <div class="table-responsive mt-2">
@@ -32,10 +32,10 @@
           </tbody>
         </table>
       </div>
-      <form method="post" action="{{ item.metadata.import_draft.confirm_url }}" onsubmit="return confirm('Import these records into {{ item.metadata.import_draft.target_label }}? Existing matching records will be skipped.');">
+      {% if not item.metadata.import_draft.imported %}<form method="post" action="{{ item.metadata.import_draft.confirm_url }}" onsubmit="return confirm('Import these records into {{ item.metadata.import_draft.target_label }}? Existing matching records will be skipped.');">
         {% csrf_token %}
         <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check2-circle me-1"></i>Confirm and import {{ item.metadata.import_draft.row_count }} records</button>
-      </form>
+      </form>{% else %}<div class="small text-success mt-2">This import has already been confirmed.</div>{% endif %}
       <div class="small text-secondary mt-2">Nothing is written until you confirm. Matching existing records are skipped.</div>
     </div>
   {% endif %}
