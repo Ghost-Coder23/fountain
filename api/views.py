@@ -108,7 +108,12 @@ def _validated_relations_are_in_scope(validated_data, school, campus_ids):
                 related_campus_id = _related_object_campus_id(item)
                 if related_campus_id is not None and related_campus_id not in campus_ids:
                     return False
-                if isinstance(item, Student) and related_campus_id is None:
+                if related_campus_id is None and (
+                    isinstance(item, Student)
+                    or any(hasattr(item, relation) for relation in (
+                        "student", "invoice", "session", "class_section", "current_class"
+                    ))
+                ):
                     return False
     return True
 
@@ -117,7 +122,12 @@ def _instance_is_in_campus_scope(instance, campus_ids):
     if campus_ids is None:
         return True
     campus_id = _related_object_campus_id(instance)
-    if campus_id is None and isinstance(instance, Student):
+    if campus_id is None and (
+        isinstance(instance, Student)
+        or any(hasattr(instance, relation) for relation in (
+            "student", "invoice", "session", "class_section", "current_class"
+        ))
+    ):
         return False
     return campus_id is None or campus_id in campus_ids
 
@@ -205,9 +215,10 @@ class InitialSyncView(APIView):
             data["expense_categories"] = ExpenseCategorySerializer(
                 ExpenseCategory.objects.filter(school=school), many=True
             ).data
-            data["expenses"] = ExpenseSerializer(
-                Expense.objects.filter(school=school).order_by("-date")[:100], many=True
-            ).data
+            if campus_ids is None:
+                data["expenses"] = ExpenseSerializer(
+                    Expense.objects.filter(school=school).order_by("-date")[:100], many=True
+                ).data
         data["results"] = StudentResultSerializer(
             results.order_by("-created_at")[:200], many=True
         ).data
