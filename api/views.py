@@ -79,6 +79,10 @@ def _related_object_campus_id(value):
     campus_id = getattr(value, "campus_id", None)
     if campus_id is not None:
         return campus_id
+    if hasattr(value, "campus_enrollments"):
+        current_enrollment = value.campus_enrollments.filter(is_current=True).values_list("campus_id", flat=True).first()
+        if current_enrollment is not None:
+            return current_enrollment
     for relation in ("class_section", "current_class", "session", "student",
                      "invoice", "attendance_session"):
         related = getattr(value, relation, None)
@@ -109,6 +113,8 @@ def _validated_relations_are_in_scope(validated_data, school, campus_ids):
                 related_campus_id = _related_object_campus_id(item)
                 if related_campus_id is not None and related_campus_id not in campus_ids:
                     return False
+                if isinstance(item, Student) and related_campus_id is None:
+                    return False
     return True
 
 
@@ -116,6 +122,8 @@ def _instance_is_in_campus_scope(instance, campus_ids):
     if campus_ids is None:
         return True
     campus_id = _related_object_campus_id(instance)
+    if campus_id is None and isinstance(instance, Student):
+        return False
     return campus_id is None or campus_id in campus_ids
 
 
