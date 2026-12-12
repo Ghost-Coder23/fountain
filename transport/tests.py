@@ -402,6 +402,14 @@ class TransportFeeWorkflowTests(TransportIntegrityTests):
         with self.assertRaises(ValidationError):
             charge.delete()
         with self.assertRaises(ValidationError):
+            TransportFeeCharge.objects.filter(pk=charge.pk).update(amount=Decimal("60.00"))
+        with self.assertRaises(ValidationError):
+            TransportFeeCharge.objects.filter(pk=charge.pk).delete()
+        with self.assertRaises(ValidationError):
+            TransportFeeSchedule.objects.filter(pk=schedule.pk).update(amount=Decimal("120.00"))
+        with self.assertRaises(ValidationError):
+            TransportFeeSchedule.objects.filter(pk=schedule.pk).delete()
+        with self.assertRaises(ValidationError):
             schedule.delete()
 
     def test_overlapping_active_route_fee_schedules_are_rejected(self):
