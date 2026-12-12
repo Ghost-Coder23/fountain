@@ -525,10 +525,13 @@ def timetable_clone(request, pk):
     school = _school_for_request(request)
     source = _school_object(Timetable, request, pk=pk)
     data = json.loads(request.body)
+    target_class = _school_object(SchoolClass, request, pk=data.get("school_class_id") or source.school_class_id)
+    if target_class.campus_id != source.school_class.campus_id:
+        return JsonResponse({"error": "A timetable can only be cloned to a class in the same campus."}, status=400)
     with transaction.atomic():
         cloned = Timetable.objects.create(
             school=school,
-            school_class=_school_object(SchoolClass, request, pk=data.get('school_class_id') or source.school_class_id),
+            school_class=target_class,
             academic_year=data['academic_year'],
             term=data['term'],
             published=False,
