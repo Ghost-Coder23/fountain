@@ -193,3 +193,23 @@ class LMSQuizWorkflowTests(LMSQuizIntegrityTests):
   with self._scope_patches()[0], self._scope_patches()[1]:
    with self.assertRaises(PermissionDenied):
     views.quiz_begin(request,self.quiz.pk)
+
+
+ def test_attempt_page_shows_server_calculated_remaining_time(self):
+  from . import views
+  attempt=QuizAttempt.objects.create(quiz=self.quiz,student=self.student)
+  request=self._request("get",{"attempt_id":str(attempt.pk)})
+  with self._scope_patches()[0], self._scope_patches()[1]:
+   response=views.quiz_start(request,self.quiz.pk)
+  self.assertEqual(response.status_code,200)
+  self.assertIn(b"Time remaining",response.content)
+  self.assertIn(b"quiz-countdown",response.content)
+
+ def test_begin_resumes_existing_attempt_without_consuming_another(self):
+  from . import views
+  existing=QuizAttempt.objects.create(quiz=self.quiz,student=self.student)
+  request=self._request("post")
+  with self._scope_patches()[0], self._scope_patches()[1]:
+   response=views.quiz_begin(request,self.quiz.pk)
+  self.assertEqual(QuizAttempt.objects.filter(quiz=self.quiz,student=self.student).count(),1)
+  self.assertIn(f"attempt_id={existing.pk}",response.url)
