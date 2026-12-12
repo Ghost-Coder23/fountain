@@ -375,6 +375,14 @@ class FeePayment(models.Model):
             if self.pk:
                 old = FeePayment.objects.select_for_update().filter(pk=self.pk).first()
 
+            if self.amount is None or Decimal(self.amount) <= 0:
+                raise ValidationError("Payment amount must be greater than zero.")
+            if (self.currency or "").upper() != (invoice.currency or "").upper():
+                raise ValidationError("Payment currency must match the invoice currency.")
+            self.currency = (invoice.currency or "").upper()
+            if old and old.invoice_id != invoice.pk:
+                raise ValidationError("A recorded payment cannot be moved to another invoice. Reverse it and record a new payment instead.")
+
             previous_applied = old.applied_amount or Decimal('0') if old else Decimal('0')
             previous_amount = old.amount or Decimal('0') if old else Decimal('0')
             previous_status = old.status if old else None
