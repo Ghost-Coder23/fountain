@@ -401,3 +401,53 @@ class AIStaffDirectoryAccessTests(TestCase):
             build_school_data_context(
                 SimpleNamespace(user=self.actor), "staff_directory", "How many staff do we have?",
             )
+
+
+class AIStaffRosterImportTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        self.school = School.objects.create(
+            name="Staff Import School", subdomain="staff-import-school",
+            email="staff-import@example.test",
+        )
+        self.admin = get_user_model().objects.create_user(username="staff-import-admin")
+        self.campus = self.school.campuses.get(code="MAIN")
+
+    def test_staff_roster_requires_work_email_role_and_campus(self):
+        from ai.staff_imports import prepare_staff_roster
+        with self.assertRaisesMessage(ValueError, "missing required columns"):
+            prepare_staff_roster(["first_name", "last_name"], [], self.school)
+
+    def test_staff_roster_validates_role_and_campus(self):
+        from ai.staff_imports import prepare_staff_roster
+        headers = ["first_name", "last_name", "email", "role", "campus"]
+        row = {"first_name": "Tariro", "last_name": "Moyo", "email": "tariro@example.test", "role": "admin", "campus": "MAIN"}
+        with self.assertRaisesMessage(ValueError, "Teacher or Secretary only"):
+            prepare_staff_roster(headers, [row], self.school)
+
+    def test_staff_roster_is_staged_without_sending_identity_sample(self):
+        from ai.staff_imports import prepare_staff_roster
+        headers = ["first_name", "last_name", "email", "role", "campus"]
+        row = {"first_name": "Tariro", "last_name": "Moyo", "email": "tariro@example.test", "role": "teacher", "campus": "MAIN"}
+        target, records = prepare_staff_roster(headers, [row], self.school)
+        self.assertEqual(target, "staff")
+        self.assertEqual(records[0]["campus_id"], self.campus.pk)
+        self.assertEqual(records[0]["email"], "tariro@example.test")
+
+    def test_confirmed_staff_roster_creates_disabled_account_and_campus_assignment(self):
+        from ai.staff_imports import create_staff_roster
+        from schools.models import SchoolUser, CampusUserAssignment
+        batch = AIImportBatch.objects.create(
+            school=self.school, created_by=self.admin, file_name="staff.csv",
+            target_module="staff", records=[{
+                "first_name": "Tariro", "last_name": "Moyo",
+                "email": "tariro@example.test", "role": "teacher",
+                "campus_id": self.campus.pk, "campus_name": self.campus.name,
+            }],
+        )
+        self.assertEqual(create_staff_roster(batch), 1)
+        membership = SchoolUser.objects.get(school=self.school, user__email="tariro@example.test")
+        self.assertEqual(membership.role, "teacher")
+        self.assertFalse(membership.user.is_active)
+        self.assertFalse(membership.user.has_usable_password())
+        self.assertEqual(CampusUserAssignment.objects.get(school_user=membership).campus, self.campus)
