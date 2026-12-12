@@ -13,6 +13,7 @@ MODULE_ROUTE_PREFIXES = (
     ("/academics/", "academics"),
     ("/attendance/", "attendance"),
     ("/results/", "examinations"),
+    ("/fees/expenses/", "basic-finance"),
     ("/fees/", "fees"),
     ("/finance/basic/", "basic-finance"),
     ("/finance/accounting/", "accounting"),
@@ -43,6 +44,8 @@ def permission_action_for_request(request):
     route_name = (getattr(getattr(request, "resolver_match", None), "url_name", "") or "").lower()
     route_name = route_name.replace("-", "_")
 
+    if request.method.upper() == "POST" and route_name in {"expense_list", "fee_structure_list"}:
+        return "create"
     if any(token in route_name for token in ("export", "download", "print", "pdf", "excel", "csv")):
         return "export"
     route_kwargs = getattr(getattr(request, "resolver_match", None), "kwargs", {}) or {}
