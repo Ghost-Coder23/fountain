@@ -1,0 +1,12 @@
+{% extends "base_academialink.html" %}
+{% block title %}Employees | AcademiaLink{% endblock %}
+{% block page_title %}Employees{% endblock %}
+{% block content %}
+<div class="container-fluid py-3">
+  <div class="d-flex justify-content-between align-items-center mb-3"><p class="text-muted mb-0">School staff directory</p><a class="btn btn-primary" href="{% url 'hr:employee_create' %}">Add employee</a></div>
+  <div class="card border-0 shadow-sm"><div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead><tr><th>Employee no.</th><th>Name</th><th>Department</th><th>Position</th><th>Campus</th><th>Status</th><th></th></tr></thead><tbody>
+  {% for employee in employees %}<tr><td>{{ employee.employee_number }}</td><td><strong>{{ employee.first_name }} {{ employee.last_name }}</strong><div class="small text-muted">{{ employee.work_email }}</div></td><td>{{ employee.department|default:"—" }}</td><td>{{ employee.position|default:"—" }}</td><td>{{ employee.primary_campus|default:"—" }}</td><td>{{ employee.get_status_display }}</td><td><a class="btn btn-sm btn-outline-secondary" href="{% url 'hr:employee_edit' employee.pk %}">Edit</a></td></tr>
+  {% empty %}<tr><td colspan="7" class="text-center text-muted py-5">No employee records yet.</td></tr>{% endfor %}
+  </tbody></table></div></div>
+</div>
+{% endblock %}
