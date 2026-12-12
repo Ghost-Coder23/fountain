@@ -356,8 +356,10 @@ def _operational_data_context(request, data_type, prompt):
                 currency = reconciliation.currency
                 bucket = totals.setdefault(currency, {"reconciliations": 0, "difference": 0})
                 bucket["reconciliations"] += 1
-                bucket["difference"] += reconciliation.difference
-                matched_items += reconciliation.items.count()
+                items = list(reconciliation.items.all())
+                movement = sum((item.journal_line.debit - item.journal_line.credit for item in items), start=0)
+                bucket["difference"] += reconciliation.statement_balance - (reconciliation.opening_balance + movement)
+                matched_items += len(items)
             data["matched_items"] = matched_items
             data["differences_by_currency"] = [
                 {"currency": currency, **values}
