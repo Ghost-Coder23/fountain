@@ -103,10 +103,15 @@ class VehicleMaintenanceForm(StyledModelForm):
         fields = ("campus", "vehicle", "service_type", "description", "vendor", "scheduled_date", "odometer", "cost", "notes")
         widgets = {"scheduled_date": forms.DateInput(attrs={"type": "date"})}
     def __init__(self, *args, **kwargs):
-        school = kwargs.pop("school")
+        self.school = kwargs.pop("school")
         super().__init__(*args, **kwargs)
-        self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
-        self.fields["vehicle"].queryset = TransportVehicle.objects.filter(school=school)
+        self.fields["campus"].queryset = Campus.objects.filter(school=self.school, is_active=True)
+        self.fields["vehicle"].queryset = TransportVehicle.objects.filter(school=self.school)
+
+    def clean(self):
+        cleaned = super().clean()
+        self.instance.school = self.school
+        return cleaned
 
 
 class TransportIncidentForm(StyledModelForm):
