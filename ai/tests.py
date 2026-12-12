@@ -33,6 +33,9 @@ class AIReportIntentTests(SimpleTestCase):
             "supplier_payments": "accounting",
             "bank_reconciliations": "accounting",
             "library_purchase_orders": "library",
+            "notifications": "communication",
+            "announcements": "communication",
+            "audit_events": "users",
         }
         for dataset, module in expected.items():
             with self.subTest(dataset=dataset):
@@ -48,6 +51,9 @@ class AIReportIntentTests(SimpleTestCase):
             ("supplier_payments", "How much did we pay to suppliers?"),
             ("bank_reconciliations", "Show bank reconciliation status"),
             ("library_purchase_orders", "How many library purchase orders were made?"),
+            ("notifications", "How many unread notifications do I have?"),
+            ("announcements", "Show active school announcements"),
+            ("audit_events", "Summarise the audit trail"),
         ]
         for expected, question in examples:
             with self.subTest(question=question):
