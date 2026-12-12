@@ -2,11 +2,14 @@ import json
 from io import BytesIO
 from openpyxl import Workbook
 from unittest.mock import patch
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.template.loader import get_template
 from .views import _read_import_file, _prepare_import_records
-from .models import AIWorkspaceAccess
+from .models import AIWorkspaceAccess, AIImportBatch, AIConversation
+from schools.models import School
+from academics.models import Student, StudentCampusEnrollment
+from .student_imports import prepare_student_roster, create_student_roster
 from .services import _aggregate_context, detect_report_request, detect_report_requests, detect_data_question, request_completion
 
 
@@ -202,3 +205,62 @@ class AIImportFileParsingTests(SimpleTestCase):
 
     def test_ai_message_template_compiles(self):
         get_template("ai/_message_list.html")
+
+
+
+class AIStudentRosterImportTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Roster Test School", subdomain="roster-test", email="school@example.test"
+        )
+        self.admin = __import__("django.contrib.auth", fromlist=["get_user_model"]).get_user_model().objects.create_user(
+            username="roster-admin", email="admin@example.test"
+        )
+        self.conversation = AIConversation.objects.create(school=self.school, user=self.admin)
+
+    def test_student_roster_is_validated_and_campus_is_resolved(self):
+        headers = ["admission_number", "first_name", "last_name", "gender", "address"]
+        rows = [{
+            "admission_number": "ST-001", "first_name": "Amina", "last_name": "Moyo",
+            "gender": "Female", "address": "Harare",
+        }]
+        target, records = prepare_student_roster(headers, rows, self.school)
+        self.assertEqual(target, "students")
+        self.assertEqual(records[0]["gender"], "F")
+        self.assertEqual(records[0]["campus_id"], self.school.campuses.get(code="MAIN").pk)
+
+    def test_student_roster_rejects_duplicate_admission_numbers_in_file(self):
+        headers = ["admission_number", "first_name", "last_name", "gender", "address"]
+        row = {"admission_number": "ST-002", "first_name": "A", "last_name": "B", "gender": "M", "address": "X"}
+        with self.assertRaisesMessage(ValueError, "more than once"):
+            prepare_student_roster(headers, [row, row], self.school)
+
+    def test_student_roster_requires_campus_when_school_has_multiple_campuses(self):
+        from schools.models import Campus
+        Campus.objects.create(school=self.school, name="West Campus", code="WEST")
+        headers = ["admission_number", "first_name", "last_name", "gender", "address"]
+        row = {"admission_number": "ST-003", "first_name": "A", "last_name": "B", "gender": "M", "address": "X"}
+        with self.assertRaisesMessage(ValueError, "must specify a Campus"):
+            prepare_student_roster(headers, [row], self.school)
+
+    def test_confirmed_roster_creates_disabled_login_and_campus_enrollment(self):
+        from schools.models import Campus
+        campus = self.school.campuses.get(code="MAIN")
+        batch = AIImportBatch.objects.create(
+            school=self.school, conversation=self.conversation, created_by=self.admin,
+            file_name="students.csv", target_module="students",
+            records=[{
+                "admission_number": "ST-004", "first_name": "Tariro", "last_name": "Dube",
+                "gender": "F", "date_of_birth": "", "address": "Harare", "phone": "",
+                "campus_id": campus.pk, "campus_name": campus.name,
+                "parent_name": "Guardian", "parent_phone": "0770000000", "parent_email": "",
+            }],
+        )
+        created = create_student_roster(batch, self.admin)
+        student = Student.objects.get(admission_number="ST-004")
+        self.assertEqual(created, 1)
+        self.assertFalse(student.user.is_active)
+        self.assertTrue(student.user.has_usable_password() is False)
+        self.assertEqual(student.school_user.role, "student")
+        self.assertEqual(StudentCampusEnrollment.objects.get(student=student).campus, campus)
+        self.assertEqual(Student.objects.count(), 1)
