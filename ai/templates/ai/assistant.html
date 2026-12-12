@@ -3,24 +3,34 @@
 {% block page_title %}AI Assistant{% endblock %}
 {% block extra_css %}
 <style>
-.ai-shell{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px;min-height:calc(100vh - 150px)}
-.ai-panel,.ai-chat{background:#fff;border:1px solid #e5eaf1;border-radius:15px;box-shadow:0 3px 14px rgba(20,40,68,.035)}
-.ai-panel{padding:16px;height:max-content}.ai-chat{display:flex;flex-direction:column;min-height:620px;overflow:hidden}
-.ai-brand{display:flex;align-items:center;gap:11px;margin-bottom:15px}.ai-brand-icon{height:42px;width:42px;border-radius:12px;display:grid;place-items:center;background:#eaf2fc;color:#28639f;font-size:1.25rem}
-.ai-thread{display:block;padding:9px 10px;border-radius:8px;color:#52647a;text-decoration:none;font-size:.8rem;margin:4px 0}.ai-thread.active,.ai-thread:hover{background:#f1f6fc;color:#24588e}
-.ai-chat-head{padding:17px 20px;border-bottom:1px solid #edf1f5;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.ai-scroll{padding:22px;flex:1;overflow:auto;display:flex;flex-direction:column;gap:15px}
-.ai-message{max-width:min(88%,760px);padding:13px 15px;border-radius:13px;font-size:.88rem;line-height:1.65;white-space:pre-wrap}
-.ai-message.user{align-self:flex-end;background:#eaf2fc;color:#25496f;border-bottom-right-radius:4px}
-.ai-message.assistant{align-self:flex-start;background:#f5f7fa;color:#34445a;border-bottom-left-radius:4px}
-.ai-compose{padding:15px 18px;border-top:1px solid #edf1f5;background:#fff}
-.ai-compose textarea{width:100%;min-height:72px;max-height:180px;resize:vertical;border:1px solid #dce4ee;border-radius:11px;padding:12px;font:inherit;font-size:.86rem;outline:none}
-.ai-compose textarea:focus{border-color:#8db2d8;box-shadow:0 0 0 3px rgba(57,120,197,.1)}
-.ai-compose-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;color:#8996a6;font-size:.72rem}
-.ai-suggestions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.ai-suggestion{border:1px solid #e0e7ef;border-radius:9px;padding:8px 10px;background:#fff;color:#53657a;font-size:.75rem;cursor:pointer}
-.ai-suggestion:hover{border-color:#b9cde2;background:#f7faff}
+.ai-shell{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:245px minmax(0,1fr);gap:18px;min-height:calc(100vh - 150px)}
+.ai-panel,.ai-chat{background:#fff;border:1px solid #e5eaf1;border-radius:18px;box-shadow:0 8px 28px rgba(20,40,68,.045)}
+.ai-panel{padding:17px;height:max-content;position:sticky;top:18px}.ai-chat{display:flex;flex-direction:column;height:calc(100vh - 170px);min-height:620px;overflow:hidden}
+.ai-brand{display:flex;align-items:center;gap:11px;margin-bottom:18px}.ai-brand-icon{height:42px;width:42px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,#eaf2fc,#dceaff);color:#28639f;font-size:1.25rem}
+.ai-thread{display:block;padding:10px 11px;border-radius:9px;color:#52647a;text-decoration:none;font-size:.8rem;margin:4px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background .18s ease,color .18s ease}.ai-thread.active,.ai-thread:hover{background:#f1f6fc;color:#24588e}
+.ai-chat-head{padding:17px 21px;border-bottom:1px solid #edf1f5;display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,255,255,.96)}
+.ai-chat-title{display:flex;align-items:center;gap:12px}.ai-status-dot{width:8px;height:8px;border-radius:50%;background:#22a06b;box-shadow:0 0 0 4px #e7f7ef}
+.ai-scroll{padding:25px;flex:1;overflow:auto;display:flex;flex-direction:column;gap:16px;scroll-behavior:smooth;background:linear-gradient(180deg,#fbfcfe 0%,#fff 38%)}
+.ai-message{max-width:min(88%,780px);padding:14px 17px;border-radius:15px;font-size:.9rem;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;animation:ai-message-in .2s ease-out}
+.ai-message.user{align-self:flex-end;background:#eaf2fc;color:#25496f;border-bottom-right-radius:5px}
+.ai-message.assistant{align-self:flex-start;background:#f3f6fa;color:#34445a;border-bottom-left-radius:5px}
+.ai-message-label{display:block;font-size:.69rem;font-weight:700;letter-spacing:.02em;color:#71839a;margin-bottom:5px}
+.ai-report-card{max-width:min(88%,780px);margin-left:4px;padding:15px;border:1px solid #e5eaf1;border-radius:13px;background:#fff;box-shadow:0 3px 12px rgba(20,40,68,.035)}
+.ai-compose{padding:15px 18px 13px;border-top:1px solid #edf1f5;background:#fff}
+.ai-compose-box{border:1px solid #dce4ee;border-radius:14px;padding:10px 12px 8px;transition:border-color .18s ease,box-shadow .18s ease}
+.ai-compose-box:focus-within{border-color:#8db2d8;box-shadow:0 0 0 4px rgba(57,120,197,.09)}
+.ai-compose textarea{display:block;width:100%;min-height:54px;max-height:170px;resize:vertical;border:0;padding:4px 2px;background:transparent;font:inherit;font-size:.9rem;outline:none}
+.ai-compose-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#8996a6;font-size:.72rem}
+.ai-send{min-width:88px;border-radius:9px}.ai-send:disabled{opacity:.65;cursor:wait}
+.ai-suggestions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:17px}.ai-suggestion{border:1px solid #e0e7ef;border-radius:10px;padding:9px 11px;background:#fff;color:#53657a;font-size:.76rem;cursor:pointer;transition:all .18s ease}.ai-suggestion:hover{border-color:#b9cde2;background:#f7faff;transform:translateY(-1px)}
+.ai-welcome{margin:auto;text-align:center;max-width:680px;padding:35px 10px}.ai-welcome-orb{height:62px;width:62px;margin:0 auto 16px;border-radius:20px;display:grid;place-items:center;font-size:1.7rem;color:#28639f;background:linear-gradient(145deg,#eaf2fc,#dceaff);box-shadow:0 8px 24px rgba(40,99,159,.12)}
+.ai-eyebrow{font-size:.66rem;font-weight:800;letter-spacing:.12em;color:#7e91a8}.ai-welcome h2{font-size:1.45rem;font-weight:750;color:#24364b;margin:9px 0}.ai-welcome p{font-size:.88rem;color:#7b899a;max-width:480px;margin:0 auto}
+.ai-typing{align-self:flex-start;display:flex;align-items:center;gap:9px;padding:13px 16px;border-radius:14px;background:#f3f6fa;color:#71839a;font-size:.78rem}
+.ai-typing-dots{display:flex;gap:4px}.ai-typing-dots span{height:5px;width:5px;border-radius:50%;background:#7893b1;animation:ai-dot 1s infinite ease-in-out}.ai-typing-dots span:nth-child(2){animation-delay:.15s}.ai-typing-dots span:nth-child(3){animation-delay:.3s}
 .ai-gate{max-width:760px;margin:60px auto;padding:28px;background:#fff;border:1px solid #e5eaf1;border-radius:16px;text-align:center}
-@media(max-width:800px){.ai-shell{grid-template-columns:1fr}.ai-panel{display:none}.ai-chat{min-height:70vh}.ai-message{max-width:96%}}
+@keyframes ai-message-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes ai-dot{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-4px);opacity:1}}
+@media(max-width:800px){.ai-shell{grid-template-columns:1fr;min-height:0}.ai-panel{display:none}.ai-chat{height:calc(100dvh - 155px);min-height:520px;border-radius:13px}.ai-chat-head{padding:13px 14px;align-items:flex-start}.ai-chat-head .ai-actions{gap:5px!important}.ai-chat-head .ai-actions .btn{font-size:.72rem;padding:.32rem .48rem}.ai-scroll{padding:16px 13px}.ai-message,.ai-report-card{max-width:96%}.ai-compose{padding:11px}.ai-welcome{padding:22px 4px}.ai-suggestion{font-size:.72rem}}
 </style>
 {% endblock %}
 {% block content %}
@@ -37,49 +47,25 @@
     <div class="ai-brand"><span class="ai-brand-icon"><i class="bi bi-stars"></i></span><div><strong>AcademiaLink AI</strong><div class="small text-secondary">School intelligence</div></div></div>
     <a class="btn btn-sm btn-primary w-100 mb-3" href="{% url 'ai:assistant' %}?new=1"><i class="bi bi-plus-lg me-1"></i>New conversation</a>
     <div class="small text-uppercase fw-bold text-secondary mb-2">Recent conversations</div>
-    {% for item in conversations %}<a class="ai-thread{% if conversation and item.pk == conversation.pk %} active{% endif %}" href="?conversation={{ item.pk }}">{{ item.title|truncatechars:34 }}</a>{% empty %}<p class="small text-secondary">Your conversations will appear here.</p>{% endfor %}
+    <div id="ai-thread-list">
+      {% for item in conversations %}<a class="ai-thread{% if conversation and item.pk == conversation.pk %} active{% endif %}" href="?conversation={{ item.pk }}" data-conversation-id="{{ item.pk }}">{{ item.title|truncatechars:34 }}</a>{% empty %}<p class="small text-secondary">Your conversations will appear here.</p>{% endfor %}
+    </div>
   </aside>
   <section class="ai-chat">
-    <header class="ai-chat-head"><div><strong>Ask AcademiaLink AI</strong><div class="small text-secondary">Recommendations and report generation · Human decisions remain in control</div></div><div class="d-flex align-items-center gap-2"><a class="btn btn-sm btn-outline-secondary" href="{% url 'ai:usage' %}"><i class="bi bi-graph-up me-1"></i>Usage</a><a class="btn btn-sm btn-outline-secondary" href="{% url 'ai:settings' %}"><i class="bi bi-gear me-1"></i>Settings</a><span class="badge text-bg-success">Connected</span></div></header>
+    <header class="ai-chat-head">
+      <div class="ai-chat-title"><span class="ai-status-dot"></span><div><strong>Ask AcademiaLink AI</strong><div class="small text-secondary">School insights · Human decisions remain in control</div></div></div>
+      <div class="ai-actions d-flex align-items-center gap-2"><a class="btn btn-sm btn-outline-secondary" href="{% url 'ai:usage' %}"><i class="bi bi-graph-up me-1"></i>Usage</a><a class="btn btn-sm btn-outline-secondary" href="{% url 'ai:settings' %}"><i class="bi bi-gear me-1"></i>Settings</a><span class="badge text-bg-success">Connected</span></div>
+    </header>
     <div class="ai-scroll" id="ai-scroll">
-      {% for item in chat_messages %}
-        <article class="ai-message {{ item.role }}">{{ item.content|linebreaksbr }}</article>
-        {% for report in item.metadata.reports %}
-          <div class="border rounded-3 p-3 ms-2 mb-2 bg-white">
-            <div class="fw-semibold small mb-1">{{ report.label }}{% if report.row_count != None %} · {{ report.row_count }} records{% endif %}</div>{% if report.summary %}<div class="small text-secondary mb-2">{{ report.summary }}</div>{% endif %}
-            <div class="d-flex flex-wrap gap-2">
-              <a class="btn btn-sm btn-outline-primary" href="{{ report.builder_url }}">Open report</a>
-              <a class="btn btn-sm btn-outline-success" href="{{ report.excel_url }}">Download Excel</a>
-              <a class="btn btn-sm btn-outline-danger" href="{{ report.pdf_url }}">Download PDF</a>
-            </div>
-          </div>
-        {% endfor %}
-        {% if item.metadata.report %}
-          <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-sm btn-outline-primary" href="{{ item.metadata.report.builder_url }}">Open report</a>
-            <a class="btn btn-sm btn-outline-success" href="{{ item.metadata.report.excel_url }}">Download Excel</a>
-            <a class="btn btn-sm btn-outline-danger" href="{{ item.metadata.report.pdf_url }}">Download PDF</a>
-          </div>
-        {% endif %}
-      {% empty %}
-        <div class="my-auto text-center">
-          <div class="ai-brand-icon mx-auto mb-3"><i class="bi bi-stars"></i></div>
-          <h2 class="h5 fw-bold">What would you like to understand?</h2>
-          <p class="text-secondary small">Ask a question or request a school report without opening each module.</p>
-          <div class="ai-suggestions justify-content-center">
-            <button type="button" class="ai-suggestion" data-prompt="Generate the student register report">Student register</button>
-            <button type="button" class="ai-suggestion" data-prompt="Generate the attendance report">Attendance report</button>
-            <button type="button" class="ai-suggestion" data-prompt="Generate the outstanding fees report">Outstanding fees</button>
-            <button type="button" class="ai-suggestion" data-prompt="Generate the academic performance report">Academic performance</button>
-            <button type="button" class="ai-suggestion" data-prompt="Generate the library loans report">Library loans</button>
-          </div>
-        </div>
-      {% endfor %}
+      {% include "ai/_message_list.html" with chat_messages=chat_messages %}
     </div>
-    <form class="ai-compose" method="post">
+    <form class="ai-compose" id="ai-compose" method="post">
       {% csrf_token %}
-      <textarea id="ai-prompt" name="message" required maxlength="4000" placeholder="Ask a question or say “Generate the attendance report for 2026-01-01 to 2026-12-01”…">{{ initial_prompt|default:""|escape }}</textarea>
-      <div class="ai-compose-foot"><span>AI recommendations only. It cannot change school records.</span><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-send me-1"></i>Send</button></div>
+      <div class="ai-compose-box">
+        <textarea id="ai-prompt" name="message" required maxlength="4000" rows="2" placeholder="Message AcademiaLink AI…">{{ initial_prompt|default:""|escape }}</textarea>
+        <div class="ai-compose-foot"><span><i class="bi bi-shield-check me-1"></i>Recommendations only · Your records stay under human control</span><button class="btn btn-primary btn-sm ai-send" id="ai-send" type="submit"><i class="bi bi-send me-1"></i>Send</button></div>
+      </div>
+      <div class="small text-secondary text-center mt-2">Enter to send · Shift + Enter for a new line</div>
     </form>
   </section>
 </div>
@@ -88,9 +74,40 @@
 {% block extra_js %}
 <script>
 (function(){
- const box=document.getElementById("ai-scroll"),input=document.getElementById("ai-prompt");
- if(box)box.scrollTop=box.scrollHeight;
- document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{if(input){input.value=button.dataset.prompt;input.focus();}}));
+ const box=document.getElementById("ai-scroll"),input=document.getElementById("ai-prompt"),form=document.getElementById("ai-compose"),send=document.getElementById("ai-send"),threadList=document.getElementById("ai-thread-list");
+ if(!box||!input||!form)return;
+ const scrollBottom=()=>{box.scrollTop=box.scrollHeight;};
+ scrollBottom();
+ function bindSuggestions(){document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{input.value=button.dataset.prompt;input.focus();}));}
+ bindSuggestions();
+ input.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();form.requestSubmit();}});
+ form.addEventListener("submit",async event=>{
+   event.preventDefault();
+   const prompt=input.value.trim();
+   if(!prompt||send.disabled)return;
+   const originalButton=send.innerHTML;
+   send.disabled=true;send.innerHTML='<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Sending';
+   const userBubble=document.createElement("article");userBubble.className="ai-message user";userBubble.textContent=prompt;box.appendChild(userBubble);
+   const typing=document.createElement("div");typing.className="ai-typing";typing.innerHTML='<span>AcademiaLink AI is thinking</span><span class="ai-typing-dots"><span></span><span></span><span></span></span>';box.appendChild(typing);scrollBottom();
+   try{
+     const response=await fetch(form.action||window.location.href,{method:"POST",body:new FormData(form),credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest","Accept":"application/json"}});
+     const data=await response.json();
+     if(!response.ok||!data.ok)throw new Error(data.error||"The message could not be sent. Please try again.");
+     box.innerHTML=data.messages_html;
+     input.value="";
+     if(data.conversation_url){
+       const existing=threadList.querySelector('[data-conversation-id="'+data.conversation_id+'"]');
+       if(!existing){
+         const link=document.createElement("a");link.className="ai-thread";link.href=data.conversation_url;link.dataset.conversationId=data.conversation_id;link.textContent=data.conversation_title;threadList.prepend(link);
+       }
+       threadList.querySelectorAll(".ai-thread").forEach(link=>link.classList.toggle("active",link.dataset.conversationId===String(data.conversation_id)));
+     }
+     bindSuggestions();scrollBottom();
+   }catch(error){
+     typing.remove();
+     const notice=document.createElement("div");notice.className="alert alert-danger py-2 small";notice.textContent=error.message;box.appendChild(notice);scrollBottom();
+   }finally{send.disabled=false;send.innerHTML=originalButton;input.focus();}
+ });
 })();
 </script>
 {% endblock %}
