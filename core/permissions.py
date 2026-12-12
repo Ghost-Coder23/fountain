@@ -80,6 +80,12 @@ def has_school_permission(user, module, action, school=None):
         if action == "access" and "access" not in module_permissions:
             return bool(module_permissions.get("read", False))
         return bool(module_permissions.get(action, False))
+    if module == "basic-finance":
+        from schools.models import CampusUserAssignment
+        if CampusUserAssignment.objects.filter(
+            school_user=membership, is_active=True, role="bursar"
+        ).exists():
+            return action in {"access", "read", "create", "edit", "export"}
     return bool(default_role_permissions(membership.role).get(module, {}).get(action, False))
 
 def school_permission_required(module, action):
