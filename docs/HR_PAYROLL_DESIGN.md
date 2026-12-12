@@ -188,10 +188,11 @@ The exact account mapping is school-configurable and validated against the schoo
 - Optional controlled integration with existing staff user and timetable records.
 
 ### Phase 3 — Payroll configuration
-- Salary structures, pay items, payroll calendars and periods.
-- Statutory rule versioning and NEC grade/classification configuration.
-- Currency and exchange-rate records.
-- Calculation engine unit tests with approved reference examples.
+- Salary component catalogue, salary structures, effective-dated structure lines and employee recurring/one-off pay items (initial configuration models and a pre-statutory salary preview service are implemented).
+- Statutory rule versioning and NEC grade/classification configuration with source evidence and immutable approved versions (initial rule-set/item models are implemented; no unverified statutory rates are seeded).
+- Currency and exchange-rate records with explicit quote direction and approval (initial model implemented).
+- Payroll calendars and periods, then calculation engine unit tests with accountant-approved reference examples.
+- Use `docs/ODOO_PAYROLL_REFERENCE_GUIDE.md` as the functional workflow and UAT baseline, not as a source of current statutory rates.
 
 ### Phase 4 — Payroll execution
 - Payroll inputs, calculation previews, exception reports and maker/checker approvals.
