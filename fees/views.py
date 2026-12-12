@@ -10,6 +10,7 @@ from notifications.utils import log_activity
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.core.exceptions import PermissionDenied
 from django.contrib import messages
 from django.http import HttpResponse, JsonResponse
