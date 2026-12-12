@@ -215,8 +215,13 @@ def workspace_dashboard(request):
             | Q(current_class__campus_id__in=campus_ids)
         ).distinct()
 
-    if "students" in active_keys or "academics" in active_keys:
+    if "students" in active_keys:
         stats["students"] = student_scope.count()
+
+    if "academics" in active_keys:
+        stats["academic_year"] = AcademicYear.all_objects.filter(
+            school=school, is_current=True
+        ).order_by("-start_date").first()
         if not membership or membership.role not in {"parent", "student"}:
             classes = ClassSection.all_objects.filter(
                 school=school, academic_year__is_current=True
@@ -224,23 +229,23 @@ def workspace_dashboard(request):
             if campus_ids is not None:
                 classes = classes.filter(campus_id__in=campus_ids)
             stats["classes"] = classes.count()
+            teachers = SchoolUser.objects.filter(
+                school=school, role="teacher", is_active=True
+            )
+            if campus_ids is not None:
+                if campus_ids:
+                    teachers = teachers.filter(
+                        campus_assignments__is_active=True,
+                        campus_assignments__campus_id__in=campus_ids,
+                    ).distinct()
+                else:
+                    teachers = teachers.none()
+            stats["teachers"] = teachers.count()
+
+    if stats["academic_year"] is None and "fees" in active_keys:
         stats["academic_year"] = AcademicYear.all_objects.filter(
             school=school, is_current=True
         ).order_by("-start_date").first()
-
-    if "academics" in active_keys and (not membership or membership.role not in {"parent", "student"}):
-        teachers = SchoolUser.objects.filter(
-            school=school, role="teacher", is_active=True
-        )
-        if campus_ids is not None:
-            if campus_ids:
-                teachers = teachers.filter(
-                    campus_assignments__is_active=True,
-                    campus_assignments__campus_id__in=campus_ids,
-                ).distinct()
-            else:
-                teachers = teachers.none()
-        stats["teachers"] = teachers.count()
 
     if "attendance" in active_keys:
         records = AttendanceRecord.objects.filter(
