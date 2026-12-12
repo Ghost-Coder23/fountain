@@ -243,6 +243,8 @@ class EmploymentContract(models.Model):
             raise ValidationError({"probation_end_date": "Probation end date cannot be before contract start."})
         if self.base_salary is not None and self.base_salary < 0:
             raise ValidationError({"base_salary": "Base salary cannot be negative."})
+        if self.salary_structure_id and self.salary_structure.school_id != self.employee.school_id:
+            raise ValidationError({"salary_structure": "Salary structure must belong to the employee school."})
 
     def save(self, *args, **kwargs):
         self.full_clean()
@@ -312,6 +314,13 @@ class SalaryStructureLine(models.Model):
             raise ValidationError("Salary structure and component must belong to the same school.")
         if self.effective_to and self.effective_to < self.effective_from:
             raise ValidationError({"effective_to": "End date cannot be before start date."})
+        if self.active and self.structure_id and self.component_id:
+            overlap = SalaryStructureLine.objects.filter(
+                structure_id=self.structure_id, component_id=self.component_id, active=True,
+                effective_from__lte=self.effective_to or date.max,
+            ).exclude(pk=self.pk).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=self.effective_from))
+            if overlap.exists():
+                raise ValidationError("Active dates for the same salary component in a structure cannot overlap.")
 
     def save(self, *args, **kwargs):
         self.full_clean()
