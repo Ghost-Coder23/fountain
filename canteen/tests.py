@@ -121,3 +121,65 @@ class CanteenRefundTests(CanteenIntegrityTests):
   self.assertEqual(refund.sale_id,self.sale.pk)
   self.assertEqual(self.sale.refunds.count(),1)
   self.assertEqual(self.sale.refunds.aggregate(total=__import__("django.db.models",fromlist=["Sum"]).Sum("amount"))["total"],Decimal("2.50"))
+
+
+class CanteenRefundViewTests(CanteenRefundTests):
+ def setUp(self):
+  from unittest.mock import patch
+  super().setUp()
+  self.admin=get_user_model().objects.create_user(username="canteen-refund-admin",password="test")
+  self.admin_member=SchoolUser.objects.create(user=self.admin,school=self.school,role="admin",is_active=True)
+  self.client.force_login(self.admin)
+  self.scope_patch=patch(
+   "canteen.views._scope",
+   return_value=(self.school,Campus.objects.filter(pk=self.campus.pk),self.admin_member),
+  )
+  self.scope_patch.start()
+  self.addCleanup(self.scope_patch.stop)
+  self.module_access_patch=patch(
+   "core.module_access_middleware.user_can_access_module",return_value=True
+  )
+  self.module_access_patch.start()
+  self.addCleanup(self.module_access_patch.stop)
+
+ def test_admin_can_record_a_cash_refund_without_deleting_original_sale(self):
+  from django.urls import reverse
+  response=self.client.post(reverse("canteen:sale_refund",args=[self.sale.pk]),{
+   "amount":"2.50","reason":"Meal returned","refund_method":"cash",
+  })
+  self.assertRedirects(response,reverse("canteen:sales"))
+  self.assertTrue(MealSale.objects.filter(pk=self.sale.pk).exists())
+  refund=MealSaleRefund.objects.get(sale=self.sale)
+  self.assertEqual(refund.amount,Decimal("2.50"))
+  self.assertEqual(refund.processed_by,self.admin)
+
+ def test_student_account_refund_credits_the_original_meal_account(self):
+  from django.urls import reverse
+  account=MealAccount.objects.create(school=self.school,campus=self.campus,student=self.student)
+  MealAccountTransaction.objects.create(
+   account=account,transaction_type="debit",amount=Decimal("7.00"),
+   description="Original meal purchase",
+  )
+  self.sale.payment_method="student_account"
+  self.sale.save()
+  response=self.client.post(reverse("canteen:sale_refund",args=[self.sale.pk]),{
+   "amount":"3.00","reason":"Returned meal","refund_method":"student_account",
+  })
+  self.assertRedirects(response,reverse("canteen:sales"))
+  refund=MealSaleRefund.objects.get(sale=self.sale)
+  transaction=MealAccountTransaction.objects.get(refund=refund)
+  self.assertEqual(transaction.transaction_type,"credit")
+  self.assertEqual(transaction.amount,Decimal("3.00"))
+  self.assertEqual(account.balance,Decimal("-4.00"))
+
+ def test_teacher_cannot_process_canteen_refunds(self):
+  from django.core.exceptions import PermissionDenied
+  from django.test import RequestFactory
+  from . import views
+  teacher=get_user_model().objects.create_user(username="canteen-refund-teacher")
+  teacher_member=SchoolUser.objects.create(user=teacher,school=self.school,role="teacher",is_active=True)
+  request=RequestFactory().get(f"/canteen/sales/{self.sale.pk}/refund/")
+  request.user=teacher
+  with patch("canteen.views._scope",return_value=(self.school,Campus.objects.filter(pk=self.campus.pk),teacher_member)):
+   with self.assertRaises(PermissionDenied):
+    views.sale_refund(request,self.sale.pk)
