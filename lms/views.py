@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied,ValidationError
 from django.shortcuts import get_object_or_404,redirect,render
 from django.utils import timezone
+from datetime import timedelta
 from django.db.models import Q
 from django.views.decorators.http import require_POST
 from academics.models import Student
@@ -191,41 +192,131 @@ def quiz_detail(request,pk):
  attempts=QuizAttempt.objects.filter(quiz=quiz,student=student) if student else QuizAttempt.objects.filter(quiz=quiz)
  return render(request,"lms/quiz_detail.html",{"quiz":quiz,"manager":manager,"student":student,"attempts":attempts.select_related("student__user")})
 
+def _expire_quiz_attempt(attempt):
+ now=timezone.now()
+ questions=list(attempt.quiz.questions.all())
+ has_written=any(q.question_type==QuizQuestion.WRITTEN for q in questions)
+ with transaction.atomic():
+  for question in questions:
+   if attempt.answers.filter(question=question).exists():
+    continue
+   if question.question_type==QuizQuestion.MCQ:
+    QuizAnswer.objects.create(
+     attempt=attempt,question=question,awarded_points=Decimal("0")
+    )
+   else:
+    QuizAnswer.objects.create(
+     attempt=attempt,question=question,response_text=""
+    )
+  attempt.status="submitted" if has_written else "graded"
+  attempt.submitted_at=now
+  if not has_written:
+   attempt.written_score=Decimal("0")
+  attempt.save()
+ return attempt
+
+
+@login_required
+@require_POST
+def quiz_begin(request,pk):
+ school,member,campuses=_scope(request)
+ if not member or member.role!="student": raise PermissionDenied
+ student=Student.objects.filter(school=school,school_user=member,is_active=True).first()
+ quiz=get_object_or_404(
+  Quiz.objects.select_related("course"),pk=pk,
+  course__school=school,course__campus__in=campuses,is_published=True,
+ )
+ now=timezone.now()
+ if not student or student.current_class_id!=quiz.course.class_section_id: raise PermissionDenied
+ if quiz.available_from and now<quiz.available_from: raise PermissionDenied("This quiz is not available yet.")
+ if quiz.due_at and now>quiz.due_at: raise PermissionDenied("The quiz deadline has passed.")
+ if not quiz.questions.exists():
+  messages.error(request,"This quiz has no questions yet.")
+  return redirect("lms:quiz_detail",pk=quiz.pk)
+ active_attempt=QuizAttempt.objects.filter(
+  quiz=quiz,student=student,status="in_progress"
+ ).order_by("-started_at").first()
+ if active_attempt:
+  return redirect(f"{redirect('lms:quiz_start',pk=quiz.pk).url}?attempt_id={active_attempt.pk}")
+ if QuizAttempt.objects.filter(quiz=quiz,student=student).count()>=quiz.max_attempts:
+  raise PermissionDenied("You have used all available attempts.")
+ attempt=QuizAttempt.objects.create(quiz=quiz,student=student)
+ messages.success(request,"Your quiz attempt has started. The timer is now running.")
+ return redirect(f"{redirect('lms:quiz_start',pk=quiz.pk).url}?attempt_id={attempt.pk}")
+
+
 @login_required
 def quiz_start(request,pk):
  school,member,campuses=_scope(request)
  if not member or member.role!="student": raise PermissionDenied
  student=Student.objects.filter(school=school,school_user=member,is_active=True).first()
- quiz=get_object_or_404(Quiz.objects.select_related("course").prefetch_related("questions__choices"),pk=pk,course__school=school,course__campus__in=campuses,is_published=True)
- now=timezone.now()
+ quiz=get_object_or_404(
+  Quiz.objects.select_related("course").prefetch_related("questions__choices"),
+  pk=pk,course__school=school,course__campus__in=campuses,is_published=True,
+ )
  if not student or student.current_class_id!=quiz.course.class_section_id: raise PermissionDenied
- if quiz.available_from and now<quiz.available_from: raise PermissionDenied("This quiz is not available yet.")
- if quiz.due_at and now>quiz.due_at: raise PermissionDenied("The quiz deadline has passed.")
- if QuizAttempt.objects.filter(quiz=quiz,student=student).count()>=quiz.max_attempts: raise PermissionDenied("You have used all available attempts.")
+ attempt_id=request.GET.get("attempt_id") or request.POST.get("attempt_id")
+ if not attempt_id:
+  return redirect("lms:quiz_detail",pk=quiz.pk)
+ attempt=get_object_or_404(
+  QuizAttempt,pk=attempt_id,quiz=quiz,student=student
+ )
+ if attempt.status!="in_progress":
+  return redirect("lms:quiz_detail",pk=quiz.pk)
+ now=timezone.now()
+ deadline=(
+  attempt.started_at+timedelta(minutes=quiz.time_limit_minutes)
+  if quiz.time_limit_minutes else None
+ )
+ if deadline and now>=deadline:
+  _expire_quiz_attempt(attempt)
+  messages.warning(request,"Your quiz time has expired. Your attempt has been submitted.")
+  return redirect("lms:quiz_detail",pk=quiz.pk)
  if request.method=="POST":
-  attempt=QuizAttempt.objects.create(quiz=quiz,student=student)
   with transaction.atomic():
    score=Decimal("0")
+   has_written=False
    for question in quiz.questions.all():
     selected_id=request.POST.get(f"question_{question.pk}")
     if question.question_type==QuizQuestion.MCQ:
      choice=question.choices.filter(pk=selected_id).first() if selected_id else None
-     answer=QuizAnswer(attempt=attempt,question=question,selected_choice=choice)
+     answer=QuizAnswer(
+      attempt=attempt,question=question,selected_choice=choice,
+      awarded_points=question.points if choice and choice.is_correct else Decimal("0"),
+     )
      if choice and choice.is_correct:
-      answer.awarded_points=question.points;score+=question.points
-     else: answer.awarded_points=Decimal("0")
+      score+=question.points
      answer.save()
     else:
-     QuizAnswer.objects.create(attempt=attempt,question=question,response_text=request.POST.get(f"written_{question.pk}","").strip())
-   attempt.mcq_score=score;attempt.status="submitted";attempt.submitted_at=now;attempt.save()
+     has_written=True
+     QuizAnswer.objects.create(
+      attempt=attempt,question=question,
+      response_text=request.POST.get(f"written_{question.pk}","").strip(),
+     )
+   attempt.mcq_score=score
+   attempt.submitted_at=now
+   if has_written:
+    attempt.status="submitted"
+   else:
+    attempt.status="graded"
+    attempt.written_score=Decimal("0")
+   attempt.save()
   messages.success(request,"Quiz submitted. Multiple-choice answers were marked automatically.")
   return redirect("lms:quiz_detail",pk=quiz.pk)
- return render(request,"lms/quiz_take.html",{"quiz":quiz,"questions":quiz.questions.all()})
+ remaining_seconds=(
+  max(0,int((deadline-now).total_seconds())) if deadline else None
+ )
+ return render(request,"lms/quiz_take.html",{
+  "quiz":quiz,"questions":quiz.questions.all(),"attempt":attempt,
+  "remaining_seconds":remaining_seconds,
+ })
+
+
 
 @login_required
 @require_POST
 def quiz_submit(request,pk):
- return redirect("lms:quiz_start",pk=pk)
+ return redirect("lms:quiz_detail",pk=pk)
 
 @login_required
 @require_POST
