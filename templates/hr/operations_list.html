@@ -27,6 +27,7 @@
               {% if record.rate %} · {{ record.rate }}{% endif %}
             </div>
           </div>
+          {% if action_type == "run" %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'hr:payroll_run_detail' record.pk %}">View breakdown</a>{% endif %}
           {% if action_type == "leave" and record.status == "pending" %}
             <form method="post" action="{% url 'hr:leave_review' record.pk %}" class="d-flex gap-2">{% csrf_token %}<button class="btn btn-sm btn-success" name="decision" value="approve">Approve</button><button class="btn btn-sm btn-outline-danger" name="decision" value="reject">Reject</button></form>
           {% elif action_type == "overtime" and record.status == "pending" %}
