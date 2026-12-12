@@ -104,7 +104,7 @@ from .models import (
     PayrollPeriod, PayrollRun, PayrollLine, PayrollPaymentBatch,
     StaffAttendance, OvertimeRequest, WorkEntry,
 )
-from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules)
+from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules, calculate_employee_statutory_components)
 
 
 class PayrollConfigurationTests(HRFoundationTests):
@@ -813,3 +813,114 @@ class PayrollRunDetailViewTests(HRFoundationTests):
             reverse("hr:payroll_run_detail", kwargs={"pk": other_run.pk})
         )
         self.assertEqual(response.status_code, 404)
+
+
+
+class EmployeeStatutoryPayrollCompositionTests(PayrollConfigurationTests):
+    def _approved_rule_set(self, authority, code, items):
+        rule_set = StatutoryRuleSet.objects.create(
+            school=self.school, authority=authority, code=code,
+            name=f"{authority.upper()} {code}", version="TEST-2026-1",
+            currency_scope="BOTH", effective_from=date(2026, 1, 1),
+            source_title="Synthetic test schedule", source_reference="TEST-ONLY",
+        )
+        for item in items:
+            StatutoryRuleItem.objects.create(rule_set=rule_set, **item)
+        rule_set.status = "approved"
+        rule_set.approved_by = self.user
+        rule_set.approved_at = timezone.now()
+        rule_set.save()
+        return rule_set
+
+    def _configure_rules(self):
+        self._approved_rule_set("zimra", "PAYE", [
+            {"code": "BAND-1", "label": "0 to 100", "rule_type": "tax_band",
+             "currency": "USD", "threshold_from": Decimal("0"),
+             "threshold_to": Decimal("100"), "rate_percent": Decimal("0")},
+            {"code": "BAND-2", "label": "Above 100", "rule_type": "tax_band",
+             "currency": "USD", "threshold_from": Decimal("100"),
+             "rate_percent": Decimal("10")},
+        ])
+        self._approved_rule_set("zimra", "AIDS_LEVY", [
+            {"code": "AIDS", "label": "AIDS Levy", "rule_type": "levy",
+             "currency": "USD", "rate_percent": Decimal("3")},
+        ])
+        self._approved_rule_set("nssa", "PENSION", [
+            {"code": "NSSA-USD", "label": "NSSA pension", "rule_type": "contribution",
+             "currency": "USD", "employee_rate_percent": Decimal("4.5"),
+             "employer_rate_percent": Decimal("4.5"), "ceiling_amount": Decimal("700")},
+        ])
+        self._approved_rule_set("nec", "LEVY", [
+            {"code": "NEC-B1", "label": "Education NEC levy", "rule_type": "levy",
+             "currency": "USD", "employee_rate_percent": Decimal("2"),
+             "employer_rate_percent": Decimal("2"),
+             "institution_classification": "Independent day urban", "grade": "B1"},
+        ])
+        self._approved_rule_set("apwcs", "APWCS", [
+            {"code": "APWCS-EDU", "label": "APWCS employer premium",
+             "rule_type": "contribution", "currency": "USD",
+             "employee_rate_percent": Decimal("0"),
+             "employer_rate_percent": Decimal("1")},
+        ])
+        self._approved_rule_set("other", "UNION_DUES", [
+            {"code": "UNION-4", "label": "Union dues",
+             "rule_type": "contribution", "currency": "USD",
+             "employee_rate_percent": Decimal("4"),
+             "employer_rate_percent": Decimal("0")},
+        ])
+
+    def test_composes_paye_nssa_nec_apwcs_and_authorised_union_dues(self):
+        self.employee.date_of_birth = date(1985, 6, 1)
+        self.employee.save()
+        self.contract.nec_classification = "Independent day urban"
+        self.contract.nec_grade = "B1"
+        self.contract.save()
+        EmployeePayrollProfile.objects.create(
+            employee=self.employee, union_member=True,
+            union_stop_order_authorised=True, union_name="Education Union",
+            apwcs_category="Education",
+        )
+        self._configure_rules()
+        result = calculate_employee_statutory_components(
+            contract=self.contract,
+            earning_lines=[{
+                "code": "BASIC", "label": "Basic salary", "category": "earning",
+                "amount": Decimal("1000.00"), "currency": "USD",
+                "taxable": True, "pensionable": True,
+            }],
+            on_date=date(2026, 2, 28),
+        )
+        lines = {line["code"]: line for line in result["lines"]}
+        self.assertEqual(lines["PAYE"]["amount"], Decimal("90.00"))
+        self.assertEqual(lines["AIDS_LEVY"]["amount"], Decimal("2.70"))
+        self.assertEqual(lines["NSSA_EE"]["amount"], Decimal("31.50"))
+        self.assertEqual(lines["NSSA_ER"]["amount"], Decimal("31.50"))
+        self.assertEqual(lines["NEC_EE"]["amount"], Decimal("20.00"))
+        self.assertEqual(lines["NEC_ER"]["amount"], Decimal("20.00"))
+        self.assertEqual(lines["APWCS_ER"]["amount"], Decimal("10.00"))
+        self.assertEqual(lines["UNION_DUES"]["amount"], Decimal("40.00"))
+        self.assertEqual(lines["UNION_DUES"]["category"], "deduction")
+
+    def test_union_dues_are_not_deducted_without_employee_stop_order_authorisation(self):
+        self.employee.date_of_birth = date(1985, 6, 1)
+        self.employee.save()
+        self.contract.nec_classification = "Independent day urban"
+        self.contract.nec_grade = "B1"
+        self.contract.save()
+        EmployeePayrollProfile.objects.create(
+            employee=self.employee, union_member=True,
+            union_stop_order_authorised=False, union_name="Education Union",
+            apwcs_category="Education",
+        )
+        self._configure_rules()
+        result = calculate_employee_statutory_components(
+            contract=self.contract,
+            earning_lines=[{
+                "code": "BASIC", "label": "Basic salary", "category": "earning",
+                "amount": Decimal("1000.00"), "currency": "USD",
+                "taxable": True, "pensionable": True,
+            }],
+            on_date=date(2026, 2, 28),
+        )
+        self.assertNotIn("union_dues", result["summaries"])
+        self.assertNotIn("UNION_DUES", [line["code"] for line in result["lines"]])
