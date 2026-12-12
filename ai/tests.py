@@ -56,6 +56,22 @@ class AIReportIntentTests(SimpleTestCase):
     def test_detects_lms_data_question(self):
         self.assertEqual(detect_data_question("How are assignment submissions progressing?"), "lms_submissions")
 
+    def test_detects_data_questions_for_all_report_builder_domains(self):
+        examples = {
+            "transport_runs": "How many bus trips were completed?",
+            "transport_maintenance": "Show vehicle servicing and maintenance costs",
+            "hostel_roll_calls": "Summarise boarding attendance",
+            "hostel_leave_passes": "How many hostel leave passes were issued?",
+            "hostel_visitors": "Summarise boarding visitors",
+            "hostel_inspections": "Show dormitory inspection results",
+            "library_copies": "How many books are in the library catalogue?",
+            "library_reservations": "How many books are reserved?",
+            "inventory_stocktakes": "Show the latest stocktake variance",
+        }
+        for expected, question in examples.items():
+            with self.subTest(question=question):
+                self.assertEqual(detect_data_question(question), expected)
+
     def test_detects_discipline_data_question(self):
         self.assertEqual(detect_data_question("Summarise discipline incidents"), "discipline_cases")
 
