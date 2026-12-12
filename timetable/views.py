@@ -271,7 +271,7 @@ def classroom_create(request):
     )
     return JsonResponse({
         'id': str(classroom.id), 'room_name': classroom.room_name,
-        'capacity': classroom.capacity, 'room_type': classroom.room_type,
+        'campus_id': str(classroom.campus_id), 'capacity': classroom.capacity, 'room_type': classroom.room_type,
     })
 
 
@@ -330,7 +330,7 @@ def class_create(request):
     campuses = _campuses_for_request(request, school)
     campus = Campus.objects.filter(school=school, is_active=True, pk=data.get("campus_id")).first() if data.get("campus_id") else (
         campuses.first() if campuses is not None and campuses.count() == 1 else
-        school.campuses.filter(is_default=True, is_active=True).first() if campuses is None else None
+        (school.campuses.filter(is_default=True, is_active=True).first() or school.campuses.filter(is_active=True).first()) if campuses is None else None
     )
     if campus is None or (campuses is not None and not campuses.filter(pk=campus.pk).exists()):
         return JsonResponse({"error": "Choose a campus you are authorised to manage."}, status=403)
@@ -344,7 +344,7 @@ def class_create(request):
     )
     return JsonResponse({
         'id': str(school_class.id), 'class_name': school_class.class_name,
-        'grade_level': school_class.grade_level, 'section': school_class.section,
+        'campus_id': str(school_class.campus_id), 'grade_level': school_class.grade_level, 'section': school_class.section,
         'class_teacher_id': str(school_class.class_teacher_id) if school_class.class_teacher_id else None,
     })
 
