@@ -92,3 +92,144 @@ class HRFoundationTests(TestCase):
                 employee=self.employee, campus=other.campuses.get(code="MAIN"),
                 start_date=date(2024, 1, 8),
             )
+
+from django.utils import timezone
+
+from .models import (
+    EmployeePayItem, PayrollExchangeRate, SalaryComponent, SalaryStructure,
+    SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet,
+)
+from .payroll_services import build_employee_pay_lines, effective_rule_set
+
+
+class PayrollConfigurationTests(HRFoundationTests):
+    def setUp(self):
+        super().setUp()
+        self.component = SalaryComponent.objects.create(
+            school=self.school, code="HOUSE", name="Housing allowance",
+            category="earning", taxable=True, pensionable=False,
+        )
+        self.structure = SalaryStructure.objects.create(
+            school=self.school, code="MONTHLY", name="Monthly school staff",
+        )
+        self.contract = EmploymentContract.objects.create(
+            employee=self.employee, contract_number="PAY-001", contract_type="permanent",
+            start_date=date(2024, 1, 8), base_salary=Decimal("1000.00"),
+            currency="USD", status="active", salary_structure=self.structure,
+        )
+
+    def test_structure_line_and_employee_pay_item_are_school_scoped(self):
+        line = SalaryStructureLine.objects.create(
+            structure=self.structure, component=self.component, amount_type="percent_basic",
+            amount=Decimal("10"), currency="USD", effective_from=date(2025, 1, 1),
+        )
+        self.assertEqual(line.amount_type, "percent_basic")
+        other = School.objects.create(name="Pay Other School", subdomain="pay-other-school", email="payother@example.test", status="active")
+        foreign_component = SalaryComponent.objects.create(
+            school=other, code="TRAVEL", name="Travel", category="earning",
+        )
+        with self.assertRaises(ValidationError):
+            SalaryStructureLine.objects.create(
+                structure=self.structure, component=foreign_component, amount=Decimal("10"),
+                effective_from=date(2025, 1, 1),
+            )
+        with self.assertRaises(ValidationError):
+            EmployeePayItem.objects.create(
+                employee=self.employee, component=foreign_component, amount=Decimal("10"),
+                currency="USD", start_date=date(2025, 1, 1),
+            )
+
+    def test_salary_preview_keeps_currency_lines_separate(self):
+        SalaryStructureLine.objects.create(
+            structure=self.structure, component=self.component, amount_type="percent_basic",
+            amount=Decimal("10"), currency="USD", effective_from=date(2025, 1, 1),
+        )
+        zig_component = SalaryComponent.objects.create(
+            school=self.school, code="TRANS-ZWG", name="ZiG transport", category="earning",
+        )
+        EmployeePayItem.objects.create(
+            employee=self.employee, component=zig_component, amount=Decimal("5000.00"),
+            currency="ZWG", start_date=date(2025, 1, 1),
+        )
+        lines = build_employee_pay_lines(contract=self.contract, on_date=date(2025, 2, 1))
+        self.assertEqual([(x["code"], x["amount"], x["currency"]) for x in lines], [
+            ("BASIC", Decimal("1000.00"), "USD"),
+            ("HOUSE", Decimal("100.00"), "USD"),
+            ("TRANS-ZWG", Decimal("5000.00"), "ZWG"),
+        ])
+
+    def test_salary_preview_rejects_contract_without_structure(self):
+        self.contract.salary_structure = None
+        self.contract.save()
+        with self.assertRaises(ValidationError):
+            build_employee_pay_lines(contract=self.contract, on_date=date(2025, 2, 1))
+
+    def test_statutory_rule_set_requires_source_and_approval_metadata(self):
+        rule_set = StatutoryRuleSet(
+            school=self.school, authority="nssa", code="NPS", name="NSSA pension",
+            version="2026-01", currency_scope="USD", effective_from=date(2026, 1, 1),
+            source_title="Official NSSA schedule", status="approved",
+        )
+        with self.assertRaises(ValidationError):
+            rule_set.save()
+        rule_set.status = "draft"
+        rule_set.save()
+        item = StatutoryRuleItem.objects.create(
+            rule_set=rule_set, code="EMPLOYEE", label="Employee share",
+            rule_type="contribution", currency="USD", employee_rate_percent=Decimal("4.5"),
+        )
+        self.assertEqual(item.employee_rate_percent, Decimal("4.50000"))
+
+    def test_approved_statutory_rule_is_immutable_and_selected_by_date(self):
+        rule_set = StatutoryRuleSet.objects.create(
+            school=self.school, authority="nssa", code="NPS", name="NSSA pension",
+            version="2026-01", currency_scope="USD", effective_from=date(2026, 1, 1),
+            source_title="Official NSSA schedule",
+        )
+        rule_set.status = "approved"
+        rule_set.approved_by = self.user
+        rule_set.approved_at = timezone.now()
+        rule_set.save()
+        self.assertEqual(effective_rule_set(
+            school=self.school, authority="nssa", code="NPS",
+            currency_scope="USD", on_date=date(2026, 3, 1),
+        ), rule_set)
+        rule_set.name = "Changed after approval"
+        with self.assertRaises(ValidationError):
+            rule_set.save()
+        with self.assertRaises(ValidationError):
+            StatutoryRuleItem.objects.create(
+                rule_set=rule_set, code="NEW", label="New item", rule_type="levy",
+            )
+
+    def test_minimum_wage_rule_requires_nec_classification_and_grade(self):
+        rule_set = StatutoryRuleSet.objects.create(
+            school=self.school, authority="nec", code="WAGES", name="Education minimum wages",
+            version="draft-1", currency_scope="BOTH", effective_from=date(2026, 1, 1),
+            source_title="Applicable NEC collective bargaining agreement",
+        )
+        with self.assertRaises(ValidationError):
+            StatutoryRuleItem.objects.create(
+                rule_set=rule_set, code="MIN", label="Minimum wage", rule_type="minimum_wage",
+            )
+        valid = StatutoryRuleItem.objects.create(
+            rule_set=rule_set, code="MIN-B1", label="Grade B1 minimum",
+            rule_type="minimum_wage", institution_classification="Independent day urban",
+            grade="B1", currency="USD", fixed_amount=Decimal("500"),
+        )
+        self.assertEqual(valid.grade, "B1")
+
+    def test_exchange_rate_requires_direction_and_approval(self):
+        rate = PayrollExchangeRate.objects.create(
+            school=self.school, base_currency="USD", quote_currency="ZWG",
+            effective_date=date(2026, 1, 1), rate=Decimal("25.00000000"),
+            source="Test source",
+        )
+        self.assertEqual(rate.base_currency, "USD")
+        rate.status = "approved"
+        rate.approved_by = self.user
+        rate.approved_at = timezone.now()
+        rate.save()
+        rate.rate = Decimal("26.00000000")
+        with self.assertRaises(ValidationError):
+            rate.save()
