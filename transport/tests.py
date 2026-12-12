@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from schools.models import School, SchoolUser, Campus, CampusUserAssignment
 from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, VehicleMaintenance, TransportIncident
-from academics.models import Student
+from academics.models import Student, ParentStudentLink
 
 
 class TransportIntegrityTests(TestCase):
@@ -185,6 +185,16 @@ class TransportViewWorkflowTests(TransportIntegrityTests):
             user=self.admin_user, school=self.school, role="admin", is_active=True
         )
         self.client.force_login(self.admin_user)
+        parent_user = get_user_model().objects.create_user(
+            username="transport-journey-guardian", password="test-pass"
+        )
+        parent_membership = SchoolUser.objects.create(
+            user=parent_user, school=self.school, role="parent", is_active=True
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=parent_membership, student=self.student
+        )
+        self.parent_user = parent_user
         self.school_patch = patch("transport.views._school", return_value=self.school)
         self.campus_patch = patch(
             "transport.views._campuses",
@@ -219,6 +229,10 @@ class TransportViewWorkflowTests(TransportIntegrityTests):
         self.assertEqual(
             TransportRunAttendance.objects.get(run=run).status, "picked_up"
         )
+        from notifications.models import Notification
+        self.assertEqual(
+            Notification.objects.filter(school=self.school, recipient=self.parent_user).count(), 1
+        )
         response = self.client.post(
             reverse("transport:run_complete", kwargs={"pk": run.pk})
         )
@@ -234,6 +248,27 @@ class TransportViewWorkflowTests(TransportIntegrityTests):
             route=self.route, pickup_stop=self.pickup, dropoff_stop=self.dropoff,
             start_date="2026-12-01",
         )[0]
+
+    def test_serious_transport_incident_notifies_only_the_linked_guardian(self):
+        from django.urls import reverse
+        from notifications.models import Notification
+        allocation = self._allocate_student()
+        parent_user = self.parent_user
+        response = self.client.post(
+            reverse("transport:incident_add"),
+            {
+                "campus": self.campus.pk, "route": self.route.pk,
+                "run": "", "allocation": allocation.pk,
+                "category": "accident", "severity": "critical",
+                "occurred_at": "2026-12-12T10:00",
+                "location": "School road", "description": "Test incident",
+                "immediate_action": "School contacted emergency services",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        notice = Notification.objects.get(school=self.school, recipient=parent_user)
+        self.assertEqual(notice.notification_type, "warning")
+        self.assertIn("contact the school office", notice.message)
 
     def test_maintenance_and_incident_records_are_not_open_to_teacher_role(self):
         from django.urls import reverse
