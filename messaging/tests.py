@@ -1,3 +1,85 @@
-from django.test import TestCase
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
+from django.http import Http404
+from django.test import RequestFactory, TestCase
+from unittest.mock import patch
 
-# Create your tests here.
+from schools.models import School, SchoolUser
+from .models import Conversation, Message
+from . import views
+
+
+class MessagingSchoolBoundaryTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.school = School.objects.create(
+            name="Messaging School", subdomain="messaging-school",
+            email="messaging@example.test", status="active",
+        )
+        self.other_school = School.objects.create(
+            name="Other Messaging School", subdomain="other-messaging-school",
+            email="other-messaging@example.test", status="active",
+        )
+        self.sender = User.objects.create_user(username="message-sender")
+        self.recipient = User.objects.create_user(username="message-recipient")
+        self.outsider = User.objects.create_user(username="message-outsider")
+        SchoolUser.objects.create(user=self.sender, school=self.school, role="teacher", is_active=True)
+        SchoolUser.objects.create(user=self.recipient, school=self.school, role="secretary", is_active=True)
+        SchoolUser.objects.create(user=self.outsider, school=self.other_school, role="teacher", is_active=True)
+        self.conversation = Conversation.objects.create(school=self.school)
+        self.conversation.participants.add(self.sender, self.recipient)
+        self.message = Message.objects.create(
+            conversation=self.conversation, sender=self.sender, body="School-only message"
+        )
+        self.factory = RequestFactory()
+
+    def _request(self, user, path="/messages/"):
+        request = self.factory.get(path)
+        request.user = user
+        return request
+
+    def test_member_can_poll_messages_from_same_school_conversation(self):
+        request = self._request(
+            self.recipient, f"/messages/{self.conversation.pk}/messages/"
+        )
+        with patch("messaging.views.get_default_school", return_value=self.school):
+            response = views.get_messages_ajax(request, self.conversation.pk)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["messages"][0]["body"], "School-only message")
+        self.message.refresh_from_db()
+        self.assertTrue(self.message.is_read)
+
+    def test_foreign_school_user_cannot_be_added_to_a_conversation(self):
+        self.conversation.participants.add(self.outsider)
+        request = self._request(
+            self.sender, f"/messages/{self.conversation.pk}/messages/"
+        )
+        with patch("messaging.views.get_default_school", return_value=self.school):
+            with self.assertRaises(Http404):
+                views.get_messages_ajax(request, self.conversation.pk)
+
+    def test_conversation_from_another_school_cannot_be_opened(self):
+        foreign = Conversation.objects.create(school=self.other_school)
+        foreign.participants.add(self.sender, self.outsider)
+        request = self._request(self.sender, f"/messages/{foreign.pk}/messages/")
+        with patch("messaging.views.get_default_school", return_value=self.school):
+            with self.assertRaises(PermissionDenied):
+                views.get_messages_ajax(request, foreign.pk)
+
+    def test_start_conversation_rejects_user_outside_current_school(self):
+        request = self._request(
+            self.sender, f"/messages/start/{self.outsider.pk}/"
+        )
+        with patch("messaging.views.get_default_school", return_value=self.school), \
+             patch("configcenter.services.get_effective_setting", return_value=(True, None)):
+            with self.assertRaises(Http404):
+                views.start_conversation(request, self.outsider.pk)
+
+    def test_inactive_school_member_cannot_read_conversations(self):
+        SchoolUser.objects.filter(user=self.recipient, school=self.school).update(is_active=False)
+        request = self._request(
+            self.recipient, f"/messages/{self.conversation.pk}/messages/"
+        )
+        with patch("messaging.views.get_default_school", return_value=self.school):
+            with self.assertRaises(PermissionDenied):
+                views.get_messages_ajax(request, self.conversation.pk)
