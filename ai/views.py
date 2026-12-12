@@ -39,10 +39,18 @@ def _read_import_file(uploaded):
         except UnicodeDecodeError as exc:
             raise ValueError("The CSV must use UTF-8 encoding.") from exc
     elif extension == ".xlsx":
-        workbook = load_workbook(uploaded, read_only=True, data_only=True)
-        worksheet = workbook.active
-        rows = [list(row) for row in worksheet.iter_rows(values_only=True)]
-        workbook.close()
+        try:
+            workbook = load_workbook(uploaded, read_only=True, data_only=True)
+            worksheet = workbook.active
+            if (worksheet.max_row and worksheet.max_row > 501) or (worksheet.max_column and worksheet.max_column > 100):
+                workbook.close()
+                raise ValueError("A single import is limited to 500 data rows and 100 columns.")
+            rows = [list(row) for row in worksheet.iter_rows(values_only=True)]
+            workbook.close()
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError("The Excel file could not be read. Save it as a valid .xlsx workbook and try again.") from exc
     else:
         raise ValueError("Upload a .csv or .xlsx spreadsheet.")
     rows = [row for row in rows if any(value not in (None, "") for value in row)]
@@ -50,6 +58,8 @@ def _read_import_file(uploaded):
         raise ValueError("The spreadsheet needs a header row and at least one data row.")
     if len(rows) > 501:
         raise ValueError("A single import is limited to 500 data rows.")
+    if len(rows[0]) > 100:
+        raise ValueError("A single import is limited to 100 columns.")
     headers = [_normalise_header(value) for value in rows[0]]
     if not any(headers):
         raise ValueError("The spreadsheet header row is empty.")
