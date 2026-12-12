@@ -35,7 +35,7 @@ def require_role(roles):
         @wraps(view_func)
         def _wrapped(request, *args, **kwargs):
             school = get_default_school()
-            su = SchoolUser.objects.filter(user=request.user, school=school).first()
+            su = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
             campus_bursar = bool(su and CampusUserAssignment.objects.filter(
                 school_user=su, is_active=True, role="bursar"
             ).exists())
