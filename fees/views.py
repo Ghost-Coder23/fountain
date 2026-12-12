@@ -24,7 +24,7 @@ from .models import StudentCredit
 from .forms import FeeStructureForm, FeeInvoiceForm, FeePaymentForm, PaymentConfigForm, ExpenseForm, ExpenseCategoryForm, QuickPaymentForm
 from .periods import filter_invoices_for_period, get_selected_billing_period, period_query_string
 from academics.models import Student, ClassLevel, AcademicYear
-from schools.models import SchoolUser
+from schools.models import SchoolUser, CampusUserAssignment
 from schools.campus_services import get_accessible_campuses
 from django.contrib import messages
 
@@ -36,7 +36,10 @@ def require_role(roles):
         def _wrapped(request, *args, **kwargs):
             school = get_default_school()
             su = SchoolUser.objects.filter(user=request.user, school=school).first()
-            if not su or su.role not in roles:
+            campus_bursar = bool(su and CampusUserAssignment.objects.filter(
+                school_user=su, is_active=True, role="bursar"
+            ).exists())
+            if not su or (su.role not in roles and not ("secretary" in roles and campus_bursar)):
                 messages.error(request, "You do not have permission to access this page.")
                 return redirect('dashboard')
             return view_func(request, *args, **kwargs)
