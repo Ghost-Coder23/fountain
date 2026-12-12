@@ -108,13 +108,19 @@ class CampusManagementViewTests(TestCase):
         )
 
     def test_admin_can_open_campus_management(self):
+        from unittest.mock import patch
+        from django.core.cache import cache
+        cache.clear()
         self.client.force_login(self.admin)
-        response = self.client.get("/school/campuses/")
+        with patch("schools.views.get_default_school", return_value=self.school):
+            response = self.client.get("/school/campuses/")
         self.assertEqual(response.status_code, 200)
 
     def test_non_admin_cannot_manage_campuses(self):
+        from unittest.mock import patch
         self.client.force_login(self.teacher)
-        response = self.client.get("/school/campuses/")
+        with patch("schools.views.get_default_school", return_value=self.school):
+            response = self.client.get("/school/campuses/")
         self.assertEqual(response.status_code, 403)
 
     def test_admin_can_create_additional_campus(self):
