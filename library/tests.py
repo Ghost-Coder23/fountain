@@ -80,8 +80,8 @@ class LibraryAcquisitionTests(LibraryIntegrityTests):
   self.order.status="ordered";self.order.save()
   client=Client();client.force_login(user)
   with patch("library.views._scope",return_value=(self.school,Campus.objects.filter(pk=self.campus.pk))), patch(
-   "core.module_access_middleware.user_can_access_module",return_value=True
-  ):
+   "core.module_access_middleware.get_default_school",return_value=self.school
+  ), patch("core.module_access_middleware.user_can_access_module",return_value=True):
    response=client.post(reverse("library:purchase_order_receive",args=[self.order.pk]),{f"received_{self.line.pk}":"2"})
   self.assertEqual(response.status_code,302)
   self.line.refresh_from_db();self.order.refresh_from_db()
