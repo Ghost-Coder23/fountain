@@ -1,4 +1,51 @@
-{% extends "base_academialink.html" %}{% block title %}{{ quiz.title }} · Take quiz{% if remaining_seconds != None %}<script>
+{% extends "base_academialink.html" %}
+{% block title %}{{ quiz.title }} · Take quiz{% endblock %}
+{% block content %}
+<div class="container py-4" style="max-width:900px">
+    <a class="small text-decoration-none" href="{% url 'lms:quiz_detail' quiz.pk %}">← Quiz overview</a>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <h1 class="h3 mt-3">{{ quiz.title }}</h1>
+        {% if remaining_seconds != None %}
+        <div class="rounded-3 border px-3 py-2" role="timer" aria-live="off">
+            <span class="small text-muted d-block">Time remaining</span>
+            <strong id="quiz-countdown" data-remaining-seconds="{{ remaining_seconds }}" class="font-monospace">--:--</strong>
+        </div>
+        {% endif %}
+    </div>
+    {% if quiz.instructions %}<p class="text-muted">{{ quiz.instructions }}</p>{% endif %}
+    <form method="post" id="quiz-answer-form" class="al-form-shell mt-4">
+        {% csrf_token %}
+        <input type="hidden" name="attempt_id" value="{{ attempt.pk }}">
+        {% for question in questions %}
+        <section class="card al-form-card mb-3">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between">
+                    <strong>Question {{ forloop.counter }}</strong>
+                    <span class="small text-muted">{{ question.points }} marks</span>
+                </div>
+                <p class="mt-2 mb-3">{{ question.prompt }}</p>
+                {% if question.question_type == "mcq" %}
+                    {% for choice in question.choices.all %}
+                    <label class="d-flex gap-2 align-items-start border rounded-3 p-3 mb-2" style="cursor:pointer;background:#fbfcfe">
+                        <input type="radio" name="question_{{ question.pk }}" value="{{ choice.pk }}" class="mt-1">
+                        <span>{{ choice.text }}</span>
+                    </label>
+                    {% endfor %}
+                {% else %}
+                    <textarea class="form-control" name="written_{{ question.pk }}" rows="4" placeholder="Write your answer"></textarea>
+                {% endif %}
+            </div>
+        </section>
+        {% empty %}
+        <div class="alert alert-warning">This quiz has no questions yet.</div>
+        {% endfor %}
+        {% if questions %}
+        <button id="quiz-submit" class="btn btn-primary px-4" type="submit" onclick="return confirm('Submit your quiz? You cannot change answers afterwards.')">Submit quiz</button>
+        {% endif %}
+    </form>
+</div>
+{% if remaining_seconds != None %}
+<script>
 (function () {
     const timer = document.getElementById("quiz-countdown");
     const submit = document.getElementById("quiz-submit");
@@ -20,4 +67,6 @@
         if (remaining <= 0) window.clearInterval(interval);
     }, 1000);
 })();
-</script>{% endif %}{% endblock %}{% block content %}<div class="container py-4" style="max-width:900px"><a class="small text-decoration-none" href="{% url 'lms:quiz_detail' quiz.pk %}">← Quiz overview</a><div class="d-flex flex-wrap justify-content-between align-items-center gap-3"><h1 class="h3 mt-3">{{ quiz.title }}</h1>{% if remaining_seconds != None %}<div class="rounded-3 border px-3 py-2" role="timer" aria-live="off"><span class="small text-muted d-block">Time remaining</span><strong id="quiz-countdown" data-remaining-seconds="{{ remaining_seconds }}" class="font-monospace">--:--</strong></div>{% endif %}</div>{% if quiz.instructions %}<p class="text-muted">{{ quiz.instructions }}</p>{% endif %}<form method="post" id="quiz-answer-form" class="al-form-shell mt-4">{% csrf_token %}<input type="hidden" name="attempt_id" value="{{ attempt.pk }}">{% for question in questions %}<section class="card al-form-card mb-3"><div class="card-body p-4"><div class="d-flex justify-content-between"><strong>Question {{ forloop.counter }}</strong><span class="small text-muted">{{ question.points }} marks</span></div><p class="mt-2 mb-3">{{ question.prompt }}</p>{% if question.question_type == "mcq" %}{% for choice in question.choices.all %}<label class="d-flex gap-2 align-items-start border rounded-3 p-3 mb-2" style="cursor:pointer;background:#fbfcfe"><input type="radio" name="question_{{ question.pk }}" value="{{ choice.pk }}" class="mt-1"><span>{{ choice.text }}</span></label>{% endfor %}{% else %}<textarea class="form-control" name="written_{{ question.pk }}" rows="4" placeholder="Write your answer"></textarea>{% endif %}</div></section>{% empty %}<div class="alert alert-warning">This quiz has no questions yet.</div>{% endfor %}{% if questions %}<button id="quiz-submit" class="btn btn-primary px-4" type="submit" onclick="return confirm('Submit your quiz? You cannot change answers afterwards.')">Submit quiz</button>{% endif %}</form></div>{% endblock %}
+</script>
+{% endif %}
+{% endblock %}
