@@ -410,6 +410,11 @@ class TransportFeeCharge(models.Model):
             raise ValidationError("Transport fee invoice must belong to this school.")
         if self.invoice_id and self.allocation_id and self.invoice.student_id != self.allocation.student_id:
             raise ValidationError("Transport fee invoice must belong to the allocated student.")
+        if self.invoice_id and self.amount is not None:
+            if self.invoice.amount != self.amount or self.invoice.currency != self.currency:
+                raise ValidationError("Transport fee charge must match its linked invoice amount and currency.")
+            if self.invoice.billing_period_start and self.invoice.billing_period_start != self.period_start:
+                raise ValidationError("Transport fee invoice billing period must match its charge period.")
 
     def save(self, *args, **kwargs):
         self.full_clean()
