@@ -144,7 +144,7 @@ def _can_manage_modules(request, membership):
 @ensure_csrf_cookie
 def workspace_dashboard(request):
     """Role-aware school dashboard with live, school-scoped operational indicators."""
-    from django.db.models import Sum
+    from django.db.models import Q, Sum
     from django.utils import timezone
     from academics.models import Student, ParentStudentLink
     from academics.models import AcademicYear, ClassSection
@@ -200,26 +200,56 @@ def workspace_dashboard(request):
         "fees_collected": [], "fees_outstanding": [], "fees_progress": None,
         "classes": None, "academic_year": None,
     }
+    from reports.report_builder_views import _accessible_campus_ids
+    campus_ids = _accessible_campus_ids(request, school)
+    student_scope = Student.all_objects.filter(
+        school=school, is_active=True, is_deleted=False
+    )
+    if membership and membership.role == "parent":
+        student_scope = student_scope.filter(parent_links__parent=membership).distinct()
+    elif membership and membership.role == "student":
+        student_scope = student_scope.filter(school_user=membership)
+    elif campus_ids is not None:
+        student_scope = student_scope.filter(
+            Q(campus_enrollments__is_current=True, campus_enrollments__campus_id__in=campus_ids)
+            | Q(current_class__campus_id__in=campus_ids)
+        ).distinct()
+
     if "students" in active_keys or "academics" in active_keys:
-        stats["students"] = Student.all_objects.filter(
-            school=school, is_active=True, is_deleted=False
-        ).count()
-        stats["classes"] = ClassSection.all_objects.filter(
-            school=school, academic_year__is_current=True
-        ).count()
+        stats["students"] = student_scope.count()
+        if not membership or membership.role not in {"parent", "student"}:
+            classes = ClassSection.all_objects.filter(
+                school=school, academic_year__is_current=True
+            )
+            if campus_ids is not None:
+                classes = classes.filter(campus_id__in=campus_ids)
+            stats["classes"] = classes.count()
         stats["academic_year"] = AcademicYear.all_objects.filter(
             school=school, is_current=True
         ).order_by("-start_date").first()
 
-    if "academics" in active_keys:
-        stats["teachers"] = SchoolUser.objects.filter(
+    if "academics" in active_keys and (not membership or membership.role not in {"parent", "student"}):
+        teachers = SchoolUser.objects.filter(
             school=school, role="teacher", is_active=True
-        ).count()
+        )
+        if campus_ids is not None:
+            if campus_ids:
+                teachers = teachers.filter(
+                    campus_assignments__is_active=True,
+                    campus_assignments__campus_id__in=campus_ids,
+                ).distinct()
+            else:
+                teachers = teachers.none()
+        stats["teachers"] = teachers.count()
 
     if "attendance" in active_keys:
         records = AttendanceRecord.objects.filter(
             session__school=school, session__date=today, session__is_finalized=True
         )
+        if membership and membership.role in {"parent", "student"}:
+            records = records.filter(student__in=student_scope)
+        elif campus_ids is not None:
+            records = records.filter(session__class_section__campus_id__in=campus_ids)
         total = records.count()
         present = records.filter(status__in=["present", "late"]).count()
         stats["attendance_total"] = total
@@ -229,6 +259,8 @@ def workspace_dashboard(request):
 
     if "fees" in active_keys:
         invoices = FeeInvoice.objects.filter(school=school, is_void=False)
+        if membership and membership.role in {"parent", "student"} or campus_ids is not None:
+            invoices = invoices.filter(student__in=student_scope)
         year = stats["academic_year"]
         if year:
             invoices = invoices.filter(academic_year=year)
