@@ -7,7 +7,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from core.utils import get_default_school
 from core.services import user_can_access_module
-from schools.models import Campus, SchoolUser
+from schools.models import Campus, CampusUserAssignment, SchoolUser
 from .models import HostelBuilding, HostelRoom, HostelBed, BoardingAllocation, HostelRollCall, HostelRollCallEntry, HostelLeavePass, HostelVisitorLog, HostelInspection, HostelIncident
 from .forms import BuildingForm, RoomForm, BedForm, AllocationForm, HostelRollCallForm, HostelLeavePassForm, HostelVisitorForm, HostelRollCallEntryForm, HostelInspectionForm, HostelIncidentForm
 
@@ -19,6 +19,19 @@ def _school(request):
     if not user_can_access_module(user=request.user, school=school, module_key="hostel"):
         raise PermissionDenied("Hostel & Boarding is not active for this school or your role cannot access it.")
     return school
+
+
+def _campuses(request, school):
+    campuses = campuses
+    if request.user.is_superuser:
+        return campuses
+    member = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
+    if member and member.role in {"admin", "headmaster"}:
+        return campuses
+    campus_ids = CampusUserAssignment.objects.filter(
+        school_user=member, is_active=True
+    ).values_list("campus_id", flat=True) if member else []
+    return campuses.filter(pk__in=campus_ids)
 
 
 def _save_form(request, form, title, back_url, redirect_name, school=None, parent=None):
@@ -41,19 +54,20 @@ def _save_form(request, form, title, back_url, redirect_name, school=None, paren
 @login_required
 def dashboard(request):
     school = _school(request)
-    buildings = HostelBuilding.objects.filter(school=school).select_related("campus").annotate(
+    campuses = _campuses(request, school)
+    buildings = HostelBuilding.objects.filter(school=school, campus__in=campuses).select_related("campus").annotate(
         room_count=Count("rooms", filter=Q(rooms__is_active=True)),
         bed_count=Count("rooms__beds", filter=Q(rooms__beds__is_active=True), distinct=True),
         occupied_count=Count("rooms__beds__allocations", filter=Q(rooms__beds__allocations__is_active=True), distinct=True),
     )
-    total_beds = HostelBed.objects.filter(room__building__school=school, is_active=True).count()
-    occupied = BoardingAllocation.objects.filter(school=school, is_active=True).count()
+    total_beds = HostelBed.objects.filter(room__building__school=school, room__building__campus__in=campuses, building__campus__in=campuses, room__building__campus__in=campuses, is_active=True).count()
+    occupied = BoardingAllocation.objects.filter(school=school, campus__in=campuses, is_active=True).count()
     context = {
         "school": school,
         "buildings": buildings,
         "metrics": [
-            ("Buildings", HostelBuilding.objects.filter(school=school, is_active=True).count()),
-            ("Rooms", HostelRoom.objects.filter(building__school=school, is_active=True).count()),
+            ("Buildings", HostelBuilding.objects.filter(school=school, campus__in=campuses, is_active=True).count()),
+            ("Rooms", HostelRoom.objects.filter(building__school=school, building__campus__in=campuses, building__campus__in=campuses, is_active=True).count()),
             ("Available beds", max(total_beds - occupied, 0)),
             ("Students boarding", occupied),
             ("On leave", HostelLeavePass.objects.filter(school=school, status="out").count()),
@@ -66,22 +80,25 @@ def dashboard(request):
 @login_required
 def buildings(request):
     school = _school(request)
-    items = HostelBuilding.objects.filter(school=school).select_related("campus")
+    campuses = _campuses(request, school)
+    items = HostelBuilding.objects.filter(school=school, campus__in=campuses).select_related("campus")
     return render(request, "hostel/buildings.html", {"buildings": items})
 
 
 @login_required
 def building_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     form = BuildingForm(request.POST or None)
-    form.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+    form.fields["campus"].queryset = campuses
     return _save_form(request, form, "Hostel building", "hostel:buildings", "hostel:buildings", school=school)
 
 
 @login_required
 def rooms(request):
     school = _school(request)
-    items = HostelRoom.objects.filter(building__school=school).select_related("building", "building__campus").annotate(
+    campuses = _campuses(request, school)
+    items = HostelRoom.objects.filter(building__school=school, building__campus__in=campuses, building__campus__in=campuses).select_related("building", "building__campus").annotate(
         occupied=Count("beds__allocations", filter=Q(beds__allocations__is_active=True), distinct=True)
     )
     return render(request, "hostel/rooms.html", {"rooms": items})
@@ -90,15 +107,17 @@ def rooms(request):
 @login_required
 def room_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     form = RoomForm(request.POST or None)
-    form.fields["building"].queryset = HostelBuilding.objects.filter(school=school, is_active=True)
+    form.fields["building"].queryset = HostelBuilding.objects.filter(school=school, campus__in=campuses, is_active=True)
     return _save_form(request, form, "Hostel room", "hostel:rooms", "hostel:rooms")
 
 
 @login_required
 def bed_add(request, room_pk):
     school = _school(request)
-    room = get_object_or_404(HostelRoom, pk=room_pk, building__school=school, is_active=True)
+    campuses = _campuses(request, school)
+    room = get_object_or_404(HostelRoom, pk=room_pk, building__school=school, building__campus__in=campuses, is_active=True)
     form = BedForm(request.POST or None)
     form.fields["room"].queryset = HostelRoom.objects.filter(pk=room.pk)
     if request.method == "POST" and form.is_valid():
@@ -111,14 +130,23 @@ def bed_add(request, room_pk):
 @login_required
 def allocations(request):
     school = _school(request)
-    items = BoardingAllocation.objects.filter(school=school).select_related("student__user", "bed__room__building", "campus")
+    campuses = _campuses(request, school)
+    items = BoardingAllocation.objects.filter(school=school, campus__in=campuses).select_related("student__user", "bed__room__building", "campus")
     return render(request, "hostel/allocations.html", {"allocations": items})
 
 
 @login_required
 def allocation_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     form = AllocationForm(request.POST or None, school=school)
+    form.fields["campus"].queryset = campuses
+    form.fields["student"].queryset = form.fields["student"].queryset.filter(
+        current_class__campus__in=campuses
+    )
+    form.fields["bed"].queryset = form.fields["bed"].queryset.filter(
+        room__building__campus__in=campuses
+    )
     if request.method == "POST" and form.is_valid():
         obj = form.save(commit=False)
         obj.school = school
@@ -136,7 +164,8 @@ def allocation_add(request):
 @require_POST
 def allocation_end(request, pk):
     school = _school(request)
-    obj = get_object_or_404(BoardingAllocation, pk=pk, school=school, is_active=True)
+    campuses = _campuses(request, school)
+    obj = get_object_or_404(BoardingAllocation, pk=pk, school=school, campus__in=campuses, is_active=True)
     obj.is_active = False
     obj.end_date = max(timezone.localdate(), obj.start_date)
     obj.save()
@@ -148,25 +177,28 @@ def allocation_end(request, pk):
 @login_required
 def building_edit(request, pk):
     school = _school(request)
-    item = get_object_or_404(HostelBuilding, pk=pk, school=school)
+    campuses = _campuses(request, school)
+    item = get_object_or_404(HostelBuilding, pk=pk, school=school, campus__in=campuses)
     form = BuildingForm(request.POST or None, instance=item)
-    form.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+    form.fields["campus"].queryset = campuses
     return _save_form(request, form, "Hostel building", "hostel:buildings", "hostel:buildings", school=school)
 
 
 @login_required
 def room_edit(request, pk):
     school = _school(request)
-    item = get_object_or_404(HostelRoom, pk=pk, building__school=school)
+    campuses = _campuses(request, school)
+    item = get_object_or_404(HostelRoom, pk=pk, building__school=school, building__campus__in=campuses)
     form = RoomForm(request.POST or None, instance=item)
-    form.fields["building"].queryset = HostelBuilding.objects.filter(school=school, is_active=True)
+    form.fields["building"].queryset = HostelBuilding.objects.filter(school=school, campus__in=campuses, is_active=True)
     return _save_form(request, form, "Hostel room", "hostel:rooms", "hostel:rooms")
 
 
 @login_required
 def beds(request, room_pk):
     school = _school(request)
-    room = get_object_or_404(HostelRoom, pk=room_pk, building__school=school)
+    campuses = _campuses(request, school)
+    room = get_object_or_404(HostelRoom, pk=room_pk, building__school=school, building__campus__in=campuses)
     items = room.beds.all().annotate(occupied=Count("allocations", filter=Q(allocations__is_active=True)))
     return render(request, "hostel/beds.html", {"room": room, "beds": items})
 
@@ -174,9 +206,10 @@ def beds(request, room_pk):
 @login_required
 def bed_edit(request, pk):
     school = _school(request)
-    item = get_object_or_404(HostelBed, pk=pk, room__building__school=school)
+    campuses = _campuses(request, school)
+    item = get_object_or_404(HostelBed, pk=pk, room__building__school=school, room__building__campus__in=campuses, building__campus__in=campuses)
     form = BedForm(request.POST or None, instance=item)
-    form.fields["room"].queryset = HostelRoom.objects.filter(building__school=school, is_active=True)
+    form.fields["room"].queryset = HostelRoom.objects.filter(building__school=school, building__campus__in=campuses, building__campus__in=campuses, is_active=True)
     if request.method == "POST" and form.is_valid():
         try:
             bed = form.save()
@@ -191,8 +224,16 @@ def bed_edit(request, pk):
 @login_required
 def allocation_edit(request, pk):
     school = _school(request)
-    item = get_object_or_404(BoardingAllocation, pk=pk, school=school, is_active=True)
+    campuses = _campuses(request, school)
+    item = get_object_or_404(BoardingAllocation, pk=pk, school=school, campus__in=campuses, is_active=True)
     form = AllocationForm(request.POST or None, instance=item, school=school)
+    form.fields["campus"].queryset = campuses
+    form.fields["student"].queryset = form.fields["student"].queryset.filter(
+        current_class__campus__in=campuses
+    )
+    form.fields["bed"].queryset = form.fields["bed"].queryset.filter(
+        room__building__campus__in=campuses
+    )
     if request.method == "POST" and form.is_valid():
         obj = form.save(commit=False)
         obj.school = school
@@ -209,7 +250,8 @@ def allocation_edit(request, pk):
 @login_required
 def roll_calls(request):
     school = _school(request)
-    items = HostelRollCall.objects.filter(school=school).select_related("campus", "created_by").annotate(
+    campuses = _campuses(request, school)
+    items = HostelRollCall.objects.filter(school=school, campus__in=campuses).select_related("campus", "created_by").annotate(
         present_count=Count("entries", filter=Q(entries__status="present")),
         absent_count=Count("entries", filter=Q(entries__status="absent")),
         late_count=Count("entries", filter=Q(entries__status="late")),
@@ -221,7 +263,9 @@ def roll_calls(request):
 @login_required
 def roll_call_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     form = HostelRollCallForm(request.POST or None, school=school)
+    form.fields["campus"].queryset = campuses
     if request.method == "POST" and form.is_valid():
         roll_call = form.save(commit=False)
         roll_call.school = school
@@ -247,7 +291,8 @@ def roll_call_add(request):
 @login_required
 def roll_call_detail(request, pk):
     school = _school(request)
-    roll_call = get_object_or_404(HostelRollCall.objects.select_related("campus"), pk=pk, school=school)
+    campuses = _campuses(request, school)
+    roll_call = get_object_or_404(HostelRollCall.objects.select_related("campus"), pk=pk, school=school, campus__in=campuses)
     entries = roll_call.entries.select_related("allocation__student__user", "allocation__bed__room__building", "marked_by")
     if request.method == "POST":
         entry_id = request.POST.get("entry_id")
@@ -268,14 +313,17 @@ def roll_call_detail(request, pk):
 @login_required
 def leave_passes(request):
     school = _school(request)
-    items = HostelLeavePass.objects.filter(school=school).select_related("allocation__student__user", "campus", "approved_by", "processed_by")
+    campuses = _campuses(request, school)
+    items = HostelLeavePass.objects.filter(school=school, campus__in=campuses).select_related("allocation__student__user", "campus", "approved_by", "processed_by")
     return render(request, "hostel/leave_passes.html", {"passes": items[:200]})
 
 
 @login_required
 def leave_pass_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     form = HostelLeavePassForm(request.POST or None, school=school)
+    form.fields["allocation"].queryset = form.fields["allocation"].queryset.filter(campus__in=campuses)
     if request.method == "POST" and form.is_valid():
         leave_pass = form.save(commit=False)
         leave_pass.school = school
@@ -294,7 +342,8 @@ def leave_pass_add(request):
 @require_POST
 def leave_pass_action(request, pk, action):
     school = _school(request)
-    leave_pass = get_object_or_404(HostelLeavePass, pk=pk, school=school)
+    campuses = _campuses(request, school)
+    leave_pass = get_object_or_404(HostelLeavePass, pk=pk, school=school, campus__in=campuses)
     if action in {"approve", "reject"} and leave_pass.status == "pending":
         leave_pass.status = "approved" if action == "approve" else "rejected"
         leave_pass.approved_by = request.user
@@ -319,14 +368,20 @@ def leave_pass_action(request, pk, action):
 @login_required
 def visitors(request):
     school = _school(request)
-    items = HostelVisitorLog.objects.filter(school=school).select_related("campus", "visiting_student__user", "recorded_by")
+    campuses = _campuses(request, school)
+    items = HostelVisitorLog.objects.filter(school=school, campus__in=campuses).select_related("campus", "visiting_student__user", "recorded_by")
     return render(request, "hostel/visitors.html", {"visitors": items[:200]})
 
 
 @login_required
 def visitor_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     form = HostelVisitorForm(request.POST or None, school=school)
+    form.fields["campus"].queryset = campuses
+    form.fields["visiting_student"].queryset = form.fields["visiting_student"].queryset.filter(
+        current_class__campus__in=campuses
+    )
     if request.method == "POST" and form.is_valid():
         visitor = form.save(commit=False)
         visitor.school = school
@@ -346,6 +401,7 @@ def visitor_add(request):
 @require_POST
 def visitor_checkout(request, pk):
     school = _school(request)
+    campuses = _campuses(request, school)
     visitor = get_object_or_404(HostelVisitorLog, pk=pk, school=school, checked_out_at__isnull=True)
     visitor.checked_out_at = timezone.now()
     visitor.save()
@@ -365,14 +421,16 @@ def _require_hostel_admin(request, school):
 @login_required
 def inspections(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     _require_hostel_admin(request, school)
-    items = HostelInspection.objects.filter(school=school).select_related("campus", "building", "room", "inspected_by")
+    items = HostelInspection.objects.filter(school=school, campus__in=campuses).select_related("campus", "building", "room", "inspected_by")
     return render(request, "hostel/inspections.html", {"inspections": items[:200]})
 
 
 @login_required
 def inspection_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     _require_hostel_admin(request, school)
     form = HostelInspectionForm(request.POST or None, school=school)
     if request.method == "POST" and form.is_valid():
@@ -392,14 +450,16 @@ def inspection_add(request):
 @login_required
 def incidents(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     _require_hostel_admin(request, school)
-    items = HostelIncident.objects.filter(school=school).select_related("campus", "allocation__student__user", "reported_by")
+    items = HostelIncident.objects.filter(school=school, campus__in=campuses).select_related("campus", "allocation__student__user", "reported_by")
     return render(request, "hostel/incidents.html", {"incidents": items[:200]})
 
 
 @login_required
 def incident_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     _require_hostel_admin(request, school)
     form = HostelIncidentForm(request.POST or None, school=school)
     if request.method == "POST" and form.is_valid():
@@ -420,8 +480,9 @@ def incident_add(request):
 @require_POST
 def incident_resolve(request, pk):
     school = _school(request)
+    campuses = _campuses(request, school)
     _require_hostel_admin(request, school)
-    incident = get_object_or_404(HostelIncident, pk=pk, school=school)
+    incident = get_object_or_404(HostelIncident, pk=pk, school=school, campus__in=campuses)
     incident.status = "resolved"
     incident.resolved_at = timezone.now()
     incident.resolution_notes = request.POST.get("resolution_notes", "").strip()
