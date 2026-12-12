@@ -4,6 +4,8 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.urls import reverse
+from unittest.mock import patch
 
 from schools.models import Campus, School, SchoolUser
 
@@ -100,7 +102,7 @@ from .models import (
     SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet,
     EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry,
     PayrollPeriod, PayrollRun, PayrollLine, PayrollPaymentBatch,
-    StaffAttendance, OvertimeRequest, WorkEntry,
+    StaffAttendance, OvertimeRequest, WorkEntry, EmployeePayrollProfile, PayrollExchangeRate, StatutoryRuleSet,
 )
 from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules)
 
@@ -605,3 +607,110 @@ class StatutoryContributionCalculationTests(HRFoundationTests):
                 institution_classification="Independent day rural", grade="B1",
                 rule_type="levy",
             )
+
+
+
+class HRPayrollConfigurationViewTests(HRFoundationTests):
+    def setUp(self):
+        super().setUp()
+        self.membership.role = "admin"
+        self.membership.save(update_fields=["role"])
+        self.client.force_login(self.user)
+        self.workspace_patch = patch(
+            "hr.views._payroll_workspace",
+            return_value=(self.school, self.membership, self.school.campuses.all()),
+        )
+        self.workspace_patch.start()
+        self.addCleanup(self.workspace_patch.stop)
+
+    def test_employee_payroll_profile_can_be_created_and_union_stop_order_requires_membership(self):
+        response = self.client.get(
+            reverse("hr:employee_payroll_profile", kwargs={"pk": self.employee.pk})
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(EmployeePayrollProfile.objects.filter(employee=self.employee).exists())
+        response = self.client.post(
+            reverse("hr:employee_payroll_profile", kwargs={"pk": self.employee.pk}),
+            {
+                "tax_identifier": "TAX-TEST",
+                "nssa_number": "NSSA-TEST",
+                "union_name": "Education Union",
+                "union_member": "on",
+                "union_stop_order_authorised": "on",
+                "bank_name": "Test Bank",
+                "bank_branch": "Main",
+                "account_name": "Tariro Moyo",
+                "masked_account_reference": "****1234",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        profile = EmployeePayrollProfile.objects.get(employee=self.employee)
+        self.assertTrue(profile.union_member)
+        self.assertTrue(profile.union_stop_order_authorised)
+        self.assertEqual(profile.masked_account_reference, "****1234")
+
+    def test_statutory_rule_set_must_have_items_before_approval_and_is_locked_after(self):
+        response = self.client.post(
+            reverse("hr:statutory_rule_create"),
+            {
+                "authority": "zimra", "code": "PAYE", "name": "PAYE USD",
+                "version": "2026-test-1", "currency_scope": "USD",
+                "effective_from": "2026-01-01", "effective_to": "",
+                "source_title": "Test only", "source_reference": "TEST",
+                "source_url": "", "publication_date": "",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        rule_set = StatutoryRuleSet.objects.get(school=self.school, code="PAYE")
+        response = self.client.post(
+            reverse("hr:statutory_rule_approve", kwargs={"pk": rule_set.pk})
+        )
+        self.assertEqual(response.status_code, 302)
+        rule_set.refresh_from_db()
+        self.assertEqual(rule_set.status, "draft")
+
+        response = self.client.post(
+            reverse("hr:statutory_rule_item_create", kwargs={"pk": rule_set.pk}),
+            {
+                "code": "BAND-1", "label": "First band", "rule_type": "tax_band",
+                "currency": "USD", "threshold_from": "0", "threshold_to": "100",
+                "rate_percent": "0", "employee_rate_percent": "",
+                "employer_rate_percent": "", "fixed_amount": "",
+                "ceiling_amount": "", "institution_classification": "",
+                "grade": "", "sequence": "1", "notes": "",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        response = self.client.post(
+            reverse("hr:statutory_rule_approve", kwargs={"pk": rule_set.pk})
+        )
+        self.assertEqual(response.status_code, 302)
+        rule_set.refresh_from_db()
+        self.assertEqual(rule_set.status, "approved")
+        self.assertEqual(rule_set.approved_by, self.user)
+        item = rule_set.items.get()
+        item.label = "Changed after approval"
+        with self.assertRaises(ValidationError):
+            item.save()
+
+    def test_exchange_rate_is_draft_until_approved_then_immutable(self):
+        response = self.client.post(
+            reverse("hr:exchange_rate_create"),
+            {
+                "base_currency": "USD", "quote_currency": "ZWG",
+                "effective_date": "2026-02-01", "rate": "25.00000000",
+                "source": "Test only", "source_url": "",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        rate = PayrollExchangeRate.objects.get(school=self.school)
+        self.assertEqual(rate.status, "draft")
+        response = self.client.post(
+            reverse("hr:exchange_rate_approve", kwargs={"pk": rate.pk})
+        )
+        self.assertEqual(response.status_code, 302)
+        rate.refresh_from_db()
+        self.assertEqual(rate.status, "approved")
+        rate.rate = Decimal("26.00000000")
+        with self.assertRaises(ValidationError):
+            rate.save()
