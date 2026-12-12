@@ -63,7 +63,7 @@ class MessagingSchoolBoundaryTests(TestCase):
         foreign.participants.add(self.sender, self.outsider)
         request = self._request(self.sender, f"/messages/{foreign.pk}/messages/")
         with patch("messaging.views.get_default_school", return_value=self.school):
-            with self.assertRaises(PermissionDenied):
+            with self.assertRaises(Http404):
                 views.get_messages_ajax(request, foreign.pk)
 
     def test_start_conversation_rejects_user_outside_current_school(self):
