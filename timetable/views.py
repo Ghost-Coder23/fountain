@@ -124,7 +124,7 @@ def teacher_list(request):
 @require_http_methods(["POST"])
 def teacher_create(request):
     school = _school_for_request(request)
-    school = get_current_school()
+    school = _school_for_request(request)
     data = json.loads(request.body)
     available_days = data.get('available_days', [1, 2, 3, 4, 5])
     teacher = Teacher.objects.create(
@@ -215,7 +215,7 @@ def classroom_list(request):
 @require_http_methods(["POST"])
 def classroom_create(request):
     school = _school_for_request(request)
-    school = get_current_school()
+    school = _school_for_request(request)
     data = json.loads(request.body)
     classroom = Classroom.objects.create(
         school=school,
@@ -270,7 +270,7 @@ def class_list(request):
 @require_http_methods(["POST"])
 def class_create(request):
     school = _school_for_request(request)
-    school = get_current_school()
+    school = _school_for_request(request)
     data = json.loads(request.body)
     school_class = SchoolClass.objects.create(
         school=school,
@@ -326,7 +326,7 @@ def period_list(request):
 @require_http_methods(["POST"])
 def period_create(request):
     school = _school_for_request(request)
-    school = get_current_school()
+    school = _school_for_request(request)
     data = json.loads(request.body)
     period = Period.objects.create(
         school=school,
@@ -391,7 +391,7 @@ def timetable_list(request):
 @require_http_methods(["POST"])
 def timetable_create(request):
     school = _school_for_request(request)
-    school = get_current_school()
+    school = _school_for_request(request)
     data = json.loads(request.body)
     timetable = Timetable.objects.create(
         school=school,
@@ -452,13 +452,13 @@ def timetable_unpublish(request, pk):
 @require_http_methods(["POST"])
 def timetable_clone(request, pk):
     school = _school_for_request(request)
-    school = get_current_school()
+    school = _school_for_request(request)
     source = _school_object(Timetable, request, pk=pk)
     data = json.loads(request.body)
     with transaction.atomic():
         cloned = Timetable.objects.create(
             school=school,
-            school_class_id=data.get('school_class_id', source.school_class_id),
+            school_class_id=get_object_or_404(SchoolClass, school=school, pk=data.get('school_class_id', source.school_class_id)).pk,
             academic_year=data['academic_year'],
             term=data['term'],
             published=False,
@@ -502,7 +502,7 @@ def timetable_view(request, pk):
         Timetable.objects.filter(school=school).select_related('school_class').annotate(entry_count=Count('entries')),
         pk=pk
     )
-    periods = Period.objects.order_by('order', 'start_time')
+    periods = Period.objects.filter(school=school).order_by('order', 'start_time')
     entries = (
         TimetableEntry.objects.filter(school=school, timetable=timetable)
         .select_related('period', 'subject', 'teacher', 'classroom')
@@ -562,7 +562,7 @@ def timetable_entries(request, pk):
 @require_http_methods(["POST"])
 def entry_create(request):
     school = _school_for_request(request)
-    school = get_current_school()
+    school = _school_for_request(request)
     data = json.loads(request.body)
     from configcenter.services import get_effective_setting
     prevent_teacher_double_booking = bool(get_effective_setting(
@@ -589,7 +589,7 @@ def entry_create(request):
         return JsonResponse({'error': 'Classroom is already booked at this period'}, status=400)
 
     if require_subject_match and not Teacher.objects.filter(
-        school=school, pk=data['teacher_id'], subjects__pk=data['subject_id']
+        school=school, pk=data['teacher_id'], subjects__school=school, subjects__pk=data['subject_id']
     ).exists():
         return JsonResponse({'error': 'This teacher is not assigned to the selected subject.'}, status=400)
 
@@ -603,7 +603,7 @@ def entry_create(request):
         classroom_id=data['classroom_id'],
     )
     entry.refresh_from_db()
-    e = TimetableEntry.objects.select_related('period', 'subject', 'teacher', 'classroom').get(pk=entry.pk)
+    e = TimetableEntry.objects.filter(school=school).select_related('period', 'subject', 'teacher', 'classroom').get(pk=entry.pk)
     return JsonResponse({
         'id': str(e.id),
         'day_of_week': e.day_of_week,
@@ -655,7 +655,7 @@ def entry_update(request, pk):
 
     target_subject = data.get('subject_id', entry.subject_id)
     if require_subject_match and not Teacher.objects.filter(
-        school=school, pk=target_teacher, subjects__pk=target_subject
+        school=school, pk=target_teacher, subjects__school=school, subjects__pk=target_subject
     ).exists():
         return JsonResponse({'error': 'This teacher is not assigned to the selected subject.'}, status=400)
 
@@ -734,7 +734,7 @@ def api_periods(request):
 def import_from_academics(request):
     school = _school_for_request(request)
     """Import subjects, teachers, and classes from the academics app"""
-    school = get_current_school()
+    school = _school_for_request(request)
     
     try:
         from schools.models import SchoolUser
