@@ -112,6 +112,7 @@ class AIImportBatch(models.Model):
         ("subjects", "Academic subjects"),
         ("class_levels", "Class / grade levels"),
         ("students", "Student roster"),
+        ("staff", "Staff and teacher roster"),
     ]
     STATUS_CHOICES = [("draft", "Awaiting approval"), ("imported", "Imported")]
     school = models.ForeignKey("schools.School", on_delete=models.CASCADE, related_name="ai_import_batches")
