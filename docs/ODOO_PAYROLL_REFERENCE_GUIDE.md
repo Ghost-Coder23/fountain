@@ -131,9 +131,11 @@ The first implementation slice now includes:
 - school-scoped statutory rule sets and rule items with source metadata;
 - draft/approved/retired rule lifecycle and immutable approved versions;
 - effective-dated USD/ZiG exchange-rate records with explicit quote direction;
-- a pre-statutory salary preview service that preserves currency lines independently.
+- a pre-statutory salary preview service that preserves currency lines independently;
+- a rule-driven progressive PAYE service that selects approved effective-dated ZIMRA rules, applies configured credits before the AIDS Levy, and supports USD, ZiG and mixed-currency taxable income with an approved USD-to-ZWG rate;
+- synthetic unit tests for progressive tax bands, credits, levy order, mixed-currency allocation and missing-rule guards.
 
-This is configuration and pre-statutory calculation groundwork, not a complete payroll engine. It does not yet calculate PAYE, NSSA, NEC, overtime, leave, loans, payslips, payroll batches, payment files or accounting journals. Those require subsequent implementation and independently verified worked examples.
+This is still not a complete payroll engine. The PAYE service is not yet integrated into payroll-run snapshots and does not replace the remaining NSSA, APWCS, education NEC, attendance proration, employee-specific tax credits, loans, payslips, payment exports, statutory schedules or accounting journal workflows. Production values must be independently verified and approved before use.
 
 ## 9. Source limitations and interpretation
 
