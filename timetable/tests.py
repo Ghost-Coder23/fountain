@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.contrib.auth.models import User
-from schools.models import School
+from schools.models import School, Campus, CampusUserAssignment, SchoolUser
 from .models import Subject, Teacher, Classroom, SchoolClass, Period, Timetable, TimetableEntry
 
 
@@ -45,3 +45,51 @@ class TimetableSchoolIntegrityTests(TestCase):
         foreign_subject = Subject.objects.create(school=self.other_school, name='Physics', code='PHY', periods_per_week=3)
         with self.assertRaises(ValidationError):
             self.teacher.subjects.add(foreign_subject)
+
+
+class TimetableCampusScopeTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(name="Campus Timetable School", subdomain="campus-time", email="campus-time@example.test")
+        self.east = Campus.objects.create(school=self.school, name="East Campus", code="EAST")
+        self.west = Campus.objects.create(school=self.school, name="West Campus", code="WEST")
+        self.user = User.objects.create_user(username="campus-teacher", password="test")
+        self.membership = SchoolUser.objects.create(
+            user=self.user, school=self.school, role="teacher", is_active=True
+        )
+
+    def test_campus_user_scope_contains_only_assigned_campus(self):
+        from types import SimpleNamespace
+        from .views import _campuses_for_request
+        CampusUserAssignment.objects.create(
+            school_user=self.membership, campus=self.east, role="teacher", is_active=True
+        )
+        campuses = _campuses_for_request(SimpleNamespace(user=self.user), self.school)
+        self.assertEqual(list(campuses.values_list("pk", flat=True)), [self.east.pk])
+
+    def test_unassigned_user_has_empty_campus_scope(self):
+        from types import SimpleNamespace
+        from .views import _campuses_for_request
+        campuses = _campuses_for_request(SimpleNamespace(user=self.user), self.school)
+        self.assertFalse(campuses.exists())
+
+    def test_timetable_entry_cannot_use_classroom_from_another_campus(self):
+        subject = Subject.objects.create(school=self.school, name="Science", code="SCI")
+        teacher = Teacher.objects.create(school=self.school, name="Campus Teacher", email="campus-teacher@example.test")
+        classroom = Classroom.objects.create(school=self.school, campus=self.west, room_name="West Lab")
+        school_class = SchoolClass.objects.create(
+            school=self.school, campus=self.east, class_name="Grade 5 East",
+            grade_level=5, section="E", class_teacher=teacher
+        )
+        timetable = Timetable.objects.create(
+            school=self.school, school_class=school_class,
+            academic_year="2026", term="term1"
+        )
+        period = Period.objects.create(
+            school=self.school, start_time="08:00", end_time="08:40",
+            label="Period 1", order=1
+        )
+        with self.assertRaises(ValidationError):
+            TimetableEntry.objects.create(
+                school=self.school, timetable=timetable, day_of_week=1,
+                period=period, subject=subject, teacher=teacher, classroom=classroom
+            )
