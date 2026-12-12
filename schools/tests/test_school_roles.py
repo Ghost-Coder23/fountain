@@ -82,6 +82,51 @@ class SchoolRolePermissionTests(TestCase):
         self.assertFalse(has_school_permission(self.user, "fees", "delete", self.school))
         self.assertFalse(has_school_permission(self.user, "users", "edit", self.school))
 
+
+    def test_middleware_enforces_builtin_role_action_matrix(self):
+        from unittest.mock import patch
+
+        for module_key in ("fees", "attendance"):
+            module = ModuleDefinition.objects.get(key=module_key)
+            SchoolModule.objects.update_or_create(
+                school=self.school, module=module,
+                defaults={"is_installed": True, "is_enabled": True},
+            )
+
+        cases = [
+            ("teacher", "/fees/invoices/add/", "invoice_add", "POST", False),
+            ("teacher", "/attendance/mark/", "attendance_mark", "POST", True),
+            ("teacher", "/attendance/export/", "attendance_export", "GET", False),
+            ("central_bursar", "/fees/payments/record/", "record_payment", "POST", True),
+            ("central_bursar", "/attendance/", "attendance_list", "GET", False),
+            ("secretary", "/fees/", "invoice_list", "GET", True),
+            ("secretary", "/fees/invoices/1/edit/", "invoice_edit", "POST", False),
+            ("admin", "/fees/invoices/1/delete/", "invoice_delete", "POST", True),
+        ]
+        middleware = ModuleAccessMiddleware(lambda request: None)
+        for role, path, route_name, method, allowed in cases:
+            self.membership.role = role
+            self.membership.custom_role = None
+            self.membership.save(update_fields=["role", "custom_role"])
+            request = getattr(RequestFactory(), method.lower())(path)
+            request.user = self.user
+            request.resolver_match = ResolverMatch(
+                lambda request: None, (), {}, url_name=route_name,
+                app_names=[], namespaces=[],
+            )
+            with patch(
+                "core.module_access_middleware.get_default_school",
+                return_value=self.school,
+            ):
+                with self.subTest(role=role, route=route_name, allowed=allowed):
+                    if allowed:
+                        self.assertIsNone(
+                            middleware.process_view(request, lambda request: None, (), {})
+                        )
+                    else:
+                        with self.assertRaises(PermissionDenied):
+                            middleware.process_view(request, lambda request: None, (), {})
+
     def test_custom_role_overrides_builtin_role_permissions(self):
         role = SchoolRole.objects.create(school=self.school, name="Read-only finance", permissions={"fees": {"read": True, "create": False, "edit": False, "delete": False, "approve": False, "export": True}})
         self.membership.custom_role = role
