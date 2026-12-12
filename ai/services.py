@@ -75,6 +75,7 @@ DATA_QUESTION_KEYWORDS = {
     "notifications": ("my notifications", "unread notifications", "notification summary"),
     "announcements": ("school announcements", "active announcements", "announcements"),
     "audit_events": ("audit trail", "audit events", "who changed", "system activity log"),
+    "staff_directory": ("staff", "employees", "workforce", "teaching staff", "teachers", "teacher headcount", "staff headcount"),
 }
 
 
@@ -155,6 +156,7 @@ REPORT_PERMISSION_MODULES = {
     "notifications": "communication",
     "announcements": "communication",
     "audit_events": "users",
+    "staff_directory": "hr",
 }
 
 
@@ -409,6 +411,25 @@ def _operational_data_context(request, data_type, prompt):
         data["by_module"] = list(qs.values("module").annotate(total=Count("id")).order_by("-total")[:20])
         data["instruction"] = "Only event counts by action and module are shared; actor names, summaries, object IDs, reasons, IP addresses and change payloads are withheld."
 
+    elif data_type == "staff_directory":
+        from schools.models import SchoolUser
+        from academics.models import TeacherSubjectAssignment
+        staff_roles = ("headmaster", "admin", "secretary", "teacher", "senior", "central_bursar")
+        qs = SchoolUser.objects.filter(school=school, is_active=True, user__is_active=True, role__in=staff_roles)
+        if campus_ids is not None:
+            qs = qs.filter(campus_assignments__is_active=True, campus_assignments__campus_id__in=campus_ids).distinct()
+        data["record_count"] = qs.count()
+        data["by_role"] = dict(qs.values("role").annotate(total=Count("id")).values_list("role", "total"))
+        teacher_qs = TeacherSubjectAssignment.objects.filter(
+            school=school, teacher__in=qs.filter(role="teacher")
+        )
+        if campus_ids is not None:
+            teacher_qs = teacher_qs.filter(class_section__campus_id__in=campus_ids)
+        data["teacher_count"] = qs.filter(role="teacher").count()
+        data["teachers_with_subject_assignments"] = teacher_qs.values("teacher_id").distinct().count()
+        data["subject_assignments"] = teacher_qs.count()
+        data["instruction"] = "Staff counts include active school memberships for headmasters, administrators, secretaries, teachers, senior staff and bursars. Campus-restricted users see only staff explicitly assigned to their accessible campuses. No staff names, contact details, salaries, contracts or personal records are shared. This is not a payroll dataset."
+
     elif data_type == "library_purchase_orders":
         from library.models import LibraryPurchaseOrder
         qs = LibraryPurchaseOrder.objects.filter(school=school)
@@ -431,7 +452,7 @@ def _operational_data_context(request, data_type, prompt):
     }
 
 def build_school_data_context(request, report_type, prompt):
-    if report_type in {"admission_applications", "parent_links", "timetable_entries", "supplier_bills", "supplier_payments", "bank_reconciliations", "library_purchase_orders", "notifications", "announcements", "audit_events"}:
+    if report_type in {"admission_applications", "parent_links", "timetable_entries", "supplier_bills", "supplier_payments", "bank_reconciliations", "library_purchase_orders", "notifications", "announcements", "audit_events", "staff_directory"}:
         return _operational_data_context(request, report_type, prompt)
     if report_type == "financial_statements":
         return _financial_data_context(request, prompt)
