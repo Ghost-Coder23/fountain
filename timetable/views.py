@@ -10,7 +10,7 @@ from django.db import transaction
 
 from core.middleware import get_current_school
 from django.core.exceptions import PermissionDenied
-from schools.models import SchoolUser
+from schools.models import SchoolUser, CampusUserAssignment, Campus
 
 from .models import (
     Subject, Teacher, Classroom, SchoolClass,
@@ -30,8 +30,37 @@ def _school_for_request(request):
     return school
 
 
+def _campuses_for_request(request, school):
+    if request.user.is_superuser:
+        return None
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if membership and membership.role in {"admin", "headmaster"}:
+        return None
+    campus_ids = CampusUserAssignment.objects.filter(
+        school_user=membership, is_active=True
+    ).values_list("campus_id", flat=True) if membership else []
+    return Campus.objects.filter(school=school, is_active=True, pk__in=campus_ids)
+
+
+def _campus_scoped(queryset, request, school, lookup):
+    campuses = _campuses_for_request(request, school)
+    return queryset if campuses is None else queryset.filter(**{f"{lookup}__in": campuses})
+
+
 def _school_object(model, request, **filters):
-    return get_object_or_404(model, school=_school_for_request(request), **filters)
+    school = _school_for_request(request)
+    queryset = model.objects.filter(school=school)
+    campus_lookup = {
+        SchoolClass: "campus",
+        Classroom: "campus",
+        Timetable: "school_class__campus",
+        TimetableEntry: "timetable__school_class__campus",
+    }.get(model)
+    if campus_lookup:
+        queryset = _campus_scoped(queryset, request, school, campus_lookup)
+    return get_object_or_404(queryset, **filters)
 
 
 # ─── Dashboard ─────────────────────────────────────────────────────────────
@@ -39,17 +68,20 @@ def _school_object(model, request, **filters):
 @login_required
 def dashboard(request):
     school = _school_for_request(request)
+    classrooms = _campus_scoped(Classroom.objects.filter(school=school), request, school, "campus")
+    classes = _campus_scoped(SchoolClass.objects.filter(school=school), request, school, "campus")
+    timetables = _campus_scoped(Timetable.objects.filter(school=school), request, school, "school_class__campus")
     stats = {
         'subjects': Subject.objects.filter(school=school).count(),
         'teachers': Teacher.objects.filter(school=school).count(),
-        'classrooms': Classroom.objects.filter(school=school).count(),
-        'classes': SchoolClass.objects.filter(school=school).count(),
+        'classrooms': classrooms.count(),
+        'classes': classes.count(),
         'periods': Period.objects.filter(school=school, is_break=False).count(),
-        'timetables': Timetable.objects.filter(school=school).count(),
-        'published': Timetable.objects.filter(school=school, published=True).count(),
+        'timetables': timetables.count(),
+        'published': timetables.filter(published=True).count(),
     }
     recent_timetables = (
-        Timetable.objects.filter(school=school).select_related('school_class')
+        timetables.select_related('school_class', 'school_class__campus')
         .annotate(entry_count=Count('entries'))
         .order_by('-created_at')[:5]
     )
@@ -182,6 +214,7 @@ def teacher_schedule(request, pk):
     entries = (
         TimetableEntry.objects
         .filter(school=school, teacher=teacher, timetable__school=school, timetable__published=True)
+        .filter(timetable__school_class__campus__in=(_campuses_for_request(request, school) or Campus.objects.filter(school=school, is_active=True)))
         .select_related('period', 'subject', 'classroom', 'timetable__school_class')
         .order_by('day_of_week', 'period__order')
     )
@@ -207,8 +240,9 @@ def teacher_schedule(request, pk):
 @login_required
 def classroom_list(request):
     school = _school_for_request(request)
-    classrooms = Classroom.objects.filter(school=school)
-    return render(request, 'timetable/classrooms.html', {'classrooms': classrooms})
+    classrooms = _campus_scoped(Classroom.objects.filter(school=school), request, school, "campus").select_related("campus")
+    campuses = _campuses_for_request(request, school) or Campus.objects.filter(school=school, is_active=True)
+    return render(request, 'timetable/classrooms.html', {'classrooms': classrooms, 'campuses': campuses})
 
 
 @login_required
@@ -217,8 +251,16 @@ def classroom_create(request):
     school = _school_for_request(request)
     school = _school_for_request(request)
     data = json.loads(request.body)
+    campuses = _campuses_for_request(request, school)
+    campus = Campus.objects.filter(school=school, is_active=True, pk=data.get("campus_id")).first() if data.get("campus_id") else (
+        campuses.first() if campuses is not None and campuses.count() == 1 else
+        school.campuses.filter(is_default=True, is_active=True).first() if campuses is None else None
+    )
+    if campus is None or (campuses is not None and not campuses.filter(pk=campus.pk).exists()):
+        return JsonResponse({"error": "Choose a campus you are authorised to manage."}, status=403)
     classroom = Classroom.objects.create(
         school=school,
+        campus=campus,
         room_name=data['room_name'],
         capacity=int(data.get('capacity', 30)),
         room_type=data.get('room_type', 'standard'),
@@ -236,6 +278,12 @@ def classroom_update(request, pk):
     classroom = _school_object(Classroom, request, pk=pk)
     data = json.loads(request.body)
     classroom.room_name = data.get('room_name', classroom.room_name)
+    if "campus_id" in data:
+        campuses = _campuses_for_request(request, school)
+        campus = Campus.objects.filter(school=school, is_active=True, pk=data.get("campus_id")).first()
+        if campus is None or (campuses is not None and not campuses.filter(pk=campus.pk).exists()):
+            return JsonResponse({"error": "Choose a campus you are authorised to manage."}, status=403)
+        classroom.campus = campus
     classroom.capacity = int(data.get('capacity', classroom.capacity))
     classroom.room_type = data.get('room_type', classroom.room_type)
     classroom.save()
@@ -259,10 +307,11 @@ def classroom_delete(request, pk):
 @login_required
 def class_list(request):
     school = _school_for_request(request)
-    classes = SchoolClass.objects.filter(school=school).select_related('class_teacher')
+    classes = _campus_scoped(SchoolClass.objects.filter(school=school), request, school, "campus").select_related('class_teacher', 'campus')
     teachers = Teacher.objects.filter(school=school)
+    campuses = _campuses_for_request(request, school) or Campus.objects.filter(school=school, is_active=True)
     return render(request, 'timetable/classes.html', {
-        'classes': classes, 'teachers': teachers
+        'classes': classes, 'teachers': teachers, 'campuses': campuses
     })
 
 
@@ -272,8 +321,16 @@ def class_create(request):
     school = _school_for_request(request)
     school = _school_for_request(request)
     data = json.loads(request.body)
+    campuses = _campuses_for_request(request, school)
+    campus = Campus.objects.filter(school=school, is_active=True, pk=data.get("campus_id")).first() if data.get("campus_id") else (
+        campuses.first() if campuses is not None and campuses.count() == 1 else
+        school.campuses.filter(is_default=True, is_active=True).first() if campuses is None else None
+    )
+    if campus is None or (campuses is not None and not campuses.filter(pk=campus.pk).exists()):
+        return JsonResponse({"error": "Choose a campus you are authorised to manage."}, status=403)
     school_class = SchoolClass.objects.create(
         school=school,
+        campus=campus,
         class_name=data['class_name'],
         grade_level=int(data['grade_level']),
         section=data['section'],
@@ -293,6 +350,12 @@ def class_update(request, pk):
     school_class = _school_object(SchoolClass, request, pk=pk)
     data = json.loads(request.body)
     school_class.class_name = data.get('class_name', school_class.class_name)
+    if "campus_id" in data:
+        campuses = _campuses_for_request(request, school)
+        campus = Campus.objects.filter(school=school, is_active=True, pk=data.get("campus_id")).first()
+        if campus is None or (campuses is not None and not campuses.filter(pk=campus.pk).exists()):
+            return JsonResponse({"error": "Choose a campus you are authorised to manage."}, status=403)
+        school_class.campus = campus
     school_class.grade_level = int(data.get('grade_level', school_class.grade_level))
     school_class.section = data.get('section', school_class.section)
     school_class.class_teacher_id = data.get('class_teacher_id') or None
@@ -376,12 +439,12 @@ def period_delete(request, pk):
 @login_required
 def timetable_list(request):
     school = _school_for_request(request)
-    timetables = (
-        Timetable.objects.select_related('school_class')
-        .annotate(entry_count=Count('entries'))
-        .order_by('-created_at')
+    timetables = _campus_scoped(
+        Timetable.objects.filter(school=school).select_related('school_class', 'school_class__campus')
+        .annotate(entry_count=Count('entries')).order_by('-created_at'),
+        request, school, "school_class__campus"
     )
-    classes = SchoolClass.objects.filter(school=school)
+    classes = _campus_scoped(SchoolClass.objects.filter(school=school), request, school, "campus")
     return render(request, 'timetable/timetables.html', {
         'timetables': timetables, 'classes': classes
     })
@@ -393,9 +456,10 @@ def timetable_create(request):
     school = _school_for_request(request)
     school = _school_for_request(request)
     data = json.loads(request.body)
+    school_class = _school_object(SchoolClass, request, pk=data["school_class_id"])
     timetable = Timetable.objects.create(
         school=school,
-        school_class_id=data['school_class_id'],
+        school_class=school_class,
         academic_year=data['academic_year'],
         term=data['term'],
         created_by=request.user,
@@ -458,7 +522,7 @@ def timetable_clone(request, pk):
     with transaction.atomic():
         cloned = Timetable.objects.create(
             school=school,
-            school_class_id=get_object_or_404(SchoolClass, school=school, pk=data.get('school_class_id', source.school_class_id)).pk,
+            school_class=_school_object(SchoolClass, request, pk=data.get('school_class_id') or source.school_class_id),
             academic_year=data['academic_year'],
             term=data['term'],
             published=False,
@@ -498,10 +562,7 @@ def timetable_conflicts(request, pk):
 @login_required
 def timetable_view(request, pk):
     school = _school_for_request(request)
-    timetable = get_object_or_404(
-        Timetable.objects.filter(school=school).select_related('school_class').annotate(entry_count=Count('entries')),
-        pk=pk
-    )
+    timetable = _school_object(Timetable, request, pk=pk)
     periods = Period.objects.filter(school=school).order_by('order', 'start_time')
     entries = (
         TimetableEntry.objects.filter(school=school, timetable=timetable)
@@ -593,9 +654,10 @@ def entry_create(request):
     ).exists():
         return JsonResponse({'error': 'This teacher is not assigned to the selected subject.'}, status=400)
 
+    timetable = _school_object(Timetable, request, pk=data["timetable_id"])
     entry = TimetableEntry.objects.create(
         school=school,
-        timetable_id=data['timetable_id'],
+        timetable=timetable,
         day_of_week=data['day_of_week'],
         period_id=data['period_id'],
         subject_id=data['subject_id'],
@@ -701,7 +763,8 @@ def api_teachers(request):
 @login_required
 def api_classrooms(request):
     school = _school_for_request(request)
-    classrooms = list(Classroom.objects.filter(school=_school_for_request(request)).values('id', 'room_name', 'capacity', 'room_type'))
+    school = _school_for_request(request)
+    classrooms = list(_campus_scoped(Classroom.objects.filter(school=school), request, school, "campus").values('id', 'room_name', 'capacity', 'room_type', 'campus_id'))
     for c in classrooms:
         c['id'] = str(c['id'])
     return JsonResponse(classrooms, safe=False)
@@ -710,7 +773,8 @@ def api_classrooms(request):
 @login_required
 def api_classes(request):
     school = _school_for_request(request)
-    classes = list(SchoolClass.objects.filter(school=_school_for_request(request)).values('id', 'class_name', 'grade_level', 'section', 'class_teacher_id'))
+    school = _school_for_request(request)
+    classes = list(_campus_scoped(SchoolClass.objects.filter(school=school), request, school, "campus").values('id', 'class_name', 'grade_level', 'section', 'class_teacher_id', 'campus_id'))
     for c in classes:
         c['id'] = str(c['id'])
         c['class_teacher_id'] = str(c['class_teacher_id']) if c['class_teacher_id'] else None
@@ -795,7 +859,7 @@ def import_from_academics(request):
             if active_campus_count > 1:
                 class_name = f'{class_name} ({source.campus.name})'
             class_teacher = teacher_map.get(source.class_teacher_id) if source.class_teacher_id else None
-            target = SchoolClass.objects.filter(school=school, class_name=class_name).first()
+            target = SchoolClass.objects.filter(school=school, campus=source.campus, class_name=class_name).first()
             created = target is None
             if created:
                 target = SchoolClass(
@@ -803,8 +867,10 @@ def import_from_academics(request):
                     grade_level=source.class_level.order or 1,
                     section=source.section_name,
                     class_teacher=class_teacher,
+                    campus=source.campus,
                 )
             else:
+                target.campus = source.campus
                 target.grade_level = source.class_level.order or 1
                 target.section = source.section_name
                 target.class_teacher = class_teacher
