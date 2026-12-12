@@ -1,0 +1,47 @@
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+from django.contrib.auth.models import User
+from schools.models import School
+from .models import Subject, Teacher, Classroom, SchoolClass, Period, Timetable, TimetableEntry
+
+
+class TimetableSchoolIntegrityTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(name='North School', subdomain='north-test', email='north@example.test')
+        self.other_school = School.objects.create(name='South School', subdomain='south-test', email='south@example.test')
+        self.user = User.objects.create_user(username='scheduler', password='test-pass-123')
+        self.subject = Subject.objects.create(school=self.school, name='Mathematics', code='MATH', periods_per_week=4)
+        self.teacher = Teacher.objects.create(school=self.school, name='Teacher One', email='teacher@north.example.test')
+        self.teacher.subjects.add(self.subject)
+        self.classroom = Classroom.objects.create(school=self.school, room_name='Room 1', capacity=30)
+        self.school_class = SchoolClass.objects.create(school=self.school, class_name='Grade 5 A', grade_level=5, section='A', class_teacher=self.teacher)
+        self.period = Period.objects.create(school=self.school, start_time='08:00', end_time='08:40', label='Period 1', order=1)
+        self.timetable = Timetable.objects.create(school=self.school, school_class=self.school_class, academic_year='2026', term='term1', created_by=self.user)
+
+    def test_period_must_end_after_it_starts(self):
+        with self.assertRaises(ValidationError):
+            Period.objects.create(school=self.school, start_time='09:00', end_time='08:30', label='Invalid', order=2)
+
+    def test_class_teacher_must_belong_to_same_school(self):
+        with self.assertRaises(ValidationError):
+            SchoolClass.objects.create(school=self.school, class_name='Grade 6 A', grade_level=6, section='A', class_teacher=Teacher.objects.create(school=self.other_school, name='Other Teacher', email='teacher@south.example.test'))
+
+    def test_timetable_class_must_belong_to_same_school(self):
+        foreign_class = SchoolClass.objects.create(school=self.other_school, class_name='Grade 5 B', grade_level=5, section='B')
+        with self.assertRaises(ValidationError):
+            Timetable.objects.create(school=self.school, school_class=foreign_class, academic_year='2026', term='term1')
+
+    def test_entry_cannot_mix_resources_from_another_school(self):
+        foreign_room = Classroom.objects.create(school=self.other_school, room_name='Foreign Room', capacity=20)
+        with self.assertRaises(ValidationError):
+            TimetableEntry.objects.create(school=self.school, timetable=self.timetable, day_of_week=1, period=self.period, subject=self.subject, teacher=self.teacher, classroom=foreign_room)
+
+    def test_one_class_cannot_have_two_entries_in_the_same_slot(self):
+        TimetableEntry.objects.create(school=self.school, timetable=self.timetable, day_of_week=1, period=self.period, subject=self.subject, teacher=self.teacher, classroom=self.classroom)
+        with self.assertRaises(ValidationError):
+            TimetableEntry.objects.create(school=self.school, timetable=self.timetable, day_of_week=1, period=self.period, subject=self.subject, teacher=self.teacher, classroom=self.classroom)
+
+    def test_teacher_subjects_cannot_cross_school(self):
+        foreign_subject = Subject.objects.create(school=self.other_school, name='Physics', code='PHY', periods_per_week=3)
+        with self.assertRaises(ValidationError):
+            self.teacher.subjects.add(foreign_subject)
