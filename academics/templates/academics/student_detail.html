@@ -94,7 +94,7 @@
     </td>
     <td class="text-end px-3">
         {% if request.user != link.parent.user %}
-        <a href="{% url 'messaging:start' link.parent.user.id %}" class="btn btn-sm btn-outline-info"><i class="bi bi-chat-left-dots me-1"></i>Message</a>
+        <form method="post" action="{% url 'messaging:start' link.parent.user.id %}" class="d-inline">{% csrf_token %}<button type="submit" class="btn btn-sm btn-outline-info"><i class="bi bi-chat-left-dots me-1"></i>Message</button></form>
         {% endif %}
         {% if school_role == "admin" or school_role == "headmaster" %}
         <form method="post" action="{% url 'academics:student_parent_unlink' student.pk link.pk %}" class="d-inline" onsubmit="return confirm('Remove this parent\'s access to this student? The parent account will remain active.');">
