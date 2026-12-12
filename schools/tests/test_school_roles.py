@@ -101,13 +101,56 @@ class SchoolRolePermissionTests(TestCase):
         )
         role = SchoolRole.objects.create(
             school=self.school, name="Fee creator",
-            permissions={"fees": {"read": False, "create": True}},
+            permissions={"fees": {"access": True, "read": False, "create": True}},
         )
         self.membership.custom_role = role
         self.membership.save(update_fields=["custom_role"])
         self.assertTrue(user_can_access_module(user=self.user, school=self.school, module_key="fees"))
         self.assertFalse(has_school_permission(self.user, "fees", "read", self.school))
         self.assertTrue(has_school_permission(self.user, "fees", "create", self.school))
+
+    def test_custom_role_must_have_app_access_even_when_read_is_granted(self):
+        module = ModuleDefinition.objects.get(key="fees")
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=module,
+            defaults={"is_installed": True, "is_enabled": True},
+        )
+        role = SchoolRole.objects.create(
+            school=self.school, name="Hidden fees app",
+            permissions={"fees": {"access": False, "read": True}},
+        )
+        self.membership.custom_role = role
+        self.membership.save(update_fields=["custom_role"])
+        self.assertFalse(user_can_access_module(
+            user=self.user, school=self.school, module_key="fees"
+        ))
+
+    def test_legacy_custom_role_uses_read_as_app_access_fallback(self):
+        module = ModuleDefinition.objects.get(key="fees")
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=module,
+            defaults={"is_installed": True, "is_enabled": True},
+        )
+        role = SchoolRole.objects.create(
+            school=self.school, name="Legacy read role",
+            permissions={"fees": {"read": True}},
+        )
+        self.membership.custom_role = role
+        self.membership.save(update_fields=["custom_role"])
+        self.assertTrue(user_can_access_module(
+            user=self.user, school=self.school, module_key="fees"
+        ))
+
+    def test_access_control_workspace_is_admin_only(self):
+        admin = User.objects.create_user(username="access-admin", password="test")
+        SchoolUser.objects.create(user=admin, school=self.school, role="admin", is_active=True)
+        self.client.force_login(admin)
+        response = self.client.get(reverse("access_control"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Application visibility")
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("access_control"))
+        self.assertEqual(response.status_code, 403)
 
     def test_existing_module_route_families_are_covered(self):
         configured = dict(MODULE_ROUTE_PREFIXES)
