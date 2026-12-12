@@ -213,3 +213,23 @@ class LMSQuizWorkflowTests(LMSQuizIntegrityTests):
    response=views.quiz_begin(request,self.quiz.pk)
   self.assertEqual(QuizAttempt.objects.filter(quiz=self.quiz,student=self.student).count(),1)
   self.assertIn(f"attempt_id={existing.pk}",response.url)
+
+
+ def test_quiz_deadline_also_expires_an_attempt_before_timer_limit(self):
+  from . import views
+  self.quiz.due_at=timezone.now()-timedelta(seconds=1)
+  self.quiz.save()
+  attempt=QuizAttempt.objects.create(
+   quiz=self.quiz,student=self.student,
+   started_at=timezone.now()-timedelta(seconds=10),
+  )
+  request=self._request("post",{
+   "attempt_id":str(attempt.pk),
+   f"question_{self.mcq.pk}":str(self.correct.pk),
+  })
+  with self._scope_patches()[0], self._scope_patches()[1]:
+   response=views.quiz_start(request,self.quiz.pk)
+  attempt.refresh_from_db()
+  self.assertEqual(response.status_code,302)
+  self.assertEqual(attempt.status,"graded")
+  self.assertEqual(attempt.mcq_score,Decimal("0"))
