@@ -69,9 +69,8 @@ class MessagingSchoolBoundaryTests(TestCase):
                 views.get_messages_ajax(request, foreign.pk)
 
     def test_start_conversation_rejects_user_outside_current_school(self):
-        request = self._request(
-            self.sender, f"/messages/start/{self.outsider.pk}/"
-        )
+        request = self.factory.post(f"/messages/start/{self.outsider.pk}/")
+        request.user = self.sender
         with patch("messaging.views.get_default_school", return_value=self.school), \
              patch("configcenter.services.get_effective_setting", return_value=(True, None)):
             with self.assertRaises(Http404):
@@ -102,3 +101,10 @@ class MessagingSchoolBoundaryTests(TestCase):
                 sender=self.sender,
                 body="Message in a contaminated conversation",
             )
+
+    def test_start_conversation_rejects_get_requests(self):
+        request = self._request(
+            self.sender, f"/messages/start/{self.recipient.pk}/"
+        )
+        response = views.start_conversation(request, self.recipient.pk)
+        self.assertEqual(response.status_code, 405)
