@@ -58,7 +58,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="transportfeecharge",
-            constraint=models.UniqueConstraint(fields=("allocation", "period_start"), name="unique_transport_fee_charge_period"),
+            constraint=models.UniqueConstraint(fields=("schedule", "allocation", "period_start"), name="unique_transport_fee_charge_period"),
         ),
         migrations.AddConstraint(
             model_name="transportfeecharge",
