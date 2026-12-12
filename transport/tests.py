@@ -343,6 +343,7 @@ class TransportFeeWorkflowTests(TransportIntegrityTests):
         self.client.force_login(self.admin_user)
         self.patches = [
             patch("transport.views._school", return_value=self.school),
+            patch("transport.views.get_default_school", return_value=self.school),
             patch(
                 "transport.views._campuses",
                 return_value=Campus.objects.filter(school=self.school, is_active=True),
@@ -445,6 +446,21 @@ class TransportFeeWorkflowTests(TransportIntegrityTests):
             {"month": "12", "year": "2026"},
         )
         self.assertEqual(TransportFeeCharge.objects.filter(allocation=allocation).count(), 2)
+
+    def test_central_bursar_can_access_transport_billing_through_fees_permission(self):
+        from django.urls import reverse
+        bursar_user = get_user_model().objects.create_user(
+            username="transport-fee-bursar", password="test-pass"
+        )
+        bursar_membership = SchoolUser.objects.create(
+            user=bursar_user, school=self.school, role="central_bursar", is_active=True
+        )
+        CampusUserAssignment.objects.create(
+            school_user=bursar_membership, campus=self.campus, is_active=True
+        )
+        self.client.force_login(bursar_user)
+        response = self.client.get(reverse("transport:fee_schedules"))
+        self.assertEqual(response.status_code, 200)
 
     def test_overlapping_active_route_fee_schedules_are_rejected(self):
         TransportFeeSchedule.objects.create(
