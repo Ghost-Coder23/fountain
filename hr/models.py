@@ -436,8 +436,19 @@ class StatutoryRuleItem(models.Model):
         constraints = [models.UniqueConstraint(fields=("rule_set", "code", "currency", "institution_classification", "grade"), name="hr_unique_statutory_rule_item")]
 
     def clean(self):
-        if self.threshold_from is not None and self.threshold_to is not None and self.threshold_to < self.threshold_from:
-            raise ValidationError({"threshold_to": "Upper threshold cannot be below lower threshold."})
+        if self.threshold_from is not None and self.threshold_to is not None and self.threshold_to <= self.threshold_from:
+            raise ValidationError({"threshold_to": "Upper threshold must be greater than the lower threshold."})
+        if self.rule_type == "tax_band":
+            if self.threshold_from is None or self.rate_percent is None:
+                raise ValidationError("PAYE tax bands require a lower threshold and marginal rate.")
+        if self.rule_type in {"contribution", "levy"}:
+            rates = (self.rate_percent, self.employee_rate_percent, self.employer_rate_percent)
+            if all(value is None for value in rates):
+                raise ValidationError("Contribution and levy rules require at least one configured rate.")
+            if any(value is not None and value > Decimal("100") for value in rates):
+                raise ValidationError("Statutory rates cannot exceed 100 percent.")
+        if self.rule_type == "credit" and self.fixed_amount is None:
+            raise ValidationError("Tax credit rules require a fixed amount.")
         if self.rule_type == "minimum_wage" and (not self.institution_classification or not self.grade):
             raise ValidationError("Minimum-wage rules require an institution classification and grade.")
         if self.rule_set_id and self.rule_set.status != "draft":
