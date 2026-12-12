@@ -730,8 +730,13 @@ def entry_update(request, pk):
     ).exists():
         return JsonResponse({'error': 'This teacher is not assigned to the selected subject.'}, status=400)
 
+    if "timetable_id" in data:
+        entry.timetable = _school_object(Timetable, request, pk=data["timetable_id"])
+    if "classroom_id" in data:
+        entry.classroom = _school_object(Classroom, request, pk=data["classroom_id"])
     for field, val in data.items():
-        setattr(entry, field, val)
+        if field not in {"timetable_id", "classroom_id"}:
+            setattr(entry, field, val)
     entry.save()
     return JsonResponse({'success': True})
 
