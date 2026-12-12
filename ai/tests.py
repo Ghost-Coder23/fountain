@@ -36,6 +36,7 @@ class AIReportIntentTests(SimpleTestCase):
             "notifications": "communication",
             "announcements": "communication",
             "audit_events": "users",
+            "staff_directory": "hr",
         }
         for dataset, module in expected.items():
             with self.subTest(dataset=dataset):
@@ -54,6 +55,7 @@ class AIReportIntentTests(SimpleTestCase):
             ("notifications", "How many unread notifications do I have?"),
             ("announcements", "Show active school announcements"),
             ("audit_events", "Summarise the audit trail"),
+            ("staff_directory", "How many teachers and staff do we have?"),
         ]
         for expected, question in examples:
             with self.subTest(question=question):
@@ -341,3 +343,61 @@ class AIStudentRosterImportTests(TestCase):
         self.assertEqual(student.school_user.role, "student")
         self.assertEqual(StudentCampusEnrollment.objects.get(student=student).campus, campus)
         self.assertEqual(Student.objects.count(), 1)
+
+
+class AIStaffDirectoryAccessTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from schools.models import Campus
+        User = get_user_model()
+        self.school = School.objects.create(
+            name="AI Staff Scope School", subdomain="ai-staff-scope",
+            email="staff-scope@example.test", status="active",
+        )
+        self.main = Campus.objects.get(school=self.school, code="MAIN")
+        self.other = Campus.objects.create(
+            school=self.school, name="Second Campus", code="SECOND",
+        )
+        self.actor = User.objects.create_user(username="staff-ai-reader", password="test")
+        self.teacher = User.objects.create_user(
+            username="campus-teacher", password="test", first_name="Private", last_name="Teacher",
+        )
+        self.other_teacher = User.objects.create_user(
+            username="other-campus-teacher", password="test",
+        )
+        from schools.models import SchoolUser, CampusUserAssignment
+        self.actor_membership = SchoolUser.objects.create(user=self.actor, school=self.school, role="admin")
+        self.teacher_membership = SchoolUser.objects.create(user=self.teacher, school=self.school, role="teacher")
+        self.other_teacher_membership = SchoolUser.objects.create(user=self.other_teacher, school=self.school, role="teacher")
+        CampusUserAssignment.objects.create(school_user=self.teacher_membership, campus=self.main, role="teacher")
+        CampusUserAssignment.objects.create(school_user=self.other_teacher_membership, campus=self.other, role="teacher")
+
+    @patch("ai.services.get_default_school")
+    @patch("ai.services.has_school_permission", return_value=True)
+    @patch("reports.report_builder_views._accessible_campus_ids")
+    def test_staff_ai_context_is_limited_to_assigned_campus_and_omits_identity(self, campus_scope, _permission, school_lookup):
+        from types import SimpleNamespace
+        from ai.services import build_school_data_context
+        school_lookup.return_value = self.school
+        campus_scope.return_value = [self.main.pk]
+        context = build_school_data_context(
+            SimpleNamespace(user=self.actor), "staff_directory", "How many staff do we have?",
+        )
+        self.assertEqual(context["data"]["record_count"], 1)
+        self.assertEqual(context["data"]["teacher_count"], 1)
+        self.assertNotIn("Private", str(context))
+        self.assertNotIn("campus-teacher", str(context))
+        self.assertNotIn("other-campus-teacher", str(context))
+        self.assertIn("not a payroll dataset", context["data"]["instruction"])
+
+    @patch("ai.services.get_default_school")
+    @patch("ai.services.has_school_permission", return_value=False)
+    def test_staff_ai_context_requires_hr_read_permission(self, _permission, school_lookup):
+        from types import SimpleNamespace
+        from django.core.exceptions import PermissionDenied
+        from ai.services import build_school_data_context
+        school_lookup.return_value = self.school
+        with self.assertRaises(PermissionDenied):
+            build_school_data_context(
+                SimpleNamespace(user=self.actor), "staff_directory", "How many staff do we have?",
+            )
