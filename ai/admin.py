@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import AIWorkspaceAccess, AIConversation, AIMessage, AIUsageEvent
+from .models import AIWorkspaceAccess, AIConversation, AIMessage, AIUsageEvent, AIImportBatch
 
 
 @admin.register(AIWorkspaceAccess)
@@ -40,6 +40,23 @@ class AIUsageEventAdmin(admin.ModelAdmin):
     list_filter = ("provider", "model", "created_at")
     search_fields = ("school__name", "user__username", "model")
     readonly_fields = ("school", "user", "conversation", "provider", "model", "prompt_tokens", "completion_tokens", "total_tokens", "provider_cost", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+
+@admin.register(AIImportBatch)
+class AIImportBatchAdmin(admin.ModelAdmin):
+    list_display = ("file_name", "school", "target_module", "status", "imported_count", "created_by", "created_at")
+    list_filter = ("school", "target_module", "status")
+    search_fields = ("file_name", "school__name", "created_by__username")
+    readonly_fields = ("school", "conversation", "created_by", "file_name", "target_module", "records", "status", "imported_count", "created_at", "imported_at")
 
     def has_add_permission(self, request):
         return False
