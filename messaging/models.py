@@ -1,6 +1,7 @@
 from django.db import models
+from django.core.exceptions import ValidationError
 from django.contrib.auth.models import User
-from schools.models import School
+from schools.models import School, SchoolUser
 
 class Conversation(models.Model):
     """A chat thread between participants in a school context"""
@@ -33,6 +34,25 @@ class Message(models.Model):
 
     class Meta:
         ordering = ['created_at']
+
+    def clean(self):
+        if not self.conversation_id or not self.sender_id:
+            return
+        if not self.conversation.participants.filter(pk=self.sender_id).exists():
+            raise ValidationError({"sender": "The sender must be a participant in this conversation."})
+        if not SchoolUser.objects.filter(
+            user_id=self.sender_id, school_id=self.conversation.school_id, is_active=True
+        ).exists():
+            raise ValidationError({"sender": "The sender must be an active member of the conversation school."})
+        active_user_ids = SchoolUser.objects.filter(
+            school_id=self.conversation.school_id, is_active=True
+        ).values_list("user_id", flat=True)
+        if self.conversation.participants.exclude(pk__in=active_user_ids).exists():
+            raise ValidationError("Every conversation participant must be an active member of its school.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"From {self.sender.username} at {self.created_at}"
