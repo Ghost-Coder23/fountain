@@ -94,6 +94,18 @@ def _related_object_campus_id(value, depth=0):
                 return campus_id
     return None
 
+
+def _scope_staff_queryset(queryset, campus_ids):
+    """Restrict staff directory payloads to the caller's assigned campuses."""
+    if campus_ids is None:
+        return queryset
+    if not campus_ids:
+        return queryset.none()
+    return queryset.filter(
+        campus_assignments__is_active=True,
+        campus_assignments__campus_id__in=campus_ids,
+    ).distinct()
+
 def _validated_relations_are_in_scope(validated_data, school, campus_ids):
     """Reject cross-school and cross-campus foreign-key references."""
     for value in validated_data.values():
@@ -195,12 +207,12 @@ class InitialSyncView(APIView):
         }
 
         if user_directory_allowed:
-            data["teachers"] = SchoolUserSerializer(
-                SchoolUser.objects.filter(school=school, role="teacher", is_active=True), many=True
-            ).data
-            data["school_users"] = SchoolUserSerializer(
-                SchoolUser.objects.filter(school=school, is_active=True), many=True
-            ).data
+            teachers = SchoolUser.objects.filter(school=school, role="teacher", is_active=True)
+            school_users = SchoolUser.objects.filter(school=school, is_active=True)
+            teachers = _scope_staff_queryset(teachers, campus_ids)
+            school_users = _scope_staff_queryset(school_users, campus_ids)
+            data["teachers"] = SchoolUserSerializer(teachers, many=True).data
+            data["school_users"] = SchoolUserSerializer(school_users, many=True).data
 
         data["attendance_sessions"] = AttendanceSessionSerializer(
             attendance_sessions.order_by("-date")[:100], many=True
@@ -269,6 +281,13 @@ class BatchSyncView(APIView):
         if not isinstance(operations, list) or len(operations) > 500:
             return Response({"error": "operations must be a list of at most 500 items."}, status=400)
         results = []
+        membership = SchoolUser.objects.filter(
+            user=request.user, school=school, is_active=True
+        ).first()
+        campus_ids = (
+            _campus_ids_for_membership(membership)
+            if membership and not request.user.is_superuser else None
+        )
 
         model_map = {
             'student': (Student, StudentSerializer, "students", "school"),
@@ -345,13 +364,6 @@ class BatchSyncView(APIView):
                     "message": f"Your role does not permit {action} in this application.",
                 })
                 continue
-
-            campus_ids = None
-            membership = SchoolUser.objects.filter(
-                user=request.user, school=school, is_active=True
-            ).first()
-            if membership and not request.user.is_superuser:
-                campus_ids = _campus_ids_for_membership(membership)
 
             # FIX: every lookup is tenant-scoped; never update another school's row by primary key.
             try:
