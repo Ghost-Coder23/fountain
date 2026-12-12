@@ -170,6 +170,10 @@ def user_can_access_module(*, user, school, module_key):
         ).exists()
     if membership.role in {"admin", "headmaster"}:
         return True
+    # Full double-entry accounting is a central finance workspace. Campus
+    # bursars use Basic Accounting and cannot open school-wide ledgers.
+    if module_key == "accounting" and membership.role != "central_bursar":
+        return False
     if membership.custom_role_id:
         role = membership.custom_role
         if not role.is_active or role.school_id != school.pk:
