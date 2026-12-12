@@ -871,7 +871,13 @@ def import_from_academics(request):
             if active_campus_count > 1:
                 class_name = f'{class_name} ({source.campus.name})'
             class_teacher = teacher_map.get(source.class_teacher_id) if source.class_teacher_id else None
-            target = SchoolClass.objects.filter(school=school, campus=source.campus, class_name=class_name).first()
+            target = SchoolClass.objects.filter(
+                school=school, campus=source.campus, class_name=class_name
+            ).first()
+            if target is None:
+                target = SchoolClass.objects.filter(
+                    school=school, campus__isnull=True, class_name=class_name
+                ).first()
             created = target is None
             if created:
                 target = SchoolClass(
