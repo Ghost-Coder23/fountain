@@ -139,6 +139,8 @@
    if((!prompt&&!hasFile)||send.disabled)return;
    const displayPrompt=prompt||(hasFile?"Please analyse the uploaded file.":"");
    const originalPrompt=input.value;
+   const formData=new FormData(form);
+   formData.set("message",prompt);
    const userBubble=document.createElement("article");
    userBubble.className="ai-message user";
    userBubble.textContent=displayPrompt;
@@ -156,7 +158,7 @@
    try{
      const response=await fetch(form.action||window.location.href,{
        method:"POST",
-       body:new FormData(form),
+       body:formData,
        credentials:"same-origin",
        redirect:"follow",
        headers:{
