@@ -662,15 +662,52 @@ class PayrollRun(models.Model):
     def clean(self):
         if self.period_id and self.period.school_id != self.school_id:
             raise ValidationError({"period": "Payroll period must belong to this school."})
+        if self.status == "reviewed" and (not self.reviewed_by_id or not self.reviewed_at):
+            raise ValidationError("Reviewed payroll runs require a reviewer and review timestamp.")
         if self.status in ("approved", "posted", "paid") and (not self.approved_by_id or not self.approved_at):
             raise ValidationError("Approved payroll runs require an approver and approval timestamp.")
         if self.status in ("posted", "paid") and not self.posted_at:
             raise ValidationError("Posted payroll runs require a posting timestamp.")
 
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = type(self).objects.filter(pk=self.pk).first()
+            if previous and previous.status != self.status:
+                allowed = {
+                    "draft": {"calculated", "void"},
+                    "calculated": {"reviewed", "void"},
+                    "reviewed": {"approved", "void"},
+                    "approved": {"posted", "void"},
+                    "posted": {"paid"},
+                    "paid": set(),
+                    "void": set(),
+                }
+                if self.status not in allowed.get(previous.status, set()):
+                    raise ValidationError(
+                        f"Payroll run cannot transition from {previous.status} to {self.status}."
+                    )
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.status != "draft":
+            raise ValidationError("Only draft payroll runs can be deleted.")
+        return super().delete(*args, **kwargs)
+
+
+class PayrollLineQuerySet(models.QuerySet):
+    LOCKED_RUN_STATUSES = ("reviewed", "approved", "posted", "paid", "void")
+
+    def delete(self):
+        if self.filter(run__status__in=self.LOCKED_RUN_STATUSES).exists():
+            raise ValidationError("Payroll lines are locked after review.")
+        return super().delete()
+
 
 class PayrollLine(models.Model):
     CATEGORIES = [("earning", "Earning"), ("deduction", "Employee deduction"), ("employer", "Employer contribution")]
     run = models.ForeignKey(PayrollRun, on_delete=models.CASCADE, related_name="lines")
+    objects = PayrollLineQuerySet.as_manager()
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="payroll_lines")
     component_code = models.CharField(max_length=48)
     component_label = models.CharField(max_length=160)
@@ -698,6 +735,11 @@ class PayrollLine(models.Model):
             raise ValidationError("Payroll lines are locked after review.")
         self.full_clean()
         return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.run_id and self.run.status not in ("draft", "calculated"):
+            raise ValidationError("Payroll lines are locked after review.")
+        return super().delete(*args, **kwargs)
 
 
 class PayrollPaymentBatch(models.Model):
