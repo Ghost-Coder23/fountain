@@ -1,6 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -379,7 +379,7 @@ def payroll_run_review(request, pk):
 def employee_payroll_profile(request, pk):
     school, member, campuses = _payroll_workspace(request, "edit")
     employee = get_object_or_404(_employee_scope(school, member, campuses, request.user), pk=pk)
-    profile, _ = EmployeePayrollProfile.objects.get_or_create(employee=employee)
+    profile = EmployeePayrollProfile.objects.filter(employee=employee).first() or EmployeePayrollProfile(employee=employee)
     form = EmployeePayrollProfileForm(request.POST or None, instance=profile)
     if request.method == "POST" and form.is_valid():
         form.save()
@@ -426,10 +426,7 @@ def statutory_rule_item_create(request, pk):
         item.rule_set = rule_set
         try:
             item.save()
-        except Exception as exc:
-            from django.core.exceptions import ValidationError
-            if not isinstance(exc, ValidationError):
-                raise
+        except ValidationError as exc:
             form.add_error(None, exc)
         else:
             messages.success(request, "Statutory rule item added.")
@@ -452,10 +449,7 @@ def statutory_rule_approve(request, pk):
     rule_set.approved_at = timezone.now()
     try:
         rule_set.save()
-    except Exception as exc:
-        from django.core.exceptions import ValidationError
-        if not isinstance(exc, ValidationError):
-            raise
+    except ValidationError as exc:
         messages.error(request, str(exc))
     else:
         messages.success(request, "Statutory rule set approved and locked.")
