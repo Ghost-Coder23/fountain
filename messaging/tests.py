@@ -1,3 +1,5 @@
+import json
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
@@ -45,7 +47,7 @@ class MessagingSchoolBoundaryTests(TestCase):
         with patch("messaging.views.get_default_school", return_value=self.school):
             response = views.get_messages_ajax(request, self.conversation.pk)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["messages"][0]["body"], "School-only message")
+        self.assertEqual(json.loads(response.content)["messages"][0]["body"], "School-only message")
         self.message.refresh_from_db()
         self.assertTrue(self.message.is_read)
 
