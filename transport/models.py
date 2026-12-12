@@ -1,3 +1,4 @@
+from datetime import date
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -328,3 +329,88 @@ class TransportIncident(models.Model):
         if self.allocation_id and (self.allocation.school_id!=self.school_id or self.allocation.campus_id!=self.campus_id or self.allocation.route_id!=self.route_id): raise ValidationError({"allocation":"Student allocation must match the selected route, school and campus."})
         if self.status=="resolved" and not self.resolved_at: raise ValidationError({"resolved_at":"Resolved incidents need a resolution timestamp."})
     def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
+
+
+
+class TransportFeeSchedule(models.Model):
+    CURRENCIES = [("USD", "USD"), ("ZWG", "ZiG")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="transport_fee_schedules")
+    route = models.ForeignKey(TransportRoute, on_delete=models.PROTECT, related_name="fee_schedules")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3, choices=CURRENCIES, default="USD")
+    effective_from = models.DateField()
+    effective_to = models.DateField(null=True, blank=True)
+    due_day = models.PositiveSmallIntegerField(default=5)
+    prorate_partial_months = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(SchoolUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="created_transport_fee_schedules")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("route__name", "-effective_from")
+        constraints = [
+            models.UniqueConstraint(fields=("route", "effective_from"), name="unique_transport_fee_schedule_start"),
+            models.CheckConstraint(condition=Q(amount__gt=0), name="transport_fee_amount_positive"),
+            models.CheckConstraint(condition=Q(due_day__gte=1) & Q(due_day__lte=28), name="transport_fee_due_day_valid"),
+        ]
+
+    def clean(self):
+        if self.route_id and self.school_id and self.route.school_id != self.school_id:
+            raise ValidationError("Transport fee route must belong to this school.")
+        if self.effective_from and self.effective_to and self.effective_to < self.effective_from:
+            raise ValidationError({"effective_to": "Fee schedule end date cannot be before its start date."})
+        if self.due_day and not 1 <= self.due_day <= 28:
+            raise ValidationError({"due_day": "Choose a due day from 1 to 28."})
+        if self.route_id and self.is_active:
+            overlaps = TransportFeeSchedule.objects.filter(
+                route=self.route, is_active=True,
+            ).exclude(pk=self.pk).filter(
+                effective_from__lte=self.effective_to or date.max,
+            ).filter(
+                Q(effective_to__isnull=True) | Q(effective_to__gte=self.effective_from)
+            )
+            if overlaps.exists():
+                raise ValidationError("An active fee schedule already overlaps this route and effective period.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.route.name} · {self.currency} {self.amount} from {self.effective_from}"
+
+
+class TransportFeeCharge(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="transport_fee_charges")
+    schedule = models.ForeignKey(TransportFeeSchedule, on_delete=models.PROTECT, related_name="charges")
+    allocation = models.ForeignKey(StudentTransportAllocation, on_delete=models.PROTECT, related_name="fee_charges")
+    invoice = models.OneToOneField("fees.FeeInvoice", on_delete=models.PROTECT, related_name="transport_fee_charge")
+    period_start = models.DateField()
+    period_end = models.DateField()
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3, choices=TransportFeeSchedule.CURRENCIES)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-period_start", "allocation__student__admission_number")
+        constraints = [
+            models.UniqueConstraint(fields=("allocation", "period_start"), name="unique_transport_fee_charge_period"),
+            models.CheckConstraint(condition=Q(amount__gt=0), name="transport_fee_charge_positive"),
+            models.CheckConstraint(condition=Q(period_end__gte=models.F("period_start")), name="transport_fee_charge_period_valid"),
+        ]
+
+    def clean(self):
+        if self.schedule_id and self.school_id and self.schedule.school_id != self.school_id:
+            raise ValidationError("Transport fee schedule must belong to this school.")
+        if self.allocation_id and self.school_id and self.allocation.school_id != self.school_id:
+            raise ValidationError("Transport fee allocation must belong to this school.")
+        if self.schedule_id and self.allocation_id and self.schedule.route_id != self.allocation.route_id:
+            raise ValidationError("Transport fee schedule and student allocation must use the same route.")
+        if self.invoice_id and self.school_id and self.invoice.school_id != self.school_id:
+            raise ValidationError("Transport fee invoice must belong to this school.")
+        if self.invoice_id and self.allocation_id and self.invoice.student_id != self.allocation.student_id:
+            raise ValidationError("Transport fee invoice must belong to the allocated student.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
