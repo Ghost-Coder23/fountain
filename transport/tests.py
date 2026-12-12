@@ -393,6 +393,16 @@ class TransportFeeWorkflowTests(TransportIntegrityTests):
         )
         self.assertEqual(FeeInvoice.objects.filter(school=self.school, student=self.student).count(), 1)
         self.assertEqual(TransportFeeCharge.objects.filter(allocation=allocation).count(), 1)
+        schedule.amount = Decimal("120.00")
+        with self.assertRaises(ValidationError):
+            schedule.save()
+        charge.amount = Decimal("60.00")
+        with self.assertRaises(ValidationError):
+            charge.save()
+        with self.assertRaises(ValidationError):
+            charge.delete()
+        with self.assertRaises(ValidationError):
+            schedule.delete()
 
     def test_overlapping_active_route_fee_schedules_are_rejected(self):
         TransportFeeSchedule.objects.create(
