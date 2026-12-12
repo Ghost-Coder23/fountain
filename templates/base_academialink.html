@@ -350,7 +350,7 @@
     <a class="al-nav-child" href="{% url 'user_management' %}"><i class="bi bi-people"></i><span>Users & assignments</span></a>
     <a class="al-nav-child" href="{% url 'school_roles' %}"><i class="bi bi-person-gear"></i><span>Roles & permissions</span></a>
     <a class="al-nav-child" href="{% url 'campuses' %}"><i class="bi bi-buildings"></i><span>Campus assignments</span></a>
-    {% elif request.resolver_match.url_name == "user_management" or request.resolver_match.url_name == "school_roles" or request.resolver_match.url_name == "school_role_create" or request.resolver_match.url_name == "school_role_edit" %}
+    {% elif request.resolver_match.url_name == "user_management" or request.resolver_match.url_name == "school_roles" or request.resolver_match.url_name == "school_role_create" or request.resolver_match.url_name == "school_role_edit" or request.resolver_match.url_name == "campuses" %}
     <div class="al-nav-label al-nav-app-label">Access Control</div>
     <a class="al-nav-app-home" href="{% url 'access_control' %}"><i class="bi bi-shield-lock"></i><span>Access Control overview</span></a>
     <a class="al-nav-child{% if request.resolver_match.url_name == 'user_management' %} active{% endif %}" href="{% url 'user_management' %}"><i class="bi bi-people"></i><span>Users & assignments</span></a>
