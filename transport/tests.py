@@ -233,7 +233,10 @@ class TransportViewWorkflowTests(TransportIntegrityTests):
             reverse("transport:run_detail", kwargs={"pk": run.pk}),
             {"allocation_id": self._allocate_student().pk, "status": "picked_up", "notes": ""},
         )
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response.status_code, 302,
+            str(response.context["attendance_form"].errors) if response.context else "No response context",
+        )
         self.assertEqual(
             TransportRunAttendance.objects.get(run=run).status, "picked_up"
         )
@@ -273,7 +276,10 @@ class TransportViewWorkflowTests(TransportIntegrityTests):
                 "immediate_action": "School contacted emergency services",
             },
         )
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response.status_code, 302,
+            str(response.context["form"].errors) if response.context else "No response context",
+        )
         notice = Notification.objects.get(school=self.school, recipient=parent_user)
         self.assertEqual(notice.notification_type, "warning")
         self.assertIn("contact the school office", notice.message)
