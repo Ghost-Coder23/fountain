@@ -87,6 +87,15 @@ class AIProviderAdapterTests(SimpleTestCase):
         return Response()
 
     @patch("ai.services.urllib.request.urlopen")
+    def test_openrouter_remains_supported_for_existing_schools(self, mocked):
+        mocked.return_value = self._mock_response({"choices": [{"message": {"content": "Existing setup works"}}], "usage": {"total_tokens": 7}})
+        answer, usage, model = request_completion([{"role": "user", "content": "Hi"}], self._access("openrouter", "openai/gpt-4o-mini"))
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.full_url, "https://openrouter.ai/api/v1/chat/completions")
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-provider-key-123456789012345")
+        self.assertEqual((answer, usage["total_tokens"], model), ("Existing setup works", 7, "openai/gpt-4o-mini"))
+
+    @patch("ai.services.urllib.request.urlopen")
     def test_openai_uses_openai_endpoint_and_bearer_auth(self, mocked):
         mocked.return_value = self._mock_response({"choices": [{"message": {"content": "Hello"}}], "usage": {"prompt_tokens": 4, "completion_tokens": 2, "total_tokens": 6}})
         answer, usage, model = request_completion([{"role": "user", "content": "Hi"}], self._access("openai", "gpt-4o-mini"))
