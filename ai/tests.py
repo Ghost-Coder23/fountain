@@ -1,6 +1,8 @@
 import json
 from unittest.mock import patch
 from django.test import SimpleTestCase, override_settings
+from django.core.files.uploadedfile import SimpleUploadedFile
+from .views import _read_import_file, _prepare_import_records
 from .models import AIWorkspaceAccess
 from .services import _aggregate_context, detect_report_request, detect_report_requests, detect_data_question, request_completion
 
@@ -131,3 +133,43 @@ class AIProviderAdapterTests(SimpleTestCase):
         access = self._access("unsupported", "model-x")
         with self.assertRaisesMessage(RuntimeError, "Unsupported AI provider"):
             request_completion([{"role": "user", "content": "Hi"}], access)
+
+
+
+class AIImportFileParsingTests(SimpleTestCase):
+    def test_csv_subjects_are_mapped_to_academic_subjects(self):
+        uploaded = SimpleUploadedFile(
+            "subjects.csv",
+            b"Subject Name,Code,Description\\nMathematics,MATH,Core subject\\nEnglish,ENG,Language\\n",
+            content_type="text/csv",
+        )
+        headers, rows = _read_import_file(uploaded)
+        target, records = _prepare_import_records(headers, rows)
+        self.assertEqual(target, "subjects")
+        self.assertEqual(records[0]["name"], "Mathematics")
+        self.assertEqual(records[0]["code"], "MATH")
+
+    def test_grade_spreadsheet_is_mapped_to_class_levels(self):
+        headers = ["grade", "education_stage", "order"]
+        rows = [
+            {"grade": "Grade 1", "education_stage": "primary", "order": "1"},
+            {"grade": "Form 1", "education_stage": "secondary", "order": "8"},
+        ]
+        target, records = _prepare_import_records(headers, rows)
+        self.assertEqual(target, "class_levels")
+        self.assertEqual(records[1]["name"], "Form 1")
+        self.assertEqual(records[1]["education_stage"], "secondary")
+        self.assertEqual(records[1]["order"], 8)
+
+    def test_unknown_spreadsheet_shape_is_rejected(self):
+        with self.assertRaisesMessage(ValueError, "couldn't safely identify"):
+            _prepare_import_records(["full_name", "phone"], [{"full_name": "Example", "phone": "0770000000"}])
+
+    def test_empty_required_subject_name_is_rejected(self):
+        with self.assertRaisesMessage(ValueError, "has no value"):
+            _prepare_import_records(["subject_name"], [{"subject_name": ""}])
+
+    def test_csv_requires_utf8(self):
+        uploaded = SimpleUploadedFile("bad.csv", b"subject_name\\n\\xff", content_type="text/csv")
+        with self.assertRaisesMessage(ValueError, "UTF-8"):
+            _read_import_file(uploaded)
