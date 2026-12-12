@@ -112,27 +112,29 @@ class CampusManagementViewTests(TestCase):
         from django.core.cache import cache
         cache.clear()
         self.client.force_login(self.admin)
-        with patch("schools.views.get_default_school", return_value=self.school):
+        with patch("schools.campus_views.get_default_school", return_value=self.school):
             response = self.client.get("/school/campuses/")
         self.assertEqual(response.status_code, 200)
 
     def test_non_admin_cannot_manage_campuses(self):
         from unittest.mock import patch
         self.client.force_login(self.teacher)
-        with patch("schools.views.get_default_school", return_value=self.school):
+        with patch("schools.campus_views.get_default_school", return_value=self.school):
             response = self.client.get("/school/campuses/")
         self.assertEqual(response.status_code, 403)
 
     def test_admin_can_create_additional_campus(self):
+        from unittest.mock import patch
         self.client.force_login(self.admin)
-        response = self.client.post("/school/campuses/add/", {
+        with patch("schools.campus_views.get_default_school", return_value=self.school):
+            response = self.client.post("/school/campuses/add/", {
             "name": "North Campus",
             "code": "north",
             "address": "North district",
             "phone": "",
             "email": "",
-            "is_active": "on",
-        })
+                "is_active": "on",
+            })
         self.assertEqual(response.status_code, 302)
         self.assertTrue(Campus.objects.filter(
             school=self.school, code="NORTH", name="North Campus"
@@ -142,13 +144,15 @@ class CampusManagementViewTests(TestCase):
         campus = Campus.objects.create(
             school=self.school, name="North Campus", code="NORTH"
         )
+        from unittest.mock import patch
         self.client.force_login(self.admin)
-        response = self.client.post(f"/school/campuses/{campus.pk}/assign/", {
+        with patch("schools.campus_views.get_default_school", return_value=self.school):
+            response = self.client.post(f"/school/campuses/{campus.pk}/assign/", {
             "school_user": str(self.teacher_membership.pk),
             "role": "teacher",
             "is_primary": "on",
-            "is_active": "on",
-        })
+                "is_active": "on",
+            })
         self.assertEqual(response.status_code, 302)
         self.assertTrue(CampusUserAssignment.objects.filter(
             school_user=self.teacher_membership,
