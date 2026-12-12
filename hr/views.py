@@ -1,0 +1,165 @@
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_http_methods
+
+from core.permissions import has_school_permission
+from core.services import user_can_access_module
+from core.utils import get_default_school
+from schools.models import CampusUserAssignment, SchoolUser
+
+from .forms import DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm
+from .models import Department, Employee, EmploymentContract, JobPosition
+
+
+def _workspace(request, action="read"):
+    school = get_default_school()
+    if not school or not user_can_access_module(user=request.user, school=school, module_key="hr-payroll"):
+        raise PermissionDenied("HR & Payroll is not active for this school or your role cannot access it.")
+    member = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
+    if member is None and not request.user.is_superuser:
+        raise PermissionDenied("You are not an active member of this school.")
+    if not request.user.is_superuser and not has_school_permission(request.user, "hr-payroll", action, school):
+        raise PermissionDenied("Your role does not permit this HR & Payroll action.")
+    campuses = school.campuses.filter(is_active=True)
+    if member and member.role not in {"admin", "headmaster"} and not request.user.is_superuser:
+        campus_ids = CampusUserAssignment.objects.filter(
+            school_user=member, is_active=True
+        ).values_list("campus_id", flat=True)
+        campuses = campuses.filter(pk__in=campus_ids)
+    return school, member, campuses
+
+
+def _employee_scope(school, member, campuses, user):
+    records = Employee.objects.filter(school=school).select_related(
+        "primary_campus", "department", "position", "school_user__user"
+    )
+    if user.is_superuser or (member and member.role in {"admin", "headmaster"}):
+        return records
+    campus_ids = list(campuses.values_list("pk", flat=True))
+    if not campus_ids:
+        return records.none()
+    return records.filter(
+        Q(primary_campus_id__in=campus_ids)
+        | Q(campus_assignments__campus_id__in=campus_ids, campus_assignments__is_active=True)
+    ).distinct()
+
+
+@login_required
+def dashboard(request):
+    school, member, campuses = _workspace(request)
+    employees = _employee_scope(school, member, campuses, request.user)
+    return render(request, "hr/dashboard.html", {
+        "employee_count": employees.filter(status="active").count(),
+        "department_count": Department.objects.filter(school=school, is_active=True).count(),
+        "position_count": JobPosition.objects.filter(school=school, is_active=True).count(),
+        "contract_count": EmploymentContract.objects.filter(employee__in=employees, status="active").count(),
+        "active_campus_count": campuses.count(),
+    })
+
+
+@login_required
+def employee_list(request):
+    school, member, campuses = _workspace(request)
+    employees = _employee_scope(school, member, campuses, request.user)
+    return render(request, "hr/employee_list.html", {"employees": employees, "page_heading": "Employees"})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def employee_create(request):
+    school, member, campuses = _workspace(request, "create")
+    form = EmployeeForm(request.POST or None, school=school, campuses=campuses)
+    if request.method == "POST" and form.is_valid():
+        employee = form.save(commit=False)
+        employee.school = school
+        employee.created_by = request.user
+        employee.save()
+        messages.success(request, "Employee record created.")
+        return redirect("hr:employee_list")
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Add employee"})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def employee_edit(request, pk):
+    school, member, campuses = _workspace(request, "edit")
+    employee = get_object_or_404(_employee_scope(school, member, campuses, request.user), pk=pk)
+    form = EmployeeForm(request.POST or None, instance=employee, school=school, campuses=campuses)
+    if request.method == "POST" and form.is_valid():
+        record = form.save(commit=False)
+        record.school = school
+        record.save()
+        messages.success(request, "Employee record updated.")
+        return redirect("hr:employee_list")
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Edit employee"})
+
+
+@login_required
+def department_list(request):
+    school, member, campuses = _workspace(request)
+    records = Department.objects.filter(school=school).select_related("campus", "parent")
+    if member and member.role not in {"admin", "headmaster"} and not request.user.is_superuser:
+        records = records.filter(Q(campus__in=campuses) | Q(campus__isnull=True))
+    return render(request, "hr/department_list.html", {"departments": records, "page_heading": "Departments"})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def department_create(request):
+    school, member, campuses = _workspace(request, "create")
+    form = DepartmentForm(request.POST or None, school=school, campuses=campuses)
+    if request.method == "POST" and form.is_valid():
+        record = form.save(commit=False)
+        record.school = school
+        record.save()
+        messages.success(request, "Department created.")
+        return redirect("hr:department_list")
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Add department"})
+
+
+@login_required
+def position_list(request):
+    school, member, campuses = _workspace(request)
+    records = JobPosition.objects.filter(school=school).select_related("campus", "department")
+    if member and member.role not in {"admin", "headmaster"} and not request.user.is_superuser:
+        records = records.filter(Q(campus__in=campuses) | Q(campus__isnull=True))
+    return render(request, "hr/position_list.html", {"positions": records, "page_heading": "Job positions"})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def position_create(request):
+    school, member, campuses = _workspace(request, "create")
+    form = JobPositionForm(request.POST or None, school=school, campuses=campuses)
+    if request.method == "POST" and form.is_valid():
+        record = form.save(commit=False)
+        record.school = school
+        record.save()
+        messages.success(request, "Job position created.")
+        return redirect("hr:position_list")
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Add job position"})
+
+
+@login_required
+def contract_list(request):
+    school, member, campuses = _workspace(request)
+    employees = _employee_scope(school, member, campuses, request.user)
+    records = EmploymentContract.objects.filter(employee__in=employees).select_related("employee")
+    return render(request, "hr/contract_list.html", {"contracts": records, "page_heading": "Employment contracts"})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def contract_create(request):
+    school, member, campuses = _workspace(request, "create")
+    employees = _employee_scope(school, member, campuses, request.user)
+    form = EmploymentContractForm(request.POST or None, request.FILES or None, school=school, employees=employees)
+    if request.method == "POST" and form.is_valid():
+        record = form.save()
+        messages.success(request, "Employment contract created.")
+        return redirect("hr:contract_list")
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Add employment contract"})
