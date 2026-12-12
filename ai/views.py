@@ -1,3 +1,9 @@
+import csv
+import io
+import json
+from pathlib import Path
+
+from openpyxl import load_workbook
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -7,14 +13,94 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 from django.db.models import Sum, Count
 from django.views.decorators.http import require_POST
+from django.db import transaction
 
 from core.utils import get_default_school
 from schools.models import SchoolUser
-from .models import AIWorkspaceAccess, AIConversation, AIMessage, AIUsageEvent
+from .models import AIWorkspaceAccess, AIConversation, AIMessage, AIUsageEvent, AIImportBatch
 from .services import (
     build_school_data_context, create_report_for_chat, detect_data_question,
     detect_report_request, detect_report_requests, get_max_response_tokens, request_completion,
 )
+
+
+
+def _normalise_header(value):
+    return "_".join(str(value or "").strip().lower().replace("-", " ").replace("/", " ").split())
+
+
+def _read_import_file(uploaded):
+    if uploaded.size > 5 * 1024 * 1024:
+        raise ValueError("Files must be 5 MB or smaller.")
+    extension = Path(uploaded.name).suffix.lower()
+    if extension == ".csv":
+        try:
+            rows = list(csv.reader(io.StringIO(uploaded.read().decode("utf-8-sig"))))
+        except UnicodeDecodeError as exc:
+            raise ValueError("The CSV must use UTF-8 encoding.") from exc
+    elif extension == ".xlsx":
+        workbook = load_workbook(uploaded, read_only=True, data_only=True)
+        worksheet = workbook.active
+        rows = [list(row) for row in worksheet.iter_rows(values_only=True)]
+        workbook.close()
+    else:
+        raise ValueError("Upload a .csv or .xlsx spreadsheet.")
+    rows = [row for row in rows if any(value not in (None, "") for value in row)]
+    if len(rows) < 2:
+        raise ValueError("The spreadsheet needs a header row and at least one data row.")
+    if len(rows) > 501:
+        raise ValueError("A single import is limited to 500 data rows.")
+    headers = [_normalise_header(value) for value in rows[0]]
+    if not any(headers):
+        raise ValueError("The spreadsheet header row is empty.")
+    records = []
+    for raw in rows[1:]:
+        record = {}
+        for index, header in enumerate(headers):
+            if header and index < len(raw) and raw[index] is not None:
+                value = raw[index]
+                if hasattr(value, "isoformat"):
+                    value = value.isoformat()
+                record[header] = str(value).strip()
+        if any(record.values()):
+            records.append(record)
+    return headers, records
+
+
+def _prepare_import_records(headers, rows):
+    subject_name_keys = ("subject_name", "subject", "name")
+    level_name_keys = ("class_level", "grade", "level", "class_name", "class")
+    subject_key = next((key for key in subject_name_keys if key in headers), None)
+    level_key = next((key for key in level_name_keys if key in headers), None)
+    if subject_key and (subject_key != "name" or "code" in headers or "subject_code" in headers):
+        target = "subjects"
+        name_key = subject_key
+    elif level_key:
+        target = "class_levels"
+        name_key = level_key
+    else:
+        raise ValueError("I couldn't safely identify this file as an Academic Subjects or Class / Grade Levels import. Rename the relevant column to Subject Name, Grade, Class Level or Level, then upload again.")
+    prepared = []
+    for index, row in enumerate(rows, start=2):
+        name = (row.get(name_key) or "").strip()
+        if not name:
+            raise ValueError(f"Row {index} has no value in the {name_key.replace('_', ' ')} column.")
+        if target == "subjects":
+            prepared.append({
+                "name": name[:100],
+                "code": (row.get("subject_code") or row.get("code") or "")[:20],
+                "description": (row.get("description") or "")[:2000],
+            })
+        else:
+            stage = (row.get("education_stage") or row.get("stage") or "other").strip().lower().replace(" ", "_")
+            if stage not in {"early_years", "primary", "secondary", "other"}:
+                stage = "other"
+            try:
+                order = int(row.get("order") or row.get("sequence") or index - 1)
+            except (TypeError, ValueError):
+                order = index - 1
+            prepared.append({"name": name[:50], "education_stage": stage, "order": order})
+    return target, prepared
 
 
 def _owner_context(request):
@@ -47,7 +133,10 @@ def assistant(request):
         if not access.provider_is_configured:
             messages.error(request, "Connect an AI provider key in AI Settings before using the assistant.")
             return redirect("ai:settings")
+        uploaded = request.FILES.get('data_file')
         prompt = (request.POST.get("message") or "").strip()
+        if uploaded and not prompt:
+            prompt = 'Please analyse this uploaded school data file and recommend the correct destination and any data-quality issues.'
         if not prompt:
             messages.warning(request, "Enter a question for AcademiaLink AI.")
             return redirect("ai:assistant")
@@ -57,8 +146,25 @@ def assistant(request):
                 school=school, user=request.user, title=prompt[:70] or "New conversation",
             )
             created_conversation = True
-        AIMessage.objects.create(conversation=conversation, role="user", content=prompt)
-        report_types = detect_report_requests(prompt)
+        upload_context = None
+        import_batch = None
+        if uploaded:
+            try:
+                headers, raw_rows = _read_import_file(uploaded)
+                target, prepared_rows = _prepare_import_records(headers, raw_rows)
+                import_batch = AIImportBatch.objects.create(
+                    school=school, conversation=conversation, created_by=request.user,
+                    file_name=uploaded.name[:255], target_module=target, records=prepared_rows,
+                )
+                upload_context = {
+                    'file_name': uploaded.name, 'destination': import_batch.get_target_module_display(),
+                    'row_count': len(prepared_rows), 'sample': prepared_rows[:8],
+                }
+            except ValueError as exc:
+                return JsonResponse({'ok': False, 'error': str(exc)}, status=400) if request.headers.get('x-requested-with') == 'XMLHttpRequest' else redirect('ai:assistant')
+        user_content = prompt + (f"\\n[Uploaded file: {uploaded.name}]" if uploaded else "")
+        AIMessage.objects.create(conversation=conversation, role="user", content=user_content)
+        report_types = detect_report_requests(prompt) if not uploaded else []
         if report_types:
             generated_reports = []
             failures = []
@@ -100,6 +206,11 @@ def assistant(request):
                 "Explain uncertainty and recommend actions for a human to review."
             )
             provider_messages = [{"role": "system", "content": system_prompt}]
+            if upload_context:
+                provider_messages.append({
+                    'role': 'system',
+                    'content': 'The authorised administrator uploaded a school master-data spreadsheet. Analyse this sample, explain the proposed destination and field mapping, identify limitations, and remind the administrator that no records are written until they confirm the import. Do not claim that the import has happened. Spreadsheet sample (JSON): ' + json.dumps(upload_context, default=str),
+                })
             data_type = detect_data_question(prompt)
             if data_type:
                 try:
@@ -134,6 +245,19 @@ def assistant(request):
                 except RuntimeError as exc:
                     answer = str(exc)
                 AIMessage.objects.create(conversation=conversation, role="assistant", content=answer)
+            if import_batch:
+                assistant_message = conversation.messages.filter(role='assistant').order_by('-created_at').first()
+                if assistant_message:
+                    assistant_message.metadata = {
+                        **(assistant_message.metadata or {}),
+                        'import_draft': {
+                            'id': import_batch.pk, 'file_name': import_batch.file_name,
+                            'target_label': import_batch.get_target_module_display(),
+                            'row_count': len(import_batch.records), 'preview': import_batch.records[:5],
+                            'confirm_url': f'/ai/imports/{import_batch.pk}/confirm/',
+                        },
+                    }
+                    assistant_message.save(update_fields=['metadata'])
         conversation.save(update_fields=["updated_at"])
         if request.headers.get("x-requested-with") == "XMLHttpRequest":
             messages_html = render_to_string(
@@ -157,6 +281,53 @@ def assistant(request):
         "conversation": conversation, "chat_messages": conversation.messages.all() if conversation else [],
         "initial_prompt": initial_prompt,
     })
+
+
+
+@login_required
+@require_POST
+def confirm_import(request, batch_id):
+    school, _access = _owner_context(request)
+    batch = get_object_or_404(
+        AIImportBatch, pk=batch_id, school=school, created_by=request.user, status="draft"
+    )
+    from academics.models import ClassLevel, Subject
+    created = 0
+    with transaction.atomic():
+        if batch.target_module == "subjects":
+            for row in batch.records:
+                if Subject.objects.filter(school=school, name__iexact=row["name"]).exists():
+                    continue
+                Subject.objects.create(
+                    school=school, name=row["name"], code=row.get("code", ""),
+                    description=row.get("description", ""),
+                )
+                created += 1
+        elif batch.target_module == "class_levels":
+            for row in batch.records:
+                if ClassLevel.objects.filter(school=school, name__iexact=row["name"]).exists():
+                    continue
+                ClassLevel.objects.create(
+                    school=school, name=row["name"],
+                    education_stage=row.get("education_stage", "other"),
+                    order=int(row.get("order") or 0),
+                )
+                created += 1
+        else:
+            raise PermissionDenied("This import destination is not supported.")
+        batch.status = "imported"
+        batch.imported_count = created
+        batch.imported_at = timezone.now()
+        batch.save(update_fields=["status", "imported_count", "imported_at"])
+        AIMessage.objects.create(
+            conversation=batch.conversation, role="assistant",
+            content=f"Import completed after your confirmation. {created} new {batch.get_target_module_display().lower()} record(s) were added. Existing matching records were skipped.",
+            metadata={"import_result": {"created": created, "target": batch.target_module}},
+        )
+    messages.success(request, f"Imported {created} records. Existing matching records were skipped.")
+    if batch.conversation_id:
+        return redirect(f"/ai/?conversation={batch.conversation_id}")
+    return redirect("ai:assistant")
 
 
 @login_required
