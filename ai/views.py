@@ -161,8 +161,11 @@ def assistant(request):
                     'row_count': len(prepared_rows), 'sample': prepared_rows[:8],
                 }
             except ValueError as exc:
-                return JsonResponse({'ok': False, 'error': str(exc)}, status=400) if request.headers.get('x-requested-with') == 'XMLHttpRequest' else redirect('ai:assistant')
-        user_content = prompt + (f"\\n[Uploaded file: {uploaded.name}]" if uploaded else "")
+                if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                    return JsonResponse({'ok': False, 'error': str(exc)}, status=400)
+                messages.error(request, str(exc))
+                return redirect('ai:assistant')
+        user_content = prompt + (f"\n[Uploaded file: {uploaded.name}]" if uploaded else "")
         AIMessage.objects.create(conversation=conversation, role="user", content=user_content)
         report_types = detect_report_requests(prompt) if not uploaded else []
         if report_types:
@@ -324,6 +327,17 @@ def confirm_import(request, batch_id):
             content=f"Import completed after your confirmation. {created} new {batch.get_target_module_display().lower()} record(s) were added. Existing matching records were skipped.",
             metadata={"import_result": {"created": created, "target": batch.target_module}},
         )
+    if batch.conversation_id:
+        for prior_message in batch.conversation.messages.filter(role="assistant"):
+            metadata = prior_message.metadata or {}
+            draft = metadata.get("import_draft") or {}
+            if str(draft.get("id")) == str(batch.pk):
+                draft["imported"] = True
+                draft.pop("confirm_url", None)
+                metadata["import_draft"] = draft
+                metadata["import_result"] = {"created": created, "target": batch.target_module}
+                prior_message.metadata = metadata
+                prior_message.save(update_fields=["metadata"])
     messages.success(request, f"Imported {created} records. Existing matching records were skipped.")
     if batch.conversation_id:
         return redirect(f"/ai/?conversation={batch.conversation_id}")
