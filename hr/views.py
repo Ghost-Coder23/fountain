@@ -200,7 +200,7 @@ def leave_list(request):
     return render(request, "hr/operations_list.html", {
         "records": records, "page_heading": "Leave management",
         "columns": [("Employee", "employee"), ("Leave type", "leave_type"), ("From", "start_date"), ("To", "end_date"), ("Days", "requested_days"), ("Status", "get_status_display")],
-        "empty_message": "No leave requests have been submitted.",
+        "empty_message": "No leave requests have been submitted.", "create_url": "hr:leave_create", "create_label": "Submit leave request", "action_type": "leave",
     })
 
 
@@ -212,7 +212,7 @@ def staff_attendance_list(request):
     return render(request, "hr/operations_list.html", {
         "records": records, "page_heading": "Staff attendance",
         "columns": [("Employee", "employee"), ("Date", "attendance_date"), ("Campus", "campus"), ("Status", "get_status_display"), ("Hours", "hours_worked")],
-        "empty_message": "No staff attendance has been recorded.",
+        "empty_message": "No staff attendance has been recorded.", "create_url": "hr:staff_attendance_create", "create_label": "Record attendance", "action_type": "attendance",
     })
 
 
@@ -224,7 +224,7 @@ def overtime_list(request):
     return render(request, "hr/operations_list.html", {
         "records": records, "page_heading": "Overtime requests",
         "columns": [("Employee", "employee"), ("Date", "work_date"), ("Hours", "hours"), ("Status", "get_status_display"), ("Reviewed by", "reviewed_by")],
-        "empty_message": "No overtime requests have been submitted.",
+        "empty_message": "No overtime requests have been submitted.", "create_url": "hr:overtime_create", "create_label": "Submit overtime", "action_type": "overtime",
     })
 
 
@@ -235,7 +235,7 @@ def payroll_period_list(request):
     return render(request, "hr/operations_list.html", {
         "records": records, "page_heading": "Payroll periods",
         "columns": [("Period", "name"), ("Start", "start_date"), ("End", "end_date"), ("Payment date", "payment_date"), ("Status", "get_status_display")],
-        "empty_message": "No payroll periods have been configured.",
+        "empty_message": "No payroll periods have been configured.", "create_url": "hr:payroll_period_create", "create_label": "Create payroll period", "action_type": "period",
     })
 
 
@@ -246,7 +246,7 @@ def payroll_run_list(request):
     return render(request, "hr/operations_list.html", {
         "records": records, "page_heading": "Payroll runs",
         "columns": [("Run", "run_number"), ("Period", "period"), ("Status", "get_status_display"), ("Calculated", "calculated_at"), ("Reviewed", "reviewed_at")],
-        "empty_message": "No payroll runs have been created.",
+        "empty_message": "No payroll runs have been created.", "create_url": "hr:payroll_run_create", "create_label": "Create payroll run", "action_type": "run",
     })
 
 
