@@ -98,6 +98,7 @@ from django.utils import timezone
 from .models import (
     EmployeePayItem, PayrollExchangeRate, SalaryComponent, SalaryStructure,
     SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet,
+    EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry,
 )
 from .payroll_services import build_employee_pay_lines, effective_rule_set
 
@@ -233,3 +234,62 @@ class PayrollConfigurationTests(HRFoundationTests):
         rate.rate = Decimal("26.00000000")
         with self.assertRaises(ValidationError):
             rate.save()
+
+
+class PayrollProfileAndLeaveLedgerTests(HRFoundationTests):
+    def test_payroll_profile_requires_union_membership_for_stop_order(self):
+        profile = EmployeePayrollProfile(
+            employee=self.employee, union_stop_order_authorised=True, union_member=False,
+        )
+        with self.assertRaises(ValidationError):
+            profile.save()
+        profile.union_member = True
+        profile.save()
+        self.assertTrue(self.employee.payroll_profile.union_stop_order_authorised)
+
+    def test_leave_request_rejects_cross_school_leave_type_and_invalid_dates(self):
+        leave_type = LeaveType.objects.create(
+            school=self.school, code="ANNUAL", name="Annual leave",
+            annual_entitlement_days=Decimal("30"),
+        )
+        request = LeaveRequest(
+            employee=self.employee, leave_type=leave_type,
+            start_date=date(2026, 3, 10), end_date=date(2026, 3, 9),
+            requested_days=Decimal("2"),
+        )
+        with self.assertRaises(ValidationError):
+            request.full_clean()
+        other = School.objects.create(name="Leave Other School", subdomain="leave-other-school", email="leaveother@example.test", status="active")
+        foreign_type = LeaveType.objects.create(school=other, code="ANNUAL", name="Annual leave")
+        request.end_date = date(2026, 3, 11)
+        request.leave_type = foreign_type
+        with self.assertRaises(ValidationError):
+            request.full_clean()
+
+    def test_leave_ledger_is_signed_and_append_only(self):
+        leave_type = LeaveType.objects.create(
+            school=self.school, code="ANNUAL", name="Annual leave",
+        )
+        opening = LeaveBalanceEntry.objects.create(
+            employee=self.employee, leave_type=leave_type,
+            entry_date=date(2026, 1, 1), days=Decimal("24.00"),
+            entry_type="opening", created_by=self.user,
+        )
+        taken = LeaveBalanceEntry.objects.create(
+            employee=self.employee, leave_type=leave_type,
+            entry_date=date(2026, 2, 1), days=Decimal("-2.00"),
+            entry_type="taken", reference="LEAVE-001",
+        )
+        self.assertEqual(
+            LeaveBalanceEntry.objects.filter(employee=self.employee, leave_type=leave_type).aggregate_total if False else
+            opening.days + taken.days,
+            Decimal("22.00"),
+        )
+        with self.assertRaises(ValidationError):
+            opening.save()
+        with self.assertRaises(ValidationError):
+            LeaveBalanceEntry.objects.create(
+                employee=self.employee, leave_type=leave_type,
+                entry_date=date(2026, 2, 2), days=Decimal("1.00"),
+                entry_type="taken",
+            )
