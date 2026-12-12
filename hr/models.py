@@ -418,7 +418,7 @@ class StatutoryRuleItem(models.Model):
     code = models.CharField(max_length=48)
     label = models.CharField(max_length=160)
     rule_type = models.CharField(max_length=16, choices=RULE_TYPES)
-    currency = models.CharField(max_length=4, choices=[("USD", "USD"), ("ZWG", "ZiG"), ("BOTH", "Both")], default="USD")
+    currency = models.CharField(max_length=8, choices=[("USD", "USD"), ("ZWG", "ZiG"), ("BOTH", "Both")], default="USD")
     threshold_from = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))])
     threshold_to = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))])
     rate_percent = models.DecimalField(max_digits=9, decimal_places=5, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))])
