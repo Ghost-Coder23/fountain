@@ -1,0 +1,69 @@
+{% extends "base_academialink.html" %}
+{% block title %}Transport fees | AcademiaLink{% endblock %}
+{% block page_title %}Transport fees{% endblock %}
+{% block content %}
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+      <div class="text-muted small">Transport / Billing</div>
+      <h2 class="h4 mb-1">Transport fee schedules</h2>
+      <p class="text-muted mb-0">Set route-specific monthly charges and issue invoices through the Fees application.</p>
+    </div>
+    <a class="btn btn-primary" href="{% url 'transport:fee_schedule_add' %}"><i class="bi bi-plus-lg me-1"></i> Add fee schedule</a>
+  </div>
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white">
+      <h3 class="h6 mb-0">Generate monthly invoices</h3>
+    </div>
+    <div class="card-body">
+      <form method="post" action="{% url 'transport:fee_invoices_generate' %}" class="row g-3 align-items-end">
+        {% csrf_token %}
+        <div class="col-6 col-md-3">
+          <label class="form-label" for="id_month">Billing month</label>
+          <select class="form-select" name="month" id="id_month" required>
+            {% for value,label in month_choices %}
+            <option value="{{ value }}" {% if value == month %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label" for="id_year">Billing year</label>
+          <input class="form-control" type="number" name="year" id="id_year" min="2000" max="2100" value="{{ year }}" required>
+        </div>
+        <div class="col-12 col-md-auto">
+          <button class="btn btn-outline-primary" type="submit">Generate student invoices</button>
+        </div>
+      </form>
+      <p class="small text-muted mt-3 mb-0">Invoices are created once per active student allocation and billing month. Partial months are prorated when the schedule option is enabled. Existing invoices are never duplicated.</p>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+      <h3 class="h6 mb-0">Configured routes</h3>
+      <span class="badge bg-light text-dark">{{ schedules|length }} schedules</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead><tr><th>Route</th><th>Campus</th><th>Monthly charge</th><th>Effective period</th><th>Due day</th><th>Proration</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for schedule in schedules %}
+          <tr>
+            <td><strong>{{ schedule.route.name }}</strong><div class="small text-muted">{{ schedule.route.code }}</div></td>
+            <td>{{ schedule.route.campus.name }}</td>
+            <td class="fw-semibold">{{ schedule.currency }} {{ schedule.amount|floatformat:2 }}</td>
+            <td>{{ schedule.effective_from }}{% if schedule.effective_to %} – {{ schedule.effective_to }}{% else %} onward{% endif %}</td>
+            <td>{{ schedule.due_day }}</td>
+            <td>{% if schedule.prorate_partial_months %}Enabled{% else %}Disabled{% endif %}</td>
+            <td>{% if schedule.is_active %}<span class="badge bg-success-subtle text-success">Active</span>{% else %}<span class="badge bg-secondary-subtle text-secondary">Inactive</span>{% endif %}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="7" class="text-center text-muted py-5">No transport fee schedules have been configured.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
