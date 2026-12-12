@@ -79,15 +79,15 @@ def _read_import_file(uploaded):
 
 def _prepare_import_records(headers, rows):
     subject_name_keys = ("subject_name", "subject", "name")
-    level_name_keys = ("class_level", "grade", "level", "class_name", "class")
+    level_name_keys = ("class_level", "class_level_name", "grade_level", "grade", "level", "level_name", "class_name", "class")
     subject_key = next((key for key in subject_name_keys if key in headers), None)
     level_key = next((key for key in level_name_keys if key in headers), None)
     if subject_key and (subject_key != "name" or "code" in headers or "subject_code" in headers):
         target = "subjects"
         name_key = subject_key
-    elif level_key:
+    elif level_key or ("name" in headers and ("stage" in headers or "education_stage" in headers)):
         target = "class_levels"
-        name_key = level_key
+        name_key = level_key or "name"
     else:
         raise ValueError("I couldn't safely identify this file as an Academic Subjects or Class / Grade Levels import. Rename the relevant column to Subject Name, Grade, Class Level or Level, then upload again.")
     prepared = []
