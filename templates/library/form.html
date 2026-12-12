@@ -7,6 +7,16 @@
     <p class="text-muted mb-0">Complete the details below.</p>
   </div>
   <div class="card al-form-card"><div class="card-body">
+    {% if title == "Issue a book" %}
+    <div class="border rounded-3 p-3 mb-4 bg-light-subtle">
+      <label class="form-label fw-semibold" for="library-barcode-input">Scan a copy barcode or accession number</label>
+      <div class="d-flex flex-wrap gap-2">
+        <input id="library-barcode-input" class="form-control" style="max-width:420px" autocomplete="off" placeholder="Scan barcode or type accession number">
+        <button id="library-barcode-lookup" class="btn btn-outline-primary" type="button">Find copy</button>
+      </div>
+      <div id="library-barcode-feedback" class="small text-muted mt-2" aria-live="polite">Scanning selects the matching available copy below.</div>
+    </div>
+    {% endif %}
     <form class="al-form-shell" method="post" novalidate>
       {% csrf_token %}
       {% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}
@@ -18,4 +28,54 @@
     </form>
   </div></div>
 </div>
+{% if title == "Issue a book" %}
+<script>
+(function () {
+    const input = document.getElementById("library-barcode-input");
+    const button = document.getElementById("library-barcode-lookup");
+    const select = document.getElementById("id_copy");
+    const feedback = document.getElementById("library-barcode-feedback");
+    if (!input || !button || !select || !feedback) return;
+    async function lookupCopy() {
+        const code = input.value.trim();
+        if (!code) {
+            feedback.textContent = "Scan or enter a barcode first.";
+            return;
+        }
+        button.disabled = true;
+        feedback.textContent = "Looking up copy…";
+        try {
+            const response = await fetch("{% url 'library:copy_lookup' %}?code=" + encodeURIComponent(code), {
+                headers: {"Accept": "application/json"}
+            });
+            const result = await response.json();
+            if (!response.ok || !result.ok) {
+                feedback.textContent = result.error || "Copy lookup failed.";
+                return;
+            }
+            const option = Array.from(select.options).find(item => item.value === String(result.id));
+            if (!option) {
+                feedback.textContent = "The copy is outside the available selection for this issue.";
+                return;
+            }
+            select.value = String(result.id);
+            select.dispatchEvent(new Event("change", {bubbles: true}));
+            feedback.textContent = result.book_title + " · " + result.accession_number + " · " + result.campus + " selected.";
+            input.select();
+        } catch (error) {
+            feedback.textContent = "Could not reach the library lookup service. Try again.";
+        } finally {
+            button.disabled = false;
+        }
+    }
+    button.addEventListener("click", lookupCopy);
+    input.addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            lookupCopy();
+        }
+    });
+})();
+</script>
+{% endif %}
 {% endblock %}
