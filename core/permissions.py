@@ -74,6 +74,8 @@ def has_school_permission(user, module, action, school=None):
     membership = SchoolUser.objects.select_related("custom_role").filter(user=user, school=school, is_active=True).first()
     if membership is None: return False
     if membership.role in {"admin", "headmaster"}: return True
+    if module == "accounting" and membership.role not in {"admin", "headmaster", "central_bursar"}:
+        return False
     if membership.custom_role_id:
         role = membership.custom_role
         if not role.is_active or role.school_id != school.pk: return False
