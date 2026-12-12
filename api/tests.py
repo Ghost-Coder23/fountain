@@ -4,6 +4,7 @@ from django.test import SimpleTestCase
 
 from .views import (
     _instance_is_in_campus_scope,
+    _related_object_campus_id,
     _validated_relations_are_in_scope,
 )
 
@@ -35,6 +36,14 @@ class OfflineSyncScopeTests(SimpleTestCase):
         denied = SimpleNamespace(campus_id=22)
         self.assertTrue(_instance_is_in_campus_scope(allowed, [21]))
         self.assertFalse(_instance_is_in_campus_scope(denied, [21]))
+
+    def test_nested_fee_payment_scope_resolves_invoice_student_campus(self):
+        student = SimpleNamespace(current_class=SimpleNamespace(campus_id=21))
+        invoice = SimpleNamespace(student=student)
+        payment = SimpleNamespace(invoice=invoice)
+        self.assertEqual(_related_object_campus_id(payment), 21)
+        self.assertTrue(_instance_is_in_campus_scope(payment, [21]))
+        self.assertFalse(_instance_is_in_campus_scope(payment, [22]))
 
     def test_school_wide_role_can_sync_all_campuses(self):
         record = SimpleNamespace(campus_id=22)
