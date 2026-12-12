@@ -117,7 +117,16 @@ class LeaveRequestAdmin(admin.ModelAdmin):
 class LeaveBalanceEntryAdmin(admin.ModelAdmin):
     list_display = ("employee", "leave_type", "entry_date", "days", "entry_type", "reference")
     list_filter = ("entry_type", "leave_type", "employee__school")
-    readonly_fields = ("created_at",)
+    readonly_fields = ("employee", "leave_type", "entry_date", "days", "entry_type", "reference", "note", "created_by", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(PayrollPeriod)
