@@ -741,6 +741,7 @@ def activate_school_module(request, module_key):
             return ajax
         messages.info(request, message)
         return redirect("core:apps")
+    installation = SchoolModule.objects.filter(school=school, module=module).first()
     try:
         installation = activate_module(school=school, module_key=module.key, actor=request.user)
         record_event(school=school, actor=request.user, action="activate", module=module.key, summary=f"Activated {module.name}", obj=installation, request=request)
@@ -748,7 +749,7 @@ def activate_school_module(request, module_key):
         messages.success(request, message)
     except ValidationError as exc:
         message = " ".join(exc.messages)
-        ajax = _module_action_json(request, module, locals().get("installation"), message, error=message)
+        ajax = _module_action_json(request, module, installation, message, error=message)
         if ajax is not None:
             return ajax
         messages.error(request, message)
