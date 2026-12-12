@@ -140,7 +140,7 @@
     form.replaceWith(status,notice);
     const actionForm=document.createElement("form");
     actionForm.method="post";
-    actionForm.action=data.is_enabled?form.action.replace(/activate\/$/,"deactivate/"):form.action.replace(/deactivate\/$/,"activate/");
+    actionForm.action=form.action.replace(/(?:activate|deactivate)\/$/,data.is_enabled?"deactivate/":"activate/");
     actionForm.setAttribute("data-module-action","");
     actionForm.innerHTML='<input type="hidden" name="csrfmiddlewaretoken" value="'+(form.querySelector('[name=csrfmiddlewaretoken]')?.value||"")+'"><button class="btn '+(data.is_enabled?'btn-outline-light btn-sm':'btn-light fw-bold px-4')+'" type="submit"><i class="bi bi-power me-1"></i>'+(data.is_enabled?'Deactivate':'Activate application')+'</button>';
     status.after(actionForm);
