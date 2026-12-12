@@ -724,7 +724,9 @@ class TrialBalanceCutoffTests(TestCase):
                 {"account": self.accounts["1000"], "credit": "40.00"},
             ],
         )
-        with patch("finance.views.get_default_school", return_value=self.school):
+        with patch("finance.views.get_default_school", return_value=self.school), patch(
+            "core.module_access_middleware.get_default_school", return_value=self.school
+        ):
             response = self.client.get(
                 reverse("finance:trial_balance"),
                 {"currency": "USD", "as_at": "2026-01-31"},
