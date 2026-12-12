@@ -61,6 +61,17 @@ class WorkspaceNavigationPermissionTests(TestCase):
 
         self.assertIn("fees", self.visible_module_keys())
 
+    def test_custom_role_with_export_only_permission_hides_app(self):
+        role = SchoolRole.objects.create(
+            school=self.school,
+            name="Export only",
+            permissions={"fees": {"export": True}},
+        )
+        self.membership.custom_role = role
+        self.membership.save(update_fields=["custom_role"])
+
+        self.assertNotIn("fees", self.visible_module_keys())
+
     def test_inactive_custom_role_hides_app(self):
         role = SchoolRole.objects.create(
             school=self.school,
