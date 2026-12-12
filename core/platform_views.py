@@ -27,7 +27,8 @@ def _extension_version_tuple(value):
     return tuple(int(part) for part in match.groups()) if match else None
 
 from .services import (
-    activate_module, deactivate_module, ensure_core_modules, install_module, uninstall_module,
+    activate_module, deactivate_module, ensure_core_modules, install_module,
+    uninstall_module, user_can_access_module,
 )
 
 
@@ -112,26 +113,29 @@ MODULE_NAVIGATION = {
 
 
 def _user_can_access_module(request, membership, installation):
+    """Apply the same app entitlement and read boundary used by protected views."""
     if request.user.is_superuser or (
         membership is not None and membership.role in {"admin", "headmaster"}
     ):
         return True
     if membership is None:
         return False
-    if membership.custom_role_id:
-        if installation.allowed_roles and membership.role not in installation.allowed_roles:
-            return False
-        role = membership.custom_role
-        legacy_permission_module = {"timetable": "academics", "notifications": "communication", "audit": "users"}.get(installation.module.key, installation.module.key)
-        permission_module = installation.module.key if installation.module.key in role.permissions else legacy_permission_module
-        module_permissions = role.permissions.get(permission_module, {})
-        return role.is_active and bool(module_permissions.get("access", module_permissions.get("read", False)))
-    allowed_roles = installation.allowed_roles
-    if installation.module.key == "basic-finance" and CampusUserAssignment.objects.filter(
-        school_user=membership, is_active=True, role="bursar"
-    ).exists():
-        return True
-    return not allowed_roles or membership.role in allowed_roles
+    if installation.allowed_roles and membership.role not in installation.allowed_roles:
+        return False
+    module_key = installation.module.key
+    permission_module = {
+        "timetable": "academics",
+        "notifications": "communication",
+        "audit": "users",
+    }.get(module_key, module_key)
+    return (
+        user_can_access_module(
+            user=request.user, school=installation.school, module_key=module_key
+        )
+        and has_school_permission(
+            request.user, permission_module, "read", installation.school
+        )
+    )
 
 
 def _can_manage_modules(request, membership):
