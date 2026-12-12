@@ -280,11 +280,7 @@ class PayrollProfileAndLeaveLedgerTests(HRFoundationTests):
             entry_date=date(2026, 2, 1), days=Decimal("-2.00"),
             entry_type="taken", reference="LEAVE-001",
         )
-        self.assertEqual(
-            LeaveBalanceEntry.objects.filter(employee=self.employee, leave_type=leave_type).aggregate_total if False else
-            opening.days + taken.days,
-            Decimal("22.00"),
-        )
+        self.assertEqual(opening.days + taken.days, Decimal("22.00"))
         with self.assertRaises(ValidationError):
             opening.save()
         with self.assertRaises(ValidationError):
