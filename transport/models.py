@@ -423,7 +423,7 @@ class TransportFeeCharge(models.Model):
     class Meta:
         ordering = ("-period_start", "allocation__student__admission_number")
         constraints = [
-            models.UniqueConstraint(fields=("allocation", "period_start"), name="unique_transport_fee_charge_period"),
+            models.UniqueConstraint(fields=("schedule", "allocation", "period_start"), name="unique_transport_fee_charge_period"),
             models.CheckConstraint(condition=Q(amount__gt=0), name="transport_fee_charge_positive"),
             models.CheckConstraint(condition=Q(period_end__gte=models.F("period_start")), name="transport_fee_charge_period_valid"),
         ]
