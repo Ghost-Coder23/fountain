@@ -13,6 +13,7 @@ urlpatterns = [
     path('dashboard/', RedirectView.as_view(url='/workspace/', permanent=False), name='dashboard'),
     path('settings/', views.SchoolSettingsView.as_view(), name='school_settings'),
     path('users/', views.UserManagementView.as_view(), name='user_management'),
+    path('access-control/', views.access_control, name='access_control'),
     path('roles/', views.school_roles, name='school_roles'),
     path('roles/new/', views.school_role_edit, name='school_role_create'),
     path('roles/<uuid:pk>/edit/', views.school_role_edit, name='school_role_edit'),
