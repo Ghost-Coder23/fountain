@@ -70,9 +70,9 @@
             <td data-label="Actions">
               <div class="btn-group btn-group-sm" role="group">
                 {% if request.user != teacher.user %}
-                <a href="{% url 'messaging:start' teacher.user.id %}" class="btn btn-outline-info" title="Message">
-                  <i class="bi bi-chat-left-dots me-1"></i>Message
-                </a>
+                <form method="post" action="{% url 'messaging:start' teacher.user.id %}" class="d-inline">{% csrf_token %}
+                  <button type="submit" class="btn btn-outline-info" title="Message"><i class="bi bi-chat-left-dots me-1"></i>Message</button>
+                </form>
                 {% endif %}
                 
                 {% if school_role in 'headmaster,admin' %}
