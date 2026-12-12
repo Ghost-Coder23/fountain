@@ -13,8 +13,9 @@ from core.services import user_can_access_module
 from core.utils import get_default_school
 from schools.models import CampusUserAssignment, SchoolUser
 
-from .forms import DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm
+from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm)
 from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun)
+from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed
 
 
 def _workspace(request, action="read"):
@@ -184,8 +185,8 @@ def contract_create(request):
     return render(request, "hr/form.html", {"form": form, "page_heading": "Add employment contract"})
 
 
-def _payroll_workspace(request):
-    school, member, campuses = _workspace(request)
+def _payroll_workspace(request, action="read"):
+    school, member, campuses = _workspace(request, action)
     if not request.user.is_superuser and (member is None or member.role not in {"admin", "headmaster", "central_bursar"}):
         raise PermissionDenied("Payroll records are restricted to authorised school finance and HR administrators.")
     return school, member, campuses
@@ -247,3 +248,126 @@ def payroll_run_list(request):
         "columns": [("Run", "run_number"), ("Period", "period"), ("Status", "get_status_display"), ("Calculated", "calculated_at"), ("Reviewed", "reviewed_at")],
         "empty_message": "No payroll runs have been created.",
     })
+
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def leave_create(request):
+    school, member, campuses = _workspace(request, "create")
+    employees = _employee_scope(school, member, campuses, request.user)
+    form = LeaveRequestForm(request.POST or None, employees=employees, school=school)
+    if request.method == "POST" and form.is_valid():
+        leave = form.save()
+        messages.success(request, "Leave request submitted for review.")
+        return redirect("hr:leave_list")
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Submit leave request"})
+
+
+@login_required
+@require_POST
+def leave_review(request, pk):
+    school, member, campuses = _workspace(request, "approve")
+    employees = _employee_scope(school, member, campuses, request.user)
+    leave = get_object_or_404(LeaveRequest.objects.filter(employee__in=employees), pk=pk)
+    decision = request.POST.get("decision") == "approve"
+    review_leave_request(request=leave, reviewer=request.user, approve=decision, review_note=request.POST.get("review_note", ""))
+    messages.success(request, "Leave request reviewed.")
+    return redirect("hr:leave_list")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def staff_attendance_create(request):
+    school, member, campuses = _workspace(request, "create")
+    employees = _employee_scope(school, member, campuses, request.user)
+    form = StaffAttendanceForm(request.POST or None, employees=employees, campuses=campuses)
+    if request.method == "POST" and form.is_valid():
+        values = form.cleaned_data
+        record_staff_attendance(
+            employee=values["employee"], attendance_date=values["attendance_date"],
+            status=values["status"], recorded_by=request.user, campus=values["campus"],
+            check_in=values["check_in"], check_out=values["check_out"],
+            hours_worked=values["hours_worked"], notes=values["notes"],
+        )
+        messages.success(request, "Staff attendance recorded.")
+        return redirect("hr:staff_attendance_list")
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Record staff attendance"})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def overtime_create(request):
+    school, member, campuses = _workspace(request, "create")
+    employees = _employee_scope(school, member, campuses, request.user)
+    form = OvertimeRequestForm(request.POST or None, employees=employees)
+    if request.method == "POST" and form.is_valid():
+        overtime = form.save(commit=False)
+        overtime.requested_by = request.user
+        overtime.save()
+        messages.success(request, "Overtime request submitted for approval.")
+        return redirect("hr:overtime_list")
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Submit overtime request"})
+
+
+@login_required
+@require_POST
+def overtime_review(request, pk):
+    school, member, campuses = _workspace(request, "approve")
+    employees = _employee_scope(school, member, campuses, request.user)
+    overtime = get_object_or_404(OvertimeRequest.objects.filter(employee__in=employees), pk=pk)
+    review_overtime_request(
+        request=overtime, reviewer=request.user,
+        approve=request.POST.get("decision") == "approve",
+        review_note=request.POST.get("review_note", ""),
+    )
+    messages.success(request, "Overtime request reviewed.")
+    return redirect("hr:overtime_list")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def payroll_period_create(request):
+    school, member, campuses = _payroll_workspace(request, "create")
+    form = PayrollPeriodForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        period = form.save(commit=False)
+        period.school = school
+        period.save()
+        messages.success(request, "Payroll period created.")
+        return redirect("hr:payroll_period_list")
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Create payroll period"})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def payroll_run_create(request):
+    school, member, campuses = _payroll_workspace(request, "create")
+    form = PayrollRunForm(request.POST or None, school=school)
+    if request.method == "POST" and form.is_valid():
+        run = form.save(commit=False)
+        run.school = school
+        run.save()
+        messages.success(request, "Payroll run created in draft.")
+        return redirect("hr:payroll_run_list")
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Create payroll run"})
+
+
+@login_required
+@require_POST
+def payroll_run_calculate(request, pk):
+    school, member, campuses = _payroll_workspace(request, "edit")
+    run = get_object_or_404(PayrollRun, school=school, pk=pk)
+    result = calculate_payroll_run(run=run, actor=request.user)
+    messages.success(request, f"Contractual preview calculated for {result['employee_count']} employees. This is not a final net-pay calculation.")
+    return redirect("hr:payroll_run_list")
+
+
+@login_required
+@require_POST
+def payroll_run_review(request, pk):
+    school, member, campuses = _payroll_workspace(request, "approve")
+    run = get_object_or_404(PayrollRun, school=school, pk=pk)
+    mark_payroll_run_reviewed(run=run, actor=request.user)
+    messages.success(request, "Payroll run marked reviewed. Final approval remains locked until statutory calculations are complete.")
+    return redirect("hr:payroll_run_list")
