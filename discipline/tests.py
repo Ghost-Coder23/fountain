@@ -31,3 +31,70 @@ class DisciplineIntegrityTests(TestCase):
   case=DisciplineCase.objects.create(school=self.school,campus=self.campus,student=self.student,incident_date=date.today(),category="behaviour",description="Test")
   item=DisciplineIntervention.objects.create(case=case,action_type="Counselling",notes="Follow-up with student")
   self.assertEqual(item.case_id,case.pk)
+
+
+class DisciplineViewWorkflowTests(DisciplineIntegrityTests):
+ def setUp(self):
+  super().setUp()
+  from django.test import RequestFactory
+  from django.contrib.sessions.backends.db import SessionStore
+  from django.contrib.messages.storage.fallback import FallbackStorage
+  self.factory=RequestFactory()
+  self.admin=get_user_model().objects.create_user(username="discipline-admin")
+  SchoolUser.objects.create(user=self.admin,school=self.school,role="admin",is_active=True)
+  self.case=DisciplineCase.objects.create(
+   school=self.school,campus=self.campus,student=self.student,
+   incident_date=date.today(),category="behaviour",severity="medium",
+   description="A restricted case",reported_by=self.admin,
+  )
+  self.SessionStore=SessionStore
+  self.FallbackStorage=FallbackStorage
+
+ def _request(self, method="post", path="/discipline/"):
+  data={"resolution_notes":"Reviewed with the school team."} if method=="post" else {}
+  request=getattr(self.factory,method)(path,data)
+  request.user=self.admin
+  request.session=self.SessionStore()
+  request._messages=self.FallbackStorage(request)
+  return request
+
+ def test_teacher_cannot_open_restricted_discipline_case(self):
+  from unittest.mock import patch
+  from django.core.exceptions import PermissionDenied
+  from . import views
+  teacher=get_user_model().objects.create_user(username="discipline-teacher")
+  SchoolUser.objects.create(user=teacher,school=self.school,role="teacher",is_active=True)
+  request=self.factory.get(f"/discipline/cases/{self.case.pk}/")
+  request.user=teacher
+  with patch("discipline.views.get_default_school",return_value=self.school), patch("discipline.views.user_can_access_module",return_value=True):
+   with self.assertRaises(PermissionDenied):
+    views.case_detail(request,self.case.pk)
+
+ def test_case_resolution_is_post_only(self):
+  from . import views
+  request=self._request("get",f"/discipline/cases/{self.case.pk}/resolve/")
+  response=views.case_resolve(request,self.case.pk)
+  self.assertEqual(response.status_code,405)
+
+ def test_authorised_admin_can_resolve_case_with_timestamp_and_notes(self):
+  from unittest.mock import patch
+  from . import views
+  request=self._request("post",f"/discipline/cases/{self.case.pk}/resolve/")
+  with patch("discipline.views.get_default_school",return_value=self.school), patch("discipline.views.user_can_access_module",return_value=True):
+   response=views.case_resolve(request,self.case.pk)
+  self.case.refresh_from_db()
+  self.assertEqual(response.status_code,302)
+  self.assertEqual(self.case.status,"resolved")
+  self.assertIsNotNone(self.case.resolved_at)
+  self.assertEqual(self.case.resolution_notes,"Reviewed with the school team.")
+
+ def test_guardian_contact_action_records_contact_without_sending_message(self):
+  from unittest.mock import patch
+  from . import views
+  request=self._request("post",f"/discipline/cases/{self.case.pk}/guardian-contact/")
+  with patch("discipline.views.get_default_school",return_value=self.school), patch("discipline.views.user_can_access_module",return_value=True):
+   response=views.guardian_contact_record(request,self.case.pk)
+  self.case.refresh_from_db()
+  self.assertEqual(response.status_code,302)
+  self.assertTrue(self.case.guardian_notified)
+  self.assertIsNotNone(self.case.guardian_notified_at)
