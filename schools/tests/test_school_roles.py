@@ -367,6 +367,9 @@ class SchoolRolePermissionTests(TestCase):
             ("export_student_excel", "GET", "export"),
             ("subject-update", "PUT", "edit"),
             ("invoice_list", "GET", "read"),
+            ("quiz_start_attempt", "POST", "create"),
+            ("quiz_start", "POST", "create"),
+            ("quiz_answer_grade", "POST", "approve"),
         ]
         for route_name, method, expected in cases:
             request = getattr(RequestFactory(), method.lower())("/")
