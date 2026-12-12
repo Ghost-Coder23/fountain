@@ -94,6 +94,56 @@ class FeeLedgerIntegrationTests(TestCase):
         self.assertEqual(payment_entry.total_debit, Decimal("40.00"))
         self.assertEqual(payment_entry.total_credit, Decimal("40.00"))
 
+    def test_payment_channels_post_to_the_correct_cash_or_clearing_account(self):
+        from fees.models import FeePayment
+        expected_accounts = {
+            "cash": "1000",
+            "bank_transfer": "1010",
+            "paynow": "1020",
+            "ecocash": "1020",
+            "onemoney": "1020",
+            "zimswitch": "1020",
+            "other": "1020",
+        }
+        for index, (method, account_code) in enumerate(expected_accounts.items(), 1):
+            with self.subTest(method=method):
+                payment = FeePayment.objects.create(
+                    invoice=self.invoice, amount=Decimal("5.00"), currency="USD",
+                    method=method, status="confirmed", reference=f"CHANNEL-{index}",
+                )
+                entry = JournalEntry.objects.get(
+                    school=self.school, source="fee_payment",
+                    source_object_id=str(payment.pk), status="posted",
+                )
+                cash_line = entry.lines.get(account__code=account_code)
+                self.assertEqual(cash_line.debit, Decimal("5.00"))
+                self.assertEqual(cash_line.credit, Decimal("0.00"))
+
+    def test_payment_currency_must_match_invoice_currency(self):
+        from fees.models import FeePayment
+        with self.assertRaisesMessage(ValidationError, "Payment currency must match"):
+            FeePayment.objects.create(
+                invoice=self.invoice, amount=Decimal("10.00"),
+                currency="ZWG", method="cash", status="confirmed",
+            )
+        self.assertFalse(FeePayment.objects.filter(invoice=self.invoice).exists())
+
+    def test_recorded_payment_cannot_be_moved_to_another_invoice(self):
+        from fees.models import FeeInvoice, FeePayment
+        payment = FeePayment.objects.create(
+            invoice=self.invoice, amount=Decimal("10.00"), currency="USD",
+            method="cash", status="confirmed",
+        )
+        other_invoice = FeeInvoice.objects.create(
+            school=self.school, student=self.student,
+            invoice_number="SYNC-INV-002", amount=Decimal("50.00"), currency="USD",
+        )
+        payment.invoice = other_invoice
+        with self.assertRaisesMessage(ValidationError, "cannot be moved to another invoice"):
+            payment.save()
+        payment.refresh_from_db()
+        self.assertEqual(payment.invoice_id, self.invoice.pk)
+
     def test_amended_invoice_is_reversed_and_reposted_to_ledger(self):
         original = JournalEntry.objects.get(
             school=self.school, source="fee_invoice",
