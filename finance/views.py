@@ -215,7 +215,7 @@ def basic_dashboard(request):
     currencies = ["USD", "ZWG", "ZAR", "BWP"]
     if currency not in currencies:
         currency = "USD"
-    entries = JournalEntry.objects.filter(school=school, currency=currency, status="posted")
+    entries = JournalEntry.objects.filter(school=school, currency=currency, status__in=("posted", "reversed"))
     if membership and membership.role not in {"admin", "headmaster", "central_bursar"}:
         assigned_campuses = CampusUserAssignment.objects.filter(
             school_user=membership, is_active=True, role="bursar"
@@ -382,7 +382,7 @@ def trial_balance(request):
             account=account,
             entry__school=school,
             entry__currency=currency,
-            entry__status="posted",
+            entry__status__in=("posted", "reversed"),
             entry__entry_date__lte=as_at,
         )
         debit_total = lines.aggregate(value=Sum("debit"))["value"] or Decimal("0.00")
@@ -422,7 +422,7 @@ def ledger(request, account_id):
     currency = request.GET.get("currency", "USD").upper()
     if currency not in {"USD", "ZWG", "ZAR", "BWP"}:
         currency = "USD"
-    lines = JournalLine.objects.filter(account=account, entry__currency=currency, entry__status="posted").select_related("entry", "entry__journal").order_by("entry__entry_date", "id")
+    lines = JournalLine.objects.filter(account=account, entry__currency=currency, entry__status__in=("posted", "reversed")).select_related("entry", "entry__journal").order_by("entry__entry_date", "id")
     balance = Decimal("0.00")
     rows = []
     for line in lines:
@@ -462,7 +462,7 @@ def financial_reports(request):
     cash_movement = Decimal("0.00")
     total_assets = Decimal("0.00")
     total_liabilities = Decimal("0.00")
-    statuses = ("posted",)
+    statuses = ("posted", "reversed")
     for account in accounts:
         period_lines = JournalLine.objects.filter(account=account, entry__school=school, entry__currency=currency, entry__status__in=statuses, entry__entry_date__gte=start_date, entry__entry_date__lte=end_date)
         totals = period_lines.aggregate(debit=Sum("debit"), credit=Sum("credit"))
@@ -599,7 +599,7 @@ def bank_reconciliation(request):
         account = data["account"]
         candidate_lines = JournalLine.objects.filter(
             account=account, entry__school=school, entry__currency=data["currency"],
-            entry__status="posted", entry__entry_date__gte=data["period_start"],
+            entry__status__in=("posted", "reversed"), entry__entry_date__gte=data["period_start"],
             entry__entry_date__lte=data["period_end"],
         ).exclude(pk__in=BankReconciliationItem.objects.values_list("journal_line_id", flat=True)).select_related(
             "entry", "entry__journal"
@@ -722,7 +722,7 @@ def tax_report(request):
     )
     control_account_ids = output_account_ids | input_account_ids
     ledger_rows = JournalLine.objects.filter(
-        entry__school=school, entry__status="posted",
+        entry__school=school, entry__status__in=("posted", "reversed"),
         entry__entry_date__gte=start_date, entry__entry_date__lte=end_date,
         account_id__in=control_account_ids,
     ).values("entry__currency", "account_id").annotate(
