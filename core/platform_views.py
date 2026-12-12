@@ -107,6 +107,7 @@ MODULE_NAVIGATION = {
     "notifications": [("Notifications", "notifications:list"), ("Announcements", "notifications:announcements")],
     "reports": [("Reports overview", "reports:dashboard"), ("Report Builder", "reports:builder"), ("Report layouts", "reports:layouts"), ("Attendance reports", "attendance:report"), ("Financial statements", "finance:financial_reports")],
     "ai": [("AI Assistant", "ai:assistant")],
+    "access-control": [("Access Control", "access_control")],
 }
 
 
@@ -118,9 +119,12 @@ def _user_can_access_module(request, membership, installation):
     if membership is None:
         return False
     if membership.custom_role_id:
+        if installation.allowed_roles and membership.role not in installation.allowed_roles:
+            return False
         permission_module = {"timetable": "academics", "notifications": "communication", "audit": "users"}.get(installation.module.key, installation.module.key)
         role = membership.custom_role
-        return role.is_active and any(bool(value) for value in role.permissions.get(permission_module, {}).values())
+        module_permissions = role.permissions.get(permission_module, {})
+        return role.is_active and bool(module_permissions.get("access", module_permissions.get("read", False)))
     if installation.module.key == "basic-finance" and CampusUserAssignment.objects.filter(
         school_user=membership, is_active=True, role="bursar"
     ).exists():
