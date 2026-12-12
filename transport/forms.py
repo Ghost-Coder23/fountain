@@ -32,11 +32,16 @@ class RouteForm(StyledModelForm):
         widgets = {"departure_time": forms.TimeInput(attrs={"type": "time"}), "return_time": forms.TimeInput(attrs={"type": "time"})}
 
     def __init__(self, *args, **kwargs):
-        school = kwargs.pop("school")
+        self.school = kwargs.pop("school")
         super().__init__(*args, **kwargs)
-        self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
-        self.fields["vehicle"].queryset = TransportVehicle.objects.filter(school=school)
-        self.fields["driver"].queryset = TransportDriver.objects.filter(school=school, is_active=True)
+        self.fields["campus"].queryset = Campus.objects.filter(school=self.school, is_active=True)
+        self.fields["vehicle"].queryset = TransportVehicle.objects.filter(school=self.school)
+        self.fields["driver"].queryset = TransportDriver.objects.filter(school=self.school, is_active=True)
+
+    def clean(self):
+        cleaned = super().clean()
+        self.instance.school = self.school
+        return cleaned
 
 
 class RouteStopForm(StyledModelForm):
@@ -53,13 +58,18 @@ class AllocationForm(StyledModelForm):
         widgets = {"start_date": forms.DateInput(attrs={"type": "date"}), "end_date": forms.DateInput(attrs={"type": "date"})}
 
     def __init__(self, *args, **kwargs):
-        school = kwargs.pop("school")
+        self.school = kwargs.pop("school")
         super().__init__(*args, **kwargs)
-        self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
-        self.fields["student"].queryset = Student.objects.filter(school=school, is_active=True, is_deleted=False).select_related("user")
-        self.fields["route"].queryset = TransportRoute.objects.filter(school=school, is_active=True).select_related("campus")
-        self.fields["pickup_stop"].queryset = RouteStop.objects.filter(route__school=school)
-        self.fields["dropoff_stop"].queryset = RouteStop.objects.filter(route__school=school)
+        self.fields["campus"].queryset = Campus.objects.filter(school=self.school, is_active=True)
+        self.fields["student"].queryset = Student.objects.filter(school=self.school, is_active=True, is_deleted=False).select_related("user")
+        self.fields["route"].queryset = TransportRoute.objects.filter(school=self.school, is_active=True).select_related("campus")
+        self.fields["pickup_stop"].queryset = RouteStop.objects.filter(route__school=self.school)
+        self.fields["dropoff_stop"].queryset = RouteStop.objects.filter(route__school=self.school)
+
+    def clean(self):
+        cleaned = super().clean()
+        self.instance.school = self.school
+        return cleaned
 
 
 class TransportRunForm(StyledModelForm):
@@ -70,9 +80,16 @@ class TransportRunForm(StyledModelForm):
         widgets = {"service_date": forms.DateInput(attrs={"type": "date"})}
 
     def __init__(self, *args, **kwargs):
-        school = kwargs.pop("school")
+        self.school = kwargs.pop("school")
         super().__init__(*args, **kwargs)
-        self.fields["route"].queryset = TransportRoute.objects.filter(school=school, is_active=True).select_related("campus")
+        self.fields["route"].queryset = TransportRoute.objects.filter(school=self.school, is_active=True).select_related("campus")
+
+    def clean(self):
+        cleaned = super().clean()
+        self.instance.school = self.school
+        if cleaned.get("route"):
+            self.instance.campus = cleaned["route"].campus
+        return cleaned
 
 
 class RunAttendanceForm(forms.Form):
@@ -103,10 +120,15 @@ class TransportIncidentForm(StyledModelForm):
         fields = ("campus", "route", "run", "allocation", "category", "severity", "occurred_at", "location", "description", "immediate_action")
         widgets = {"occurred_at": forms.DateTimeInput(attrs={"type": "datetime-local"}), "description": forms.Textarea(attrs={"rows": 4}), "immediate_action": forms.Textarea(attrs={"rows": 3})}
     def __init__(self, *args, **kwargs):
-        school = kwargs.pop("school")
+        self.school = kwargs.pop("school")
         super().__init__(*args, **kwargs)
-        self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
-        self.fields["route"].queryset = TransportRoute.objects.filter(school=school)
+        self.fields["campus"].queryset = Campus.objects.filter(school=self.school, is_active=True)
+        self.fields["route"].queryset = TransportRoute.objects.filter(school=self.school)
         from .models import TransportRun
-        self.fields["run"].queryset = TransportRun.objects.filter(school=school)
-        self.fields["allocation"].queryset = StudentTransportAllocation.objects.filter(school=school).select_related("student__user", "route")
+        self.fields["run"].queryset = TransportRun.objects.filter(school=self.school)
+        self.fields["allocation"].queryset = StudentTransportAllocation.objects.filter(school=self.school).select_related("student__user", "route")
+
+    def clean(self):
+        cleaned = super().clean()
+        self.instance.school = self.school
+        return cleaned
