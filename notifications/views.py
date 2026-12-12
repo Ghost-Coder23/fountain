@@ -31,7 +31,16 @@ def notification_list(request):
 @login_required
 @require_POST
 def mark_read(request, pk):
-    notif = get_object_or_404(Notification, pk=pk, recipient=request.user)
+    school = get_default_school()
+    school_user = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if school_user is None:
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied("You are not an active member of this school.")
+    notif = get_object_or_404(
+        Notification, pk=pk, recipient=request.user, school=school
+    )
     notif.is_read = True
     notif.save()
     return JsonResponse({'status': 'ok'})
