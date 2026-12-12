@@ -308,3 +308,19 @@ class TransportViewWorkflowTests(TransportIntegrityTests):
             with self.subTest(route=name):
                 response = self.client.get(reverse(name))
                 self.assertEqual(response.status_code, 200)
+
+
+
+class TransportPermissionActionTests(TestCase):
+    def test_transport_trip_state_transitions_use_edit_permission(self):
+        from types import SimpleNamespace
+        from core.module_access_middleware import permission_action_for_request
+        for route_name in ("run_start", "run_complete", "run_cancel", "maintenance_complete"):
+            request = SimpleNamespace(
+                resolver_match=SimpleNamespace(
+                    url_name=route_name, app_names=["transport"], kwargs={}
+                ),
+                method="POST",
+            )
+            with self.subTest(route_name=route_name):
+                self.assertEqual(permission_action_for_request(request), "edit")
