@@ -64,6 +64,7 @@ def default_role_permissions(role):
         grant("lms", "create")
     elif role == "parent":
         for module in ("students", "academics", "attendance", "examinations", "fees", "communication", "notifications", "reports", "portals", "lms", "timetable"): grant(module, "read")
+        grant("communication", "create")
     return permissions
 
 def has_school_permission(user, module, action, school=None):
