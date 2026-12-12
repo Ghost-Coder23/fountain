@@ -210,3 +210,91 @@ def mark_payroll_payment_paid(*, payment, reference, paid_at=None):
         batch.completed_at = timezone.now()
         batch.save(update_fields=["status", "completed_at"])
     return payment
+
+
+from .models import (
+    LeaveBalanceEntry, LeaveRequest, OvertimeRequest, StaffAttendance, WorkEntry,
+)
+
+
+@transaction.atomic
+def approve_leave_request(*, request, reviewer, review_note=""):
+    leave = LeaveRequest.objects.select_for_update().select_related("employee", "leave_type").get(pk=request.pk)
+    if leave.status != "pending":
+        raise ValidationError("Only pending leave requests can be reviewed.")
+    if leave.employee.school_id != leave.leave_type.school_id:
+        raise ValidationError("Employee and leave type must belong to the same school.")
+    if leave.leave_type.paid:
+        balance = LeaveBalanceEntry.objects.filter(
+            employee=leave.employee, leave_type=leave.leave_type,
+        ).aggregate(total=Sum("days"))["total"] or Decimal("0.00")
+        if balance < leave.requested_days:
+            raise ValidationError(
+                f"Insufficient leave balance. Available: {balance} days; requested: {leave.requested_days}."
+            )
+        LeaveBalanceEntry.objects.create(
+            employee=leave.employee, leave_type=leave.leave_type,
+            entry_date=leave.start_date, days=-leave.requested_days,
+            entry_type="taken", reference=f"LEAVE-{leave.pk}",
+            note=f"Approved leave {leave.start_date} to {leave.end_date}",
+            created_by=reviewer,
+        )
+    leave.status = "approved"
+    leave.reviewed_by = reviewer
+    leave.reviewed_at = timezone.now()
+    leave.review_note = review_note
+    leave.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+    return leave
+
+
+@transaction.atomic
+def review_leave_request(*, request, reviewer, approve, review_note=""):
+    if approve:
+        return approve_leave_request(request=request, reviewer=reviewer, review_note=review_note)
+    leave = LeaveRequest.objects.select_for_update().get(pk=request.pk)
+    if leave.status != "pending":
+        raise ValidationError("Only pending leave requests can be reviewed.")
+    leave.status = "rejected"
+    leave.reviewed_by = reviewer
+    leave.reviewed_at = timezone.now()
+    leave.review_note = review_note
+    leave.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+    return leave
+
+
+@transaction.atomic
+def record_staff_attendance(*, employee, attendance_date, status, recorded_by, campus=None,
+                             check_in=None, check_out=None, hours_worked=Decimal("0.00"), notes=""):
+    entry = StaffAttendance(
+        employee=employee, campus=campus, attendance_date=attendance_date,
+        status=status, recorded_by=recorded_by, check_in=check_in,
+        check_out=check_out, hours_worked=hours_worked, notes=notes,
+    )
+    entry.full_clean()
+    entry.save()
+    if status in ("present", "late", "remote") and hours_worked > 0:
+        WorkEntry.objects.create(
+            employee=employee, work_date=attendance_date, source="attendance",
+            regular_hours=hours_worked, paid_days=Decimal("1.00"),
+            approved=True, reference=f"ATT-{entry.pk}", created_by=recorded_by,
+        )
+    return entry
+
+
+@transaction.atomic
+def review_overtime_request(*, request, reviewer, approve, review_note=""):
+    overtime = OvertimeRequest.objects.select_for_update().select_related("employee").get(pk=request.pk)
+    if overtime.status != "pending":
+        raise ValidationError("Only pending overtime requests can be reviewed.")
+    overtime.status = "approved" if approve else "rejected"
+    overtime.reviewed_by = reviewer
+    overtime.reviewed_at = timezone.now()
+    overtime.review_note = review_note
+    overtime.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+    if approve:
+        WorkEntry.objects.create(
+            employee=overtime.employee, work_date=overtime.work_date,
+            source="overtime", overtime_hours=overtime.hours,
+            approved=True, reference=f"OT-{overtime.pk}", created_by=reviewer,
+        )
+    return overtime
