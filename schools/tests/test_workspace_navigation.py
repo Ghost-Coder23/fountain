@@ -39,6 +39,9 @@ class WorkspaceNavigationPermissionTests(TestCase):
         context = school_context(self.request)
         return {item["module"].key for item in context["sidebar_modules"]}
 
+    def test_builtin_teacher_does_not_see_unpermitted_fees_app(self):
+        self.assertNotIn("fees", self.visible_module_keys())
+
     def test_custom_role_with_no_module_permission_hides_app(self):
         role = SchoolRole.objects.create(
             school=self.school,
