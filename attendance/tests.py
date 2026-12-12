@@ -91,11 +91,11 @@ class AttendanceRegisterWorkflowTests(TestCase):
     def test_submitting_register_creates_records_and_finalizes_session(self):
         from attendance import views
         request = self._post_register("present")
-        with patch("attendance.views.get_default_school", return_value=self.school), \\
-             patch("attendance.views.record_event"), \\
-             patch("attendance.views.log_activity"), \\
-             patch("notifications.utils.notify_absences"):
-            response = views.mark_attendance(request, self.section.pk)
+        with patch("attendance.views.get_default_school", return_value=self.school):
+            with patch("attendance.views.record_event"):
+                with patch("attendance.views.log_activity"):
+                    with patch("notifications.utils.notify_absences"):
+                        response = views.mark_attendance(request, self.section.pk)
         session = AttendanceSession.objects.get(
             school=self.school, class_section=self.section, date=date.today()
         )
