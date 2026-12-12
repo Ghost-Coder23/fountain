@@ -8,7 +8,7 @@ from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 from core.utils import get_default_school
 from core.services import user_can_access_module
-from schools.models import Campus, SchoolUser
+from schools.models import Campus, CampusUserAssignment, SchoolUser
 from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, TransportRun, TransportRunAttendance, VehicleMaintenance, TransportIncident
 from .forms import DriverForm, VehicleForm, RouteForm, RouteStopForm, AllocationForm, TransportRunForm, RunAttendanceForm, VehicleMaintenanceForm, TransportIncidentForm
 
@@ -22,12 +22,26 @@ def _school(request):
     return school
 
 
+def _campuses(request, school):
+    campuses = campuses
+    if request.user.is_superuser:
+        return campuses
+    member = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
+    if member and member.role in {"admin", "headmaster"}:
+        return campuses
+    campus_ids = CampusUserAssignment.objects.filter(
+        school_user=member, is_active=True
+    ).values_list("campus_id", flat=True) if member else []
+    return campuses.filter(pk__in=campus_ids)
+
+
 @login_required
 def dashboard(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     context = {
         "school": school,
-        "metrics": [("Vehicles", TransportVehicle.objects.filter(school=school).count()), ("Active drivers", TransportDriver.objects.filter(school=school, is_active=True).count()), ("Active routes", TransportRoute.objects.filter(school=school, is_active=True).count()), ("Students allocated", StudentTransportAllocation.objects.filter(school=school, is_active=True).count())],
+        "metrics": [("Vehicles", TransportVehicle.objects.filter(school=school, campus__in=campuses).count()), ("Active drivers", TransportDriver.objects.filter(school=school, is_active=True).count()), ("Active routes", TransportRoute.objects.filter(school=school, is_active=True).count()), ("Students allocated", StudentTransportAllocation.objects.filter(school=school, is_active=True).count())],
         "routes": TransportRoute.objects.filter(school=school, is_active=True).select_related("campus", "vehicle", "driver").annotate(student_count=Count("allocations", filter=Q(allocations__is_active=True))),
         "today_runs": TransportRun.objects.filter(school=school, service_date=timezone.localdate()).select_related("route", "route__driver", "route__vehicle"),
     }
@@ -37,15 +51,17 @@ def dashboard(request):
 @login_required
 def drivers(request):
     school = _school(request)
-    items = [{"object": x, "cells": [x.name, x.phone, x.campus.name, x.licence_number or "—", "Active" if x.is_active else "Inactive"]} for x in TransportDriver.objects.filter(school=school).select_related("campus")]
+    campuses = _campuses(request, school)
+    items = [{"object": x, "cells": [x.name, x.phone, x.campus.name, x.licence_number or "—", "Active" if x.is_active else "Inactive"]} for x in TransportDriver.objects.filter(school=school, campus__in=campuses).select_related("campus")]
     return render(request, "transport/list.html", {"title": "Drivers", "items": items, "add_url": "transport:driver_add", "edit_base": "transport:driver_edit", "columns": ["Driver", "Phone", "Campus", "Licence", "Status"]})
 
 
 @login_required
 def driver_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     form = DriverForm(request.POST or None)
-    form.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+    form.fields["campus"].queryset = campuses
     if request.method == "POST" and form.is_valid():
         obj = form.save(commit=False); obj.school = school; obj.save()
         messages.success(request, "Driver added."); return redirect("transport:drivers")
@@ -55,15 +71,17 @@ def driver_add(request):
 @login_required
 def vehicles(request):
     school = _school(request)
-    items = [{"object": x, "cells": [x.registration_number, x.make_model or "—", x.capacity, x.get_status_display(), x.campus.name]} for x in TransportVehicle.objects.filter(school=school).select_related("campus")]
+    campuses = _campuses(request, school)
+    items = [{"object": x, "cells": [x.registration_number, x.make_model or "—", x.capacity, x.get_status_display(), x.campus.name]} for x in TransportVehicle.objects.filter(school=school, campus__in=campuses).select_related("campus")]
     return render(request, "transport/list.html", {"title": "Vehicles", "items": items, "add_url": "transport:vehicle_add", "edit_base": "transport:vehicle_edit", "columns": ["Registration", "Make / model", "Seats", "Status", "Campus"]})
 
 
 @login_required
 def vehicle_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     form = VehicleForm(request.POST or None)
-    form.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+    form.fields["campus"].queryset = campuses
     if request.method == "POST" and form.is_valid():
         obj = form.save(commit=False); obj.school = school; obj.save()
         messages.success(request, "Vehicle added."); return redirect("transport:vehicles")
@@ -73,14 +91,19 @@ def vehicle_add(request):
 @login_required
 def routes(request):
     school = _school(request)
-    items = TransportRoute.objects.filter(school=school).select_related("campus", "vehicle", "driver").annotate(student_count=Count("allocations", filter=Q(allocations__is_active=True)))
+    campuses = _campuses(request, school)
+    items = TransportRoute.objects.filter(school=school, campus__in=campuses).select_related("campus", "vehicle", "driver").annotate(student_count=Count("allocations", filter=Q(allocations__is_active=True)))
     return render(request, "transport/routes.html", {"routes": items})
 
 
 @login_required
 def route_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     form = RouteForm(request.POST or None, school=school)
+    form.fields["campus"].queryset = campuses
+    form.fields["vehicle"].queryset = form.fields["vehicle"].queryset.filter(campus__in=campuses)
+    form.fields["driver"].queryset = form.fields["driver"].queryset.filter(campus__in=campuses)
     if request.method == "POST" and form.is_valid():
         obj = form.save(commit=False); obj.school = school; obj.save()
         messages.success(request, "Route created."); return redirect("transport:routes")
@@ -90,7 +113,8 @@ def route_add(request):
 @login_required
 def stop_add(request, pk):
     school = _school(request)
-    route = get_object_or_404(TransportRoute, pk=pk, school=school)
+    campuses = _campuses(request, school)
+    route = get_object_or_404(TransportRoute, pk=pk, school=school, campus__in=campuses)
     form = RouteStopForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         stop = form.save(commit=False); stop.route = route
@@ -106,14 +130,23 @@ def stop_add(request, pk):
 @login_required
 def allocations(request):
     school = _school(request)
-    items = StudentTransportAllocation.objects.filter(school=school).select_related("student__user", "route", "pickup_stop", "dropoff_stop", "campus")
+    campuses = _campuses(request, school)
+    items = StudentTransportAllocation.objects.filter(school=school, campus__in=campuses).select_related("student__user", "route", "pickup_stop", "dropoff_stop", "campus")
     return render(request, "transport/allocations.html", {"allocations": items})
 
 
 @login_required
 def allocation_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     form = AllocationForm(request.POST or None, school=school)
+    form.fields["campus"].queryset = campuses
+    form.fields["student"].queryset = form.fields["student"].queryset.filter(
+        Q(current_class__campus__in=campuses)
+    )
+    form.fields["route"].queryset = form.fields["route"].queryset.filter(campus__in=campuses)
+    form.fields["pickup_stop"].queryset = form.fields["pickup_stop"].queryset.filter(route__campus__in=campuses)
+    form.fields["dropoff_stop"].queryset = form.fields["dropoff_stop"].queryset.filter(route__campus__in=campuses)
     if request.method == "POST" and form.is_valid():
         obj = form.save(commit=False); obj.school = school
         try:
@@ -127,9 +160,10 @@ def allocation_add(request):
 @login_required
 def driver_edit(request, pk):
     school = _school(request)
-    obj = get_object_or_404(TransportDriver, pk=pk, school=school)
+    campuses = _campuses(request, school)
+    obj = get_object_or_404(TransportDriver, pk=pk, school=school, campus__in=campuses)
     form = DriverForm(request.POST or None, instance=obj)
-    form.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+    form.fields["campus"].queryset = campuses
     if request.method == "POST" and form.is_valid():
         try:
             form.save()
@@ -144,9 +178,10 @@ def driver_edit(request, pk):
 @login_required
 def vehicle_edit(request, pk):
     school = _school(request)
-    obj = get_object_or_404(TransportVehicle, pk=pk, school=school)
+    campuses = _campuses(request, school)
+    obj = get_object_or_404(TransportVehicle, pk=pk, school=school, campus__in=campuses)
     form = VehicleForm(request.POST or None, instance=obj)
-    form.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
+    form.fields["campus"].queryset = campuses
     if request.method == "POST" and form.is_valid():
         try:
             form.save()
@@ -161,8 +196,12 @@ def vehicle_edit(request, pk):
 @login_required
 def route_edit(request, pk):
     school = _school(request)
-    obj = get_object_or_404(TransportRoute, pk=pk, school=school)
+    campuses = _campuses(request, school)
+    obj = get_object_or_404(TransportRoute, pk=pk, school=school, campus__in=campuses)
     form = RouteForm(request.POST or None, instance=obj, school=school)
+    form.fields["campus"].queryset = campuses
+    form.fields["vehicle"].queryset = form.fields["vehicle"].queryset.filter(campus__in=campuses)
+    form.fields["driver"].queryset = form.fields["driver"].queryset.filter(campus__in=campuses)
     if request.method == "POST" and form.is_valid():
         try:
             form.save()
@@ -177,7 +216,8 @@ def route_edit(request, pk):
 @login_required
 def stop_edit(request, pk):
     school = _school(request)
-    obj = get_object_or_404(RouteStop, pk=pk, route__school=school)
+    campuses = _campuses(request, school)
+    obj = get_object_or_404(RouteStop, pk=pk, route__school=school, route__campus__in=campuses)
     form = RouteStopForm(request.POST or None, instance=obj)
     if request.method == "POST" and form.is_valid():
         try:
@@ -193,8 +233,14 @@ def stop_edit(request, pk):
 @login_required
 def allocation_edit(request, pk):
     school = _school(request)
-    obj = get_object_or_404(StudentTransportAllocation, pk=pk, school=school)
+    campuses = _campuses(request, school)
+    obj = get_object_or_404(StudentTransportAllocation, pk=pk, school=school, campus__in=campuses)
     form = AllocationForm(request.POST or None, instance=obj, school=school)
+    form.fields["campus"].queryset = campuses
+    form.fields["student"].queryset = form.fields["student"].queryset.filter(Q(current_class__campus__in=campuses))
+    form.fields["route"].queryset = form.fields["route"].queryset.filter(campus__in=campuses)
+    form.fields["pickup_stop"].queryset = form.fields["pickup_stop"].queryset.filter(route__campus__in=campuses)
+    form.fields["dropoff_stop"].queryset = form.fields["dropoff_stop"].queryset.filter(route__campus__in=campuses)
     if request.method == "POST" and form.is_valid():
         try:
             form.save()
@@ -210,7 +256,8 @@ def allocation_edit(request, pk):
 @require_POST
 def allocation_end(request, pk):
     school = _school(request)
-    obj = get_object_or_404(StudentTransportAllocation, pk=pk, school=school, is_active=True)
+    campuses = _campuses(request, school)
+    obj = get_object_or_404(StudentTransportAllocation, pk=pk, school=school, campus__in=campuses, is_active=True)
     obj.is_active = False
     obj.end_date = max(timezone.localdate(), obj.start_date)
     obj.save()
@@ -221,7 +268,8 @@ def allocation_end(request, pk):
 @login_required
 def runs(request):
     school = _school(request)
-    run_list = TransportRun.objects.filter(school=school).select_related("route", "route__vehicle", "route__driver", "campus")
+    campuses = _campuses(request, school)
+    run_list = TransportRun.objects.filter(school=school, campus__in=campuses).select_related("route", "route__vehicle", "route__driver", "campus")
     selected_date = request.GET.get("date", "").strip()
     parsed_date = parse_date(selected_date) if selected_date else None
     if parsed_date:
@@ -232,7 +280,9 @@ def runs(request):
 @login_required
 def run_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     form = TransportRunForm(request.POST or None, school=school)
+    form.fields["route"].queryset = form.fields["route"].queryset.filter(campus__in=campuses)
     if request.method == "POST" and form.is_valid():
         run = form.save(commit=False)
         run.school = school
@@ -251,7 +301,8 @@ def run_add(request):
 @login_required
 def run_detail(request, pk):
     school = _school(request)
-    run = get_object_or_404(TransportRun.objects.select_related("route", "route__vehicle", "route__driver", "campus"), pk=pk, school=school)
+    campuses = _campuses(request, school)
+    run = get_object_or_404(TransportRun.objects.select_related("route", "route__vehicle", "route__driver", "campus"), pk=pk, school=school, campus__in=campuses)
     allocations = StudentTransportAllocation.objects.filter(
         school=school, route=run.route, start_date__lte=run.service_date,
     ).filter(Q(end_date__isnull=True) | Q(end_date__gte=run.service_date)).select_related("student__user", "pickup_stop", "dropoff_stop")
@@ -283,7 +334,8 @@ def run_detail(request, pk):
 @require_POST
 def run_start(request, pk):
     school = _school(request)
-    run = get_object_or_404(TransportRun.objects.select_related("route__vehicle", "route__driver"), pk=pk, school=school, status="planned")
+    campuses = _campuses(request, school)
+    run = get_object_or_404(TransportRun.objects.select_related("route__vehicle", "route__driver"), pk=pk, school=school, campus__in=campuses, status="planned")
     if not run.route.is_active or not run.route.vehicle_id or run.route.vehicle.status != "available" or not run.route.driver_id or not run.route.driver.is_active:
         messages.error(request, "This route needs an active driver and an available vehicle before the trip can start.")
         return redirect("transport:run_detail", pk=run.pk)
@@ -298,7 +350,8 @@ def run_start(request, pk):
 @require_POST
 def run_complete(request, pk):
     school = _school(request)
-    run = get_object_or_404(TransportRun, pk=pk, school=school, status="in_progress")
+    campuses = _campuses(request, school)
+    run = get_object_or_404(TransportRun, pk=pk, school=school, campus__in=campuses, status="in_progress")
     required_status = "picked_up" if run.direction == "pickup" else "dropped_off"
     allocations = StudentTransportAllocation.objects.filter(
         school=school, route=run.route, start_date__lte=run.service_date,
@@ -319,7 +372,8 @@ def run_complete(request, pk):
 @require_POST
 def run_cancel(request, pk):
     school = _school(request)
-    run = get_object_or_404(TransportRun, pk=pk, school=school, status="planned")
+    campuses = _campuses(request, school)
+    run = get_object_or_404(TransportRun, pk=pk, school=school, campus__in=campuses, status="planned")
     run.status = "cancelled"
     run.save()
     messages.success(request, "Planned trip cancelled.")
@@ -337,14 +391,16 @@ def _require_transport_admin(request, school):
 @login_required
 def maintenance_records(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     _require_transport_admin(request, school)
-    items = VehicleMaintenance.objects.filter(school=school).select_related("campus", "vehicle", "created_by")
+    items = VehicleMaintenance.objects.filter(school=school, campus__in=campuses).select_related("campus", "vehicle", "created_by")
     return render(request, "transport/maintenance.html", {"records": items[:200]})
 
 
 @login_required
 def maintenance_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     _require_transport_admin(request, school)
     form = VehicleMaintenanceForm(request.POST or None, school=school)
     if request.method == "POST" and form.is_valid():
@@ -365,8 +421,9 @@ def maintenance_add(request):
 @require_POST
 def maintenance_complete(request, pk):
     school = _school(request)
+    campuses = _campuses(request, school)
     _require_transport_admin(request, school)
-    record = get_object_or_404(VehicleMaintenance, pk=pk, school=school, status__in=["scheduled", "in_progress"])
+    record = get_object_or_404(VehicleMaintenance, pk=pk, school=school, campus__in=campuses, status__in=["scheduled", "in_progress"])
     record.status = "completed"
     record.completed_date = timezone.localdate()
     try:
@@ -381,14 +438,16 @@ def maintenance_complete(request, pk):
 @login_required
 def incidents(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     _require_transport_admin(request, school)
-    items = TransportIncident.objects.filter(school=school).select_related("campus", "route", "run", "allocation__student__user", "reported_by")
+    items = TransportIncident.objects.filter(school=school, campus__in=campuses).select_related("campus", "route", "run", "allocation__student__user", "reported_by")
     return render(request, "transport/incidents.html", {"incidents": items[:200]})
 
 
 @login_required
 def incident_add(request):
     school = _school(request)
+    campuses = _campuses(request, school)
     _require_transport_admin(request, school)
     form = TransportIncidentForm(request.POST or None, school=school)
     if request.method == "POST" and form.is_valid():
@@ -409,8 +468,9 @@ def incident_add(request):
 @require_POST
 def incident_resolve(request, pk):
     school = _school(request)
+    campuses = _campuses(request, school)
     _require_transport_admin(request, school)
-    incident = get_object_or_404(TransportIncident, pk=pk, school=school)
+    incident = get_object_or_404(TransportIncident, pk=pk, school=school, campus__in=campuses)
     incident.status = "resolved"
     incident.resolved_at = timezone.now()
     incident.resolution_notes = request.POST.get("resolution_notes", "").strip()
