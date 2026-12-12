@@ -92,9 +92,9 @@ def school_context(request):
                     "audit": "users",
                 }.get(module.key, module.key)
                 role = membership.custom_role
-                can_access = role.is_active and any(
-                    bool(value)
-                    for value in role.permissions.get(permission_module, {}).values()
+                module_permissions = role.permissions.get(permission_module, {})
+                can_access = role.is_active and bool(
+                    module_permissions.get("access", module_permissions.get("read", False))
                 )
             elif module.key == "basic-finance" and CampusUserAssignment.objects.filter(
                 school_user=membership, is_active=True, role="bursar"
