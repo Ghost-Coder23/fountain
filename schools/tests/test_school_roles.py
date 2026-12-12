@@ -183,6 +183,14 @@ class SchoolRolePermissionTests(TestCase):
             "/inventory/": "inventory",
             "/messages/": "communication",
             "/notifications/": "notifications",
+            "/audit/": "audit",
+            "/ai/": "ai",
+            "/library/": "library",
+            "/lms/": "lms",
+            "/hostel/": "hostel",
+            "/transport/": "transport",
+            "/canteen/": "canteen",
+            "/discipline/": "discipline",
         }
         for prefix, module_key in expected.items():
             with self.subTest(prefix=prefix):
