@@ -157,6 +157,10 @@ class CanteenRefundViewTests(CanteenRefundTests):
   from django.urls import reverse
   account=MealAccount.objects.create(school=self.school,campus=self.campus,student=self.student)
   MealAccountTransaction.objects.create(
+   account=account,transaction_type="credit",amount=Decimal("10.00"),
+   description="Opening top-up",
+  )
+  MealAccountTransaction.objects.create(
    account=account,transaction_type="debit",amount=Decimal("7.00"),
    description="Original meal purchase",
   )
@@ -170,9 +174,10 @@ class CanteenRefundViewTests(CanteenRefundTests):
   transaction=MealAccountTransaction.objects.get(refund=refund)
   self.assertEqual(transaction.transaction_type,"credit")
   self.assertEqual(transaction.amount,Decimal("3.00"))
-  self.assertEqual(account.balance,Decimal("-4.00"))
+  self.assertEqual(account.balance,Decimal("6.00"))
 
  def test_teacher_cannot_process_canteen_refunds(self):
+  from unittest.mock import patch
   from django.core.exceptions import PermissionDenied
   from django.test import RequestFactory
   from . import views
