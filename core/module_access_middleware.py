@@ -58,7 +58,7 @@ def permission_action_for_request(request):
         return "delete"
     if any(token in route_name for token in ("edit", "update", "change", "toggle", "save", "config")):
         return "edit"
-    if any(token in route_name for token in ("add", "create", "new", "record", "pay", "payment", "generate", "bulk", "import", "start", "send", "mark", "entry", "enrol", "link", "chat", "message", "prompt", "ask", "submit")):
+    if any(token in route_name for token in ("add", "create", "new", "record", "pay", "payment", "generate", "bulk", "import", "start", "send", "mark", "entry", "enrol", "link", "chat", "message", "prompt", "ask", "submit", "clone")):
         return "create"
 
     method = request.method.upper()
