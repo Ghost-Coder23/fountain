@@ -109,8 +109,7 @@ MODULE_NAVIGATION = {
     "reports": [("Reports overview", "reports:dashboard"), ("Report Builder", "reports:builder"), ("Report layouts", "reports:layouts"), ("Attendance reports", "attendance:report"), ("Financial statements", "finance:financial_reports")],
     "ai": [("AI Assistant", "ai:assistant")],
     "access-control": [("Access Control", "access_control")],
-    "hr-payroll": [("HR overview", "hr:dashboard"), ("Employees", "hr:employee_list"), ("Departments", "hr:department_list"), ("Positions", "hr:position_list"), ("Employment contracts", "hr:contract_list")],
-    "hr-payroll": [("HR overview", "hr:dashboard"), ("Employees", "hr:employee_list"), ("Departments", "hr:department_list"), ("Positions", "hr:position_list"), ("Employment contracts", "hr:contract_list")],
+    "hr-payroll": [("HR overview", "hr:dashboard"), ("Employees", "hr:employee_list"), ("Departments", "hr:department_list"), ("Positions", "hr:position_list"), ("Employment contracts", "hr:contract_list"), ("Leave management", "hr:leave_list"), ("Staff attendance", "hr:staff_attendance_list"), ("Overtime requests", "hr:overtime_list"), ("Payroll periods", "hr:payroll_period_list"), ("Payroll runs", "hr:payroll_run_list")],
 }
 
 
