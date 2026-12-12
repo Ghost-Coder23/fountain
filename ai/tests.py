@@ -26,9 +26,9 @@ class AIReportIntentTests(SimpleTestCase):
 
     def test_operational_datasets_have_explicit_module_permissions(self):
         expected = {
-            "admission_applications": "admissions",
+            "admission_applications": "academics",
             "parent_links": "students",
-            "timetable_entries": "timetable",
+            "timetable_entries": "academics",
             "supplier_bills": "accounting",
             "supplier_payments": "accounting",
             "bank_reconciliations": "accounting",
