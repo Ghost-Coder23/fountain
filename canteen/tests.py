@@ -44,6 +44,9 @@ class CanteenPointOfSaleTests(TestCase):
   self.scope_patch=patch("canteen.views._scope",return_value=(self.school,Campus.objects.filter(pk=self.campus.pk),None))
   self.scope_patch.start()
   self.addCleanup(self.scope_patch.stop)
+  self.module_access_patch=patch("core.module_access_middleware.user_can_access_module",return_value=True)
+  self.module_access_patch.start()
+  self.addCleanup(self.module_access_patch.stop)
 
  def test_multi_item_cart_creates_one_grouped_receipt(self):
   from django.urls import reverse
