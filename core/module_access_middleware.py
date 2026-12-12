@@ -94,8 +94,8 @@ class ModuleAccessMiddleware:
                 "You do not have access to this application, or its subscription is inactive."
             )
 
-        # Built-in role presets continue to be checked by their existing module
-        # access rules. Custom roles additionally receive action-level checks.
+        # Every non-administrator receives the same action-level enforcement;
+        # built-in role presets and custom role profiles use one server boundary.
         from schools.models import SchoolUser
         membership = SchoolUser.objects.select_related("custom_role").filter(
             user=request.user, school=school, is_active=True
@@ -123,10 +123,10 @@ class ModuleAccessMiddleware:
                 ).exists():
                     raise PermissionDenied("This record is not linked to your parent account.")
             return None
-        if membership and membership.custom_role_id:
-            role = membership.custom_role
+        if membership and membership.role not in {"admin", "headmaster"}:
+            role = membership.custom_role if membership.custom_role_id else None
             legacy_permission_module = {"timetable": "academics", "notifications": "communication", "audit": "users"}.get(module_key, module_key)
-            permission_module = module_key if module_key in role.permissions else legacy_permission_module
+            permission_module = module_key if role and module_key in role.permissions else legacy_permission_module
             action = permission_action_for_request(request)
             if not has_school_permission(request.user, permission_module, action, school):
                 raise PermissionDenied("Your assigned role does not permit this action.")
