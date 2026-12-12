@@ -65,3 +65,20 @@ class LMSQuizIntegrityTests(LMSIntegrityTests):
  def test_quiz_rejects_deadline_before_availability(self):
   with self.assertRaises(ValidationError):
    Quiz.objects.create(course=self.course,title="Invalid dates",available_from="2026-12-20T12:00:00Z",due_at="2026-12-19T12:00:00Z")
+
+
+class LMSStudentCampusScopeTests(LMSIntegrityTests):
+ def test_student_uses_current_class_campus_without_staff_assignment(self):
+  from types import SimpleNamespace
+  from unittest.mock import patch
+  from .views import _scope
+  # The student has no CampusUserAssignment; their active class is the
+  # authoritative source of campus scope for learning content.
+  request=SimpleNamespace(user=self.student_user)
+  with patch("lms.views.get_default_school",return_value=self.school), patch(
+   "lms.views.user_can_access_module",return_value=True
+  ):
+   school,member,campuses=_scope(request)
+  self.assertEqual(school,self.school)
+  self.assertEqual(member,self.student_member)
+  self.assertEqual(list(campuses.values_list("pk",flat=True)),[self.campus.pk])
