@@ -129,6 +129,25 @@ class SchoolRolePermissionTests(TestCase):
         with self.assertRaises(PermissionDenied):
             middleware.process_view(request, lambda request: None, (), {})
 
+    def test_assigned_campus_bursar_can_collect_fees_without_delete_or_approve(self):
+        from schools.models import CampusUserAssignment
+        module = ModuleDefinition.objects.get(key="fees")
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=module,
+            defaults={"is_installed": True, "is_enabled": True},
+        )
+        CampusUserAssignment.objects.create(
+            school_user=self.membership, campus=self.school.campuses.get(is_default=True),
+            role="bursar", is_active=True,
+        )
+        self.assertTrue(user_can_access_module(
+            user=self.user, school=self.school, module_key="fees"
+        ))
+        for action in ("access", "read", "create", "edit", "export"):
+            self.assertTrue(has_school_permission(self.user, "fees", action, self.school), action)
+        self.assertFalse(has_school_permission(self.user, "fees", "approve", self.school))
+        self.assertFalse(has_school_permission(self.user, "fees", "delete", self.school))
+
     def test_campus_custom_role_cannot_open_professional_accounting(self):
         module = ModuleDefinition.objects.get(key="accounting")
         SchoolModule.objects.update_or_create(
