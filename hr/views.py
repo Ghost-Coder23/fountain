@@ -68,7 +68,10 @@ def dashboard(request):
 def employee_list(request):
     school, member, campuses = _workspace(request)
     employees = _employee_scope(school, member, campuses, request.user)
-    return render(request, "hr/employee_list.html", {"employees": employees, "page_heading": "Employees"})
+    return render(request, "hr/employee_list.html", {
+        "employees": employees, "page_heading": "Employees",
+        "can_manage_payroll": request.user.is_superuser or bool(member and member.role in {"admin", "headmaster", "central_bursar"}),
+    })
 
 
 @login_required
