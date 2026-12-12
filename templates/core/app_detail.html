@@ -35,10 +35,10 @@
           <form method="post" action="{% url 'core:install_module' module.key %}" data-module-install data-workspace-url="{{ workspace_url }}">{% csrf_token %}<button class="btn btn-light fw-bold px-4" type="submit"><i class="bi bi-download me-2"></i>Install application</button></form>
         {% elif not is_enabled %}
           <span class="badge text-bg-light text-dark p-2 mb-1">Installed · inactive</span>
-          <form method="post" action="{% url 'core:activate_module' module.key %}">{% csrf_token %}<button class="btn btn-light fw-bold px-4" type="submit"><i class="bi bi-power me-2"></i>Activate application</button></form>
+          <form method="post" action="{% url 'core:activate_module' module.key %}" data-module-action data-action-label="Activate application">{% csrf_token %}<button class="btn btn-light fw-bold px-4" type="submit"><i class="bi bi-power me-2"></i>Activate application</button></form>
         {% else %}
           <span class="badge text-bg-success p-2 mb-1">Active in your school</span>
-          {% if not module.is_core %}<form method="post" action="{% url 'core:deactivate_module' module.key %}">{% csrf_token %}<button class="btn btn-outline-light btn-sm" type="submit"><i class="bi bi-power me-1"></i>Deactivate</button></form>{% endif %}
+          {% if not module.is_core %}<form method="post" action="{% url 'core:deactivate_module' module.key %}" data-module-action data-action-label="Deactivate">{% csrf_token %}<button class="btn btn-outline-light btn-sm" type="submit"><i class="bi bi-power me-1"></i>Deactivate</button></form>{% endif %}
           {% if not module.is_core and module.category != "finance" and module.key != "fees" and module.key != "basic-finance" and module.key != "accounting" %}<form method="post" action="{% url 'core:uninstall_module' module.key %}" onsubmit="return confirm('Uninstall this application from your school? Existing records will NOT be deleted.');">{% csrf_token %}<button class="btn btn-outline-light btn-sm" type="submit"><i class="bi bi-trash3 me-1"></i>Uninstall</button></form>{% endif %}
         {% endif %}
       {% elif is_active %}
@@ -114,26 +114,41 @@
 {% block extra_js %}
 <script>
 (function(){
- const form=document.querySelector("[data-module-install]");
- if(!form)return;
- form.addEventListener("submit",async function(event){
+ document.addEventListener("submit",async function(event){
+  const form=event.target.closest("[data-module-install], [data-module-action]");
+  if(!form)return;
    event.preventDefault();
    const button=form.querySelector("button[type=submit]");
    if(!button||button.disabled)return;
    const original=button.innerHTML;
    button.disabled=true;
-   button.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>Installing…';
+   button.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>Working…';
    try{
-     const response=await fetch(form.action,{method:"POST",body:new FormData(form),credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest","Accept":"application/json"}});
-     const data=await response.json();
-     if(!response.ok||!data.ok)throw new Error(data.error||"Installation could not be completed.");
+    const response=await fetch(form.action,{method:"POST",body:new FormData(form),credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest","Accept":"application/json"}});
+    const data=await response.json();
+    if(!response.ok||!data.ok)throw new Error(data.error||"The application action could not be completed.");
+    if(form.hasAttribute("data-module-install")){
      form.outerHTML='<span class="badge '+(data.is_enabled?'text-bg-success':'text-bg-warning')+' p-2 mb-2">'+(data.is_enabled?'Installed and active':'Installed · setup required')+'</span><span class="small text-white-50 d-block mb-3">'+data.message+'</span>'+(data.is_enabled?'<a class="btn btn-light fw-bold px-4" href="'+form.dataset.workspaceUrl+'"><i class="bi bi-box-arrow-in-right me-2"></i>Open application</a>':'');
+     return;
+    }
+    const status=document.createElement("span");
+    status.className="badge "+(data.is_enabled?"text-bg-success":"text-bg-light text-dark")+" p-2 mb-2";
+    status.textContent=data.is_enabled?"Active in your school":"Installed · inactive";
+    const notice=document.createElement("span");
+    notice.className="small text-white-50 d-block mb-2";
+    notice.textContent=data.message;
+    form.replaceWith(status,notice);
+    const actionForm=document.createElement("form");
+    actionForm.method="post";
+    actionForm.action=data.is_enabled?form.action.replace(/activate\/$/,"deactivate/"):form.action.replace(/deactivate\/$/,"activate/");
+    actionForm.setAttribute("data-module-action","");
+    actionForm.innerHTML='<input type="hidden" name="csrfmiddlewaretoken" value="'+(form.querySelector('[name=csrfmiddlewaretoken]')?.value||"")+'"><button class="btn '+(data.is_enabled?'btn-outline-light btn-sm':'btn-light fw-bold px-4')+'" type="submit"><i class="bi bi-power me-1"></i>'+(data.is_enabled?'Deactivate':'Activate application')+'</button>';
+    status.after(actionForm);
    }catch(error){
-     button.disabled=false;
-     button.innerHTML=original;
-     let alert=form.querySelector("[role=alert]");
-     if(!alert){alert=document.createElement("div");alert.className="small text-warning mt-2";alert.setAttribute("role","alert");form.appendChild(alert);}
-     alert.textContent=error.message||"Installation failed. Please try again.";
+    button.disabled=false;button.innerHTML=original;
+    let alert=form.querySelector("[role=alert]");
+    if(!alert){alert=document.createElement("div");alert.className="small text-warning mt-2";alert.setAttribute("role","alert");form.appendChild(alert);}
+    alert.textContent=error.message||"Please try again.";
    }
  });
 })();
