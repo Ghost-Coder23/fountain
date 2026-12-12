@@ -734,7 +734,7 @@ class TrialBalanceCutoffTests(TestCase):
                 {"currency": "USD", "as_at": "2026-01-31"},
             )
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 200, response.content.decode("utf-8", errors="replace")[:1200])
         self.assertEqual(response.context["total_debit"], Decimal("150.00"))
         self.assertEqual(response.context["total_credit"], Decimal("150.00"))
         self.assertTrue(response.context["is_balanced"])
