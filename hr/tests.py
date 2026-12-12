@@ -102,7 +102,7 @@ from .models import (
     PayrollPeriod, PayrollRun, PayrollLine, PayrollPaymentBatch,
     StaffAttendance, OvertimeRequest, WorkEntry,
 )
-from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules)
+from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules)
 
 
 class PayrollConfigurationTests(HRFoundationTests):
@@ -533,4 +533,75 @@ class PAYECalculationEngineTests(HRFoundationTests):
             calculate_paye_from_approved_rules(
                 school=self.school, taxable_by_currency={"USD": Decimal("200.00")},
                 on_date=date(2026, 2, 28),
+            )
+
+
+
+class StatutoryContributionCalculationTests(HRFoundationTests):
+    def _approved_schedule(self, *, authority, code, currency_scope, items):
+        rule_set = StatutoryRuleSet.objects.create(
+            school=self.school, authority=authority, code=code,
+            name=f"{authority.upper()} {code}", version="TEST-1",
+            currency_scope=currency_scope, effective_from=date(2026, 1, 1),
+            source_title="Synthetic test schedule", source_reference="TEST-ONLY",
+        )
+        for item in items:
+            StatutoryRuleItem.objects.create(rule_set=rule_set, **item)
+        rule_set.status = "approved"
+        rule_set.approved_by = self.user
+        rule_set.approved_at = timezone.now()
+        rule_set.save()
+        return rule_set
+
+    def test_nssa_contributions_apply_currency_specific_ceilings(self):
+        self._approved_schedule(
+            authority="nssa", code="PENSION", currency_scope="BOTH",
+            items=[
+                {"code": "USD-PENSION", "label": "USD pension", "rule_type": "contribution",
+                 "currency": "USD", "employee_rate_percent": Decimal("4.5"),
+                 "employer_rate_percent": Decimal("4.5"), "ceiling_amount": Decimal("700.00")},
+                {"code": "ZWG-PENSION", "label": "ZiG pension", "rule_type": "contribution",
+                 "currency": "ZWG", "employee_rate_percent": Decimal("4.5"),
+                 "employer_rate_percent": Decimal("4.5"), "ceiling_amount": Decimal("17500.00")},
+            ],
+        )
+        result = calculate_contributions_from_approved_rules(
+            school=self.school, authority="nssa", code="PENSION",
+            currency_scope="BOTH",
+            bases_by_currency={"USD": Decimal("1000.00"), "ZWG": Decimal("25000.00")},
+            on_date=date(2026, 2, 28),
+        )
+        self.assertEqual(result["results"]["USD"]["assessable_base"], Decimal("700.00"))
+        self.assertEqual(result["results"]["USD"]["employee_amount"], Decimal("31.50"))
+        self.assertEqual(result["results"]["USD"]["employer_amount"], Decimal("31.50"))
+        self.assertEqual(result["results"]["ZWG"]["assessable_base"], Decimal("17500.00"))
+        self.assertEqual(result["results"]["ZWG"]["employee_amount"], Decimal("787.50"))
+
+    def test_education_nec_rule_requires_matching_classification_and_grade(self):
+        self._approved_schedule(
+            authority="nec", code="LEVY", currency_scope="BOTH",
+            items=[
+                {"code": "INDEPENDENT-URBAN-B1", "label": "Employee and employer levy",
+                 "rule_type": "levy", "currency": "USD",
+                 "employee_rate_percent": Decimal("2.0"),
+                 "employer_rate_percent": Decimal("2.0"),
+                 "institution_classification": "Independent day urban", "grade": "B1"},
+            ],
+        )
+        result = calculate_contributions_from_approved_rules(
+            school=self.school, authority="nec", code="LEVY",
+            currency_scope="BOTH", bases_by_currency={"USD": Decimal("1000.00")},
+            on_date=date(2026, 2, 28),
+            institution_classification="Independent day urban", grade="B1",
+            rule_type="levy",
+        )
+        self.assertEqual(result["results"]["USD"]["employee_amount"], Decimal("20.00"))
+        self.assertEqual(result["results"]["USD"]["employer_amount"], Decimal("20.00"))
+        with self.assertRaisesMessage(ValidationError, "No NEC LEVY rule applies"):
+            calculate_contributions_from_approved_rules(
+                school=self.school, authority="nec", code="LEVY",
+                currency_scope="BOTH", bases_by_currency={"USD": Decimal("1000.00")},
+                on_date=date(2026, 2, 28),
+                institution_classification="Independent day rural", grade="B1",
+                rule_type="levy",
             )
