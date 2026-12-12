@@ -3,7 +3,7 @@ from django import forms
 from academics.models import Student
 from schools.models import Campus, SchoolUser
 
-from .models import Department, Employee, EmploymentContract, JobPosition
+from .models import Department, Employee, EmploymentContract, JobPosition, SalaryStructure
 
 
 class DepartmentForm(forms.ModelForm):
@@ -59,7 +59,7 @@ class EmploymentContractForm(forms.ModelForm):
         fields = (
             "employee", "contract_number", "contract_type", "status", "start_date",
             "end_date", "probation_end_date", "pay_frequency", "base_salary",
-            "currency", "nec_classification", "nec_grade", "signed_on", "document", "notes",
+            "currency", "salary_structure", "nec_classification", "nec_grade", "signed_on", "document", "notes",
         )
         widgets = {
             "start_date": forms.DateInput(attrs={"type": "date"}),
@@ -72,3 +72,4 @@ class EmploymentContractForm(forms.ModelForm):
     def __init__(self, *args, school, employees, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["employee"].queryset = employees
+        self.fields["salary_structure"].queryset = SalaryStructure.objects.filter(school=school, active=True).order_by("name")
