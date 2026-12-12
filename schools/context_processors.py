@@ -3,6 +3,8 @@ from django.urls import NoReverseMatch, reverse
 
 from schools.models import CampusUserAssignment, SchoolUser, School
 from core.models import ModuleDefinition, SchoolModule
+from core.permissions import has_school_permission
+from core.services import user_can_access_module
 
 
 MODULE_NAVIGATION = {
@@ -85,23 +87,21 @@ def school_context(request):
                 can_access = True
             elif membership is None:
                 can_access = False
-            elif membership.custom_role_id:
+            else:
                 permission_module = {
                     "timetable": "academics",
                     "notifications": "communication",
                     "audit": "users",
                 }.get(module.key, module.key)
-                role = membership.custom_role
-                module_permissions = role.permissions.get(permission_module, {})
-                can_access = role.is_active and bool(
-                    module_permissions.get("access", module_permissions.get("read", False))
+                can_access = (
+                    (not allowed_roles or school_role in allowed_roles)
+                    and user_can_access_module(
+                        user=request.user, school=school, module_key=module.key
+                    )
+                    and has_school_permission(
+                        request.user, permission_module, "read", school
+                    )
                 )
-            elif module.key == "basic-finance" and CampusUserAssignment.objects.filter(
-                school_user=membership, is_active=True, role="bursar"
-            ).exists():
-                can_access = True
-            else:
-                can_access = not allowed_roles or school_role in allowed_roles
             if not can_access:
                 continue
             children = []
