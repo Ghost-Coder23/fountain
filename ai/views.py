@@ -229,8 +229,8 @@ def assistant(request):
                     'role': 'system',
                     'content': 'The authorised administrator uploaded a school spreadsheet. Explain the proposed destination and field mapping, identify limitations, and remind the administrator that no records are written until they confirm. Do not claim that the import has happened. For student roster files, the application deliberately withholds all student personal data from the AI provider; only column names and row count are shared. Spreadsheet metadata (JSON): ' + json.dumps(upload_context, default=str),
                 })
-            data_type = detect_data_question(prompt)
-            if data_type:
+            data_types = detect_data_questions(prompt)
+            for data_type in data_types:
                 try:
                     context = build_school_data_context(request, data_type, prompt)
                     provider_messages.append({
@@ -240,7 +240,7 @@ def assistant(request):
                 except Exception as exc:
                     provider_messages.append({
                         "role": "system",
-                        "content": f"School data could not be accessed for this question: {exc}. Do not guess any school-specific figures.",
+                        "content": f"The {data_type} dataset could not be accessed for this question: {exc}. Do not guess figures from it.",
                     })
             provider_messages.extend({"role": item.role, "content": item.content} for item in history)
             month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
