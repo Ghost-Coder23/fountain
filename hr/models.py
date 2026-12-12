@@ -632,11 +632,19 @@ class PayrollPeriod(models.Model):
         return super().save(*args, **kwargs)
 
 
+class PayrollRunQuerySet(models.QuerySet):
+    def delete(self):
+        if self.exclude(status="draft").exists():
+            raise ValidationError("Only draft payroll runs can be deleted.")
+        return super().delete()
+
+
 class PayrollRun(models.Model):
     STATUSES = [
         ("draft", "Draft"), ("calculated", "Calculated"), ("reviewed", "Reviewed"),
         ("approved", "Approved"), ("posted", "Posted"), ("paid", "Paid"), ("void", "Void"),
     ]
+    objects = PayrollRunQuerySet.as_manager()
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hr_payroll_runs")
     period = models.ForeignKey(PayrollPeriod, on_delete=models.PROTECT, related_name="runs")
     run_number = models.CharField(max_length=48)
@@ -697,6 +705,11 @@ class PayrollRun(models.Model):
 
 class PayrollLineQuerySet(models.QuerySet):
     LOCKED_RUN_STATUSES = ("reviewed", "approved", "posted", "paid", "void")
+
+    def update(self, **kwargs):
+        if self.filter(run__status__in=self.LOCKED_RUN_STATUSES).exists():
+            raise ValidationError("Payroll lines are locked after review.")
+        return super().update(**kwargs)
 
     def delete(self):
         if self.filter(run__status__in=self.LOCKED_RUN_STATUSES).exists():
