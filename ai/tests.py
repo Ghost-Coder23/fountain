@@ -164,6 +164,13 @@ class AIImportFileParsingTests(SimpleTestCase):
         self.assertEqual(records[1]["education_stage"], "secondary")
         self.assertEqual(records[1]["order"], 8)
 
+    def test_grade_level_header_alias_is_supported(self):
+        target, records = _prepare_import_records(
+            ["grade_level", "stage"], [{"grade_level": "Grade 7", "stage": "primary"}]
+        )
+        self.assertEqual(target, "class_levels")
+        self.assertEqual(records[0]["name"], "Grade 7")
+
     def test_unknown_spreadsheet_shape_is_rejected(self):
         with self.assertRaisesMessage(ValueError, "couldn't safely identify"):
             _prepare_import_records(["full_name", "phone"], [{"full_name": "Example", "phone": "0770000000"}])
