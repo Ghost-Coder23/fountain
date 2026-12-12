@@ -25,6 +25,7 @@ MODULE_ROUTE_PREFIXES = (
     ("/inventory/", "inventory"),
     ("/messages/", "communication"),
     ("/notifications/invoice/", "fees"),
+    ("/notifications/announcements/", "communication"),
     ("/notifications/", "notifications"),
     ("/audit/", "audit"),
     ("/ai/", "ai"),
