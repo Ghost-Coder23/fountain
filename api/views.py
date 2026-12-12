@@ -134,7 +134,7 @@ class InitialSyncView(APIView):
         ensure_core_modules(school)
 
         module_keys = ("students", "academics", "attendance", "examinations",
-                       "fees", "communication", "notifications")
+                       "fees", "basic-finance", "accounting", "communication", "notifications")
         access = {
             key: user_can_access_module(user=request.user, school=school, module_key=key)
                  and has_school_permission(request.user, key, "read", school)
@@ -179,7 +179,6 @@ class InitialSyncView(APIView):
             "grade_scales": GradeScaleSerializer(GradeScale.objects.filter(school=school), many=True).data,
             "announcements": AnnouncementSerializer(Announcement.objects.filter(school=school), many=True).data,
             "fee_structures": FeeStructureSerializer(FeeStructure.objects.filter(school=school), many=True).data,
-            "expense_categories": ExpenseCategorySerializer(ExpenseCategory.objects.filter(school=school), many=True).data,
         }
 
         if user_directory_allowed:
@@ -211,7 +210,9 @@ class InitialSyncView(APIView):
             "academics": ("academic_years", "class_levels", "subjects", "class_sections"),
             "attendance": ("attendance_sessions",),
             "examinations": ("terms", "grade_scales", "results"),
-            "fees": ("fee_structures", "expense_categories", "fee_invoices", "fee_payments", "expenses"),
+            "fees": ("fee_structures", "fee_invoices", "fee_payments"),
+            "basic-finance": ("expense_categories", "expenses"),
+            "accounting": ("expense_categories", "expenses"),
             "communication": ("announcements",),
         }
         for module_key, payload_keys in module_payloads.items():
@@ -257,8 +258,8 @@ class BatchSyncView(APIView):
             'fee_invoice': (FeeInvoice, FeeInvoiceSerializer, "fees", "school"),
             'fee_payment': (FeePayment, FeePaymentSerializer, "fees", "invoice__school"),
             'fee_structure': (FeeStructure, FeeStructureSerializer, "fees", "school"),
-            'expense_category': (ExpenseCategory, ExpenseCategorySerializer, "fees", "school"),
-            'expense': (Expense, ExpenseSerializer, "fees", "school"),
+            'expense_category': (ExpenseCategory, ExpenseCategorySerializer, "basic-finance", "school"),
+            'expense': (Expense, ExpenseSerializer, "basic-finance", "school"),
             'announcement': (Announcement, AnnouncementSerializer, "communication", "school"),
             'school_user': (SchoolUser, SchoolUserSerializer, "users", "school"),
         }
