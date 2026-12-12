@@ -1,6 +1,9 @@
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
+from unittest.mock import Mock
+
+from analytics.views import _analytics_campus_scope
 
 from schools.models import School, SchoolUser
 
@@ -53,3 +56,15 @@ class CreateSeniorAccountTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.json()['error'], 'Permission denied')
+
+
+class AnalyticsCampusScopeTests(TestCase):
+    def test_campus_scope_uses_report_builder_scope_resolver(self):
+        request = Mock()
+        school = Mock()
+        with self.settings(ROOT_URLCONF="educore_project.urls"):
+            with __import__("unittest").mock.patch(
+                "reports.report_builder_views._accessible_campus_ids", return_value=[3, 8]
+            ) as resolver:
+                self.assertEqual(_analytics_campus_scope(request, school), [3, 8])
+                resolver.assert_called_once_with(request, school)
