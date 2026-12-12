@@ -45,7 +45,7 @@ def assistant(request):
         conversation = conversations[0]
     if request.method == "POST":
         if not access.provider_is_configured:
-            messages.error(request, "Connect your school's OpenRouter token in AI Settings before using the assistant.")
+            messages.error(request, "Connect an AI provider key in AI Settings before using the assistant.")
             return redirect("ai:settings")
         prompt = (request.POST.get("message") or "").strip()
         if not prompt:
