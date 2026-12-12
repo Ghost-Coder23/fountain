@@ -36,7 +36,7 @@ class AIReportIntentTests(SimpleTestCase):
             "notifications": "communication",
             "announcements": "communication",
             "audit_events": "users",
-            "staff_directory": "hr",
+            "staff_directory": "users",
         }
         for dataset, module in expected.items():
             with self.subTest(dataset=dataset):
