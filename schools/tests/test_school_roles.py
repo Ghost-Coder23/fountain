@@ -90,6 +90,8 @@ class SchoolRolePermissionTests(TestCase):
         self.membership.save(update_fields=["role"])
         self.client.login(username="teacher", password="test")
         from unittest.mock import patch
+        from django.core.cache import cache
+        cache.clear()
         with patch("schools.views.get_default_school", return_value=self.school):
             response = self.client.get(reverse("school_roles"))
         self.assertEqual(response.status_code, 200, response.content.decode())
