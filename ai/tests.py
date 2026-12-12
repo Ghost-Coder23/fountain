@@ -72,8 +72,8 @@ class AIProviderTokenEncryptionTests(SimpleTestCase):
         self.assertEqual(access.get_provider_api_key(), "")
 
 
+@override_settings(ACADEMIALINK_AI_ENCRYPTION_KEY="provider-test-secret")
 class AIProviderAdapterTests(SimpleTestCase):
-    @override_settings(ACADEMIALINK_AI_ENCRYPTION_KEY="provider-test-secret")
     def _access(self, provider, model):
         access = AIWorkspaceAccess(provider_name=provider, provider_model=model)
         access.set_provider_api_key("test-provider-key-123456789012345")
