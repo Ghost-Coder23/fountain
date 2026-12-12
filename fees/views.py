@@ -348,14 +348,14 @@ def fee_structure_edit(request, pk):
     school = get_default_school()
     structure = get_object_or_404(_accessible_fee_structures(request, school), pk=pk)
     if request.method == 'POST':
-        form = FeeStructureForm(school=school, data=request.POST, instance=structure)
+        form = _scope_fee_form(FeeStructureForm(school=school, data=request.POST, instance=structure), request, school)
         if form.is_valid():
             form.save()
             messages.success(request, 'Fee structure updated.')
             log_activity(school, request.user, 'updated fee structure', 'FeeStructure', structure.pk, f"Updated fee structure {structure.name}")
             return redirect('fees:structure_list')
     else:
-        form = FeeStructureForm(school=school, instance=structure)
+        form = _scope_fee_form(FeeStructureForm(school=school, instance=structure), request, school)
     return render(request, 'fees/fee_structure_form.html', {'form': form, 'title': 'Edit Fee Structure', 'structure': structure})
 
 
@@ -701,7 +701,7 @@ def invoice_pdf(request, pk):
     from reportlab.lib.enums import TA_CENTER, TA_LEFT
 
     school = get_default_school()
-    invoice = get_object_or_404(FeeInvoice, pk=pk, school=school)
+    invoice = get_object_or_404(_accessible_invoices(request, school), pk=pk)
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=2*cm, leftMargin=2*cm, topMargin=2*cm, bottomMargin=2*cm)
     story = []
