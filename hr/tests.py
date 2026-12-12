@@ -796,6 +796,27 @@ class PayrollRunDetailViewTests(HRFoundationTests):
         )
         self.assertFalse(response.context["is_final_payroll"])
 
+    def test_reviewed_payroll_run_and_lines_cannot_be_changed_or_deleted(self):
+        line = self.run.lines.get()
+        self.run.status = "reviewed"
+        self.run.reviewed_by = self.user
+        self.run.reviewed_at = timezone.now()
+        self.run.save()
+        line.amount = Decimal("999.00")
+        with self.assertRaises(ValidationError):
+            line.save()
+        with self.assertRaises(ValidationError):
+            line.delete()
+        with self.assertRaises(ValidationError):
+            PayrollLine.objects.filter(run=self.run).delete()
+        self.run.status = "calculated"
+        self.run.reviewed_by = None
+        self.run.reviewed_at = None
+        with self.assertRaises(ValidationError):
+            self.run.save()
+        with self.assertRaises(ValidationError):
+            self.run.delete()
+
     def test_payroll_run_detail_cannot_read_another_school_run(self):
         other = School.objects.create(
             name="Other Payroll Detail School", subdomain="other-payroll-detail",
