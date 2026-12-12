@@ -57,7 +57,7 @@ DATA_QUESTION_KEYWORDS = {
     "hostel_visitors": ("hostel visitor", "boarding visitor", "visitor register"),
     "hostel_inspections": ("hostel inspection", "boarding inspection", "dormitory inspection"),
     "library_copies": ("library books", "book copies", "library catalogue", "accession register", "book inventory", "books in the library", "available books"),
-    "library_loans": ("library", "loan", "borrowed", "overdue book", "book circulation", "books checked out", "books issued"),
+    "library_loans": ("library", "loan", "borrowed", "overdue book", "book circulation", "books checked out", "books have been checked out", "books issued"),
     "library_reservations": ("library reservation", "book reservation", "reserved books", "books are reserved", "books reserved", "books on hold", "reservation queue"),
     "inventory_assets": ("inventory", "asset", "stock", "reorder", "low stock"),
     "inventory_stocktakes": ("stocktake", "stock take", "stock variance", "physical count"),
