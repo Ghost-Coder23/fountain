@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import (Department, Employee, EmployeeCampusAssignment, EmployeePayItem, EmploymentContract, JobPosition, PayrollExchangeRate, SalaryComponent, SalaryStructure, SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet)
+from .models import (Department, Employee, EmployeeCampusAssignment, EmployeePayItem, EmploymentContract, JobPosition, PayrollExchangeRate, SalaryComponent, SalaryStructure, SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet, EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry, PayrollPeriod, PayrollRun, PayrollLine, PayrollPaymentBatch, PayrollPayment, StaffAttendance, OvertimeRequest, WorkEntry)
 
 
 @admin.register(Department)
@@ -91,3 +91,81 @@ class StatutoryRuleSetAdmin(admin.ModelAdmin):
 class PayrollExchangeRateAdmin(admin.ModelAdmin):
     list_display = ("school", "base_currency", "quote_currency", "effective_date", "rate", "source", "status")
     list_filter = ("school", "base_currency", "quote_currency", "status")
+
+
+@admin.register(EmployeePayrollProfile)
+class EmployeePayrollProfileAdmin(admin.ModelAdmin):
+    list_display = ("employee", "nssa_number", "union_member", "bank_name")
+    search_fields = ("employee__employee_number", "employee__first_name", "employee__last_name", "nssa_number")
+    readonly_fields = ("updated_at",)
+
+
+@admin.register(LeaveType)
+class LeaveTypeAdmin(admin.ModelAdmin):
+    list_display = ("school", "code", "name", "paid", "annual_entitlement_days", "active")
+    list_filter = ("school", "paid", "active")
+
+
+@admin.register(LeaveRequest)
+class LeaveRequestAdmin(admin.ModelAdmin):
+    list_display = ("employee", "leave_type", "start_date", "end_date", "requested_days", "status")
+    list_filter = ("status", "leave_type", "employee__school")
+    readonly_fields = ("submitted_at",)
+
+
+@admin.register(LeaveBalanceEntry)
+class LeaveBalanceEntryAdmin(admin.ModelAdmin):
+    list_display = ("employee", "leave_type", "entry_date", "days", "entry_type", "reference")
+    list_filter = ("entry_type", "leave_type", "employee__school")
+    readonly_fields = ("created_at",)
+
+
+@admin.register(PayrollPeriod)
+class PayrollPeriodAdmin(admin.ModelAdmin):
+    list_display = ("school", "name", "start_date", "end_date", "payment_date", "status")
+    list_filter = ("school", "status")
+
+
+@admin.register(PayrollRun)
+class PayrollRunAdmin(admin.ModelAdmin):
+    list_display = ("run_number", "school", "period", "status", "calculated_at", "approved_at")
+    list_filter = ("school", "status")
+    readonly_fields = ("calculated_at", "reviewed_at", "approved_at", "posted_at")
+
+
+@admin.register(PayrollLine)
+class PayrollLineAdmin(admin.ModelAdmin):
+    list_display = ("run", "employee", "component_code", "category", "amount", "currency")
+    list_filter = ("category", "currency", "run__school")
+    readonly_fields = ("created_at",)
+
+
+@admin.register(PayrollPaymentBatch)
+class PayrollPaymentBatchAdmin(admin.ModelAdmin):
+    list_display = ("run", "currency", "payment_method", "status", "created_at")
+    list_filter = ("currency", "status", "payment_method")
+
+
+@admin.register(PayrollPayment)
+class PayrollPaymentAdmin(admin.ModelAdmin):
+    list_display = ("batch", "employee", "amount", "currency", "status", "payment_reference")
+    list_filter = ("currency", "status")
+
+
+@admin.register(StaffAttendance)
+class StaffAttendanceAdmin(admin.ModelAdmin):
+    list_display = ("employee", "attendance_date", "campus", "status", "hours_worked")
+    list_filter = ("status", "campus", "employee__school")
+    date_hierarchy = "attendance_date"
+
+
+@admin.register(OvertimeRequest)
+class OvertimeRequestAdmin(admin.ModelAdmin):
+    list_display = ("employee", "work_date", "hours", "status", "reviewed_by")
+    list_filter = ("status", "employee__school")
+
+
+@admin.register(WorkEntry)
+class WorkEntryAdmin(admin.ModelAdmin):
+    list_display = ("employee", "work_date", "source", "regular_hours", "overtime_hours", "paid_days", "approved")
+    list_filter = ("source", "approved", "employee__school")
