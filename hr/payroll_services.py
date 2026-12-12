@@ -298,3 +298,142 @@ def review_overtime_request(*, request, reviewer, approve, review_note=""):
             approved=True, reference=f"OT-{overtime.pk}", created_by=reviewer,
         )
     return overtime
+
+
+def _progressive_tax_amount(taxable_income, bands):
+    """Calculate progressive PAYE from approved marginal bands.
+
+    Each band's threshold_from is inclusive and threshold_to is exclusive;
+    a null threshold_to represents the final open-ended band. No statutory
+    values are embedded in this function.
+    """
+    taxable_income = Decimal(taxable_income).quantize(Decimal("0.01"))
+    if taxable_income < 0:
+        raise ValidationError("Taxable income cannot be negative.")
+    ordered = sorted(bands, key=lambda item: (
+        Decimal(item.threshold_from or 0), item.sequence, item.pk or 0
+    ))
+    if not ordered:
+        raise ValidationError("The approved PAYE rule set has no tax bands.")
+    cursor = Decimal("0")
+    tax = Decimal("0")
+    for index, band in enumerate(ordered):
+        lower = Decimal(band.threshold_from or 0)
+        upper = Decimal(band.threshold_to) if band.threshold_to is not None else None
+        if lower != cursor:
+            raise ValidationError("PAYE tax bands must be contiguous and start at zero.")
+        if upper is not None and upper <= lower:
+            raise ValidationError("PAYE tax band upper thresholds must exceed lower thresholds.")
+        if upper is None and index != len(ordered) - 1:
+            raise ValidationError("Only the final PAYE tax band may be open-ended.")
+        slice_end = taxable_income if upper is None else min(taxable_income, upper)
+        taxable_slice = max(Decimal("0"), slice_end - lower)
+        rate = Decimal(band.rate_percent or 0) / Decimal("100")
+        tax += taxable_slice * rate
+        if upper is None:
+            cursor = slice_end
+        else:
+            cursor = upper
+        if upper is None or taxable_income <= upper:
+            break
+    if taxable_income > cursor:
+        raise ValidationError("PAYE tax bands do not cover the employee's taxable income.")
+    return tax.quantize(Decimal("0.01"))
+
+
+def calculate_paye_from_approved_rules(*, school, taxable_by_currency, on_date):
+    """Calculate PAYE/Aids Levy from approved, effective-dated ZIMRA rules.
+
+    For mixed USD/ZiG remuneration, ZiG taxable income is converted to USD
+    using the approved USD-to-ZWG rate effective on the payroll date; the
+    USD table is used and the resulting liability is apportioned back to the
+    original remuneration currencies. This follows the ZIMRA mixed-currency
+    treatment. The caller must pass taxable amounts after approved exemptions
+    and allowable deductions.
+    """
+    amounts = {
+        currency: Decimal(value).quantize(Decimal("0.01"))
+        for currency, value in taxable_by_currency.items()
+        if Decimal(value) > 0
+    }
+    if not amounts or set(amounts) - {"USD", "ZWG"}:
+        raise ValidationError("PAYE requires positive taxable remuneration in USD and/or ZiG.")
+    mixed = len(amounts) == 2
+    table_currency = "USD" if mixed or "USD" in amounts else "ZWG"
+    table = effective_rule_set(
+        school=school, authority="zimra", code="PAYE",
+        currency_scope=table_currency, on_date=on_date,
+    )
+    levy_rules = effective_rule_set(
+        school=school, authority="zimra", code="AIDS_LEVY",
+        currency_scope=table_currency, on_date=on_date,
+    )
+    if table is None or levy_rules is None:
+        raise ValidationError(
+            f"Approved, effective-dated ZIMRA PAYE and AIDS Levy rules are required for {table_currency}."
+        )
+
+    bands = list(table.items.filter(rule_type="tax_band", currency__in=(table_currency, "BOTH")))
+    credits = list(table.items.filter(rule_type="credit", currency__in=(table_currency, "BOTH")))
+    levy_item = levy_rules.items.filter(
+        rule_type="levy", currency__in=(table_currency, "BOTH"), rate_percent__isnull=False,
+    ).first()
+    if levy_item is None:
+        raise ValidationError("The approved AIDS Levy rule set must contain a levy rate.")
+
+    exchange_rate = None
+    if mixed:
+        exchange_rate = PayrollExchangeRate.objects.filter(
+            school=school, base_currency="USD", quote_currency="ZWG",
+            status="approved", effective_date__lte=on_date,
+        ).order_by("-effective_date", "-id").first()
+        if exchange_rate is None:
+            raise ValidationError("An approved USD-to-ZiG exchange rate is required for mixed-currency PAYE.")
+        rate = Decimal(exchange_rate.rate)
+        taxable_usd = amounts["USD"] + (amounts["ZWG"] / rate)
+    else:
+        rate = None
+        taxable_usd = amounts[table_currency]
+
+    tax_before_credits = _progressive_tax_amount(taxable_usd, bands)
+    credit_total = sum(
+        (Decimal(item.fixed_amount or 0) for item in credits),
+        Decimal("0.00"),
+    )
+    credits_applied = min(tax_before_credits, credit_total).quantize(Decimal("0.01"))
+    tax_after_credits = max(Decimal("0.00"), tax_before_credits - credits_applied).quantize(Decimal("0.01"))
+    levy_rate = Decimal(levy_item.rate_percent) / Decimal("100")
+    aids_levy = (tax_after_credits * levy_rate).quantize(Decimal("0.01"))
+    total_tax = tax_after_credits + aids_levy
+
+    if mixed:
+        total_taxable_usd = taxable_usd
+        usd_share = amounts["USD"] / total_taxable_usd
+        zig_share = (amounts["ZWG"] / rate) / total_taxable_usd
+        usd_tax = (total_tax * usd_share).quantize(Decimal("0.01"))
+        zig_tax = total_tax - usd_tax
+        currency_liabilities = {
+            "USD": usd_tax,
+            "ZWG": (zig_tax * rate).quantize(Decimal("0.01")),
+        }
+    else:
+        currency_liabilities = {table_currency: total_tax}
+
+    return {
+        "table_currency": table_currency,
+        "mixed_currency": mixed,
+        "taxable_income_table_currency": taxable_usd.quantize(Decimal("0.01")),
+        "paye_before_credits": tax_before_credits,
+        "credits_available": credit_total.quantize(Decimal("0.01")),
+        "credits_applied": credits_applied,
+        "paye_after_credits": tax_after_credits,
+        "aids_levy_rate_percent": Decimal(levy_item.rate_percent),
+        "aids_levy": aids_levy,
+        "total_tax_table_currency": total_tax,
+        "currency_liabilities": currency_liabilities,
+        "rule_versions": {
+            "paye": table.version,
+            "aids_levy": levy_rules.version,
+            "exchange_rate": exchange_rate.effective_date.isoformat() if exchange_rate else None,
+        },
+    }
