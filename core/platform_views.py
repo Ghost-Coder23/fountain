@@ -121,8 +121,9 @@ def _user_can_access_module(request, membership, installation):
     if membership.custom_role_id:
         if installation.allowed_roles and membership.role not in installation.allowed_roles:
             return False
-        permission_module = {"timetable": "academics", "notifications": "communication", "audit": "users"}.get(installation.module.key, installation.module.key)
         role = membership.custom_role
+        legacy_permission_module = {"timetable": "academics", "notifications": "communication", "audit": "users"}.get(installation.module.key, installation.module.key)
+        permission_module = installation.module.key if installation.module.key in role.permissions else legacy_permission_module
         module_permissions = role.permissions.get(permission_module, {})
         return role.is_active and bool(module_permissions.get("access", module_permissions.get("read", False)))
     if installation.module.key == "basic-finance" and CampusUserAssignment.objects.filter(
