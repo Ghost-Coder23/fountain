@@ -1032,15 +1032,24 @@ def student_dashboard(request, school, membership):
     return render(request, 'analytics/dashboard_student.html', context)
 
 
+def _analytics_campus_scope(request, school):
+    """Resolve the same campus boundary used by the Report Builder."""
+    from reports.report_builder_views import _accessible_campus_ids
+    return _accessible_campus_ids(request, school)
+
+
 @login_required
 def api_chart_attendance(request):
-    """JSON: last 7 days school attendance %"""
+    """JSON: last 7 days attendance % within the caller's campus scope."""
     school = get_default_school()
+    campus_ids = _analytics_campus_scope(request, school)
     today = date.today()
     data = []
     for i in range(6, -1, -1):
         d = today - timedelta(days=i)
         sessions = AttendanceSession.objects.filter(school=school, date=d)
+        if campus_ids is not None:
+            sessions = sessions.filter(class_section__campus_id__in=campus_ids)
         present = AttendanceRecord.objects.filter(session__in=sessions, status='present').count()
         total = AttendanceRecord.objects.filter(session__in=sessions).count()
         pct = round((present / total) * 100, 1) if total > 0 else 0
@@ -1050,19 +1059,28 @@ def api_chart_attendance(request):
 
 @login_required
 def api_chart_fees(request):
-    """JSON: fee collection summary by month (last 6 months)"""
+    """JSON: last six months of collections within the caller's campus scope."""
+    from django.db.models import Q
     school = get_default_school()
+    campus_ids = _analytics_campus_scope(request, school)
     today = date.today()
     data = []
     for i in range(5, -1, -1):
         month = (today.month - i - 1) % 12 + 1
         year = today.year if today.month - i > 0 else today.year - 1
-        collected = FeePayment.objects.filter(
+        payments = FeePayment.objects.filter(
             invoice__school=school,
             status='confirmed',
             payment_date__month=month,
             payment_date__year=year
-        ).aggregate(t=Sum('amount'))['t'] or 0
+        )
+        if campus_ids is not None:
+            payments = payments.filter(
+                Q(invoice__student__campus_enrollments__is_current=True,
+                  invoice__student__campus_enrollments__campus_id__in=campus_ids)
+                | Q(invoice__student__current_class__campus_id__in=campus_ids)
+            ).distinct()
+        collected = payments.aggregate(t=Sum('amount'))['t'] or 0
         data.append({'month': f'{year}-{month:02d}', 'collected': float(collected)})
     return JsonResponse({'data': data})
 
