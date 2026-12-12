@@ -198,9 +198,13 @@ class InitialSyncView(APIView):
         data["fee_payments"] = FeePaymentSerializer(
             payments.order_by("-payment_date")[:100], many=True
         ).data
-        data["expenses"] = ExpenseSerializer(
-            Expense.objects.filter(school=school).order_by("-date")[:100], many=True
-        ).data
+        if access["basic-finance"] or access["accounting"]:
+            data["expense_categories"] = ExpenseCategorySerializer(
+                ExpenseCategory.objects.filter(school=school), many=True
+            ).data
+            data["expenses"] = ExpenseSerializer(
+                Expense.objects.filter(school=school).order_by("-date")[:100], many=True
+            ).data
         data["results"] = StudentResultSerializer(
             results.order_by("-created_at")[:200], many=True
         ).data
