@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import (Department, Employee, EmployeeCampusAssignment, EmployeePayItem, EmploymentContract, JobPosition, PayrollExchangeRate, SalaryComponent, SalaryStructure, SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet, EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry, PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollAccountingMapping, PayrollPaymentBatch, PayrollPayment, StaffAttendance, OvertimeRequest, WorkEntry)
+from .models import (Department, Employee, EmployeeCampusAssignment, EmployeePayItem, EmploymentContract, JobPosition, PayrollExchangeRate, SalaryComponent, SalaryStructure, SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet, EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry, PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollAccountingMapping, EmployeeLoan, EmployeeLoanRepayment, PayrollPaymentBatch, PayrollPayment, StaffAttendance, OvertimeRequest, WorkEntry)
 
 
 @admin.register(Department)
@@ -203,3 +203,28 @@ class PayrollSlipAdmin(admin.ModelAdmin):
 class PayrollAccountingMappingAdmin(admin.ModelAdmin):
     list_display = ("school", "journal", "salary_expense_account", "payroll_payable_account", "statutory_payable_account")
     readonly_fields = ("updated_at",)
+
+
+
+@admin.register(EmployeeLoan)
+class EmployeeLoanAdmin(admin.ModelAdmin):
+    list_display = ("reference", "employee", "principal_amount", "installment_amount", "currency", "status", "approved_by")
+    list_filter = ("status", "currency", "employee__school")
+    search_fields = ("reference", "employee__employee_number", "employee__first_name", "employee__last_name")
+    readonly_fields = ("approved_at", "approved_by", "created_at")
+
+
+@admin.register(EmployeeLoanRepayment)
+class EmployeeLoanRepaymentAdmin(admin.ModelAdmin):
+    list_display = ("loan", "payroll_run", "amount", "currency", "created_at")
+    list_filter = ("currency", "payroll_run__school")
+    readonly_fields = ("loan", "payroll_run", "amount", "currency", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
