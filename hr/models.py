@@ -728,6 +728,11 @@ class PayrollPeriod(models.Model):
         validators=[MinValueValidator(Decimal("0.01"))],
         help_text="Configured working-day divisor for this payroll period; set from the school's approved calendar.",
     )
+    standard_hours_per_day = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+        help_text="Configured normal hours per working day, required when approved overtime is paid.",
+    )
     status = models.CharField(max_length=12, choices=STATUSES, default="open", db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     closed_at = models.DateTimeField(null=True, blank=True)
@@ -1025,8 +1030,10 @@ class StaffAttendance(models.Model):
 
 class OvertimeRequest(models.Model):
     STATUSES = [("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"), ("cancelled", "Cancelled")]
+    OVERTIME_TYPES = [("weekday", "Weekday"), ("weekend", "Weekend"), ("public_holiday", "Public holiday")]
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="overtime_requests")
     work_date = models.DateField()
+    overtime_type = models.CharField(max_length=16, choices=OVERTIME_TYPES, default="weekday")
     hours = models.DecimalField(max_digits=6, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
     reason = models.TextField()
     status = models.CharField(max_length=12, choices=STATUSES, default="pending")
