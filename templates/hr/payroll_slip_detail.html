@@ -1,0 +1,59 @@
+{% extends "base_academialink.html" %}
+{% block title %}Payslip · {{ slip.totals_snapshot.employee_name }} | AcademiaLink{% endblock %}
+{% block page_title %}Employee payslip{% endblock %}
+{% block content %}
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+      <div class="text-muted small">Payroll / {{ slip.totals_snapshot.period }}</div>
+      <h2 class="h4 mb-1">Payslip · {{ slip.totals_snapshot.employee_name }}</h2>
+      <div class="text-muted small">{{ slip.totals_snapshot.employee_number }} · {{ slip.totals_snapshot.period_start }} – {{ slip.totals_snapshot.period_end }}</div>
+    </div>
+    <div class="d-flex gap-2">
+      <button class="btn btn-primary" type="button" onclick="window.print()">Print / Save PDF</button>
+      <a class="btn btn-outline-secondary" href="{% url 'hr:payroll_run_detail' slip.run_id %}">Back to payroll run</a>
+    </div>
+  </div>
+  <div class="card border-0 shadow-sm">
+    <div class="card-body p-4">
+      <div class="d-flex justify-content-between align-items-start mb-4">
+        <div><div class="fw-bold fs-4">AcademiaLink</div><div class="text-muted small">Confidential payroll statement</div></div>
+        <div class="text-end"><div class="fw-semibold">Payment date</div><div>{{ slip.totals_snapshot.payment_date }}</div></div>
+      </div>
+      <div class="row mb-4">
+        <div class="col-md-6"><div class="small text-muted">Employee</div><div class="fw-semibold">{{ slip.totals_snapshot.employee_name }}</div><div>{{ slip.totals_snapshot.employee_number }}</div></div>
+        <div class="col-md-6 text-md-end"><div class="small text-muted">Pay period</div><div class="fw-semibold">{{ slip.totals_snapshot.period }}</div><div>{{ slip.totals_snapshot.period_start }} – {{ slip.totals_snapshot.period_end }}</div></div>
+      </div>
+      <div class="table-responsive">
+        <table class="table align-middle">
+          <thead><tr><th>Component</th><th>Category</th><th>Currency</th><th class="text-end">Amount</th></tr></thead>
+          <tbody>
+            {% for line in slip.lines_snapshot %}
+            <tr><td>{{ line.label }}<div class="small text-muted">{{ line.code }}</div></td><td>{{ line.category|title }}</td><td>{{ line.currency }}</td><td class="text-end">{{ line.amount }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <h3 class="h6 mt-4">Pay summary</h3>
+      {% for currency, totals in slip.totals_snapshot.currencies.items %}
+      <div class="border rounded-3 p-3 mb-3">
+        <div class="fw-semibold mb-2">{{ currency }}</div>
+        <div class="d-flex justify-content-between py-1"><span>Gross earnings</span><strong>{{ totals.gross }}</strong></div>
+        <div class="d-flex justify-content-between py-1"><span>Employee deductions</span><strong>{{ totals.employee_deductions }}</strong></div>
+        <div class="d-flex justify-content-between py-1"><span>Net pay</span><strong>{{ totals.net_pay }}</strong></div>
+        <div class="d-flex justify-content-between py-1 text-muted"><span>Employer contributions</span><span>{{ totals.employer_contributions }}</span></div>
+      </div>
+      {% endfor %}
+      <div class="small text-muted mt-4">Generated {{ slip.generated_at }} · Calculation {{ slip.totals_snapshot.calculation_version }} · This payslip is an immutable record of the approved payroll snapshot.</div>
+    </div>
+  </div>
+</div>
+<style>
+@media print {
+  body { background: #fff !important; }
+  .btn, nav, aside, header { display: none !important; }
+  .card { box-shadow: none !important; border: 0 !important; }
+  .container-fluid { padding: 0 !important; }
+}
+</style>
+{% endblock %}
