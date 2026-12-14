@@ -6,9 +6,10 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from schools.models import Campus, School, SchoolUser
-from academics.models import Student, StudentCampusEnrollment
+from academics.models import (Student, StudentCampusEnrollment, AcademicYear, ClassLevel, ClassSection, ParentStudentLink)
 from fees.models import FeeInvoice, FeePayment, StudentCredit
 from academics.campus_services import ensure_student_campus_enrollment, transfer_student
+from schools.campus_services import get_accessible_campuses
 
 
 class StudentCampusEnrollmentTests(TestCase):
@@ -34,6 +35,60 @@ class StudentCampusEnrollmentTests(TestCase):
         self.student = Student.objects.create(
             user=self.user, school=self.school, school_user=self.membership,
             admission_number="ENR001", gender="M", address="",
+        )
+
+
+    def test_student_without_legacy_enrollment_falls_back_to_current_class_campus(self):
+        academic_year = AcademicYear.objects.create(
+            school=self.school, campus=self.main, name="2026 Main",
+            education_stage="primary",
+            start_date=timezone.datetime(2026, 1, 1).date(),
+            end_date=timezone.datetime(2026, 12, 31).date(),
+        )
+        level = ClassLevel.objects.create(
+            school=self.school, name="Grade 2", education_stage="primary",
+        )
+        section = ClassSection.objects.create(
+            school=self.school, campus=self.main, class_level=level,
+            academic_year=academic_year, section_name="A",
+        )
+        self.student.current_class = section
+        self.student.save(update_fields=["current_class", "updated_at"])
+
+        self.assertEqual(
+            list(get_accessible_campuses(self.user, self.school)),
+            [self.main],
+        )
+
+    def test_parent_without_child_enrollment_gets_child_current_class_campus(self):
+        academic_year = AcademicYear.objects.create(
+            school=self.school, campus=self.north, name="2026 North",
+            education_stage="primary",
+            start_date=timezone.datetime(2026, 1, 1).date(),
+            end_date=timezone.datetime(2026, 12, 31).date(),
+        )
+        level = ClassLevel.objects.create(
+            school=self.school, name="Grade 2", education_stage="primary",
+        )
+        section = ClassSection.objects.create(
+            school=self.school, campus=self.north, class_level=level,
+            academic_year=academic_year, section_name="A",
+        )
+        self.student.current_class = section
+        self.student.save(update_fields=["current_class", "updated_at"])
+        parent_user = get_user_model().objects.create_user(
+            username="enrol-parent", password="test",
+        )
+        parent_membership = SchoolUser.objects.create(
+            user=parent_user, school=self.school, role="parent",
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=parent_membership, student=self.student,
+        )
+
+        self.assertEqual(
+            list(get_accessible_campuses(parent_user, self.school)),
+            [self.north],
         )
 
     def test_first_enrollment_uses_default_campus(self):
