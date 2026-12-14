@@ -12,10 +12,22 @@
     <a class="btn btn-outline-secondary" href="{% url 'hr:payroll_run_list' %}">Back to payroll runs</a>
   </div>
 
-  <div class="alert alert-warning" role="alert">
-    <strong>Pre-statutory preview only.</strong>
-    This breakdown shows contractual salary components. It is not a final net-pay statement and must not be used to pay staff or file statutory returns.
+  {% if is_final_payroll %}
+  <div class="alert alert-success" role="status">
+    <strong>Approved payroll snapshot.</strong>
+    Net pay and statutory components have been approved with immutable employee payslips.
   </div>
+  {% elif run.status == "reviewed" %}
+  <div class="alert alert-info" role="status">
+    <strong>Awaiting independent approval.</strong>
+    A different authorised user must approve this reviewed payroll run.
+  </div>
+  {% else %}
+  <div class="alert alert-warning" role="alert">
+    <strong>Payroll calculation status: {{ run.get_status_display }}.</strong>
+    Approval is blocked until the attendance register and approved statutory schedules have passed validation.
+  </div>
+  {% endif %}
 
   <div class="row g-3 mb-4">
     <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Employees</div><div class="fs-3 fw-semibold">{{ employee_count }}</div></div></div></div>
@@ -40,6 +52,20 @@
     <div class="col-12"><div class="card border-0 shadow-sm"><div class="card-body text-muted">No payroll lines have been calculated yet.</div></div></div>
     {% endfor %}
   </div>
+
+  {% if is_final_payroll %}
+  <h3 class="h6 mb-3">Employee payslips</h3>
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="list-group list-group-flush">
+      {% for slip in payslips %}
+      <a class="list-group-item list-group-item-action py-3 d-flex justify-content-between align-items-center" href="{% url 'hr:payroll_slip_detail' slip.pk %}">
+        <span><strong>{{ slip.totals_snapshot.employee_name }}</strong><span class="small text-muted d-block">{{ slip.totals_snapshot.employee_number }}</span></span>
+        <span class="text-primary small">Open payslip <i class="bi bi-arrow-up-right"></i></span>
+      </a>
+      {% empty %}<div class="list-group-item text-muted">No payslip snapshots were generated.</div>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
 
   <h3 class="h6 mb-3">Employee component lines</h3>
   <div class="card border-0 shadow-sm">
