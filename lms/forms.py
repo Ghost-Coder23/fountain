@@ -16,10 +16,16 @@ class CourseForm(forms.ModelForm):
   self.fields["teacher"].queryset=SchoolUser.objects.filter(school=school,is_active=True,role="teacher")
 
 class LessonForm(forms.ModelForm):
+ def clean(self):
+  cleaned=super().clean()
+  if cleaned.get("video_file") and cleaned.get("video_url"):
+   raise forms.ValidationError("Choose either an uploaded video or an external video link, not both.")
+  return cleaned
+
  class Meta:
   model=Lesson
-  fields=("title","content","resource","order","release_at","is_published")
-  widgets={"release_at":forms.DateTimeInput(attrs={"type":"datetime-local"})}
+  fields=("title","content","video_file","video_url","resource","order","release_at","is_published")
+  widgets={"release_at":forms.DateTimeInput(attrs={"type":"datetime-local"}),"content":forms.Textarea(attrs={"rows":8,"placeholder":"Write lesson notes, explanations and learning objectives..."})}
 
 class AssignmentForm(forms.ModelForm):
  class Meta:
