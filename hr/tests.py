@@ -530,7 +530,7 @@ class PAYECalculationEngineTests(HRFoundationTests):
         self._create_usd_tax_rules()
         result = calculate_paye_from_approved_rules(
             school=self.school, taxable_by_currency={"USD": Decimal("400.00")},
-            on_date=date(2026, 2, 28),
+            on_date=date(2026, 2, 28), eligible_credit_codes={"CREDIT"},
         )
         self.assertEqual(result["table_currency"], "USD")
         self.assertEqual(result["paye_before_credits"], Decimal("65.00"))
@@ -579,7 +579,7 @@ class PAYECalculationEngineTests(HRFoundationTests):
         result = calculate_paye_from_approved_rules(
             school=self.school,
             taxable_by_currency={"USD": Decimal("200.00"), "ZWG": Decimal("5000.00")},
-            on_date=date(2026, 2, 28),
+            on_date=date(2026, 2, 28), eligible_credit_codes={"CREDIT"},
         )
         self.assertTrue(result["mixed_currency"])
         self.assertEqual(result["table_currency"], "USD")
