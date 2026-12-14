@@ -10,7 +10,7 @@
         <h5 class="fw-bold mb-0">Generate Mass Invoices</h5>
       </div>
       <div class="card-body">
-        <p class="text-muted text-center mb-4">Generate invoices for an entire class or the whole school at once.</p>
+        <p class="text-muted text-center mb-4">Generate invoices for one class or all eligible students at the fee structure's campus.</p>
         <form method="get" class="al-form-shell mb-4">
           <div class="al-form-field">
             <label for="billing-period">Billing period</label>
@@ -36,10 +36,10 @@
             <div class="al-form-field">
               <label for="billing-audience">Target audience</label>
               <select id="billing-audience" name="class_section" class="form-select searchable-select">
-                <option value="">Entire School (All Students)</option>
+                <option value="">Entire Campus (Eligible Students)</option>
                 {% for c in classes %}<option value="{{ c.id }}">{{ c }}</option>{% endfor %}
               </select>
-              <small class="al-form-help">Choose a class to limit billing, or leave the whole school selected.</small>
+              <small class="al-form-help">Choose a class to limit billing, or leave the entire fee-structure campus selected.</small>
             </div>
           </div>
           <div class="al-form-actions">
