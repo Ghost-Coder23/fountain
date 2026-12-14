@@ -114,12 +114,26 @@ def employee_edit(request, pk):
             record = form.save(commit=False)
             record.school = school
             record.save()
-            if record.primary_campus_id and record.primary_campus_id != previous_campus_id:
-                EmployeeCampusAssignment.objects.get_or_create(
-                    employee=record, campus=record.primary_campus,
-                    start_date=timezone.localdate(),
-                    defaults={"assignment_type": "primary", "is_active": True},
-                )
+            if record.primary_campus_id != previous_campus_id:
+                effective_date = timezone.localdate()
+                active_primary_assignments = EmployeeCampusAssignment.objects.select_for_update().filter(
+                    employee=record, assignment_type="primary", is_active=True,
+                ).exclude(campus_id=record.primary_campus_id)
+                for assignment in active_primary_assignments:
+                    assignment.end_date = max(effective_date, assignment.start_date)
+                    assignment.is_active = False
+                    assignment.save(update_fields=["end_date", "is_active"])
+                if record.primary_campus_id:
+                    assignment, created = EmployeeCampusAssignment.objects.get_or_create(
+                        employee=record, campus=record.primary_campus,
+                        start_date=effective_date,
+                        defaults={"assignment_type": "primary", "is_active": True},
+                    )
+                    if not created and (not assignment.is_active or assignment.end_date):
+                        assignment.assignment_type = "primary"
+                        assignment.is_active = True
+                        assignment.end_date = None
+                        assignment.save(update_fields=["assignment_type", "is_active", "end_date"])
         messages.success(request, "Employee record updated.")
         return redirect("hr:employee_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Edit employee"})
