@@ -24,7 +24,7 @@ This tracker distinguishes an installable core release from statutory certificat
 | HR & Payroll | In development | Core employee, contract, leave, attendance, overtime, loan, statutory calculation, approval, payslip, payment register and Accounting workflows are being completed and tested. Remaining: true dated school calendar and partial-contract allocation; statutory return formats/remittance reconciliation; reversal/off-cycle adjustments; broader benefits/deductions; verified current Zimbabwe rule packs and practitioner review; browser/mobile UAT. |
 | Hostel | Available | Continue regression and operational UAT; do not imply Hostel automatically posts accommodation charges into Fees. |
 | Library | Available | Continue regression and operational UAT. |
-| LMS | Available | Continue regression and teacher/student workflow acceptance. |
+| LMS | Available — core learning workflows; video lessons and lesson progress added | Continue regression and teacher/student workflow acceptance, especially real media uploads/streaming, browser playback, student completion tracking and campus restrictions. Rich-text authoring and full browser/mobile UAT remain outstanding. |
 | Canteen | Available | Continue sales, payment and stock-control regression. |
 | Discipline | Available | Continue privacy, case workflow and campus-scope regression. |
 | AI Assistant | Available | Recommendation-only autonomy; verify every data adapter respects permissions and campus scope. |
