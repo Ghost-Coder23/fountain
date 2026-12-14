@@ -135,6 +135,12 @@ STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# Local video uploads are opt-in outside development. Enable only after durable
+# media storage (object storage or a persistent disk) has been configured.
+LMS_ALLOW_LOCAL_VIDEO_UPLOADS = os.environ.get(
+    "LMS_ALLOW_LOCAL_VIDEO_UPLOADS", "true" if DEBUG else "false"
+).strip().lower() in {"1", "true", "yes"}
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/workspace/"
