@@ -62,7 +62,7 @@ Other planned catalogue apps remain on the roadmap; they are not represented as 
 - [x] Currency-specific payment registers and CSV export using masked account references.
 - [x] External payment reference reconciliation.
 - [x] Balanced currency/campus journals through school-configured Professional Accounting mappings.
-- [x] Statutory component register CSV export.
+- [x] Statutory component register CSV export and due-date schedule from approved effective-dated rule metadata.
 - [ ] Official statutory return formats, remittance reconciliation and due-date reporting.
 - [ ] Reversal, off-cycle and correction workflow.
 - [ ] Full audit review and report catalogue.
