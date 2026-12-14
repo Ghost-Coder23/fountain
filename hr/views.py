@@ -1,7 +1,7 @@
 import csv
 import io
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.http import HttpResponse
@@ -292,7 +292,7 @@ def payroll_calendar(request):
                             day.created_by = request.user
                             day.full_clean()
                             day.save()
-                except (UnicodeDecodeError, csv.Error, ValueError, ValidationError) as exc:
+                except (UnicodeDecodeError, csv.Error, ValueError, InvalidOperation, ValidationError) as exc:
                     import_form.add_error("file", str(exc))
                 else:
                     from audittrail.services import record_event
