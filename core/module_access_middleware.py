@@ -48,6 +48,8 @@ def permission_action_for_request(request):
     if request.method.upper() == "POST" and route_name in {"expense_list", "fee_structure_list"}:
         return "create"
     app_names = getattr(getattr(request, "resolver_match", None), "app_names", []) or []
+    if "results" in app_names and route_name == "pending_approvals" and request.method.upper() == "POST":
+        return "approve"
     if "transport" in app_names and route_name in {
         "run_start", "run_complete", "run_cancel", "maintenance_complete",
     }:
