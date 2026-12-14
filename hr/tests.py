@@ -919,6 +919,34 @@ class PayrollRunDetailViewTests(HRFoundationTests):
         self.assertTrue(response.context["is_final_payroll"])
         self.assertEqual(response.context["payslips"].get().pk, slip.pk)
 
+    def test_payment_register_export_contains_only_masked_account_data(self):
+        approver = get_user_model().objects.create_user(username="export-approver")
+        self.run.status = "reviewed"
+        self.run.reviewed_by = self.user
+        self.run.reviewed_at = timezone.now()
+        self.run.save()
+        self.run.status = "approved"
+        self.run.approved_by = approver
+        self.run.approved_at = timezone.now()
+        self.run.save()
+        EmployeePayrollProfile.objects.create(
+            employee=self.employee, bank_name="Test Bank",
+            bank_branch="Main", account_name="Tariro Moyo",
+            masked_account_reference="****1234",
+        )
+        batch = prepare_payroll_payment_batch(
+            run=self.run, currency="USD", payment_method="bank", actor=approver,
+        )
+        response = self.client.post(
+            reverse("hr:payroll_payment_batch_export", kwargs={"pk": batch.pk})
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Masked account reference", response.content)
+        self.assertIn(b"****1234", response.content)
+        self.assertNotIn(b"full_account_number", response.content)
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, "exported")
+
     def test_employee_can_view_only_their_own_payslip(self):
         self.membership.role = "teacher"
         self.membership.save(update_fields=["role"])
