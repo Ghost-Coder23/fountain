@@ -129,3 +129,5 @@ All changes remain on `academialink`; do not merge to `main` or deploy productio
 ### Confirmed payment could also be changed through the normal edit screen
 
 A follow-up review found that the normal fee payment edit form still allowed a confirmed payment's amount, currency, method or payment date to be changed. The view now requires the Fees approval permission before changing those fields. The existing finance signal preserves the accounting trail by reversing the prior journal posting and creating a corrected posting; the regression test verifies that a role with edit but no approval cannot make the change.
+
+- Each new contextual AI dialog starts a separate conversation rather than silently continuing the user's latest general or other-module thread. The module context is retained across messages in that dialog.
