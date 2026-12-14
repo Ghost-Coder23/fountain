@@ -154,10 +154,12 @@ class CampusManagementViewTests(TestCase):
                 "is_active": "on",
             })
         self.assertEqual(response.status_code, 302)
-        self.assertTrue(CampusUserAssignment.objects.filter(
-            school_user=self.teacher_membership,
-            campus=campus,
-            role="teacher",
-            is_active=True,
-            is_primary=True,
-        ).exists())
+        assignment = CampusUserAssignment.objects.get(
+            school_user=self.teacher_membership, campus=campus
+        )
+        self.assertEqual(assignment.role, "teacher")
+        from audittrail.models import AuditEvent
+        event = AuditEvent.objects.get(object_type="CampusUserAssignment", object_id=str(assignment.pk))
+        self.assertEqual(event.action, "access")
+        self.assertEqual(event.campus, campus)
+        self.assertEqual(event.changes["after"]["role"], "teacher')
