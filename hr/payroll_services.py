@@ -249,8 +249,8 @@ def calculate_payroll_run(*, run, actor=None):
                         "code": f"OVERTIME-{work.pk}",
                         "label": f"Approved {overtime_request.get_overtime_type_display()} overtime",
                         "category": "earning", "amount": overtime_amount,
-                        "currency": contract.currency, "taxable": True,
-                        "pensionable": True, "source": "overtime",
+                        "currency": contract.currency, "taxable": rate_rule.taxable,
+                        "pensionable": rate_rule.pensionable, "source": "overtime",
                         "reference": f"OT:{overtime_request.pk}:{overtime_rules.version}",
                     })
         statutory = calculate_employee_statutory_components(
