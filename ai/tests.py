@@ -554,6 +554,9 @@ class ContextualAssistantRequestTests(TestCase):
         SchoolUser.objects.create(
             user=user, school=school, role="admin", is_active=True,
         )
+        previous_conversation = AIConversation.objects.create(
+            school=school, user=user, title="Previous general conversation",
+        )
         AIWorkspaceAccess.objects.create(
             school=school, provider_api_key_encrypted="test-encrypted-provider-key",
         )
@@ -577,6 +580,8 @@ class ContextualAssistantRequestTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["ok"])
+        self.assertTrue(response.json()["created_conversation"])
+        self.assertNotEqual(response.json()["conversation_id"], previous_conversation.pk)
         provider_messages = completion.call_args.args[0]
         self.assertIn("Fees module", provider_messages[0]["content"])
         self.assertIn("not automatically visible", provider_messages[0]["content"])
