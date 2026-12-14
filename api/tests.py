@@ -168,7 +168,7 @@ class InitialSyncCampusScopeTests(TestCase):
         )
         self.assertEqual(
             {item["id"] for item in response.data["fee_structures"]},
-            {str(self.main_structure.pk)},
+            {self.main_structure.pk},
         )
         self.assertEqual(
             {item["id"] for item in response.data["class_sections"]},
