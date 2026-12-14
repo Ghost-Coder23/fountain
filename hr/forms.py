@@ -130,7 +130,7 @@ class PayrollPeriodForm(forms.ModelForm):
             "start_date": forms.DateInput(attrs={"type": "date"}),
             "end_date": forms.DateInput(attrs={"type": "date"}),
             "payment_date": forms.DateInput(attrs={"type": "date"}),
-            "scheduled_working_days": forms.NumberInput(attrs={"min": "0.01", "step": "0.25"}),
+            "scheduled_working_days": forms.NumberInput(attrs={"min": "1", "step": "1"}),
         }
 
 
