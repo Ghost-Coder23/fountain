@@ -34,6 +34,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.contrib.sessions.backends.db import SessionStore
 from django.test import RequestFactory, TestCase
+from django.utils import timezone
 from unittest.mock import patch
 from academics.models import AcademicYear, ClassLevel, ClassSection, Student
 from schools.models import School, SchoolUser
@@ -97,7 +98,7 @@ class AttendanceRegisterWorkflowTests(TestCase):
                     with patch("notifications.utils.notify_absences"):
                         response = views.mark_attendance(request, self.section.pk)
         session = AttendanceSession.objects.get(
-            school=self.school, class_section=self.section, date=date.today()
+            school=self.school, class_section=self.section, date=timezone.localdate()
         )
         record = AttendanceRecord.objects.get(session=session, student=self.student)
         self.assertEqual(response.status_code, 302)
