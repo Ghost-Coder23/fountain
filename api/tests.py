@@ -289,6 +289,7 @@ class OfflineSyncPaymentWorkflowGuardTests(TestCase):
         self.assertEqual(self.payment.status, "pending")
 
     def test_confirmed_payment_amount_cannot_be_changed_by_offline_sync(self):
+        from decimal import Decimal
         from unittest.mock import patch
         from rest_framework.test import APIRequestFactory, force_authenticate
         from .views import BatchSyncView
