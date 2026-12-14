@@ -111,7 +111,7 @@ class StaffAttendanceForm(forms.ModelForm):
 class OvertimeRequestForm(forms.ModelForm):
     class Meta:
         model = OvertimeRequest
-        fields = ("employee", "work_date", "hours", "reason")
+        fields = ("employee", "work_date", "overtime_type", "hours", "reason")
         widgets = {
             "work_date": forms.DateInput(attrs={"type": "date"}),
             "reason": forms.Textarea(attrs={"rows": 3}),
@@ -125,12 +125,13 @@ class OvertimeRequestForm(forms.ModelForm):
 class PayrollPeriodForm(forms.ModelForm):
     class Meta:
         model = PayrollPeriod
-        fields = ("name", "start_date", "end_date", "payment_date", "scheduled_working_days")
+        fields = ("name", "start_date", "end_date", "payment_date", "scheduled_working_days", "standard_hours_per_day")
         widgets = {
             "start_date": forms.DateInput(attrs={"type": "date"}),
             "end_date": forms.DateInput(attrs={"type": "date"}),
             "payment_date": forms.DateInput(attrs={"type": "date"}),
             "scheduled_working_days": forms.NumberInput(attrs={"min": "1", "step": "1"}),
+            "standard_hours_per_day": forms.NumberInput(attrs={"min": "0.01", "step": "0.25"}),
         }
 
 
