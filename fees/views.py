@@ -70,7 +70,7 @@ def _accessible_students(request, school):
     if membership.role == "parent":
         from academics.models import ParentStudentLink
         child_ids = ParentStudentLink.objects.filter(
-            school=school, parent=membership
+            parent=membership, student__school=school
         ).values_list("student_id", flat=True)
         return Student.objects.filter(school=school, pk__in=child_ids)
     campuses = get_accessible_campuses(request.user, school)
@@ -588,7 +588,7 @@ def student_fee_statement(request, student_id):
     if school_user and school_user.role == 'parent':
         from academics.models import ParentStudentLink
         if not ParentStudentLink.objects.filter(
-            school=school, parent=school_user, student=student,
+            parent=school_user, student=student, student__school=school,
         ).exists():
             from django.http import Http404
             raise Http404("No fee statement is available for this student.")
