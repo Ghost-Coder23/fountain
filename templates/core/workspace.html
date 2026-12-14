@@ -3,7 +3,7 @@
 {% block title %}Apps | AcademiaLink{% endblock %}
 {% block page_title %}Apps{% endblock %}
 {% block extra_css %}
-<style>
+
 /* Odoo-inspired home: one clear app launcher, not a stack of competing dashboard widgets. */
 .al-home{max-width:1320px;margin:0 auto;display:grid;gap:24px}
 .al-home-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;padding:8px 2px 2px}
@@ -48,7 +48,7 @@
 @media(max-width:700px){.al-home{gap:19px}.al-home-heading{align-items:stretch;flex-direction:column}.al-home-tools{min-width:0;width:100%}.workspace-app-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.workspace-app-grid .al-app-tile{min-height:132px;padding:14px}.workspace-app-grid .al-app-tile-icon{width:44px;height:44px;flex-basis:44px;font-size:1.3rem}}
 @media(max-width:360px){.workspace-app-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.workspace-app-grid .al-app-tile,.al-home .parent-child-card{transition:none!important}.workspace-app-grid .al-app-tile:hover,.al-home .parent-child-card:hover{transform:none}}
-</style>
+
 {% endblock %}
 {% block content %}
 <div class="al-home">
