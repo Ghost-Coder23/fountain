@@ -100,7 +100,8 @@ The sources available at design time indicate ZIMRA's public tax-table page stil
 - EmployeePayItem: employee-specific recurring or scheduled component, currency, amount/formula and effective dates.
 - LeaveType / LeavePolicy / LeaveBalance / LeaveRequest: configurable accrual and approval lifecycle.
 - StaffAttendance / Timesheet / OvertimeRequest: time capture and approval records.
-- PayrollCalendar / PayrollPeriod / PayrollRun: controlled pay-cycle lifecycle.
+- PayrollWorkCalendarDay / PayrollPeriod / PayrollRun: dated school calendar, controlled pay-cycle lifecycle and calendar-locked historical runs.
+- EmployeeLoan / EmployeeLoanRepayment: approved staff advances with immutable repayment ledger.
 - PayrollInput: approved variable earnings/deductions with source and audit metadata.
 - PayrollSlip / PayrollLine: immutable per-employee results and line-level calculations.
 - StatutoryRuleSet / StatutoryRule / TaxTableBand / NECGradeSchedule: effective-dated compliance configuration.
