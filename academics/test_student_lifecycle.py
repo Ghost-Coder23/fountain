@@ -263,3 +263,109 @@ class StudentLifecycleTests(TestCase):
             ParentStudentLink.objects.create(
                 school=self.school, parent=self.membership, student=self.student,
             )
+
+
+class StudentAutocompleteAccessTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.school = School.objects.create(
+            name="Autocomplete School",
+            subdomain="autocomplete-school",
+            email="autocomplete@example.test",
+            status="active",
+        )
+        self.campus = self.school.campuses.get(code="MAIN")
+        self.year = AcademicYear.objects.create(
+            school=self.school, campus=self.campus, name="2026",
+            education_stage="primary", start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+        )
+        self.level = ClassLevel.objects.create(
+            school=self.school, name="Grade 5", education_stage="primary",
+        )
+        self.assigned_class = ClassSection.objects.create(
+            school=self.school, campus=self.campus, class_level=self.level,
+            academic_year=self.year, section_name="A",
+        )
+        self.other_class = ClassSection.objects.create(
+            school=self.school, campus=self.campus, class_level=self.level,
+            academic_year=self.year, section_name="B",
+        )
+        self.subject = Subject.objects.create(
+            school=self.school, name="Mathematics",
+        )
+        self.teacher_user = User.objects.create_user(
+            username="autocomplete-teacher", password="test-password",
+        )
+        self.teacher_membership = SchoolUser.objects.create(
+            user=self.teacher_user, school=self.school, role="teacher",
+            is_active=True,
+        )
+        TeacherSubjectAssignment.objects.create(
+            school=self.school, teacher=self.teacher_membership,
+            subject=self.subject, class_section=self.assigned_class,
+            academic_year=self.year,
+        )
+        self.assigned_student = self._student(
+            User, "assigned-learner", "Assigned", "Learner",
+            "AUTO-001", self.assigned_class,
+        )
+        self.unassigned_student = self._student(
+            User, "unassigned-learner", "Unassigned", "Learner",
+            "AUTO-002", self.other_class,
+        )
+
+    def _student(self, User, username, first_name, last_name, admission_number, section):
+        user = User.objects.create_user(
+            username=username, password="test-password",
+            first_name=first_name, last_name=last_name,
+        )
+        membership = SchoolUser.objects.create(
+            user=user, school=self.school, role="student", is_active=True,
+        )
+        return Student.objects.create(
+            user=user, school=self.school, school_user=membership,
+            admission_number=admission_number, gender="F", address="Harare",
+            current_class=section,
+        )
+
+    def _autocomplete(self, user, query="Learner"):
+        self.client.force_login(user)
+        with patch("academics.views.get_default_school", return_value=self.school), patch(
+            "academics.views.get_accessible_campuses",
+            return_value=Campus.objects.filter(pk=self.campus.pk),
+        ):
+            return self.client.get(
+                reverse("academics:student_autocomplete"), {"q": query},
+            )
+
+    def test_teacher_autocomplete_only_returns_students_in_assigned_classes(self):
+        response = self._autocomplete(self.teacher_user)
+        self.assertEqual(response.status_code, 200)
+        returned_ids = {item["id"] for item in response.json()}
+        self.assertIn(str(self.assigned_student.pk), returned_ids)
+        self.assertNotIn(str(self.unassigned_student.pk), returned_ids)
+
+    def test_parent_autocomplete_only_returns_explicitly_linked_children(self):
+        parent_user = get_user_model().objects.create_user(
+            username="autocomplete-parent", password="test-password",
+        )
+        parent_membership = SchoolUser.objects.create(
+            user=parent_user, school=self.school, role="parent", is_active=True,
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=parent_membership,
+            student=self.assigned_student,
+        )
+        response = self._autocomplete(parent_user)
+        self.assertEqual(response.status_code, 200)
+        returned_ids = {item["id"] for item in response.json()}
+        self.assertEqual(returned_ids, {str(self.assigned_student.pk)})
+
+    def test_student_autocomplete_only_returns_the_signed_in_students_record(self):
+        response = self._autocomplete(self.assigned_student.user)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            {item["id"] for item in response.json()},
+            {str(self.assigned_student.pk)},
+        )
