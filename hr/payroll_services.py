@@ -13,6 +13,14 @@ from .models import (
 )
 
 
+def _audit_hr(*, school, actor, action, summary, obj=None, changes=None, campus=None):
+    from audittrail.services import record_event
+    record_event(
+        school=school, actor=actor, action=action, module="hr-payroll",
+        summary=summary, obj=obj, changes=changes or {}, campus=campus,
+    )
+
+
 def effective_rule_set(*, school, authority, code, currency_scope, on_date):
     """Return the approved rule version applicable on a payroll date."""
     return StatutoryRuleSet.objects.filter(
@@ -271,6 +279,11 @@ def calculate_payroll_run(*, run, actor=None):
     run.calculated_at = timezone.now()
     run.calculated_by = actor
     run.save(update_fields=["calculation_version", "status", "calculated_at", "calculated_by"])
+    _audit_hr(
+        school=run.school, actor=actor, action="update",
+        summary=f"Calculated payroll run {run.run_number}",
+        obj=run, changes={"status": "calculated", "employee_count": len(contracts), "line_count": count},
+    )
     return {"run": run, "employee_count": len(contracts), "line_count": count}
 
 
@@ -285,6 +298,11 @@ def mark_payroll_run_reviewed(*, run, actor):
     run.reviewed_by = actor
     run.reviewed_at = timezone.now()
     run.save(update_fields=["status", "reviewed_by", "reviewed_at"])
+    _audit_hr(
+        school=run.school, actor=actor, action="update",
+        summary=f"Marked payroll run {run.run_number} reviewed",
+        obj=run, changes={"status": "reviewed"},
+    )
     return run
 
 
@@ -387,6 +405,11 @@ def approve_payroll_run(*, run, actor):
     run.approved_by = actor
     run.approved_at = timezone.now()
     run.save(update_fields=["status", "approved_by", "approved_at"])
+    _audit_hr(
+        school=run.school, actor=actor, action="update",
+        summary=f"Approved payroll run {run.run_number} and generated {run.payslips.count()} payslips",
+        obj=run, changes={"status": "approved", "payslip_count": run.payslips.count()},
+    )
     return run
 
 
@@ -446,7 +469,8 @@ def prepare_payroll_payment_batch(*, run, currency, payment_method="bank", actor
 
 
 @transaction.atomic
-def mark_payroll_payment_paid(*, payment, reference, paid_at=None):
+@transaction.atomic
+def mark_payroll_payment_paid(*, payment, reference, paid_at=None, actor=None):
     payment = PayrollPayment.objects.select_for_update().select_related("batch", "employee").get(pk=payment.pk)
     if payment.status != "pending":
         raise ValidationError("Only pending payroll payments can be marked paid.")
@@ -456,6 +480,11 @@ def mark_payroll_payment_paid(*, payment, reference, paid_at=None):
     payment.payment_reference = reference.strip()[:100]
     payment.paid_at = paid_at or timezone.now()
     payment.save(update_fields=["status", "payment_reference", "paid_at"])
+    _audit_hr(
+        school=payment.batch.run.school, actor=actor, action="update",
+        summary=f"Marked payroll payment {payment.pk} paid",
+        obj=payment, changes={"status": "paid", "currency": payment.currency},
+    )
     batch = payment.batch
     if not batch.payments.filter(status="pending").exists():
         batch.status = "paid"
@@ -537,6 +566,11 @@ def record_staff_attendance(*, employee, attendance_date, status, recorded_by, c
     )
     entry.full_clean()
     entry.save()
+    _audit_hr(
+        school=employee.school, actor=recorded_by, action="create",
+        summary=f"Recorded staff attendance for {employee.employee_number}",
+        obj=entry, campus=campus, changes={"attendance_date": attendance_date.isoformat(), "status": status},
+    )
     if status in ("present", "late", "remote") and hours_worked > 0:
         WorkEntry.objects.create(
             employee=employee, work_date=attendance_date, source="attendance",
@@ -556,6 +590,11 @@ def review_overtime_request(*, request, reviewer, approve, review_note=""):
     overtime.reviewed_at = timezone.now()
     overtime.review_note = review_note
     overtime.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+    _audit_hr(
+        school=overtime.employee.school, actor=reviewer, action="update",
+        summary=f"{'Approved' if approve else 'Rejected'} overtime request for {overtime.employee.employee_number}",
+        obj=overtime, changes={"status": overtime.status, "overtime_type": overtime.overtime_type},
+    )
     if approve:
         WorkEntry.objects.create(
             employee=overtime.employee, work_date=overtime.work_date,
@@ -942,6 +981,11 @@ def approve_employee_loan(*, loan, approver):
     loan.approved_by = approver
     loan.approved_at = timezone.now()
     loan.save(update_fields=["status", "approved_by", "approved_at"])
+    _audit_hr(
+        school=loan.employee.school, actor=approver, action="update",
+        summary=f"Approved employee loan {loan.reference}",
+        obj=loan, changes={"status": "approved", "currency": loan.currency},
+    )
     return loan
 
 
@@ -1047,4 +1091,9 @@ def post_payroll_run_to_accounting(*, run, actor=None):
     run.posted_at = timezone.now()
     run.journal_reference = f"PAYROLL-{run.pk}"
     run.save(update_fields=["status", "posted_at", "journal_reference"])
+    _audit_hr(
+        school=run.school, actor=actor, action="update",
+        summary=f"Posted payroll run {run.run_number} to Accounting",
+        obj=run, changes={"status": "posted", "journal_entries": len(entries)},
+    )
     return entries
