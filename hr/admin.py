@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import (Department, Employee, EmployeeCampusAssignment, EmployeePayItem, EmploymentContract, JobPosition, PayrollExchangeRate, SalaryComponent, SalaryStructure, SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet, EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry, PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollPaymentBatch, PayrollPayment, StaffAttendance, OvertimeRequest, WorkEntry)
+from .models import (Department, Employee, EmployeeCampusAssignment, EmployeePayItem, EmploymentContract, JobPosition, PayrollExchangeRate, SalaryComponent, SalaryStructure, SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet, EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry, PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollAccountingMapping, PayrollPaymentBatch, PayrollPayment, StaffAttendance, OvertimeRequest, WorkEntry)
 
 
 @admin.register(Department)
@@ -196,3 +196,10 @@ class PayrollSlipAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+
+@admin.register(PayrollAccountingMapping)
+class PayrollAccountingMappingAdmin(admin.ModelAdmin):
+    list_display = ("school", "journal", "salary_expense_account", "payroll_payable_account", "statutory_payable_account")
+    readonly_fields = ("updated_at",)
