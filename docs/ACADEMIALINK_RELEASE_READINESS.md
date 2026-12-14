@@ -52,7 +52,7 @@ Other planned catalogue apps remain on the roadmap; they are not represented as 
 - [x] Configurable overtime multipliers and tax/pension treatment.
 - [x] Approved loan instalments and immutable repayment ledger.
 - [x] Complete attendance register and configured working-day divisor required before calculation.
-- [ ] True dated school calendar with weekends, public/school holidays and partial-contract allocation.
+- [x] Dated school calendar with working days, weekends, holidays, closures, complete-range validation and partial-contract allocation.
 - [ ] Additional benefits and deductions, including approved adjustment workflow.
 - [ ] Accountant-reviewed worked examples for all current Zimbabwe statutory rules.
 
