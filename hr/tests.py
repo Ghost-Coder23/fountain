@@ -1183,6 +1183,25 @@ class PayrollRunDetailViewTests(HRFoundationTests):
         batch.refresh_from_db()
         self.assertEqual(batch.status, "exported")
 
+    def test_calendar_day_is_locked_after_payroll_approval(self):
+        day = PayrollWorkCalendarDay.objects.create(
+            school=self.school, calendar_date=date(2026, 2, 2),
+            day_type="working", standard_hours=Decimal("8.00"),
+        )
+        reviewer = get_user_model().objects.create_user(username="calendar-reviewer")
+        approver = get_user_model().objects.create_user(username="calendar-approver")
+        self.run.status = "reviewed"
+        self.run.reviewed_by = reviewer
+        self.run.reviewed_at = timezone.now()
+        self.run.save()
+        self.run.status = "approved"
+        self.run.approved_by = approver
+        self.run.approved_at = timezone.now()
+        self.run.save()
+        day.day_type = "holiday"
+        with self.assertRaisesMessage(ValidationError, "locked"):
+            day.save()
+
     def test_approved_run_exports_statutory_register(self):
         approver = get_user_model().objects.create_user(username="statutory-export-approver")
         self.run.status = "reviewed"
