@@ -115,23 +115,23 @@ def mark_attendance(request, class_id):
         messages.error(request, "Backdated attendance is disabled. Ask a school administrator to enable it in Settings.")
         return redirect("attendance:home")
 
-    session, _created = AttendanceSession.objects.get_or_create(
-        class_section=class_section, date=selected_date,
-        defaults={"school": school, "marked_by": membership},
-    )
-    if session.school_id != school.pk:
+    session = AttendanceSession.objects.filter(
+        class_section=class_section, date=selected_date
+    ).first()
+    if session and session.school_id != school.pk:
         raise PermissionDenied("This register does not belong to this school.")
 
     students = Student.objects.filter(
         current_class=class_section, school=school, is_active=True
     ).select_related("user").order_by("user__last_name", "user__first_name")
-    existing = {record.student_id: record for record in session.records.all()}
-    locked = bool(session.is_finalized and _setting(
+    existing = {
+        record.student_id: record for record in session.records.all()
+    } if session else {}
+    locked = bool(session and session.is_finalized and _setting(
         "attendance.lock_after_submission", school, class_section.campus, True
     ))
     can_correct = _can_correct_finalized(request.user, membership)
-    correction_mode = bool(session.is_finalized and can_correct)
-    was_finalized = session.is_finalized
+    correction_mode = bool(session and session.is_finalized and can_correct)
 
     if request.method == "POST":
         if locked and not can_correct:
@@ -149,7 +149,30 @@ def mark_attendance(request, class_id):
         else:
             absent_students = []
             changes = {}
+            was_finalized = False
             with transaction.atomic():
+                # A register is created only after a valid submission. Opening
+                # the form or sending invalid data must not create empty sessions.
+                if session is None:
+                    session, _created = AttendanceSession.objects.get_or_create(
+                        class_section=class_section,
+                        date=selected_date,
+                        defaults={"school": school, "marked_by": membership},
+                    )
+                if session.school_id != school.pk:
+                    raise PermissionDenied("This register does not belong to this school.")
+                was_finalized = session.is_finalized
+                locked_now = bool(session.is_finalized and _setting(
+                    "attendance.lock_after_submission", school, class_section.campus, True
+                ))
+                correction_mode_now = bool(session.is_finalized and can_correct)
+                if locked_now and not can_correct:
+                    raise PermissionDenied("This attendance register is locked after submission.")
+                if correction_mode_now and len(reason) < 5:
+                    messages.error(request, "Please provide a reason (at least 5 characters) for correcting a submitted register.")
+                    return redirect(request.get_full_path())
+
+                existing = {record.student_id: record for record in session.records.all()}
                 for student, status, notes in submitted:
                     old = existing.get(student.id)
                     if old and (old.status != status or old.notes != notes):
@@ -196,7 +219,7 @@ def mark_attendance(request, class_id):
     student_records = [{"student": student, "record": existing.get(student.pk)} for student in students]
     context = {
         "class_section": class_section, "session": session, "student_records": student_records,
-        "selected_date": selected_date, "is_finalized": session.is_finalized,
+        "selected_date": selected_date, "is_finalized": bool(session and session.is_finalized),
         "locked": locked and not can_correct, "correction_mode": correction_mode,
         "statuses": AttendanceRecord.STATUS_CHOICES,
     }
