@@ -19,9 +19,9 @@ from core.services import user_can_access_module
 from core.utils import get_default_school
 from schools.models import CampusUserAssignment, SchoolUser
 
-from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm, PayrollAccountingMappingForm, EmployeeLoanForm, PayrollWorkCalendarDayForm, PayrollCalendarImportForm)
-from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan, PayrollWorkCalendarDay)
-from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan, statutory_remittance_due_date
+from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm, PayrollAccountingMappingForm, EmployeeLoanForm, PayrollWorkCalendarDayForm, PayrollCalendarImportForm, SalaryAdjustmentRequestForm)
+from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan, PayrollWorkCalendarDay, SalaryAdjustmentRequest)
+from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan, statutory_remittance_due_date, decide_salary_adjustment, cancel_salary_adjustment
 
 
 def _workspace(request, action="read"):
@@ -941,3 +941,61 @@ def exchange_rate_approve(request, pk):
     else:
         messages.success(request, "Exchange rate approved and locked.")
     return redirect("hr:exchange_rate_list")
+
+
+
+@login_required
+def salary_adjustment_list(request):
+    school, member, campuses = _payroll_workspace(request)
+    employees = _employee_scope(school, member, campuses, request.user)
+    records = SalaryAdjustmentRequest.objects.filter(
+        employee__in=employees
+    ).select_related("employee", "component", "requested_by", "decided_by")
+    return render(request, "hr/salary_adjustment_list.html", {
+        "records": records, "page_heading": "Salary adjustments",
+        "action_type": "salary_adjustment",
+        "create_url": "hr:salary_adjustment_create",
+        "create_label": "Request adjustment",
+        "can_decide": request.user.is_superuser or bool(member and member.role in {"admin", "headmaster", "central_bursar"}),
+    })
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def salary_adjustment_create(request):
+    school, member, campuses = _payroll_workspace(request, "create")
+    employees = _employee_scope(school, member, campuses, request.user)
+    form = SalaryAdjustmentRequestForm(request.POST or None, employees=employees, school=school)
+    if request.method == "POST" and form.is_valid():
+        record = form.save(commit=False)
+        record.requested_by = request.user
+        record.save()
+        messages.success(request, "Salary adjustment submitted for independent approval. It will not affect payroll until approved.")
+        return redirect("hr:salary_adjustment_list")
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Request salary adjustment"})
+
+
+@login_required
+@require_POST
+def salary_adjustment_decide(request, pk):
+    school, member, campuses = _payroll_workspace(request, "approve")
+    record = get_object_or_404(
+        SalaryAdjustmentRequest.objects.select_related("employee"),
+        pk=pk, employee__school=school,
+    )
+    if not request.user.is_superuser and member and member.role not in {"admin", "headmaster", "central_bursar"}:
+        raise PermissionDenied("Only an authorised payroll approver can decide salary adjustments.")
+    try:
+        if request.POST.get("decision") == "cancel":
+            cancel_salary_adjustment(request_id=record.pk, actor=request.user)
+            messages.success(request, "Salary adjustment request cancelled.")
+        else:
+            decide_salary_adjustment(
+                request_id=record.pk, actor=request.user,
+                decision=request.POST.get("decision", ""),
+                note=request.POST.get("decision_note", ""),
+            )
+            messages.success(request, "Salary adjustment decision recorded.")
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+    return redirect("hr:salary_adjustment_list")
