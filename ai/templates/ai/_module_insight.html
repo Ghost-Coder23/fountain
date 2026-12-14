@@ -5,7 +5,7 @@
       <span class="d-grid place-items-center rounded-3" style="width:42px;height:42px;background:#e7f0fb;color:#2f6da8"><i class="bi bi-stars fs-5"></i></span>
       <div><div class="fw-bold">AcademiaLink AI insight</div><div class="small text-secondary">{{ ai_prompt_label|default:"Ask AI to analyse the information in this module." }}</div></div>
     </div>
-    <button class="btn btn-sm btn-outline-primary" type="button" data-ai-launch-url="{% url 'ai:assistant' %}?embedded=1&amp;module={{ request.resolver_match.app_name|default:'school'|urlencode }}&amp;prompt={{ ai_prompt|default:'Help me understand this module.'|urlencode }}" aria-haspopup="dialog">
+    <button class="btn btn-sm btn-outline-primary" type="button" data-ai-launch-url="{% url 'ai:assistant' %}?embedded=1&amp;module={% if request.path|slice:":15" == "/finance/basic/" %}basic-finance{% else %}{{ request.resolver_match.app_name|default:'school'|urlencode }}{% endif %}&amp;prompt={{ ai_prompt|default:'Help me understand this module.'|urlencode }}" aria-haspopup="dialog">
       Ask AI <i class="bi bi-stars ms-1"></i>
     </button>
   </div>
