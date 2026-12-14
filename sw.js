@@ -1,5 +1,5 @@
 /**
- * EduCore Service Worker — Fixed
+ * AcademiaLink Service Worker
  * Handles pre-caching, fetch interception, and background sync.
  *
  * FIXES:
@@ -12,7 +12,7 @@
  *  7. api-cache: kept separate but eviction is now handled (old api- caches cleaned on activate)
  */
 
-const CACHE_NAME = 'educore-static-v29';
+const CACHE_NAME = 'academialink-static-v30';
 
 const ALLOWED_CDN_HOSTS = [
     'cdn.jsdelivr.net',
