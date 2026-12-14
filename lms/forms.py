@@ -26,6 +26,14 @@ class LessonForm(forms.ModelForm):
   model=Lesson
   fields=("title","content","video_file","video_url","resource","order","release_at","is_published")
   widgets={"release_at":forms.DateTimeInput(attrs={"type":"datetime-local"}),"content":forms.Textarea(attrs={"rows":8,"placeholder":"Write lesson notes, explanations and learning objectives..."})}
+ def __init__(self,*args,**kwargs):
+  super().__init__(*args,**kwargs)
+  self.fields["content"].label="Lesson text and notes"
+  self.fields["content"].help_text="Write the explanation students should read. You can also attach a document or add a video below."
+  self.fields["video_file"].label="Upload a video"
+  self.fields["video_file"].help_text="MP4, WebM or OGV video; maximum 500 MB."
+  self.fields["video_url"].label="External video link"
+  self.fields["video_url"].help_text="Use a YouTube or Vimeo HTTPS link. Do not fill this if uploading a video."
 
 class AssignmentForm(forms.ModelForm):
  class Meta:
