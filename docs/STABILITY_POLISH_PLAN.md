@@ -84,6 +84,8 @@ Priority core workflows:
 - The PWA manifest still advertised the legacy Fountain name and pointed its 512px icon at `fountain.jpg` with a PNG MIME type. It now uses AcademiaLink branding and the existing `icon-512.png`.
 - The service worker used an EduCore cache namespace. It now uses a new AcademiaLink cache namespace so clients do not retain the old application-shell cache.
 - The HR & Payroll completion plan still records off-cycle payroll, employee-scoped corrections, duplicate-payment/loan reconciliation, corrected payslip versioning, statutory remittances, reports, and practitioner review as outstanding work.
+- The original module seed migration relies on the catalogue model's default `available` status for several initial apps. Later migrations explicitly change selected modules, but the catalogue must be reconciled against tested workflows before any module is described as fully available. Do not bulk-change statuses until each module has been reviewed.
+- The current catalogue history explicitly promotes Hostel, Library, LMS, Canteen, Discipline and Transport to Available in migrations. Those labels need acceptance evidence for their complete advertised workflows, not just successful migrations.
 - CI does not replace real browser/mobile testing. No claim of full release readiness is made until the browser and data-integrity gates are complete.
 
 ## Working rule
