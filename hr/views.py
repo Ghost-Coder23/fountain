@@ -16,9 +16,9 @@ from core.services import user_can_access_module
 from core.utils import get_default_school
 from schools.models import CampusUserAssignment, SchoolUser
 
-from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm, PayrollAccountingMappingForm)
-from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping)
-from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting
+from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm, PayrollAccountingMappingForm, EmployeeLoanForm)
+from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan)
+from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan
 
 
 def _workspace(request, action="read"):
@@ -594,6 +594,51 @@ def employee_payroll_profile(request, pk):
     return render(request, "hr/form.html", {
         "form": form, "page_heading": f"Payroll profile · {employee.display_name}",
     })
+
+
+@login_required
+def loan_list(request):
+    school, member, campuses = _payroll_workspace(request)
+    employees = _employee_scope(school, member, campuses, request.user)
+    records = EmployeeLoan.objects.filter(employee__in=employees).select_related(
+        "employee", "created_by", "approved_by",
+    )
+    return render(request, "hr/operations_list.html", {
+        "records": records, "page_heading": "Employee loans & advances",
+        "columns": [("Employee", "employee"), ("Reference", "reference"), ("Description", "description"), ("Principal", "principal_amount"), ("Outstanding", "outstanding_balance"), ("Currency", "currency"), ("Status", "get_status_display")],
+        "empty_message": "No employee loans or advances have been recorded.",
+        "create_url": "hr:loan_create", "create_label": "Record loan / advance",
+        "action_type": "loan",
+    })
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def loan_create(request):
+    school, member, campuses = _payroll_workspace(request, "create")
+    employees = _employee_scope(school, member, campuses, request.user)
+    form = EmployeeLoanForm(request.POST or None, employees=employees)
+    if request.method == "POST" and form.is_valid():
+        loan = form.save(commit=False)
+        loan.created_by = request.user
+        loan.save()
+        messages.success(request, "Loan or advance saved as a draft. A different authorised user must approve it before payroll deduction.")
+        return redirect("hr:loan_list")
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Record employee loan / advance"})
+
+
+@login_required
+@require_POST
+def loan_review(request, pk):
+    school, member, campuses = _payroll_workspace(request, "approve")
+    loan = get_object_or_404(EmployeeLoan, pk=pk, employee__school=school, status="draft")
+    try:
+        approve_employee_loan(loan=loan, approver=request.user)
+    except ValidationError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Employee loan approved. Scheduled deductions will appear in payroll runs.")
+    return redirect("hr:loan_list")
 
 
 @login_required
