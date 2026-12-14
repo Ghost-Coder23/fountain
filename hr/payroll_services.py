@@ -4,10 +4,11 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
+from schools.models import SchoolUser
 
 from .models import (
     EmployeePayItem, EmployeePayrollProfile, EmploymentContract, PayrollLine, PayrollPayment,
-    PayrollPaymentBatch, PayrollRun, PayrollSlip, SalaryStructureLine, StatutoryRuleSet,
+    PayrollAccountingMapping, PayrollPaymentBatch, PayrollRun, PayrollSlip, SalaryStructureLine, StatutoryRuleSet,
     StaffAttendance, WorkEntry, LeaveRequest,
 )
 
@@ -804,3 +805,97 @@ def calculate_employee_statutory_components(*, contract, earning_lines, on_date)
         )
 
     return {"lines": statutory_lines, "summaries": summaries}
+
+
+
+@transaction.atomic
+def post_payroll_run_to_accounting(*, run, actor=None):
+    """Post balanced, currency- and campus-specific payroll journals once."""
+    run = PayrollRun.objects.select_for_update().select_related("school", "period").get(pk=run.pk)
+    from finance.models import JournalEntry
+    if run.status == "posted":
+        return list(JournalEntry.objects.filter(
+            school=run.school, source="hr_payroll",
+            source_object_id__startswith=f"{run.pk}:",
+        ).order_by("entry_date", "id"))
+    if run.status != "approved":
+        raise ValidationError("Only an approved payroll run can be posted to Accounting.")
+    mapping = PayrollAccountingMapping.objects.filter(school=run.school).select_related(
+        "journal", "salary_expense_account", "employer_contribution_expense_account",
+        "payroll_payable_account", "statutory_payable_account",
+    ).first()
+    if mapping is None:
+        raise ValidationError("Configure the school's Payroll-to-Accounting account mapping before posting.")
+    member = SchoolUser.objects.filter(user=actor, school=run.school, is_active=True).first() if actor else None
+
+    grouped = {}
+    for line in run.lines.select_related("employee", "employee__primary_campus").order_by(
+        "currency", "employee__primary_campus_id", "employee__employee_number",
+    ):
+        campus = line.employee.primary_campus
+        key = (line.currency, campus.pk if campus else None)
+        bucket = grouped.setdefault(key, {
+            "currency": line.currency, "campus": campus,
+            "gross": Decimal("0.00"), "deductions": Decimal("0.00"),
+            "employer": Decimal("0.00"),
+        })
+        amount = Decimal(line.amount).quantize(Decimal("0.01"))
+        if line.category == "earning":
+            bucket["gross"] += amount
+        elif line.category == "deduction":
+            bucket["deductions"] += amount
+        elif line.category == "employer":
+            bucket["employer"] += amount
+
+    from finance.services import post_entry
+    entries = []
+    for (currency, campus_id), bucket in grouped.items():
+        gross = bucket["gross"].quantize(Decimal("0.01"))
+        deductions = bucket["deductions"].quantize(Decimal("0.01"))
+        employer = bucket["employer"].quantize(Decimal("0.01"))
+        net = (gross - deductions).quantize(Decimal("0.01"))
+        if net < 0:
+            raise ValidationError(f"Payroll deductions exceed gross earnings for {currency} campus allocation.")
+        journal_lines = []
+        if gross:
+            journal_lines.append({
+                "account": mapping.salary_expense_account, "debit": gross,
+                "credit": Decimal("0.00"), "description": "Gross payroll earnings",
+            })
+        if employer:
+            journal_lines.append({
+                "account": mapping.employer_contribution_expense_account, "debit": employer,
+                "credit": Decimal("0.00"), "description": "Employer payroll contributions",
+            })
+        if net:
+            journal_lines.append({
+                "account": mapping.payroll_payable_account, "debit": Decimal("0.00"),
+                "credit": net, "description": "Net employee pay payable",
+            })
+        statutory_liability = deductions + employer
+        if statutory_liability:
+            journal_lines.append({
+                "account": mapping.statutory_payable_account, "debit": Decimal("0.00"),
+                "credit": statutory_liability, "description": "Employee deductions and statutory liabilities",
+            })
+        if len(journal_lines) < 2:
+            continue
+        source_id = f"{run.pk}:{currency}:{campus_id or 'central'}"
+        entry = post_entry(
+            school=run.school, journal=mapping.journal,
+            description=f"Payroll {run.run_number} · {currency}" + (f" · Campus {campus_id}" if campus_id else ""),
+            currency=currency, lines=journal_lines, actor=member,
+            campus=bucket["campus"],
+            reference=f"PAY-{run.pk}-{currency}-{campus_id or 'CENTRAL'}",
+            source="hr_payroll", source_object_id=source_id,
+            entry_date=run.period.payment_date,
+        )
+        entries.append(entry)
+
+    if not entries:
+        raise ValidationError("No non-zero payroll journal lines were available to post.")
+    run.status = "posted"
+    run.posted_at = timezone.now()
+    run.journal_reference = f"PAYROLL-{run.pk}"
+    run.save(update_fields=["status", "posted_at", "journal_reference"])
+    return entries
