@@ -24,6 +24,7 @@
         <select class="form-select" id="provider_name" name="provider_name">
           <option value="openrouter" {% if access.provider_name == "openrouter" %}selected{% endif %}>OpenRouter (many models)</option>
           <option value="openai" {% if access.provider_name == "openai" %}selected{% endif %}>OpenAI</option>
+          <option value="groq" {% if access.provider_name == "groq" %}selected{% endif %}>Groq (fast inference)</option>
           <option value="anthropic" {% if access.provider_name == "anthropic" %}selected{% endif %}>Anthropic (Claude)</option>
           <option value="gemini" {% if access.provider_name == "gemini" %}selected{% endif %}>Google Gemini</option>
         </select><div class="form-text">Changing providers requires the API key issued by that provider.</div>
@@ -41,8 +42,8 @@
  const provider=document.getElementById("provider_name");
  const model=document.getElementById("provider_model");
  const help=document.getElementById("provider-model-help");
- const defaults={openrouter:"openai/gpt-4o-mini",openai:"gpt-4o-mini",anthropic:"claude-3-5-haiku-latest",gemini:"gemini-2.0-flash"};
- const descriptions={openrouter:"Use a model slug available through OpenRouter, for example openai/gpt-4o-mini.",openai:"Use an OpenAI model ID, for example gpt-4o-mini.",anthropic:"Use an Anthropic model ID, for example claude-3-5-haiku-latest.",gemini:"Use a Gemini model ID, for example gemini-2.0-flash."};
+ const defaults={openrouter:"openai/gpt-4o-mini",openai:"gpt-4o-mini",groq:"openai/gpt-oss-20b",anthropic:"claude-3-5-haiku-latest",gemini:"gemini-2.0-flash"};
+ const descriptions={openrouter:"Use a model slug available through OpenRouter, for example openai/gpt-4o-mini.",openai:"Use an OpenAI model ID, for example gpt-4o-mini.",groq:"Use a model ID available in your Groq account, for example openai/gpt-oss-20b. Groq API keys are separate from OpenAI keys.",anthropic:"Use an Anthropic model ID, for example claude-3-5-haiku-latest.",gemini:"Use a Gemini model ID, for example gemini-2.0-flash."};
  let previous=provider.value;
  provider.addEventListener("change",function(){if(model.value===defaults[previous]||!model.value)model.value=defaults[provider.value];help.textContent=descriptions[provider.value];previous=provider.value;});
  help.textContent=descriptions[provider.value];
