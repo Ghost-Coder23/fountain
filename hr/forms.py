@@ -150,7 +150,7 @@ class EmployeePayrollProfileForm(forms.ModelForm):
         model = EmployeePayrollProfile
         fields = (
             "tax_identifier", "nssa_number", "apwcs_category", "union_name",
-            "union_member", "union_stop_order_authorised", "bank_name",
+            "union_member", "union_stop_order_authorised", "tax_credit_codes", "bank_name",
             "bank_branch", "account_name", "masked_account_reference",
         )
 
