@@ -766,6 +766,45 @@ class PayrollLine(models.Model):
         return super().delete(*args, **kwargs)
 
 
+class PayrollSlipQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError("Payslip snapshots are immutable.")
+
+    def delete(self):
+        raise ValidationError("Payslip snapshots are retained as the payroll audit record.")
+
+
+class PayrollSlip(models.Model):
+    """Immutable employee payslip snapshot created only at payroll approval."""
+    run = models.ForeignKey(PayrollRun, on_delete=models.PROTECT, related_name="payslips")
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="payslips")
+    lines_snapshot = models.JSONField(default=list)
+    totals_snapshot = models.JSONField(default=dict)
+    generated_at = models.DateTimeField(auto_now_add=True)
+    objects = PayrollSlipQuerySet.as_manager()
+
+    class Meta:
+        ordering = ("employee__last_name", "employee__first_name")
+        constraints = [
+            models.UniqueConstraint(fields=("run", "employee"), name="hr_unique_payslip_run_employee"),
+        ]
+
+    def clean(self):
+        if self.run_id and self.employee_id and self.run.school_id != self.employee.school_id:
+            raise ValidationError("Payslip run and employee must belong to the same school.")
+        if self.run_id and self.run.status not in ("reviewed", "approved", "posted", "paid"):
+            raise ValidationError("Payslips can only be generated from a reviewed payroll run.")
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Payslip snapshots are immutable.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Payslip snapshots are retained as the payroll audit record.")
+
+
 class PayrollPaymentBatch(models.Model):
     STATUSES = [("draft", "Draft"), ("ready", "Ready for payment"), ("exported", "Exported"), ("paid", "Paid"), ("cancelled", "Cancelled")]
     run = models.ForeignKey(PayrollRun, on_delete=models.PROTECT, related_name="payment_batches")
