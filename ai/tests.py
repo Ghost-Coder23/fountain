@@ -43,6 +43,35 @@ class AIReportIntentTests(SimpleTestCase):
                 self.assertEqual(REPORT_PERMISSION_MODULES[dataset], module)
                 self.assertIn(dataset, DATA_QUESTION_KEYWORDS)
 
+    def test_hr_report_datasets_require_hr_payroll_permission(self):
+        expected = {
+            "hr_employees": "hr-payroll",
+            "hr_contracts": "hr-payroll",
+            "hr_attendance": "hr-payroll",
+            "hr_leave": "hr-payroll",
+            "hr_overtime": "hr-payroll",
+            "hr_payroll": "hr-payroll",
+            "hr_loans": "hr-payroll",
+        }
+        for dataset, module in expected.items():
+            with self.subTest(dataset=dataset):
+                self.assertEqual(REPORT_PERMISSION_MODULES[dataset], module)
+                self.assertIn(dataset, DATA_QUESTION_KEYWORDS)
+
+    def test_detects_hr_data_questions(self):
+        examples = [
+            ("hr_employees", "How many employees are on the staff register?"),
+            ("hr_contracts", "Show employment contracts"),
+            ("hr_attendance", "Summarise staff attendance"),
+            ("hr_leave", "How much staff leave has been approved?"),
+            ("hr_overtime", "How many overtime hours were approved?"),
+            ("hr_payroll", "Summarise payroll costs and net pay"),
+            ("hr_loans", "What are the outstanding staff advances?"),
+        ]
+        for expected, question in examples:
+            with self.subTest(question=question):
+                self.assertEqual(detect_data_question(question), expected)
+
     def test_detects_operational_data_questions(self):
         examples = [
             ("admission_applications", "How many admission applications were received?"),
