@@ -805,6 +805,40 @@ class PayrollSlip(models.Model):
         raise ValidationError("Payslip snapshots are retained as the payroll audit record.")
 
 
+class PayrollAccountingMapping(models.Model):
+    """School-owned account mapping for balanced payroll journals."""
+    school = models.OneToOneField(School, on_delete=models.CASCADE, related_name="hr_payroll_accounting_mapping")
+    journal = models.ForeignKey("finance.Journal", on_delete=models.PROTECT, related_name="hr_payroll_mappings")
+    salary_expense_account = models.ForeignKey("finance.Account", on_delete=models.PROTECT, related_name="hr_salary_expense_mappings")
+    employer_contribution_expense_account = models.ForeignKey("finance.Account", on_delete=models.PROTECT, related_name="hr_employer_expense_mappings")
+    payroll_payable_account = models.ForeignKey("finance.Account", on_delete=models.PROTECT, related_name="hr_payroll_payable_mappings")
+    statutory_payable_account = models.ForeignKey("finance.Account", on_delete=models.PROTECT, related_name="hr_statutory_payable_mappings")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def clean(self):
+        if self.journal_id and self.school_id and self.journal.school_id != self.school_id:
+            raise ValidationError({"journal": "Payroll journal must belong to this school."})
+        for field_name in (
+            "salary_expense_account", "employer_contribution_expense_account",
+            "payroll_payable_account", "statutory_payable_account",
+        ):
+            account = getattr(self, field_name, None)
+            if account and account.school_id != self.school_id:
+                raise ValidationError({field_name: "Payroll accounts must belong to this school."})
+        if self.salary_expense_account_id and self.salary_expense_account.account_type != "expense":
+            raise ValidationError({"salary_expense_account": "Choose an expense account."})
+        if self.employer_contribution_expense_account_id and self.employer_contribution_expense_account.account_type != "expense":
+            raise ValidationError({"employer_contribution_expense_account": "Choose an expense account."})
+        if self.payroll_payable_account_id and self.payroll_payable_account.account_type != "liability":
+            raise ValidationError({"payroll_payable_account": "Choose a liability account."})
+        if self.statutory_payable_account_id and self.statutory_payable_account.account_type != "liability":
+            raise ValidationError({"statutory_payable_account": "Choose a liability account."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
 class PayrollPaymentBatch(models.Model):
     STATUSES = [("draft", "Draft"), ("ready", "Ready for payment"), ("exported", "Exported"), ("paid", "Paid"), ("cancelled", "Cancelled")]
     run = models.ForeignKey(PayrollRun, on_delete=models.PROTECT, related_name="payment_batches")
