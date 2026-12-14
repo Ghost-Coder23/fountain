@@ -97,6 +97,53 @@
   </div>
   {% endif %}
 
+  {% if run.status == "posted" %}
+  <section class="mb-4">
+    <h3 class="h6 mb-3">Accounting journals and corrections</h3>
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-body">
+        <p class="small text-muted mb-3">A reversal creates a separate, balanced journal entry. The original payroll journal and payslips are retained. Reversing this accrual does not reverse a payment already made to an employee.</p>
+        {% for entry in journal_entries %}
+        <form method="post" action="{% url 'hr:payroll_journal_reversal_request' run.pk %}" class="border-top py-3">
+          {% csrf_token %}
+          <input type="hidden" name="journal_entry_id" value="{{ entry.pk }}">
+          <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+            <strong>{{ entry.reference|default:entry.pk }} · {{ entry.currency }}</strong>
+            <span class="badge text-bg-secondary">{{ entry.get_status_display }}</span>
+          </div>
+          <div class="small text-muted mb-2">{{ entry.description }} · Debits {{ entry.total_debit|floatformat:2 }} / Credits {{ entry.total_credit|floatformat:2 }}</div>
+          <label class="form-label small" for="reversal-reason-{{ entry.pk }}">Reason for reversal</label>
+          <textarea class="form-control mb-2" id="reversal-reason-{{ entry.pk }}" name="reason" rows="2" required minlength="8" placeholder="Explain the payroll posting error and the correction required."></textarea>
+          <button class="btn btn-sm btn-outline-danger">Request journal reversal</button>
+        </form>
+        {% empty %}
+        <p class="text-muted mb-0">No unreversed payroll journals are available for a new reversal request.</p>
+        {% endfor %}
+      </div>
+    </div>
+    {% for reversal in reversal_requests %}
+    <div class="card border-0 shadow-sm mb-2">
+      <div class="card-body">
+        <div class="d-flex justify-content-between flex-wrap gap-2">
+          <strong>{{ reversal.journal_entry.reference|default:reversal.journal_entry_id }}</strong>
+          <span class="badge {% if reversal.status == 'approved' %}text-bg-success{% elif reversal.status == 'rejected' %}text-bg-danger{% else %}text-bg-warning{% endif %}">{{ reversal.get_status_display }}</span>
+        </div>
+        <p class="small mb-1">{{ reversal.reason }}</p>
+        <div class="small text-muted">Requested by {{ reversal.requested_by }} · {{ reversal.requested_at }}</div>
+        {% if reversal.decided_by %}<div class="small text-muted">Decision by {{ reversal.decided_by }} · {{ reversal.decision_note }}</div>{% endif %}
+        {% if reversal.reversal_entry %}<div class="small text-success">Reversal journal: {{ reversal.reversal_entry.reference }} · {{ reversal.reversal_entry.entry_date }}</div>{% endif %}
+        {% if reversal.status == "pending" and reversal.requested_by_id != request.user.id %}
+        <div class="d-flex gap-2 mt-3">
+          <form method="post" action="{% url 'hr:payroll_journal_reversal_decide' reversal.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="approve"><button class="btn btn-sm btn-danger">Approve reversal</button></form>
+          <form method="post" action="{% url 'hr:payroll_journal_reversal_decide' reversal.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="reject"><button class="btn btn-sm btn-outline-secondary">Reject</button></form>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
   <h3 class="h6 mb-3">Employee component lines</h3>
   <div class="card border-0 shadow-sm">
     <div class="table-responsive">
