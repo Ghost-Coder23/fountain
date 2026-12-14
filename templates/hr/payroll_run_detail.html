@@ -12,7 +12,7 @@
     </div>
     <div class="d-flex gap-2">
       {% if run.status == "approved" %}<form method="post" action="{% url 'hr:payroll_run_post' run.pk %}">{% csrf_token %}<button class="btn btn-success">Post to Accounting</button></form>{% endif %}
-      {% if is_final_payroll %}<form method="post" action="{% url 'hr:payroll_statutory_export' run.pk %}">{% csrf_token %}<button class="btn btn-outline-primary">Export statutory register</button></form>{% endif %}
+      {% if is_final_payroll %}<form method="post" action="{% url 'hr:payroll_statutory_export' run.pk %}">{% csrf_token %}<button class="btn btn-outline-primary">Export statutory register</button></form>{% endif %}{% if is_final_payroll %}<form method="post" action="{% url 'hr:payroll_remittance_export' run.pk %}">{% csrf_token %}<button class="btn btn-outline-primary">Export remittance schedule</button></form>{% endif %}
       <a class="btn btn-outline-secondary" href="{% url 'hr:payroll_run_list' %}">Back to payroll runs</a>
     </div>
   </div>
