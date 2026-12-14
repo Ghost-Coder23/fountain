@@ -996,8 +996,8 @@ class PayrollJournalReversalRequest(models.Model):
                 raise ValidationError("Payroll run and journal entry must belong to the same school.")
             if entry.source != "hr_payroll" or not entry.source_object_id.startswith(f"{self.payroll_run_id}:"):
                 raise ValidationError("Only a journal created by this payroll run can be reversed here.")
-            if self.payroll_run.status != "posted":
-                raise ValidationError("Only posted, unpaid payroll runs can request an accrual reversal.")
+            if self.payroll_run.status != "posted" or self.payroll_run.payment_batches.filter(status="paid").exists():
+                raise ValidationError("Only posted payroll runs with no completed employee payments can request an accrual reversal.")
             if self.status == "pending" and (entry.status != "posted" or entry.reversal_entries.exists()):
                 raise ValidationError("This payroll journal is not eligible for reversal.")
             if self.status == "approved" and (
