@@ -11,7 +11,7 @@ from core.services import user_can_access_module
 from core.utils import get_default_school
 from schools.models import Campus,CampusUserAssignment,SchoolUser
 from .forms import CourseForm,LessonForm,AssignmentForm,SubmissionForm
-from .models import LearningCourse,Lesson,Assignment,Submission
+from .models import LearningCourse,Lesson,Assignment,Submission,LessonProgress
 
 def _scope(request):
  school=get_default_school()
@@ -74,9 +74,12 @@ def course_detail(request,pk):
  student=Student.objects.filter(school=school,school_user=member,is_active=True).first() if member and member.role=="student" else None
  own_submissions={s.assignment_id:s for s in Submission.objects.filter(student=student,assignment__course=course)} if student else {}
  assignments=list(assignments.prefetch_related("submissions__student__user"))
+ completed_lesson_ids=set()
+ if student:
+  completed_lesson_ids=set(LessonProgress.objects.filter(student=student,lesson__course=course).values_list("lesson_id",flat=True))
  for assignment in assignments: assignment.my_submission=own_submissions.get(assignment.pk)
  quizzes=course.quizzes.all() if manager else course.quizzes.filter(is_published=True)
- return render(request,"lms/course_detail.html",{"course":course,"lessons":lessons,"assignments":assignments,"quizzes":quizzes,"manager":manager,"student":student})
+ return render(request,"lms/course_detail.html",{"course":course,"lessons":lessons,"assignments":assignments,"quizzes":quizzes,"manager":manager,"student":student,"completed_lesson_ids":completed_lesson_ids})
 
 @login_required
 def lesson_add(request,pk):
@@ -341,3 +344,21 @@ def quiz_answer_grade(request,pk):
  except ValidationError as exc: messages.error(request," ".join(exc.messages))
  else: messages.success(request,"Written response graded.")
  return redirect("lms:quiz_detail",pk=answer.attempt.quiz_id)
+
+
+@login_required
+@require_POST
+def lesson_complete(request,pk):
+ school,member,campuses=_scope(request)
+ if not member or member.role!="student": raise PermissionDenied
+ student=Student.objects.filter(school=school,school_user=member,is_active=True).first()
+ lesson=get_object_or_404(
+  Lesson.objects.select_related("course"),
+  pk=pk,course__school=school,course__campus__in=campuses,
+  is_published=True,
+ )
+ if not student or student.current_class_id!=lesson.course.class_section_id or not lesson.is_available:
+  raise PermissionDenied
+ LessonProgress.objects.get_or_create(lesson=lesson,student=student)
+ messages.success(request,"Lesson marked as complete.")
+ return redirect("lms:course_detail",pk=lesson.course_id)
