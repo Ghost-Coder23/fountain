@@ -102,6 +102,7 @@ class ReportDefinition(models.Model):
         ('hr_leave', 'Restricted Staff Leave Register'),
         ('hr_overtime', 'Restricted Staff Overtime Register'),
         ('hr_payroll', 'Restricted Payroll Component Register'),
+        ('hr_loans', 'Restricted Employee Loan & Advance Register'),
     ]
     school = models.ForeignKey('schools.School', on_delete=models.CASCADE, related_name='saved_reports')
     name = models.CharField(max_length=120)
