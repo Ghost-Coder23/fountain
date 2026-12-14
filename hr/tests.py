@@ -102,10 +102,10 @@ from .models import (
     EmployeePayItem, PayrollExchangeRate, SalaryComponent, SalaryStructure,
     SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet,
     EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry,
-    PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollAccountingMapping, EmployeeLoan, EmployeeLoanRepayment, PayrollWorkCalendarDay, PayrollPaymentBatch,
+    PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollAccountingMapping, EmployeeLoan, EmployeeLoanRepayment, PayrollWorkCalendarDay, PayrollPaymentBatch, PayrollJournalReversalRequest,
     StaffAttendance, OvertimeRequest, WorkEntry,
 )
-from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules, calculate_employee_statutory_components, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan)
+from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules, calculate_employee_statutory_components, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan, request_payroll_journal_reversal, decide_payroll_journal_reversal)
 
 
 class PayrollConfigurationTests(HRFoundationTests):
@@ -1571,3 +1571,102 @@ class SalaryAdjustmentApprovalWorkflowTests(PayrollConfigurationTests):
         request.reason = "Changed after decision"
         with self.assertRaisesMessage(ValidationError, "immutable"):
             request.save()
+
+
+class PayrollJournalReversalWorkflowTests(PayrollConfigurationTests):
+    def _posted_payroll_journal(self):
+        from finance.models import Account, Journal
+        from finance.services import post_entry
+        period = PayrollPeriod.objects.create(
+            school=self.school, name="December 2026 reversal test",
+            start_date=date(2026, 12, 1), end_date=date(2026, 12, 31),
+            payment_date=date(2026, 12, 31),
+        )
+        run = PayrollRun.objects.create(
+            school=self.school, period=period, run_number="REV-DEC-2026",
+        )
+        PayrollRun.objects.filter(pk=run.pk).update(
+            status="posted", approved_by=self.user, approved_at=timezone.now(),
+            posted_at=timezone.now(),
+        )
+        run.refresh_from_db()
+        journal = Journal.objects.create(
+            school=self.school, name="Payroll", code="PAY",
+        )
+        expense = Account.objects.create(
+            school=self.school, code="5100", name="Salaries",
+            account_type="expense",
+        )
+        payable = Account.objects.create(
+            school=self.school, code="2100", name="Payroll payable",
+            account_type="liability",
+        )
+        entry = post_entry(
+            school=self.school, journal=journal, description="Payroll accrual",
+            currency="USD", actor=self.membership,
+            source="hr_payroll", source_object_id=f"{run.pk}:USD:{self.campus.pk}",
+            entry_date=date(2026, 12, 31),
+            lines=[
+                {"account": expense, "debit": Decimal("100.00")},
+                {"account": payable, "credit": Decimal("100.00")},
+            ],
+        )
+        return run, entry
+
+    def test_reversal_requires_independent_approval_and_posts_balanced_counter_entry(self):
+        run, entry = self._posted_payroll_journal()
+        reversal_request = request_payroll_journal_reversal(
+            run=run, journal_entry=entry, actor=self.user,
+            reason="Original payroll accrual was posted to the wrong campus.",
+        )
+        self.assertEqual(reversal_request.status, "pending")
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, "posted")
+
+        approver = get_user_model().objects.create_user(username="payroll-reversal-approver")
+        SchoolUser.objects.create(user=approver, school=self.school, role="admin")
+        with self.assertRaisesMessage(ValidationError, "cannot approve or reject their own"):
+            decide_payroll_journal_reversal(
+                request_id=reversal_request.pk, actor=self.user, decision="approve",
+            )
+
+        decided = decide_payroll_journal_reversal(
+            request_id=reversal_request.pk, actor=approver, decision="approve",
+            note="Reviewed the source journal and approved the correction.",
+        )
+        entry.refresh_from_db()
+        reversal = decided.reversal_entry
+        self.assertEqual(decided.status, "approved")
+        self.assertEqual(entry.status, "reversed")
+        self.assertEqual(reversal.status, "posted")
+        self.assertEqual(reversal.reversed_entry_id, entry.pk)
+        self.assertEqual(reversal.total_debit, entry.total_credit)
+        self.assertEqual(reversal.total_credit, entry.total_debit)
+
+    def test_rejected_reversal_does_not_change_original_journal(self):
+        run, entry = self._posted_payroll_journal()
+        reversal_request = request_payroll_journal_reversal(
+            run=run, journal_entry=entry, actor=self.user,
+            reason="Check whether this journal should be reversed.",
+        )
+        approver = get_user_model().objects.create_user(username="payroll-reversal-rejector")
+        SchoolUser.objects.create(user=approver, school=self.school, role="admin")
+        decided = decide_payroll_journal_reversal(
+            request_id=reversal_request.pk, actor=approver, decision="reject",
+            note="The original posting is correct.",
+        )
+        entry.refresh_from_db()
+        self.assertEqual(decided.status, "rejected")
+        self.assertEqual(entry.status, "posted")
+        self.assertFalse(entry.reversal_entries.exists())
+
+    def test_paid_payroll_cannot_request_accrual_reversal(self):
+        run, entry = self._posted_payroll_journal()
+        PayrollRun.objects.filter(pk=run.pk).update(status="paid")
+        run.refresh_from_db()
+        with self.assertRaisesMessage(ValidationError, "posted, unpaid"):
+            request_payroll_journal_reversal(
+                run=run, journal_entry=entry, actor=self.user,
+                reason="Attempt to reverse after employee payment.",
+            )
+
