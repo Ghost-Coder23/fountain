@@ -137,14 +137,14 @@ The first implementation slice now includes:
 - a statutory composition service for PAYE, AIDS Levy, age-gated NSSA, education NEC, employer-only APWCS and employee-authorised union dues;
 - HR screens for restricted employee payroll profiles, statutory schedule/item approval, exchange-rate approval and payroll-run component breakdowns.
 
-This is still not a complete payroll engine. The statutory composition service is not yet integrated into payroll-run snapshots. Attendance/calendar proration, employee-specific tax credits, loans, payslips, payment exports, statutory returns and accounting journal workflows remain outstanding. Production values must be independently verified and approved before use.
+The payroll engine now integrates configured monthly attendance proration, approved-rule statutory composition, maker/checker approval, immutable payslip snapshots, payment-register CSV export/reconciliation and balanced currency/campus accounting journals. Remaining gaps include a true dated school calendar and part-period contract allocation, weekly/fortnightly/daily/hourly frequency support, overtime monetisation, loan/advance deductions, statutory return schedules, reversal/off-cycle workflows and full browser/UAT acceptance. No current statutory rates are seeded; each school must load approved effective-dated rules. Production values and mixed-currency treatment must be independently verified by a qualified Zimbabwe payroll practitioner before operational use.
 
 ## 9. Source limitations and interpretation
 
 The uploaded archive is an Odoo 19 module. Its README also mentions Odoo 16/17/18, while its manifest explicitly identifies version 19.0. The supplied UAT guide is a functional test plan, not evidence that all tests passed. The module contains fixed parameter/rule XML and historical currency field names; those values must not be treated as current law. AcademiaLink uses the archive as a reference for breadth, workflow and test coverage, while implementing its own tenant model, permission model, immutable audit history and verified statutory configuration.
 
 
-## 9. AcademiaLink implementation checkpoint — 12 December 2026
+## 10. AcademiaLink implementation checkpoint — 14 December 2026
 
 The following foundations are present on the `academialink` branch:
 
@@ -161,14 +161,13 @@ The following foundations are present on the `academialink` branch:
 
 ### Explicitly not production-complete
 
-The current payroll run service is a contractual component preview, not a final net-pay calculation. The following gates remain before final approval, payslip publication, payment export or accounting posting:
+The payroll run now performs configured monthly attendance proration and approved-rule statutory composition, and supports independent approval, immutable payslips, payment-register exports/reconciliation and balanced currency/campus accounting journals. The following gates remain before the module can be considered production-ready:
 
-1. Attendance and approved leave proration against a configurable school calendar and working-day/hour basis.
-2. Complete Zimbabwe PAYE calculation for USD, ZiG and mixed-currency earnings using verified current ZIMRA tables and guidance.
-3. NSSA, APWCS and education NEC calculations with the correct eligibility, ceilings, employer classifications and effective dates.
-4. Tax credits, authorised union dues, loans/advances and other benefit deductions.
-5. Locked final payslip snapshots and statutory/management report outputs.
-6. School-specific accounting mappings, balanced journals by currency, and payment reconciliation.
-7. End-to-end security, campus isolation and user acceptance testing.
+1. A true dated school working calendar, including public/school holidays, part-period contracts and frequency-specific daily, hourly, weekly and fortnightly calculations.
+2. Overtime monetisation, loan/advance deductions and additional employee benefit rules.
+3. Statutory return schedules and jurisdiction-specific export formats.
+4. Reversal and off-cycle adjustment workflows with complete audit history.
+5. Verified current ZIMRA, NSSA and NEC rule packs and reconciliation against accountant-approved Zimbabwe worked examples.
+6. End-to-end security, campus isolation, responsive browser/mobile acceptance and school UAT.
 
-The current service intentionally blocks final payroll approval until the statutory calculation engine and attendance proration are implemented. Do not bypass that guard or seed unverified tax tables merely to enable a demo.
+Do not seed unverified tax tables or claim statutory certification. Approval is only as accurate as the school's approved rule configuration and completed attendance register.
