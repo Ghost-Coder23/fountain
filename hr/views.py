@@ -978,7 +978,9 @@ def salary_adjustment_create(request):
 @login_required
 @require_POST
 def salary_adjustment_decide(request, pk):
-    school, member, campuses = _payroll_workspace(request, "approve")
+    school, member, campuses = _payroll_workspace(
+        request, "create" if request.POST.get("decision") == "cancel" else "approve"
+    )
     record = get_object_or_404(
         SalaryAdjustmentRequest.objects.select_related("employee"),
         pk=pk, employee__school=school,
