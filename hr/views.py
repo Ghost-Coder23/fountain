@@ -21,7 +21,7 @@ from schools.models import CampusUserAssignment, SchoolUser
 
 from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm, PayrollAccountingMappingForm, EmployeeLoanForm, PayrollWorkCalendarDayForm, PayrollCalendarImportForm)
 from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan, PayrollWorkCalendarDay)
-from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan
+from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan, statutory_remittance_due_date
 
 
 def _workspace(request, action="read"):
@@ -522,6 +522,84 @@ def payroll_accounting_mapping(request):
     return render(request, "hr/form.html", {
         "form": form, "page_heading": "Payroll accounting mapping",
     })
+
+
+@login_required
+@require_POST
+def payroll_remittance_export(request, pk):
+    school, member, campuses = _payroll_workspace(request)
+    run = get_object_or_404(
+        PayrollRun, school=school, pk=pk, status__in=("approved", "posted", "paid"),
+    )
+    component_rules = {
+        "PAYE": ("zimra", "PAYE"),
+        "AIDS_LEVY": ("zimra", "AIDS_LEVY"),
+        "NSSA_EE": ("nssa", "PENSION"),
+        "NSSA_ER": ("nssa", "PENSION"),
+        "NEC_EE": ("nec", "LEVY"),
+        "NEC_ER": ("nec", "LEVY"),
+        "APWCS_ER": ("apwcs", "APWCS"),
+        "UNION_DUES": ("other", "UNION_DUES"),
+    }
+    grouped = {}
+    for line in run.lines.filter(source="statutory").order_by("component_code", "currency"):
+        rule_identity = component_rules.get(line.component_code)
+        if not rule_identity:
+            continue
+        authority, rule_code = rule_identity
+        key = (authority, rule_code, line.currency, line.source_reference)
+        bucket = grouped.setdefault(key, {
+            "authority": authority, "rule_code": rule_code,
+            "currency": line.currency, "component": line.component_code,
+            "employee_amount": Decimal("0.00"), "employer_amount": Decimal("0.00"),
+            "source_reference": line.source_reference,
+        })
+        if line.category == "deduction":
+            bucket["employee_amount"] += line.amount
+        elif line.category == "employer":
+            bucket["employer_amount"] += line.amount
+    if not grouped:
+        messages.error(request, "No statutory liabilities exist in this approved payroll run.")
+        return redirect("hr:payroll_run_detail", pk=run.pk)
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="academialink-remittances-{run.run_number}.csv"'
+    writer = csv.writer(response)
+    writer.writerow([
+        "Payroll run", "Authority", "Rule code", "Component", "Currency",
+        "Employee amount", "Employer amount", "Total remittance",
+        "Due date (configured)", "Frequency", "Rule version", "Rule source",
+    ])
+    for bucket in grouped.values():
+        version = bucket["source_reference"].split()[-1].split(":", 1)[0]
+        rule_set = StatutoryRuleSet.objects.filter(
+            school=school, authority=bucket["authority"], code=bucket["rule_code"],
+            version=version, status="approved",
+        ).order_by("-effective_from").first()
+        if rule_set is None:
+            raise ValidationError(
+                f"Approved rule version {version} for {bucket['authority']} {bucket['rule_code']} was not found."
+            )
+        due_date = statutory_remittance_due_date(
+            rule_set=rule_set, period_end=run.period.end_date,
+        )
+        employee_amount = bucket["employee_amount"].quantize(Decimal("0.01"))
+        employer_amount = bucket["employer_amount"].quantize(Decimal("0.01"))
+        writer.writerow([
+            run.run_number, bucket["authority"].upper(), bucket["rule_code"],
+            bucket["component"], bucket["currency"], f"{employee_amount:.2f}",
+            f"{employer_amount:.2f}", f"{employee_amount + employer_amount:.2f}",
+            due_date.isoformat() if due_date else "Not configured",
+            rule_set.get_remittance_frequency_display(), version,
+            rule_set.source_reference or rule_set.source_title,
+        ])
+    from audittrail.services import record_event
+    record_event(
+        school=school, actor=request.user, action="export", module="hr-payroll",
+        summary=f"Exported statutory remittance schedule for {run.run_number}",
+        obj=run, changes={"remittance_groups": len(grouped)},
+    )
+    return response
 
 
 @login_required
