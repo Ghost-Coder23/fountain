@@ -1506,3 +1506,68 @@ class EmployeeCampusHistoryViewTests(HRFoundationTests):
         self.assertIsNone(self.employee.primary_campus)
         self.assertFalse(self.old_assignment.is_active)
         self.assertIsNotNone(self.old_assignment.end_date)
+
+
+class SalaryAdjustmentApprovalWorkflowTests(PayrollConfigurationTests):
+    def _request(self, **overrides):
+        from .models import SalaryAdjustmentRequest
+        values = {
+            "employee": self.employee, "component": self.component,
+            "amount": Decimal("125.00"), "currency": "USD",
+            "effective_from": date(2026, 12, 1), "is_recurring": True,
+            "reason": "Approved responsibility allowance for the term.",
+            "requested_by": self.user,
+        }
+        values.update(overrides)
+        return SalaryAdjustmentRequest.objects.create(**values)
+
+    def test_pending_request_does_not_enter_payroll_until_approved(self):
+        from .payroll_services import build_employee_pay_lines, decide_salary_adjustment
+        request = self._request()
+        before = build_employee_pay_lines(contract=self.contract, on_date=date(2026, 12, 15))
+        self.assertNotIn("HOUSE", [line["code"] for line in before])
+        approver = get_user_model().objects.create_user(username="salary-adjustment-approver")
+        decided = decide_salary_adjustment(
+            request_id=request.pk, actor=approver, decision="approve",
+            note="Reviewed against approved budget.",
+        )
+        self.assertEqual(decided.status, "approved")
+        self.assertIsNotNone(decided.pay_item_id)
+        after = build_employee_pay_lines(contract=self.contract, on_date=date(2026, 12, 15))
+        self.assertIn("HOUSE", [line["code"] for line in after])
+        self.assertEqual(decided.pay_item.amount, Decimal("125.00"))
+
+    def test_requester_cannot_approve_own_adjustment(self):
+        from django.core.exceptions import ValidationError
+        from .payroll_services import decide_salary_adjustment
+        request = self._request()
+        with self.assertRaisesMessage(ValidationError, "cannot approve or reject their own"):
+            decide_salary_adjustment(
+                request_id=request.pk, actor=self.user, decision="approve",
+            )
+        request.refresh_from_db()
+        self.assertEqual(request.status, "pending")
+        self.assertFalse(EmployeePayItem.objects.filter(reference=f"ADJ-{request.pk}").exists())
+
+    def test_rejected_request_never_creates_payroll_item(self):
+        from .payroll_services import decide_salary_adjustment
+        request = self._request()
+        approver = get_user_model().objects.create_user(username="salary-adjustment-rejector")
+        decided = decide_salary_adjustment(
+            request_id=request.pk, actor=approver, decision="reject",
+            note="Budget not approved.",
+        )
+        self.assertEqual(decided.status, "rejected")
+        self.assertIsNone(decided.pay_item_id)
+        self.assertFalse(EmployeePayItem.objects.filter(reference=f"ADJ-{request.pk}").exists())
+
+    def test_decided_request_is_immutable(self):
+        from django.core.exceptions import ValidationError
+        from .payroll_services import decide_salary_adjustment
+        request = self._request()
+        approver = get_user_model().objects.create_user(username="salary-adjustment-locker")
+        decide_salary_adjustment(request_id=request.pk, actor=approver, decision="reject")
+        request.refresh_from_db()
+        request.reason = "Changed after decision"
+        with self.assertRaisesMessage(ValidationError, "immutable"):
+            request.save()
