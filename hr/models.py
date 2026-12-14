@@ -360,6 +360,7 @@ class EmployeePayItem(models.Model):
 class StatutoryRuleSet(models.Model):
     AUTHORITIES = [("zimra", "ZIMRA"), ("nssa", "NSSA"), ("nec", "NEC"), ("apwcs", "APWCS"), ("other", "Other")]
     CURRENCIES = [("USD", "USD"), ("ZWG", "ZiG"), ("BOTH", "Both"), ("ANY", "Not currency-specific")]
+    REMITTANCE_FREQUENCIES = [("monthly", "Monthly"), ("quarterly", "Quarterly"), ("annual", "Annual"), ("manual", "Manual / ad hoc")]
     STATUSES = [("draft", "Draft"), ("approved", "Approved"), ("retired", "Retired")]
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hr_statutory_rule_sets")
     authority = models.CharField(max_length=12, choices=AUTHORITIES)
@@ -373,6 +374,9 @@ class StatutoryRuleSet(models.Model):
     source_reference = models.CharField(max_length=120, blank=True)
     source_url = models.URLField(blank=True)
     publication_date = models.DateField(null=True, blank=True)
+    remittance_frequency = models.CharField(max_length=12, choices=REMITTANCE_FREQUENCIES, default="monthly")
+    remittance_due_day = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(31)])
+    remittance_month_offset = models.PositiveSmallIntegerField(default=1, validators=[MaxValueValidator(12)])
     status = models.CharField(max_length=12, choices=STATUSES, default="draft", db_index=True)
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="approved_hr_rule_sets")
     approved_at = models.DateTimeField(null=True, blank=True)
