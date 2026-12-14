@@ -15,4 +15,37 @@
     </form>
   </div></div>
 </div>
+<script>
+(function () {
+  const editor = document.querySelector("textarea[data-lms-markdown='true']");
+  if (!editor) return;
+  const toolbar = document.createElement("div");
+  toolbar.className = "d-flex flex-wrap gap-2 mb-2";
+  toolbar.setAttribute("role", "toolbar");
+  toolbar.setAttribute("aria-label", "Lesson formatting");
+  const actions = [
+    ["Bold", "**", "**"], ["Italic", "*", "*"], ["Heading", "## ", ""],
+    ["Bullet list", "- ", ""], ["Numbered list", "1. ", ""],
+    ["Quote", "> ", ""], ["Code", "`", "`"], ["Link", "[", "](https://)"]
+  ];
+  actions.forEach(([label, before, after]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn btn-sm btn-outline-secondary";
+    button.textContent = label;
+    button.addEventListener("click", () => {
+      const start = editor.selectionStart, end = editor.selectionEnd;
+      const selected = editor.value.slice(start, end) || "text";
+      editor.setRangeText(before + selected + after, start, end, "select");
+      editor.focus();
+    });
+    toolbar.appendChild(button);
+  });
+  editor.parentNode.insertBefore(toolbar, editor);
+  const note = document.createElement("div");
+  note.className = "form-text mt-2";
+  note.textContent = "Formatting is applied when the lesson is saved. Preview it on the course page before publishing.";
+  editor.insertAdjacentElement("afterend", note);
+})();
+</script>
 {% endblock %}
