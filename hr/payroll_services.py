@@ -9,7 +9,7 @@ from schools.models import SchoolUser
 from .models import (
     EmployeePayItem, EmployeePayrollProfile, EmployeeLoan, EmployeeLoanRepayment, EmploymentContract, PayrollLine, PayrollPayment,
     PayrollAccountingMapping, PayrollPaymentBatch, PayrollRun, PayrollSlip, SalaryStructureLine, StatutoryRuleSet,
-    StaffAttendance, WorkEntry, LeaveRequest, OvertimeRequest,
+    StaffAttendance, WorkEntry, LeaveRequest, OvertimeRequest, PayrollWorkCalendarDay,
 )
 
 
@@ -19,6 +19,47 @@ def _audit_hr(*, school, actor, action, summary, obj=None, changes=None, campus=
         school=school, actor=actor, action=action, module="hr-payroll",
         summary=summary, obj=obj, changes=changes or {}, campus=campus,
     )
+
+
+def _payroll_calendar_context(*, school, period):
+    total_calendar_days = (period.end_date - period.start_date).days + 1
+    calendar_rows = list(PayrollWorkCalendarDay.objects.filter(
+        school=school, calendar_date__range=(period.start_date, period.end_date),
+    ).order_by("calendar_date"))
+    if calendar_rows:
+        if len(calendar_rows) != total_calendar_days:
+            raise ValidationError(
+                "The dated payroll calendar must contain exactly one entry for every date in the pay period."
+            )
+        working_rows = [row for row in calendar_rows if row.day_type == "working"]
+        if not working_rows:
+            raise ValidationError("The payroll calendar contains no working days in this period.")
+        if period.scheduled_working_days is not None and period.scheduled_working_days != Decimal(len(working_rows)):
+            raise ValidationError(
+                "The payroll period working-day divisor does not match the dated school calendar."
+            )
+        return {
+            "has_calendar": True,
+            "working_dates": [row.calendar_date for row in working_rows],
+            "hours_by_date": {
+                row.calendar_date: (
+                    Decimal(row.standard_hours) if row.standard_hours is not None
+                    else Decimal(period.standard_hours_per_day or 0)
+                )
+                for row in working_rows
+            },
+            "scheduled_working_days": Decimal(len(working_rows)),
+        }
+    if period.scheduled_working_days is None or period.scheduled_working_days <= 0:
+        raise ValidationError(
+            "Configure a complete dated school calendar or the payroll period working-day divisor before calculating."
+        )
+    if period.scheduled_working_days != period.scheduled_working_days.to_integral_value():
+        raise ValidationError("Attendance-based proration requires a whole-number working-day divisor.")
+    return {
+        "has_calendar": False, "working_dates": None, "hours_by_date": {},
+        "scheduled_working_days": period.scheduled_working_days,
+    }
 
 
 def effective_rule_set(*, school, authority, code, currency_scope, on_date):
@@ -97,10 +138,7 @@ def calculate_payroll_run(*, run, actor=None):
     if run.period.status == "closed":
         raise ValidationError("A closed payroll period cannot be recalculated.")
     period = run.period
-    if period.scheduled_working_days is None or period.scheduled_working_days <= 0:
-        raise ValidationError("Configure the school's scheduled working days on the payroll period before calculating.")
-    if period.scheduled_working_days != period.scheduled_working_days.to_integral_value():
-        raise ValidationError("Attendance-based proration currently requires a whole-number working-day divisor.")
+    calendar = _payroll_calendar_context(school=run.school, period=period)
     PayrollLine.objects.filter(run=run).delete()
     contracts = list(EmploymentContract.objects.filter(
         employee__school=run.school, employee__status__in=("active", "on_leave"),
@@ -122,18 +160,34 @@ def calculate_payroll_run(*, run, actor=None):
                     f"{employee.employee_number} is paid {contract.pay_frequency}; "
                     f"the payroll period must cover {lower}–{upper} calendar days."
                 )
-        if contract.start_date > period.start_date or (contract.end_date and contract.end_date < period.end_date):
+        if not calendar["has_calendar"] and (
+            contract.start_date > period.start_date or (contract.end_date and contract.end_date < period.end_date)
+        ):
             raise ValidationError(
-                f"{employee.employee_number} has a contract that starts or ends inside this period. "
-                "Split the payroll period or configure a dated working-day calendar for the partial contract."
+                f"{employee.employee_number} has a partial-period contract. Import the complete dated school calendar "
+                "to allocate only the employee's contracted working days."
             )
-        attendance_count = StaffAttendance.objects.filter(
-            employee=employee, attendance_date__range=(period.start_date, period.end_date),
-        ).count()
-        expected_days = int(period.scheduled_working_days)
-        if attendance_count != expected_days:
+        employee_working_dates = calendar["working_dates"]
+        if employee_working_dates is not None:
+            employee_working_dates = [
+                day for day in employee_working_dates
+                if day >= contract.start_date and (contract.end_date is None or day <= contract.end_date)
+            ]
+            expected_days = Decimal(len(employee_working_dates))
+            attendance_qs = StaffAttendance.objects.filter(
+                employee=employee, attendance_date__range=(period.start_date, period.end_date),
+            )
+        else:
+            expected_days = calendar["scheduled_working_days"]
+            attendance_qs = StaffAttendance.objects.filter(
+                employee=employee, attendance_date__range=(period.start_date, period.end_date),
+            )
+        if expected_days <= 0:
+            raise ValidationError(f"{employee.employee_number} has no scheduled working days in this contract period.")
+        attendance_count = attendance_qs.count()
+        if attendance_count != int(expected_days):
             raise ValidationError(
-                f"{employee.employee_number}: expected {expected_days} daily attendance records, "
+                f"{employee.employee_number}: expected {int(expected_days)} daily attendance records, "
                 f"found {attendance_count}. Complete the attendance register before payroll."
             )
         crossing_leave = LeaveRequest.objects.filter(
@@ -145,32 +199,40 @@ def calculate_payroll_run(*, run, actor=None):
                 f"{employee.employee_number} has approved leave crossing a payroll-period boundary. "
                 "Split the leave request at the period boundary so paid days can be allocated accurately."
             )
-        paid_days = WorkEntry.objects.filter(
+        work_entries = WorkEntry.objects.filter(
             employee=employee, work_date__range=(period.start_date, period.end_date),
             approved=True,
-        ).aggregate(total=Sum("paid_days"))["total"] or Decimal("0.00")
-        if paid_days > period.scheduled_working_days:
-            raise ValidationError(
-                f"{employee.employee_number}: approved paid days exceed the configured working days."
+        )
+        if employee_working_dates is not None:
+            work_entries = work_entries.filter(
+                Q(work_date__in=employee_working_dates) | Q(source="overtime")
             )
-        factor = paid_days / period.scheduled_working_days
+        paid_days = work_entries.aggregate(total=Sum("paid_days"))["total"] or Decimal("0.00")
+        if paid_days > expected_days:
+            raise ValidationError(
+                f"{employee.employee_number}: approved paid days exceed the employee's scheduled working days."
+            )
+        factor = paid_days / expected_days
+        expected_hours = Decimal("0.00")
+        if employee_working_dates is not None:
+            for day in employee_working_dates:
+                hours = calendar["hours_by_date"].get(day, Decimal("0.00"))
+                if hours <= 0 and (contract.pay_frequency == "hourly" or period.standard_hours_per_day):
+                    raise ValidationError(f"Configure standard hours for {day} in the dated payroll calendar.")
+                expected_hours += hours
+        elif period.standard_hours_per_day:
+            expected_hours = expected_days * period.standard_hours_per_day
         if contract.pay_frequency == "daily":
             basic_salary_amount = Decimal(contract.base_salary) * paid_days
         elif contract.pay_frequency == "hourly":
-            if period.standard_hours_per_day is None or period.standard_hours_per_day <= 0:
+            if expected_hours <= 0:
                 raise ValidationError(
-                    f"{employee.employee_number}: configure standard hours per day for hourly payroll."
+                    f"{employee.employee_number}: configure standard hours for all working days before hourly payroll."
                 )
-            regular_hours = WorkEntry.objects.filter(
-                employee=employee, work_date__range=(period.start_date, period.end_date),
-                approved=True,
-            ).aggregate(total=Sum("regular_hours"))["total"] or Decimal("0.00")
-            paid_leave_days = WorkEntry.objects.filter(
-                employee=employee, source="leave",
-                work_date__range=(period.start_date, period.end_date), approved=True,
-            ).aggregate(total=Sum("paid_days"))["total"] or Decimal("0.00")
-            paid_hours = regular_hours + (paid_leave_days * period.standard_hours_per_day)
-            expected_hours = period.scheduled_working_days * period.standard_hours_per_day
+            regular_hours = work_entries.aggregate(total=Sum("regular_hours"))["total"] or Decimal("0.00")
+            paid_leave_days = work_entries.filter(source="leave").aggregate(total=Sum("paid_days"))["total"] or Decimal("0.00")
+            average_hours_per_day = expected_hours / expected_days
+            paid_hours = regular_hours + (paid_leave_days * average_hours_per_day)
             factor = min(Decimal("1.00"), paid_hours / expected_hours)
             basic_salary_amount = Decimal(contract.base_salary) * paid_hours
         else:
@@ -210,9 +272,9 @@ def calculate_payroll_run(*, run, actor=None):
             work_date__range=(period.start_date, period.end_date), overtime_hours__gt=0,
         ).order_by("work_date", "id"))
         if overtime_entries:
-            if period.standard_hours_per_day is None or period.standard_hours_per_day <= 0:
+            if expected_hours <= 0:
                 raise ValidationError(
-                    f"{employee.employee_number}: configure standard hours per day before calculating approved overtime."
+                    f"{employee.employee_number}: configure standard hours for working days before calculating approved overtime."
                 )
             overtime_rules = effective_rule_set(
                 school=run.school, authority="other", code="OVERTIME",
@@ -223,12 +285,9 @@ def calculate_payroll_run(*, run, actor=None):
             if contract.pay_frequency == "hourly":
                 hourly_rate = Decimal(contract.base_salary)
             elif contract.pay_frequency == "daily":
-                hourly_rate = Decimal(contract.base_salary) / period.standard_hours_per_day
+                hourly_rate = Decimal(contract.base_salary) / (expected_hours / expected_days)
             else:
-                hourly_rate = (
-                    Decimal(contract.base_salary) /
-                    (period.scheduled_working_days * period.standard_hours_per_day)
-                )
+                hourly_rate = Decimal(contract.base_salary) / expected_hours
             for work in overtime_entries:
                 try:
                     overtime_id = int(work.reference.split("-", 1)[1])
