@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from academics.forms import StudentForm
-from academics.models import AcademicYear, ClassLevel, ClassSection, ParentStudentLink, Student
+from academics.models import AcademicYear, ClassLevel, ClassSection, ParentStudentLink, Student, Subject, TeacherSubjectAssignment
 from academics.campus_services import ensure_student_campus_enrollment
 from schools.models import Campus, School, SchoolUser
 
