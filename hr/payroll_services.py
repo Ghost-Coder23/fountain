@@ -194,11 +194,17 @@ def calculate_payroll_run(*, run, actor=None):
             employee=employee, status="approved",
             start_date__lte=period.end_date, end_date__gte=period.start_date,
         ).exclude(start_date__gte=period.start_date, end_date__lte=period.end_date)
-        if crossing_leave.exists():
-            raise ValidationError(
-                f"{employee.employee_number} has approved leave crossing a payroll-period boundary. "
-                "Split the leave request at the period boundary so paid days can be allocated accurately."
-            )
+        for leave in crossing_leave:
+            leave_calendar_days = PayrollWorkCalendarDay.objects.filter(
+                school=run.school,
+                calendar_date__range=(leave.start_date, leave.end_date),
+            ).count()
+            expected_leave_calendar_days = (leave.end_date - leave.start_date).days + 1
+            if leave_calendar_days != expected_leave_calendar_days:
+                raise ValidationError(
+                    f"{employee.employee_number} has approved leave crossing a payroll-period boundary "
+                    "without a complete dated school calendar for accurate allocation."
+                )
         work_entries = WorkEntry.objects.filter(
             employee=employee, work_date__range=(period.start_date, period.end_date),
             approved=True,
@@ -592,11 +598,33 @@ def approve_leave_request(*, request, reviewer, review_note=""):
         if conflicting_attendance:
             raise ValidationError("Approved paid leave cannot overlap attendance already marked as worked.")
         if leave.leave_type.paid:
-            WorkEntry.objects.create(
-                employee=leave.employee, work_date=leave.start_date,
-                source="leave", paid_days=leave.requested_days,
-                approved=True, reference=f"LEAVE-{leave.pk}", created_by=reviewer,
-            )
+            leave_calendar = list(PayrollWorkCalendarDay.objects.filter(
+                school=leave.employee.school,
+                calendar_date__range=(leave.start_date, leave.end_date),
+            ).order_by("calendar_date"))
+            expected_calendar_dates = (leave.end_date - leave.start_date).days + 1
+            if len(leave_calendar) == expected_calendar_dates:
+                remaining_days = Decimal(leave.requested_days)
+                working_dates = [day.calendar_date for day in leave_calendar if day.day_type == "working"]
+                for work_date in working_dates:
+                    if remaining_days <= 0:
+                        break
+                    allocated_days = min(Decimal("1.00"), remaining_days)
+                    WorkEntry.objects.create(
+                        employee=leave.employee, work_date=work_date,
+                        source="leave", paid_days=allocated_days,
+                        approved=True, reference=f"LEAVE-{leave.pk}-{work_date.isoformat()}",
+                        created_by=reviewer,
+                    )
+                    remaining_days -= allocated_days
+                if remaining_days > 0:
+                    raise ValidationError("The dated school calendar does not contain enough working days for this paid leave request.")
+            else:
+                WorkEntry.objects.create(
+                    employee=leave.employee, work_date=leave.start_date,
+                    source="leave", paid_days=leave.requested_days,
+                    approved=True, reference=f"LEAVE-{leave.pk}", created_by=reviewer,
+                )
     leave.status = "approved"
     leave.reviewed_by = reviewer
     leave.reviewed_at = timezone.now()
