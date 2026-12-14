@@ -567,7 +567,7 @@ class StudentResultsView(DetailView):
         queryset = Student.objects.filter(school=school)
         if membership and membership.role == "parent":
             return queryset.filter(
-                parent_links__school=school, parent_links__parent=membership,
+                parent_links__parent=membership, school=school,
             ).distinct()
         if membership and membership.role == "student":
             return queryset.filter(school_user=membership)
