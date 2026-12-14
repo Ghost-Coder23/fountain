@@ -303,11 +303,62 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
         self.period = PayrollPeriod.objects.create(
             school=self.school, name="February 2026",
             start_date=date(2026, 2, 1), end_date=date(2026, 2, 28),
-            payment_date=date(2026, 3, 5),
+            payment_date=date(2026, 3, 5), scheduled_working_days=Decimal("1.00"),
+        )
+        self.employee.date_of_birth = date(1985, 6, 1)
+        self.employee.save()
+        self.contract.nec_classification = "Independent day urban"
+        self.contract.nec_grade = "B1"
+        self.contract.save()
+        EmployeePayrollProfile.objects.create(employee=self.employee, apwcs_category="Education")
+        self._create_approved_rule("zimra", "PAYE", "USD", [
+            {"code": "BAND", "label": "All income", "rule_type": "tax_band",
+             "currency": "USD", "threshold_from": Decimal("0"),
+             "rate_percent": Decimal("10")},
+        ])
+        self._create_approved_rule("zimra", "AIDS_LEVY", "USD", [
+            {"code": "AIDS", "label": "AIDS Levy", "rule_type": "levy",
+             "currency": "USD", "rate_percent": Decimal("3")},
+        ])
+        self._create_approved_rule("nssa", "PENSION", "BOTH", [
+            {"code": "NSSA-USD", "label": "NSSA", "rule_type": "contribution",
+             "currency": "USD", "employee_rate_percent": Decimal("4.5"),
+             "employer_rate_percent": Decimal("4.5"), "ceiling_amount": Decimal("700")},
+        ])
+        self._create_approved_rule("nec", "LEVY", "BOTH", [
+            {"code": "NEC-B1", "label": "NEC", "rule_type": "levy",
+             "currency": "USD", "employee_rate_percent": Decimal("2"),
+             "employer_rate_percent": Decimal("2"),
+             "institution_classification": "Independent day urban", "grade": "B1"},
+        ])
+        self._create_approved_rule("apwcs", "APWCS", "BOTH", [
+            {"code": "APWCS-EDU", "label": "APWCS", "rule_type": "contribution",
+             "currency": "USD", "employee_rate_percent": Decimal("0"),
+             "employer_rate_percent": Decimal("1")},
+        ])
+        record_staff_attendance(
+            employee=self.employee, attendance_date=date(2026, 2, 2),
+            status="present", recorded_by=self.user, campus=self.campus,
+            hours_worked=Decimal("8.00"),
         )
         self.run = PayrollRun.objects.create(
             school=self.school, period=self.period, run_number="PAY-2026-02",
         )
+
+    def _create_approved_rule(self, authority, code, currency_scope, items):
+        rule_set = StatutoryRuleSet.objects.create(
+            school=self.school, authority=authority, code=code,
+            name=f"{authority.upper()} {code}", version=f"TEST-{authority}-{code}",
+            currency_scope=currency_scope, effective_from=date(2026, 1, 1),
+            source_title="Synthetic payroll workflow test schedule",
+            source_reference="TEST-ONLY",
+        )
+        for item in items:
+            StatutoryRuleItem.objects.create(rule_set=rule_set, **item)
+        rule_set.status = "approved"
+        rule_set.approved_by = self.user
+        rule_set.approved_at = timezone.now()
+        rule_set.save()
 
     def test_payroll_run_snapshots_contract_and_currency_lines(self):
         PayrollStructureLine = SalaryStructureLine
@@ -323,6 +374,24 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
         self.assertEqual(self.run.lines.filter(employee=self.employee).count(), 2)
         summary = payroll_currency_summary(self.run)
         self.assertEqual(summary["USD"]["gross_earnings"], Decimal("1100.00"))
+        self.assertEqual(summary["USD"]["employee_deductions"], Decimal("176.00"))
+        self.assertEqual(summary["USD"]["employer_contributions"], Decimal("90.00"))
+        self.assertEqual(self.run.calculation_version, "academialink-zimbabwe-statutory-v2")
+
+    def test_payroll_run_prorates_earnings_using_attendance_work_entries(self):
+        work = WorkEntry.objects.get(employee=self.employee, source="attendance")
+        work.paid_days = Decimal("0.50")
+        work.save()
+        calculate_payroll_run(run=self.run, actor=self.user)
+        basic = self.run.lines.get(employee=self.employee, component_code="BASIC")
+        self.assertEqual(basic.amount, Decimal("500.00"))
+        self.assertEqual(self.run.lines.get(employee=self.employee, component_code="PAYE").amount, Decimal("50.00"))
+
+    def test_payroll_run_blocks_incomplete_daily_attendance(self):
+        StaffAttendance.objects.filter(employee=self.employee).delete()
+        WorkEntry.objects.filter(employee=self.employee).delete()
+        with self.assertRaisesMessage(ValidationError, "expected 1 daily attendance records"):
+            calculate_payroll_run(run=self.run, actor=self.user)
 
     def test_payroll_run_rejects_non_monthly_without_work_entry_proration(self):
         self.contract.pay_frequency = "weekly"
