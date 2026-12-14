@@ -357,6 +357,63 @@ class EmployeePayItem(models.Model):
         return super().save(*args, **kwargs)
 
 
+class SalaryAdjustmentRequest(models.Model):
+    """Maker-checker request for an employee-specific payroll amount.
+
+    Approved requests create a linked EmployeePayItem. Requests are retained as
+    an immutable audit record; corrections require a new request.
+    """
+    STATUSES = [
+        ("pending", "Pending approval"),
+        ("approved", "Approved"),
+        ("rejected", "Rejected"),
+        ("cancelled", "Cancelled"),
+    ]
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="salary_adjustment_requests")
+    component = models.ForeignKey(SalaryComponent, on_delete=models.PROTECT, related_name="adjustment_requests")
+    amount = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    currency = models.CharField(max_length=3, choices=EmploymentContract.CURRENCIES)
+    effective_from = models.DateField()
+    effective_to = models.DateField(null=True, blank=True)
+    is_recurring = models.BooleanField(default=True)
+    reason = models.TextField()
+    status = models.CharField(max_length=12, choices=STATUSES, default="pending", db_index=True)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="requested_salary_adjustments")
+    requested_at = models.DateTimeField(auto_now_add=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="decided_salary_adjustments")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.TextField(blank=True)
+    pay_item = models.OneToOneField("EmployeePayItem", null=True, blank=True, on_delete=models.PROTECT, related_name="adjustment_request")
+
+    class Meta:
+        ordering = ("-requested_at", "-id")
+        indexes = [models.Index(fields=("employee", "status", "effective_from"), name="hr_salary_adj_employee_idx")]
+
+    def clean(self):
+        if self.employee_id and self.component_id and self.employee.school_id != self.component.school_id:
+            raise ValidationError("Employee and salary component must belong to the same school.")
+        if self.effective_to and self.effective_to < self.effective_from:
+            raise ValidationError({"effective_to": "End date cannot be before effective date."})
+        if not self.reason.strip():
+            raise ValidationError({"reason": "A business reason is required."})
+        if self.status == "pending" and (self.decided_by_id or self.decided_at or self.pay_item_id):
+            raise ValidationError("Pending requests cannot contain approval metadata or a payroll item.")
+        if self.status == "approved" and not (self.decided_by_id and self.decided_at and self.pay_item_id):
+            raise ValidationError("Approved requests require decision metadata and a linked payroll item.")
+        if self.status in {"rejected", "cancelled"} and not (self.decided_by_id and self.decided_at):
+            raise ValidationError("Decided requests require decision metadata.")
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = type(self).objects.get(pk=self.pk)
+            if previous.status != "pending":
+                raise ValidationError("A decided salary adjustment is immutable. Submit a new request for corrections.")
+            if previous.requested_by_id != self.requested_by_id:
+                raise ValidationError("The original requester cannot be changed.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
 class StatutoryRuleSet(models.Model):
     AUTHORITIES = [("zimra", "ZIMRA"), ("nssa", "NSSA"), ("nec", "NEC"), ("apwcs", "APWCS"), ("other", "Other")]
     CURRENCIES = [("USD", "USD"), ("ZWG", "ZiG"), ("BOTH", "Both"), ("ANY", "Not currency-specific")]
