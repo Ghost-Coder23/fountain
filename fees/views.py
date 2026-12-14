@@ -156,8 +156,10 @@ def fees_home(request):
         due_date__lt=date.today()
     ).count()
 
-    # Total available student credit across the school
-    total_credit = StudentCredit.objects.filter(school=school).aggregate(t=Sum('balance'))['t'] or 0
+    # Keep the credit summary within the same student/campus scope as the invoices.
+    total_credit = StudentCredit.objects.filter(
+        school=school, student__in=_accessible_students(request, school)
+    ).aggregate(t=Sum('balance'))['t'] or 0
 
     context = {
         'total_invoiced': total_invoiced,
