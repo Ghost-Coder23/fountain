@@ -605,6 +605,11 @@ class PayrollPeriod(models.Model):
     start_date = models.DateField()
     end_date = models.DateField()
     payment_date = models.DateField()
+    scheduled_working_days = models.DecimalField(
+        max_digits=6, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+        help_text="Configured working-day divisor for this payroll period; set from the school's approved calendar.",
+    )
     status = models.CharField(max_length=12, choices=STATUSES, default="open", db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     closed_at = models.DateTimeField(null=True, blank=True)
@@ -618,6 +623,8 @@ class PayrollPeriod(models.Model):
         ]
 
     def clean(self):
+        if self.scheduled_working_days is not None and self.scheduled_working_days <= 0:
+            raise ValidationError({"scheduled_working_days": "Scheduled working days must be greater than zero."})
         if self.end_date and self.start_date and self.end_date < self.start_date:
             raise ValidationError({"end_date": "Payroll period end cannot precede its start."})
         if self.school_id and self.start_date and self.end_date:
