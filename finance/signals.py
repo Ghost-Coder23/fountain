@@ -115,19 +115,20 @@ def sync_fee_payment(sender, instance, created, **kwargs):
         for field in ("amount", "currency", "method", "reference", "payment_date", "invoice_id", "applied_amount")
     ))
 
+    if instance.status == "reversed":
+        if existing is not None:
+            reverse_entry(
+                entry=existing, actor=instance.received_by,
+                reason=instance.notes or "Fee payment reversed",
+            )
+        return
+
     if previous and previous.get("status") == "confirmed" and changed and existing:
         reverse_entry(
             entry=existing, actor=instance.received_by,
             reason="Confirmed payment details were amended; a corrected posting follows.",
         )
         existing = None
-
-    if instance.status == "reversed" and existing is not None:
-        reverse_entry(
-            entry=existing, actor=instance.received_by,
-            reason=instance.notes or "Fee payment reversed",
-        )
-        return
 
     if instance.status != "confirmed" or existing is not None:
         return
