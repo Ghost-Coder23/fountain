@@ -406,11 +406,45 @@ class BatchSyncView(APIView):
                                 })
                                 continue
                             if instance and instance.status == "confirmed":
-                                protected_fields = {"amount", "applied_amount", "currency", "invoice", "status"}
-                                if protected_fields.intersection(data):
+                                if "invoice" in data or "applied_amount" in data:
                                     results.append({
                                         "id": client_id, "status": "error",
-                                        "message": "Confirmed payment values are locked. Use the authorised payment correction or reversal workflow.",
+                                        "message": "A confirmed payment cannot be moved to another invoice or have its applied amount set directly.",
+                                    })
+                                    continue
+                                requested_status = data.get("status", instance.status)
+                                financial_fields = {"amount", "currency", "method", "reference", "payment_date"}
+                                if requested_status == "reversed":
+                                    if not has_school_permission(request.user, "fees", "approve", school):
+                                        results.append({
+                                            "id": client_id, "status": "error",
+                                            "message": "Reversing a confirmed payment requires the Fees approval permission.",
+                                        })
+                                        continue
+                                    if not str(data.get("notes", "")).strip():
+                                        results.append({
+                                            "id": client_id, "status": "error",
+                                            "message": "Provide a reason in the payment notes before reversing a confirmed payment.",
+                                        })
+                                        continue
+                                    if financial_fields.intersection(data):
+                                        results.append({
+                                            "id": client_id, "status": "error",
+                                            "message": "Reverse the confirmed payment first; do not combine a reversal with payment-value edits.",
+                                        })
+                                        continue
+                                elif requested_status != "confirmed":
+                                    results.append({
+                                        "id": client_id, "status": "error",
+                                        "message": "A confirmed payment can only remain confirmed or be reversed through an authorised action.",
+                                    })
+                                    continue
+                                elif financial_fields.intersection(data) and not has_school_permission(
+                                    request.user, "fees", "approve", school
+                                ):
+                                    results.append({
+                                        "id": client_id, "status": "error",
+                                        "message": "Correcting confirmed payment values requires the Fees approval permission.",
                                     })
                                     continue
                             if instance and "status" in data and data.get("status") == "confirmed" and instance.status != "confirmed":
