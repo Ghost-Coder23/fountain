@@ -188,7 +188,7 @@ class ResultEntryWorkflowTests(TestCase):
 
 class ResultApprovalAccessTests(ResultEntryWorkflowTests):
     def test_pending_approval_post_is_classified_as_approve_permission(self):
-        request = self.factory.post("/results/pending-approvals/")
+        request = RequestFactory().post("/results/pending-approvals/")
         request.resolver_match = type("Match", (), {
             "url_name": "pending_approvals",
             "app_names": ["results"],
@@ -240,7 +240,7 @@ class ResultApprovalAccessTests(ResultEntryWorkflowTests):
             ),
             class_section=north_class, status="submitted",
         )
-        request = self.factory.get("/results/pending-approvals/")
+        request = RequestFactory().get("/results/pending-approvals/")
         request.user = self.admin
         view = views.PendingApprovalsView()
         view.request = request
