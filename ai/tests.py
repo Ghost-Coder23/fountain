@@ -19,6 +19,8 @@ class AIReportIntentTests(SimpleTestCase):
         self.assertEqual(_resolve_ai_module_context("fees"), ("fees", "Fees"))
         self.assertEqual(_resolve_ai_module_context("results"), ("examinations", "Examinations"))
         self.assertEqual(_resolve_ai_module_context("hr"), ("hr-payroll", "HR & Payroll"))
+        self.assertEqual(_resolve_ai_module_context("finance"), ("accounting", "Full Accounting"))
+        self.assertEqual(_resolve_ai_module_context("analytics"), ("reports", "Reports & Analytics"))
         self.assertEqual(_resolve_ai_module_context("not-a-module"), ("", ""))
 
     def test_every_report_builder_dataset_has_an_ai_data_intent(self):
