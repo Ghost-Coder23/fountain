@@ -525,6 +525,9 @@ class EmployeeLoan(models.Model):
         repaid = self.repayments.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
         return max(Decimal("0.00"), self.principal_amount - repaid)
 
+    def __str__(self):
+        return f"{self.reference} · {self.employee.display_name}"
+
     def clean(self):
         if self.end_date and self.end_date < self.start_date:
             raise ValidationError({"end_date": "Loan end date cannot precede its start date."})
