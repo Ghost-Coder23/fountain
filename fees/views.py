@@ -629,6 +629,11 @@ def bulk_invoice(request):
             structures, id=request.POST.get('fee_structure')
         )
         billing_campus = structure.academic_year.campus
+        # Resolve term/year against this fee structure's campus calendar, not
+        # the first active term in the school.
+        billing_period = get_selected_billing_period(
+            request, school, campus=billing_campus
+        )
         selected_year = billing_period.get('academic_year') or structure.academic_year
         selected_term = billing_period.get('term') or structure.term
 
