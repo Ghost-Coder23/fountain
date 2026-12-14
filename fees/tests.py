@@ -157,6 +157,30 @@ class CampusBulkBillingTests(TestCase):
             fee_structure=self.structure, is_void=False,
         ).exists())
 
+
+    def test_campus_bulk_billing_includes_enrolled_students_without_a_class(self):
+        User = get_user_model()
+        user = User.objects.create_user(
+            username="unassigned-campus-student", password="test-password",
+        )
+        membership = SchoolUser.objects.create(
+            user=user, school=self.school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=user, school=self.school, school_user=membership,
+            admission_number="MAIN-UNASSIGNED", gender="F", address="Harare",
+        )
+        from academics.campus_services import ensure_student_campus_enrollment
+        ensure_student_campus_enrollment(student=student, campus=self.main_campus)
+
+        response = self._run_bulk_billing()
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(FeeInvoice.objects.filter(
+            school=self.school, student=student,
+            fee_structure=self.structure, is_void=False,
+        ).exists())
+
     def test_bulk_billing_rejects_class_from_another_campus(self):
         response = self._run_bulk_billing(self.north_class.pk)
 
