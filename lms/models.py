@@ -49,6 +49,8 @@ class Lesson(models.Model):
         super().clean()
         if self.video_file and self.video_file.size > 500 * 1024 * 1024:
             raise ValidationError({"video_file":"Video files must be 500 MB or smaller."})
+        if self.video_file and self.video_url:
+            raise ValidationError("Choose either an uploaded video or an external video link, not both.")
         if self.video_url:
             parsed=urlparse(self.video_url)
             host=(parsed.hostname or "").lower()
