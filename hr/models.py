@@ -953,6 +953,76 @@ class PayrollRun(models.Model):
         return super().delete(*args, **kwargs)
 
 
+class PayrollJournalReversalRequest(models.Model):
+    """Maker-checker request to reverse a posted payroll accrual journal."""
+
+    STATUSES = [
+        ("pending", "Pending approval"),
+        ("approved", "Approved and reversed"),
+        ("rejected", "Rejected"),
+    ]
+    payroll_run = models.ForeignKey(
+        PayrollRun, on_delete=models.PROTECT, related_name="journal_reversal_requests",
+    )
+    journal_entry = models.OneToOneField(
+        "finance.JournalEntry", on_delete=models.PROTECT,
+        related_name="payroll_reversal_request",
+    )
+    reason = models.TextField()
+    status = models.CharField(max_length=12, choices=STATUSES, default="pending", db_index=True)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="requested_payroll_journal_reversals",
+    )
+    requested_at = models.DateTimeField(auto_now_add=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="decided_payroll_journal_reversals",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.TextField(blank=True)
+    reversal_entry = models.OneToOneField(
+        "finance.JournalEntry", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="payroll_reversal_origin",
+    )
+
+    class Meta:
+        ordering = ("-requested_at", "-id")
+
+    def clean(self):
+        if self.payroll_run_id and self.journal_entry_id:
+            entry = self.journal_entry
+            if entry.school_id != self.payroll_run.school_id:
+                raise ValidationError("Payroll run and journal entry must belong to the same school.")
+            if entry.source != "hr_payroll" or not entry.source_object_id.startswith(f"{self.payroll_run_id}:"):
+                raise ValidationError("Only a journal created by this payroll run can be reversed here.")
+            if self.payroll_run.status != "posted":
+                raise ValidationError("Only posted, unpaid payroll runs can request an accrual reversal.")
+            if entry.status != "posted" or entry.reversal_entries.exists():
+                raise ValidationError("This payroll journal is not eligible for reversal.")
+        if not (self.reason or "").strip():
+            raise ValidationError({"reason": "A clear reversal reason is required."})
+        if self.status == "pending" and (self.decided_by_id or self.decided_at or self.reversal_entry_id):
+            raise ValidationError("Pending reversal requests cannot contain decision metadata.")
+        if self.status == "approved" and (not self.decided_by_id or not self.decided_at or not self.reversal_entry_id):
+            raise ValidationError("Approved reversal requests require decision and reversal metadata.")
+        if self.status == "rejected" and (not self.decided_by_id or not self.decided_at):
+            raise ValidationError("Rejected reversal requests require decision metadata.")
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = type(self).objects.filter(pk=self.pk).first()
+            if previous and previous.status != "pending":
+                raise ValidationError("Decided payroll reversal requests are immutable.")
+            if previous and previous.journal_entry_id != self.journal_entry_id:
+                raise ValidationError("The journal entry on a reversal request cannot be changed.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Payroll reversal requests are retained for audit history.")
+
+
 class PayrollLineQuerySet(models.QuerySet):
     LOCKED_RUN_STATUSES = ("reviewed", "approved", "posted", "paid", "void")
 
