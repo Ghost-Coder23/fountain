@@ -8,6 +8,7 @@ from django.utils import timezone
 from .models import (
     EmployeePayItem, EmployeePayrollProfile, EmploymentContract, PayrollLine, PayrollPayment,
     PayrollPaymentBatch, PayrollRun, SalaryStructureLine, StatutoryRuleSet,
+    StaffAttendance, WorkEntry, LeaveRequest,
 )
 
 
@@ -73,46 +74,95 @@ def build_employee_pay_lines(*, contract, on_date):
 
 @transaction.atomic
 def calculate_payroll_run(*, run, actor=None):
-    """Snapshot eligible contracts into immutable-after-review payroll lines.
+    """Build a school-calendar-attendance-prorated and statutory payroll snapshot.
 
-    Calculates the contractual component stage only. Statutory tax, attendance
-    proration and final net pay must be applied before a run is approved.
+    The school must configure the working-day divisor for the period and
+    complete one attendance record per scheduled working day for every
+    employee. Missing attendance is an exception, never silently treated as
+    a paid day. Statutory schedules must be approved and effective-dated.
     """
     run = PayrollRun.objects.select_for_update().select_related("period", "school").get(pk=run.pk)
     if run.status not in ("draft", "calculated"):
         raise ValidationError("Only draft or previously calculated payroll runs can be recalculated.")
     if run.period.status == "closed":
         raise ValidationError("A closed payroll period cannot be recalculated.")
+    period = run.period
+    if period.scheduled_working_days is None or period.scheduled_working_days <= 0:
+        raise ValidationError("Configure the school's scheduled working days on the payroll period before calculating.")
+    if period.scheduled_working_days != period.scheduled_working_days.to_integral_value():
+        raise ValidationError("Attendance-based proration currently requires a whole-number working-day divisor.")
     PayrollLine.objects.filter(run=run).delete()
-    contracts = EmploymentContract.objects.filter(
-        employee__school=run.school, status="active", start_date__lte=run.period.end_date,
-    ).filter(Q(end_date__isnull=True) | Q(end_date__gte=run.period.start_date)).select_related(
+    contracts = list(EmploymentContract.objects.filter(
+        employee__school=run.school, status="active", start_date__lte=period.end_date,
+    ).filter(Q(end_date__isnull=True) | Q(end_date__gte=period.start_date)).select_related(
         "employee", "salary_structure"
-    ).order_by("employee__employee_number")
+    ).order_by("employee__employee_number"))
     count = 0
     for contract in contracts:
-        # Contract salary structures are monthly at this stage. Other pay
-        # frequencies need attendance/work-entry proration before production use.
+        employee = contract.employee
         if contract.pay_frequency != "monthly":
             raise ValidationError(
-                f"{contract.employee.employee_number} uses {contract.pay_frequency} pay. "
-                "Work-entry proration must be configured before this run can be calculated."
+                f"{employee.employee_number} uses {contract.pay_frequency} pay. "
+                "Configure a frequency-specific payroll calendar before this run can be calculated."
             )
-        lines = build_employee_pay_lines(contract=contract, on_date=run.period.end_date)
-        for line in lines:
+        if contract.start_date > period.start_date or (contract.end_date and contract.end_date < period.end_date):
+            raise ValidationError(
+                f"{employee.employee_number} has a contract that starts or ends inside this period. "
+                "Split the payroll period or configure a dated working-day calendar for the partial contract."
+            )
+        attendance_count = StaffAttendance.objects.filter(
+            employee=employee, attendance_date__range=(period.start_date, period.end_date),
+        ).count()
+        expected_days = int(period.scheduled_working_days)
+        if attendance_count != expected_days:
+            raise ValidationError(
+                f"{employee.employee_number}: expected {expected_days} daily attendance records, "
+                f"found {attendance_count}. Complete the attendance register before payroll."
+            )
+        crossing_leave = LeaveRequest.objects.filter(
+            employee=employee, status="approved",
+            start_date__lte=period.end_date, end_date__gte=period.start_date,
+        ).exclude(start_date__gte=period.start_date, end_date__lte=period.end_date)
+        if crossing_leave.exists():
+            raise ValidationError(
+                f"{employee.employee_number} has approved leave crossing a payroll-period boundary. "
+                "Split the leave request at the period boundary so paid days can be allocated accurately."
+            )
+        pay_lines = build_employee_pay_lines(contract=contract, on_date=period.end_date)
+        paid_days = WorkEntry.objects.filter(
+            employee=employee, work_date__range=(period.start_date, period.end_date),
+            approved=True,
+        ).aggregate(total=Sum("paid_days"))["total"] or Decimal("0.00")
+        if paid_days > period.scheduled_working_days:
+            raise ValidationError(
+                f"{employee.employee_number}: approved paid days exceed the configured working days."
+            )
+        factor = paid_days / period.scheduled_working_days
+        prorated_lines = []
+        for line in pay_lines:
+            snapshot = dict(line)
+            if snapshot["category"] == "earning":
+                snapshot["amount"] = (Decimal(snapshot["amount"]) * factor).quantize(Decimal("0.01"))
+            prorated_lines.append(snapshot)
+        statutory = calculate_employee_statutory_components(
+            contract=contract, earning_lines=prorated_lines, on_date=period.end_date,
+        )
+        all_lines = prorated_lines + statutory["lines"]
+        for line in all_lines:
             PayrollLine.objects.create(
-                run=run, employee=contract.employee, component_code=line["code"],
+                run=run, employee=employee, component_code=line["code"],
                 component_label=line["label"], category=line["category"],
                 amount=line["amount"], currency=line["currency"], taxable=line["taxable"],
                 pensionable=line["pensionable"], source=line["source"],
                 source_reference=line.get("reference", ""),
             )
             count += 1
+    run.calculation_version = "academialink-zimbabwe-statutory-v2"
     run.status = "calculated"
     run.calculated_at = timezone.now()
     run.calculated_by = actor
-    run.save(update_fields=["status", "calculated_at", "calculated_by"])
-    return {"run": run, "employee_count": contracts.count(), "line_count": count}
+    run.save(update_fields=["calculation_version", "status", "calculated_at", "calculated_by"])
+    return {"run": run, "employee_count": len(contracts), "line_count": count}
 
 
 @transaction.atomic
