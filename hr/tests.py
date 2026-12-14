@@ -1434,3 +1434,75 @@ class EmployeeStatutoryPayrollCompositionTests(PayrollConfigurationTests):
         )
         self.assertNotIn("union_dues", result["summaries"])
         self.assertNotIn("UNION_DUES", [line["code"] for line in result["lines"]])
+
+
+
+class EmployeeCampusHistoryViewTests(HRFoundationTests):
+    def setUp(self):
+        super().setUp()
+        from schools.models import Campus
+        self.second_campus = Campus.objects.create(
+            school=self.school, name="North Campus", code="NORTH",
+        )
+        self.membership.role = "admin"
+        self.membership.save(update_fields=["role"])
+        self.client.force_login(self.user)
+        self.workspace_patch = patch(
+            "hr.views._workspace",
+            return_value=(self.school, self.membership, self.school.campuses.all()),
+        )
+        self.workspace_patch.start()
+        self.addCleanup(self.workspace_patch.stop)
+        self.old_assignment = EmployeeCampusAssignment.objects.create(
+            employee=self.employee, campus=self.campus,
+            assignment_type="primary", start_date=date(2024, 1, 8),
+        )
+
+    def _employee_payload(self, primary_campus):
+        return {
+            "school_user": str(self.membership.pk),
+            "employee_number": self.employee.employee_number,
+            "first_name": self.employee.first_name,
+            "last_name": self.employee.last_name,
+            "preferred_name": self.employee.preferred_name,
+            "work_email": self.employee.work_email,
+            "personal_email": self.employee.personal_email,
+            "phone": self.employee.phone,
+            "date_of_birth": "",
+            "hire_date": "2024-01-08",
+            "primary_campus": str(primary_campus) if primary_campus else "",
+            "department": str(self.department.pk),
+            "position": str(self.position.pk),
+            "reports_to": "",
+            "status": self.employee.status,
+            "notes": self.employee.notes,
+        }
+
+    def test_changing_primary_campus_closes_previous_assignment(self):
+        response = self.client.post(
+            reverse("hr:employee_edit", kwargs={"pk": self.employee.pk}),
+            self._employee_payload(self.second_campus.pk),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.employee.refresh_from_db()
+        self.old_assignment.refresh_from_db()
+        self.assertEqual(self.employee.primary_campus, self.second_campus)
+        self.assertFalse(self.old_assignment.is_active)
+        self.assertIsNotNone(self.old_assignment.end_date)
+        new_assignment = EmployeeCampusAssignment.objects.get(
+            employee=self.employee, campus=self.second_campus,
+            assignment_type="primary", is_active=True,
+        )
+        self.assertIsNone(new_assignment.end_date)
+
+    def test_clearing_primary_campus_closes_active_primary_assignment(self):
+        response = self.client.post(
+            reverse("hr:employee_edit", kwargs={"pk": self.employee.pk}),
+            self._employee_payload(None),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.employee.refresh_from_db()
+        self.old_assignment.refresh_from_db()
+        self.assertIsNone(self.employee.primary_campus)
+        self.assertFalse(self.old_assignment.is_active)
+        self.assertIsNotNone(self.old_assignment.end_date)
