@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from unittest.mock import patch
 
@@ -1044,6 +1045,41 @@ class HRPayrollRolePermissionTests(TestCase):
         self.assertFalse(teacher["access"])
         self.assertFalse(teacher["read"])
 
+
+
+class PayrollCalendarImportViewTests(HRFoundationTests):
+    def test_calendar_csv_import_creates_working_weekend_and_holiday_days(self):
+        upload = SimpleUploadedFile(
+            "school-calendar.csv",
+            b"date,day_type,standard_hours,description\\n"
+            b"2026-02-01,holiday,,National holiday\\n"
+            b"2026-02-02,working,8,School day\\n"
+            b"2026-02-03,working,7.5,Short day\\n",
+            content_type="text/csv",
+        )
+        self.client.force_login(self.user)
+        with patch("hr.views._payroll_workspace", return_value=(self.school, self.membership, self.school.campuses.all())):
+            response = self.client.post(
+                reverse("hr:payroll_calendar"), {"action": "import", "file": upload},
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(PayrollWorkCalendarDay.objects.filter(school=self.school).count(), 3)
+        short_day = PayrollWorkCalendarDay.objects.get(calendar_date=date(2026, 2, 3))
+        self.assertEqual(short_day.standard_hours, Decimal("7.50"))
+
+    def test_calendar_csv_import_rejects_duplicate_dates_atomically(self):
+        upload = SimpleUploadedFile(
+            "duplicate-calendar.csv",
+            b"date,day_type\\n2026-02-01,working\\n2026-02-01,holiday\\n",
+            content_type="text/csv",
+        )
+        self.client.force_login(self.user)
+        with patch("hr.views._payroll_workspace", return_value=(self.school, self.membership, self.school.campuses.all())):
+            response = self.client.post(
+                reverse("hr:payroll_calendar"), {"action": "import", "file": upload},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(PayrollWorkCalendarDay.objects.filter(school=self.school).count(), 0)
 
 
 class PayrollRunDetailViewTests(HRFoundationTests):
