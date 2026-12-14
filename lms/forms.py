@@ -25,11 +25,18 @@ class LessonForm(forms.ModelForm):
  class Meta:
   model=Lesson
   fields=("title","content","video_file","video_url","resource","order","release_at","is_published")
-  widgets={"release_at":forms.DateTimeInput(attrs={"type":"datetime-local"}),"content":forms.Textarea(attrs={"rows":8,"placeholder":"Write lesson notes, explanations and learning objectives..."})}
+  widgets={
+   "release_at":forms.DateTimeInput(attrs={"type":"datetime-local"}),
+   "content":forms.Textarea(attrs={
+    "rows":12,"class":"form-control lms-markdown-input",
+    "placeholder":"## Learning objectives\n\nExplain the topic, add examples and list key points...",
+    "data-lms-markdown":"true","spellcheck":"true",
+   }),
+  }
  def __init__(self,*args,**kwargs):
   super().__init__(*args,**kwargs)
-  self.fields["content"].label="Lesson text and notes"
-  self.fields["content"].help_text="Write the explanation students should read. You can also attach a document or add a video below."
+  self.fields["content"].label="Lesson content"
+  self.fields["content"].help_text="Write lesson notes using the formatting toolbar. Markdown headings, bold, italic, lists, links and code are supported. Unsafe HTML is removed before students see the lesson."
   self.fields["video_file"].label="Upload a video"
   self.fields["video_file"].help_text="MP4, WebM or OGV video; maximum 500 MB."
   self.fields["video_url"].label="External video link"
