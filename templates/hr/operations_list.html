@@ -32,7 +32,7 @@
             <form method="post" action="{% url 'hr:leave_review' record.pk %}" class="d-flex gap-2">{% csrf_token %}<button class="btn btn-sm btn-success" name="decision" value="approve">Approve</button><button class="btn btn-sm btn-outline-danger" name="decision" value="reject">Reject</button></form>
           {% elif action_type == "overtime" and record.status == "pending" %}
             <form method="post" action="{% url 'hr:overtime_review' record.pk %}" class="d-flex gap-2">{% csrf_token %}<button class="btn btn-sm btn-success" name="decision" value="approve">Approve</button><button class="btn btn-sm btn-outline-danger" name="decision" value="reject">Reject</button></form>
-          {% elif action_type == "run" and record.status == "draft" or action_type == "run" and record.status == "calculated" %}
+          {% elif action_type == "run" and record.status == "draft" or action_type == "run" and record.status == "calculated" or action_type == "run" and record.status == "reviewed" %}
             {% if record.status == "draft" or record.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_calculate' record.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary">Calculate preview</button></form>{% endif %}
             {% if record.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_review' record.pk %}">{% csrf_token %}<button class="btn btn-sm btn-primary">Mark reviewed</button></form>{% endif %}
             {% if record.status == "reviewed" %}<form method="post" action="{% url 'hr:payroll_run_approve' record.pk %}">{% csrf_token %}<button class="btn btn-sm btn-success">Approve &amp; generate payslips</button></form>{% endif %}
