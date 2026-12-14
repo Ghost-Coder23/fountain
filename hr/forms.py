@@ -280,7 +280,6 @@ class PayrollCalendarImportForm(forms.Form):
 
 class SalaryAdjustmentRequestForm(forms.ModelForm):
     class Meta:
-        from .models import SalaryAdjustmentRequest
         model = SalaryAdjustmentRequest
         fields = ("employee", "component", "amount", "currency", "effective_from",
                   "effective_to", "is_recurring", "reason")
@@ -293,6 +292,4 @@ class SalaryAdjustmentRequestForm(forms.ModelForm):
     def __init__(self, *args, employees, school, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["employee"].queryset = employees
-        self.fields["component"].queryset = __import__(
-            "hr.models", fromlist=["SalaryComponent"]
-        ).SalaryComponent.objects.filter(school=school, active=True).order_by("name")
+        self.fields["component"].queryset = SalaryComponent.objects.filter(school=school, active=True).order_by("name")
