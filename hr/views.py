@@ -18,6 +18,7 @@ from core.permissions import has_school_permission
 from core.services import user_can_access_module
 from core.utils import get_default_school
 from schools.models import CampusUserAssignment, SchoolUser
+from finance.models import JournalEntry
 
 from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm, PayrollAccountingMappingForm, EmployeeLoanForm, PayrollWorkCalendarDayForm, PayrollCalendarImportForm, SalaryAdjustmentRequestForm)
 from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan, PayrollWorkCalendarDay, SalaryAdjustmentRequest, PayrollJournalReversalRequest)
@@ -474,9 +475,11 @@ def payroll_run_detail(request, pk):
         "is_final_payroll": run.status in ("approved", "posted", "paid"),
         "payslips": run.payslips.select_related("employee").all(),
         "payment_batches": run.payment_batches.order_by("currency", "payment_method"),
-        "journal_entries": __import__("finance.models", fromlist=["JournalEntry"]).JournalEntry.objects.filter(
+        "journal_entries": JournalEntry.objects.filter(
             school=school, source="hr_payroll",
             source_object_id__startswith=f"{run.pk}:",
+        ).exclude(
+            pk__in=PayrollJournalReversalRequest.objects.filter(payroll_run=run).values("journal_entry_id"),
         ).prefetch_related("lines", "reversal_entries").order_by("entry_date", "id"),
         "reversal_requests": run.journal_reversal_requests.select_related(
             "journal_entry", "requested_by", "decided_by", "reversal_entry",
