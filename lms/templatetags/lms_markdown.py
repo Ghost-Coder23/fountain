@@ -1,11 +1,12 @@
 from bleach import clean
+from bleach.sanitizer import ALLOWED_TAGS as BLEACH_ALLOWED_TAGS
 from django import template
 from django.utils.safestring import mark_safe
 import markdown
 
 register = template.Library()
 
-ALLOWED_TAGS = set(__import__("bleach").sanitizer.ALLOWED_TAGS) | {
+ALLOWED_TAGS = set(BLEACH_ALLOWED_TAGS) | {
     "p", "br", "h2", "h3", "h4", "hr", "pre", "code", "blockquote",
     "ul", "ol", "li", "table", "thead", "tbody", "tr", "th", "td",
 }
