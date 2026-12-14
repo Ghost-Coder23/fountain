@@ -677,7 +677,7 @@ def bulk_invoice(request):
             # Serialise billing runs for the same structure to reduce duplicate
             # invoices when two bursars submit the same batch concurrently.
             structure = FeeStructure.objects.select_for_update().get(pk=structure.pk)
-            for student in students.select_for_update().select_related("current_class"):
+            for student in students.select_related("current_class"):
                 if student.current_class_id is None or student.current_class.campus_id != billing_campus.pk:
                     continue
                 if structure.class_level_id and student.current_class.class_level_id != structure.class_level_id:
