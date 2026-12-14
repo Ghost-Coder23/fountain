@@ -324,7 +324,7 @@
   </style>
   <link rel="stylesheet" href="{% static 'css/academialink-design-system.css' %}">
 </head>
-<body class="{% if request.resolver_match.namespace and request.resolver_match.namespace != 'core' %}al-app-view{% endif %}{% if request.path == '/apps/' %} al-apps-catalogue{% endif %}" hx-boost="true" hx-target="#al-page-content" hx-select="#al-page-content" hx-swap="outerHTML" hx-encoding="multipart/form-data">
+<body class="{% if request.resolver_match.namespace and request.resolver_match.namespace != 'core' %}al-app-view{% endif %}{% if request.path == '/apps/' %} al-apps-catalogue{% endif %}{% if request.GET.embedded == '1' %} al-ai-embedded{% endif %}" hx-boost="true" hx-target="#al-page-content" hx-select="#al-page-content" hx-swap="outerHTML" hx-encoding="multipart/form-data">
 <aside class="al-sidebar" id="al-sidebar" hx-swap-oob="outerHTML">
   <a class="al-brand" href="/workspace/">
     <span class="al-mark">AL</span>
