@@ -174,3 +174,44 @@ class InitialSyncCampusScopeTests(TestCase):
             {item["id"] for item in response.data["class_sections"]},
             {str(self.main_class.pk)},
         )
+
+
+
+class OfflineSyncAccessControlWriteGuardTests(TestCase):
+    def test_school_membership_role_changes_are_rejected_by_generic_sync(self):
+        from unittest.mock import patch
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIRequestFactory, force_authenticate
+        from schools.models import School, SchoolUser
+        from .views import BatchSyncView
+
+        school = School.objects.create(
+            name="Sync Access Guard School",
+            subdomain="sync-access-guard",
+            email="sync-access-guard@example.test",
+            status="active",
+        )
+        user = get_user_model().objects.create_user(
+            username="sync-access-guard-user", password="test-password",
+        )
+        membership = SchoolUser.objects.create(
+            user=user, school=school, role="teacher", is_active=True,
+        )
+        request = APIRequestFactory().post("/api/sync/", {
+            "operations": [{
+                "model": "school_user",
+                "type": "update",
+                "data": {"id": str(membership.pk), "role": "admin", "is_active": True},
+            }],
+        }, format="json")
+        force_authenticate(request, user=user)
+        with patch("api.views.get_default_school", return_value=school), patch(
+            "api.views.ensure_core_modules"
+        ):
+            response = BatchSyncView.as_view()(request)
+
+        membership.refresh_from_db()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["results"][0]["status"], "error")
+        self.assertIn("Access Control", response.data["results"][0]["message"])
+        self.assertEqual(membership.role, "teacher")
