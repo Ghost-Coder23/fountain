@@ -1275,12 +1275,16 @@ def decide_payroll_journal_reversal(*, request_id, actor, decision, note=""):
             raise ValidationError("The approver must be an active member of this school.")
         if reversal_request.payroll_run.status != "posted":
             raise ValidationError("Only posted, unpaid payroll accruals can be reversed.")
+        locked_entry = JournalEntry.objects.select_for_update().get(
+            pk=reversal_request.journal_entry_id,
+        )
         reversal = reverse_entry(
-            entry=reversal_request.journal_entry, actor=member,
+            entry=locked_entry, actor=member,
             reason=reversal_request.reason,
             entry_date=timezone.localdate(),
         )
-        reversal_request.journal_entry.refresh_from_db()
+        locked_entry.refresh_from_db()
+        reversal_request.journal_entry = locked_entry
         reversal_request.status = "approved"
         reversal_request.reversal_entry = reversal
     else:
