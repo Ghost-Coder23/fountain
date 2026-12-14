@@ -470,6 +470,12 @@ def payroll_statutory_export(request, pk):
             line.component_code, line.component_label, line.currency,
             f"{line.amount:.2f}", line.source_reference,
         ])
+    from audittrail.services import record_event
+    record_event(
+        school=school, actor=request.user, action="export", module="hr-payroll",
+        summary=f"Exported statutory register for payroll {run.run_number}",
+        obj=run, changes={"statutory_line_count": lines.count()},
+    )
     return response
 
 
@@ -547,6 +553,12 @@ def payroll_payment_batch_export(request, pk):
     if not batch.reference:
         batch.reference = f"REGISTER-{batch.pk}-{timezone.now():%Y%m%d%H%M%S}"
     batch.save(update_fields=["status", "reference"])
+    from audittrail.services import record_event
+    record_event(
+        school=school, actor=request.user, action="export", module="hr-payroll",
+        summary=f"Exported {batch.currency} payroll payment register",
+        obj=batch, changes={"currency": batch.currency, "payment_count": batch.payments.count()},
+    )
     return response
 
 
