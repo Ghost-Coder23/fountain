@@ -1,7 +1,14 @@
+from datetime import date
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase
+from django.urls import reverse
 
+from academics.models import AcademicYear, ClassLevel, ClassSection, Student, Subject
+from schools.models import Campus, School, SchoolUser
 from . import views
+from .models import AssessmentComponent, StudentResult, StudentResultComponent, Term
 
 
 class ResultApprovalMethodTests(TestCase):
@@ -16,3 +23,162 @@ class ResultApprovalMethodTests(TestCase):
         request.user = self.user
         response = views.approve_all_results(request)
         self.assertEqual(response.status_code, 405)
+
+
+class ResultEntryWorkflowTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.school = School.objects.create(
+            name="Result Entry School", subdomain="result-entry-school",
+            email="results@example.test", status="active",
+        )
+        self.campus = Campus.objects.get(school=self.school, code="MAIN")
+        self.admin = User.objects.create_superuser(
+            username="result-entry-admin", email="result-admin@example.test",
+            password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=self.admin, school=self.school, role="admin", is_active=True,
+        )
+        self.academic_year = AcademicYear.objects.create(
+            school=self.school, campus=self.campus, name="2026",
+            education_stage="primary", start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+        )
+        self.level = ClassLevel.objects.create(
+            school=self.school, name="Grade 5", education_stage="primary",
+        )
+        self.class_section = ClassSection.objects.create(
+            school=self.school, class_level=self.level, section_name="A",
+            academic_year=self.academic_year, campus=self.campus,
+        )
+        self.subject = Subject.objects.create(
+            school=self.school, name="Mathematics", code="MATH",
+        )
+        self.term = Term.objects.create(
+            academic_year=self.academic_year, term_number=1, name="Term 1",
+            start_date=date(2026, 1, 1), end_date=date(2026, 4, 30),
+        )
+        self.student_user = User.objects.create_user(
+            username="result-entry-student", email="learner@example.test",
+            password="test-password", first_name="Tariro", last_name="Moyo",
+        )
+        self.student_membership = SchoolUser.objects.create(
+            user=self.student_user, school=self.school, role="student", is_active=True,
+        )
+        self.student = Student.objects.create(
+            user=self.student_user, school=self.school,
+            school_user=self.student_membership, admission_number="RE-001",
+            gender="F", address="Harare", current_class=self.class_section,
+        )
+        self.client.force_login(self.admin)
+
+    def _workspace_patches(self):
+        return (
+            patch("results.views.get_default_school", return_value=self.school),
+            patch(
+                "results.views.get_accessible_campuses",
+                return_value=Campus.objects.filter(pk=self.campus.pk),
+            ),
+        )
+
+    def _entry_url(self):
+        return reverse("results:result_entry")
+
+    def _selection(self):
+        return {
+            "class": str(self.class_section.pk),
+            "subject": str(self.subject.pk),
+            "term": str(self.term.pk),
+        }
+
+    def test_result_entry_displays_students_without_existing_result_records(self):
+        school_patch, campus_patch = self._workspace_patches()
+        with school_patch, campus_patch:
+            response = self.client.get(self._entry_url(), self._selection())
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Tariro Moyo")
+        self.assertContains(response, f'name="ca_{self.student.pk}"')
+        self.assertContains(response, "Not entered")
+        self.assertFalse(StudentResult.objects.filter(
+            student=self.student, subject=self.subject, term=self.term
+        ).exists())
+
+    def test_result_entry_creates_result_for_student_on_first_submission(self):
+        school_patch, campus_patch = self._workspace_patches()
+        with school_patch, campus_patch, patch(
+            "configcenter.services.get_effective_setting",
+            return_value=(True, "Test policy", False),
+        ), patch("results.views.log_activity"):
+            response = self.client.post(self._entry_url(), {
+                **self._selection(),
+                f"ca_{self.student.pk}": "80",
+                f"exam_{self.student.pk}": "90",
+                f"comment_{self.student.pk}": "Good progress",
+            })
+
+        self.assertEqual(response.status_code, 302)
+        result = StudentResult.objects.get(
+            student=self.student, subject=self.subject, term=self.term
+        )
+        self.assertEqual(result.class_section, self.class_section)
+        self.assertEqual(result.continuous_assessment, 80)
+        self.assertEqual(result.exam_score, 90)
+        self.assertEqual(result.total_score, 87)
+        self.assertEqual(result.status, "submitted")
+        self.assertEqual(result.teacher_comment, "Good progress")
+
+    def test_result_entry_rejects_scores_outside_the_valid_range_without_writing(self):
+        school_patch, campus_patch = self._workspace_patches()
+        with school_patch, campus_patch:
+            response = self.client.post(self._entry_url(), {
+                **self._selection(),
+                f"ca_{self.student.pk}": "120",
+                f"exam_{self.student.pk}": "80",
+            })
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(StudentResult.objects.filter(
+            student=self.student, subject=self.subject, term=self.term
+        ).exists())
+
+    def test_component_grading_saves_component_scores_and_weighted_total(self):
+        self.school.grading_system = "multiple_components"
+        self.school.save(update_fields=["grading_system"])
+        coursework = AssessmentComponent.objects.create(
+            school=self.school, subject=self.subject, name="Coursework",
+            weight=40, order=1,
+        )
+        examination = AssessmentComponent.objects.create(
+            school=self.school, subject=self.subject, name="Examination",
+            weight=60, order=2,
+        )
+        school_patch, campus_patch = self._workspace_patches()
+        with school_patch, campus_patch, patch(
+            "configcenter.services.get_effective_setting",
+            return_value=(True, "Test policy", False),
+        ), patch("results.views.log_activity"):
+            response = self.client.post(self._entry_url(), {
+                **self._selection(),
+                f"component_{self.student.pk}_{coursework.pk}": "90",
+                f"component_{self.student.pk}_{examination.pk}": "70",
+            })
+
+        self.assertEqual(response.status_code, 302)
+        result = StudentResult.objects.get(
+            student=self.student, subject=self.subject, term=self.term
+        )
+        self.assertAlmostEqual(result.total_score, 78)
+        self.assertEqual(
+            StudentResultComponent.objects.get(
+                student_result=result, component=coursework
+            ).score,
+            90,
+        )
+        self.assertEqual(
+            StudentResultComponent.objects.get(
+                student_result=result, component=examination
+            ).score,
+            70,
+        )
