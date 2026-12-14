@@ -415,7 +415,7 @@ def confirm_import(request, batch_id):
 def save_ai_settings(request):
     school, access = _owner_context(request)
     provider = (request.POST.get('provider_name') or 'openrouter').strip().lower()
-    provider_models = {'openrouter': 'openai/gpt-4o-mini', 'openai': 'gpt-4o-mini', 'anthropic': 'claude-3-5-haiku-latest', 'gemini': 'gemini-2.0-flash'}
+    provider_models = {'openrouter': 'openai/gpt-4o-mini', 'openai': 'gpt-4o-mini', 'groq': 'openai/gpt-oss-20b', 'anthropic': 'claude-3-5-haiku-latest', 'gemini': 'gemini-2.0-flash'}
     if provider not in provider_models:
         messages.error(request, 'Choose a supported AI provider.')
         return redirect('ai:settings')
@@ -450,7 +450,7 @@ def save_ai_settings(request):
 @login_required
 def ai_settings(request):
     school, access = _owner_context(request)
-    defaults = {'openrouter': 'openai/gpt-4o-mini', 'openai': 'gpt-4o-mini', 'anthropic': 'claude-3-5-haiku-latest', 'gemini': 'gemini-2.0-flash'}
+    defaults = {'openrouter': 'openai/gpt-4o-mini', 'openai': 'gpt-4o-mini', 'groq': 'openai/gpt-oss-20b', 'anthropic': 'claude-3-5-haiku-latest', 'gemini': 'gemini-2.0-flash'}
     return render(request, 'ai/settings.html', {'school': school, 'access': access, 'provider_model': access.provider_model or defaults.get(access.provider_name, defaults['openrouter'])})
 
 @login_required
