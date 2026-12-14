@@ -279,3 +279,31 @@ class ResultApprovalAccessTests(TestCase):
         self.assertEqual(response.status_code, 403)
         result.refresh_from_db()
         self.assertEqual(result.status, "submitted")
+
+    def test_student_can_only_open_their_own_results_page(self):
+        other_user = get_user_model().objects.create_user(
+            username="other-results-student", password="test-password",
+        )
+        other_membership = SchoolUser.objects.create(
+            user=other_user, school=self.school, role="student", is_active=True,
+        )
+        other_student = Student.objects.create(
+            user=other_user, school=self.school, school_user=other_membership,
+            admission_number="RE-002", gender="M", address="Harare",
+            current_class=self.class_section,
+        )
+        self.client.force_login(self.student_user)
+        with patch("results.views.get_default_school", return_value=self.school), patch(
+            "core.module_access_middleware.get_default_school", return_value=self.school,
+        ), patch(
+            "core.module_access_middleware.user_can_access_module", return_value=True,
+        ):
+            own_response = self.client.get(
+                reverse("results:student_results", args=[self.student.pk])
+            )
+            other_response = self.client.get(
+                reverse("results:student_results", args=[other_student.pk])
+            )
+
+        self.assertEqual(own_response.status_code, 200)
+        self.assertEqual(other_response.status_code, 404)
