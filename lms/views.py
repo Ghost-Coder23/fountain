@@ -77,9 +77,11 @@ def course_detail(request,pk):
  completed_lesson_ids=set()
  if student:
   completed_lesson_ids=set(LessonProgress.objects.filter(student=student,lesson__course=course).values_list("lesson_id",flat=True))
+ lesson_total=lessons.count()
+ lesson_completion_percent=round((len(completed_lesson_ids)/lesson_total)*100) if student and lesson_total else 0
  for assignment in assignments: assignment.my_submission=own_submissions.get(assignment.pk)
  quizzes=course.quizzes.all() if manager else course.quizzes.filter(is_published=True)
- return render(request,"lms/course_detail.html",{"course":course,"lessons":lessons,"assignments":assignments,"quizzes":quizzes,"manager":manager,"student":student,"completed_lesson_ids":completed_lesson_ids})
+ return render(request,"lms/course_detail.html",{"course":course,"lessons":lessons,"assignments":assignments,"quizzes":quizzes,"manager":manager,"student":student,"completed_lesson_ids":completed_lesson_ids,"lesson_total":lesson_total,"lesson_completion_percent":lesson_completion_percent})
 
 @login_required
 def lesson_add(request,pk):
