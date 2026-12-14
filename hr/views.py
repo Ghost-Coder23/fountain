@@ -20,8 +20,8 @@ from core.utils import get_default_school
 from schools.models import CampusUserAssignment, SchoolUser
 
 from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm, PayrollAccountingMappingForm, EmployeeLoanForm, PayrollWorkCalendarDayForm, PayrollCalendarImportForm, SalaryAdjustmentRequestForm)
-from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan, PayrollWorkCalendarDay, SalaryAdjustmentRequest)
-from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan, statutory_remittance_due_date, decide_salary_adjustment, cancel_salary_adjustment
+from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan, PayrollWorkCalendarDay, SalaryAdjustmentRequest, PayrollJournalReversalRequest)
+from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan, statutory_remittance_due_date, decide_salary_adjustment, cancel_salary_adjustment, request_payroll_journal_reversal, decide_payroll_journal_reversal
 
 
 def _workspace(request, action="read"):
@@ -474,6 +474,13 @@ def payroll_run_detail(request, pk):
         "is_final_payroll": run.status in ("approved", "posted", "paid"),
         "payslips": run.payslips.select_related("employee").all(),
         "payment_batches": run.payment_batches.order_by("currency", "payment_method"),
+        "journal_entries": __import__("finance.models", fromlist=["JournalEntry"]).JournalEntry.objects.filter(
+            school=school, source="hr_payroll",
+            source_object_id__startswith=f"{run.pk}:",
+        ).prefetch_related("lines", "reversal_entries").order_by("entry_date", "id"),
+        "reversal_requests": run.journal_reversal_requests.select_related(
+            "journal_entry", "requested_by", "decided_by", "reversal_entry",
+        ).all(),
     })
 
 
@@ -517,6 +524,48 @@ def payroll_run_approve(request, pk):
         return redirect("hr:payroll_run_detail", pk=run.pk)
     messages.success(request, "Payroll approved and immutable employee payslips generated.")
     return redirect("hr:payroll_run_detail", pk=run.pk)
+
+
+@login_required
+@require_POST
+def payroll_journal_reversal_request(request, pk):
+    school, member, campuses = _payroll_workspace(request, "edit")
+    run = get_object_or_404(PayrollRun, school=school, pk=pk)
+    from finance.models import JournalEntry
+    entry = get_object_or_404(
+        JournalEntry, school=school, pk=request.POST.get("journal_entry_id"),
+        source="hr_payroll", source_object_id__startswith=f"{run.pk}:",
+    )
+    try:
+        reversal_request = request_payroll_journal_reversal(
+            run=run, journal_entry=entry, actor=request.user,
+            reason=request.POST.get("reason", ""),
+        )
+    except (ValidationError, ValueError) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Payroll journal reversal submitted for independent approval.")
+    return redirect("hr:payroll_run_detail", pk=run.pk)
+
+
+@login_required
+@require_POST
+def payroll_journal_reversal_decide(request, pk):
+    school, member, campuses = _payroll_workspace(request, "approve")
+    reversal_request = get_object_or_404(
+        PayrollJournalReversalRequest, pk=pk, payroll_run__school=school,
+    )
+    try:
+        decide_payroll_journal_reversal(
+            request_id=reversal_request.pk, actor=request.user,
+            decision=request.POST.get("decision", ""),
+            note=request.POST.get("decision_note", ""),
+        )
+    except ValidationError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Payroll journal reversal decision recorded.")
+    return redirect("hr:payroll_run_detail", pk=reversal_request.payroll_run_id)
 
 
 @login_required
