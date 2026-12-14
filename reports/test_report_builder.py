@@ -85,6 +85,15 @@ class HRReportAccessTests(SimpleTestCase):
 
     @patch("reports.report_builder_views.has_school_permission", return_value=True)
     @patch("reports.report_builder_views.SchoolUser.objects.filter")
+
+    @patch("reports.report_builder_views.has_school_permission", return_value=True)
+    @patch("reports.report_builder_views.SchoolUser.objects.filter")
+    def test_custom_hr_role_with_explicit_read_permission_can_access_hr_reports(self, membership_query, permission):
+        membership_query.return_value.first.return_value = SimpleNamespace(role="teacher")
+        request = SimpleNamespace(user=SimpleNamespace(is_superuser=False))
+        _require_sensitive_report_access(request, "hr_payroll", SimpleNamespace())
+        permission.assert_called_once_with(request.user, "hr-payroll", "read", unittest.mock.ANY)
+
     def test_central_bursar_with_hr_read_permission_can_access_hr_reports(self, membership_query, permission):
         membership_query.return_value.first.return_value = SimpleNamespace(role="central_bursar")
         request = SimpleNamespace(user=SimpleNamespace(is_superuser=False))
