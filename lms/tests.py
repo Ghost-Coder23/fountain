@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from academics.models import AcademicYear,ClassLevel,ClassSection,Student,Subject
 from schools.models import School,SchoolUser
-from .models import LearningCourse,Lesson,Assignment,Submission
+from .models import LearningCourse,Lesson,Assignment,Submission,LessonProgress
 
 class LMSIntegrityTests(TestCase):
  def setUp(self):
@@ -233,3 +233,33 @@ class LMSQuizWorkflowTests(LMSQuizIntegrityTests):
   self.assertEqual(response.status_code,302)
   self.assertEqual(attempt.status,"graded")
   self.assertEqual(attempt.mcq_score,Decimal("0"))
+
+
+class LMSVideoAndProgressTests(LMSIntegrityTests):
+ def test_lesson_accepts_secure_youtube_link(self):
+  lesson=Lesson.objects.create(course=self.course,title="Video lesson",video_url="https://www.youtube.com/watch?v=abc123",order=1)
+  self.assertEqual(lesson.video_embed_url,"https://www.youtube-nocookie.com/embed/abc123")
+
+ def test_lesson_accepts_vimeo_link(self):
+  lesson=Lesson.objects.create(course=self.course,title="Vimeo lesson",video_url="https://vimeo.com/123456",order=1)
+  self.assertEqual(lesson.video_embed_url,"https://player.vimeo.com/video/123456")
+
+ def test_lesson_rejects_untrusted_video_host(self):
+  with self.assertRaises(ValidationError):
+   Lesson.objects.create(course=self.course,title="Unsafe video",video_url="https://example.com/video.mp4",order=1)
+
+ def test_student_can_have_only_one_completion_record_per_lesson(self):
+  lesson=Lesson.objects.create(course=self.course,title="Read chapter",order=1)
+  LessonProgress.objects.create(lesson=lesson,student=self.student)
+  with self.assertRaises(ValidationError):
+   LessonProgress.objects.create(lesson=lesson,student=self.student)
+
+ def test_progress_rejects_student_from_another_class(self):
+  other_level=ClassLevel.objects.create(school=self.school,name="Grade 6",education_stage="primary",order=6)
+  other_section=ClassSection.objects.create(school=self.school,class_level=other_level,section_name="A",academic_year=self.year,campus=self.campus)
+  other_user=get_user_model().objects.create_user(username="lms-other-student")
+  other_member=SchoolUser.objects.create(user=other_user,school=self.school,role="student")
+  other_student=Student.objects.create(user=other_user,school=self.school,school_user=other_member,admission_number="LMS-002",gender="M",address="",current_class=other_section)
+  lesson=Lesson.objects.create(course=self.course,title="Restricted lesson",order=1)
+  with self.assertRaises(ValidationError):
+   LessonProgress.objects.create(lesson=lesson,student=other_student)
