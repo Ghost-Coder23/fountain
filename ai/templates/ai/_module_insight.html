@@ -5,8 +5,35 @@
       <span class="d-grid place-items-center rounded-3" style="width:42px;height:42px;background:#e7f0fb;color:#2f6da8"><i class="bi bi-stars fs-5"></i></span>
       <div><div class="fw-bold">AcademiaLink AI insight</div><div class="small text-secondary">{{ ai_prompt_label|default:"Ask AI to analyse the information in this module." }}</div></div>
     </div>
-    <a class="btn btn-sm btn-outline-primary" href="{% url 'ai:assistant' %}?prompt={{ ai_prompt|urlencode }}">Ask AI <i class="bi bi-arrow-up-right ms-1"></i></a>
+    <button class="btn btn-sm btn-outline-primary" type="button" data-ai-launch-url="{% url 'ai:assistant' %}?embedded=1&amp;module={{ request.resolver_match.app_name|default:'school'|urlencode }}&amp;prompt={{ ai_prompt|default:'Help me understand this module.'|urlencode }}" aria-haspopup="dialog">
+      Ask AI <i class="bi bi-stars ms-1"></i>
+    </button>
   </div>
 </div>
 
+<dialog id="ai-context-dialog" aria-labelledby="ai-context-title" style="width:min(1120px,calc(100vw - 28px));height:min(900px,calc(100dvh - 28px));max-width:none;max-height:none;padding:0;border:1px solid #dce5ef;border-radius:18px;box-shadow:0 24px 80px rgba(13,35,62,.28);overflow:hidden">
+  <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom bg-white">
+    <div class="d-flex align-items-center gap-2"><i class="bi bi-stars text-primary"></i><strong id="ai-context-title" class="small">AcademiaLink AI · Module assistant</strong></div>
+    <button type="button" class="btn btn-sm btn-light border" id="ai-context-close" aria-label="Close AI assistant"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <iframe id="ai-context-frame" title="AcademiaLink AI contextual assistant" src="about:blank" style="display:block;width:100%;height:calc(100% - 45px);border:0;background:#f4f7fb"></iframe>
+</dialog>
+<script>
+(function(){
+  const dialog=document.getElementById("ai-context-dialog");
+  const frame=document.getElementById("ai-context-frame");
+  const close=document.getElementById("ai-context-close");
+  if(!dialog||!frame||!close||dialog.dataset.bound==="1")return;
+  dialog.dataset.bound="1";
+  document.addEventListener("click",event=>{
+    const trigger=event.target.closest("[data-ai-launch-url]");
+    if(!trigger)return;
+    frame.src=trigger.dataset.aiLaunchUrl;
+    if(typeof dialog.showModal==="function")dialog.showModal();
+  });
+  close.addEventListener("click",()=>dialog.close());
+  dialog.addEventListener("click",event=>{if(event.target===dialog)dialog.close();});
+  dialog.addEventListener("close",()=>{frame.src="about:blank";});
+})();
+</script>
 {% endif %}
