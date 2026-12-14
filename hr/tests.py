@@ -1664,7 +1664,7 @@ class PayrollJournalReversalWorkflowTests(PayrollConfigurationTests):
         run, entry = self._posted_payroll_journal()
         PayrollRun.objects.filter(pk=run.pk).update(status="paid")
         run.refresh_from_db()
-        with self.assertRaisesMessage(ValidationError, "posted, unpaid"):
+        with self.assertRaisesMessage(ValidationError, "no completed employee payments"):
             request_payroll_journal_reversal(
                 run=run, journal_entry=entry, actor=self.user,
                 reason="Attempt to reverse after employee payment.",
