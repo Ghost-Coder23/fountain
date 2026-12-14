@@ -30,7 +30,7 @@ from transport.models import StudentTransportAllocation, TransportRun, VehicleMa
 from results.models import StudentResult
 from lms.models import Submission, QuizAttempt
 from discipline.models import DisciplineCase
-from hr.models import Employee, EmploymentContract, StaffAttendance, LeaveRequest, OvertimeRequest, PayrollLine
+from hr.models import Employee, EmploymentContract, StaffAttendance, LeaveRequest, OvertimeRequest, PayrollLine, EmployeeLoan
 from schools.models import CampusUserAssignment, SchoolUser
 from .models import ReportDefinition
 
@@ -423,6 +423,20 @@ REPORTS = {
             'run_status': ('Run Status', lambda x: x.run.get_status_display()),
         },
     },
+    'hr_loans': {
+        'label': 'Restricted Employee Loan & Advance Register',
+        'fields': {
+            'reference': ('Loan Reference', lambda x: x.reference),
+            'employee_number': ('Employee No.', lambda x: x.employee.employee_number),
+            'employee_name': ('Employee', lambda x: x.employee.display_name),
+            'description': ('Description', lambda x: x.description),
+            'principal': ('Principal', lambda x: x.principal_amount),
+            'installment': ('Installment', lambda x: x.installment_amount),
+            'outstanding': ('Outstanding Balance', lambda x: x.outstanding_balance),
+            'currency': ('Currency', lambda x: x.currency),
+            'status': ('Status', lambda x: x.get_status_display()),
+        },
+    },
 }
 
 
@@ -454,7 +468,7 @@ def _accessible_campus_ids(request, school):
 
 HR_REPORT_TYPES = {
     "hr_employees", "hr_contracts", "hr_attendance",
-    "hr_leave", "hr_overtime", "hr_payroll",
+    "hr_leave", "hr_overtime", "hr_payroll", "hr_loans",
 }
 
 
@@ -754,6 +768,15 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if campus_ids is not None:
             qs = qs.filter(employee__primary_campus_id__in=campus_ids)
         return qs.order_by("-work_date", "employee__employee_number")
+    if report_type == "hr_loans":
+        qs = EmployeeLoan.objects.filter(employee__school=school).select_related("employee")
+        if date_from:
+            qs = qs.filter(start_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(start_date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(Q(employee__primary_campus_id__in=campus_ids) | Q(employee__campus_assignments__campus_id__in=campus_ids, employee__campus_assignments__is_active=True)).distinct()
+        return qs.order_by("-created_at", "employee__employee_number")
     if report_type == "hr_payroll":
         qs = PayrollLine.objects.filter(
             run__school=school, run__status__in=("approved", "posted", "paid"),
