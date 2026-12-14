@@ -199,6 +199,50 @@ class SchoolRolePermissionTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content.decode())
         self.assertContains(response, "Roles & permissions")
 
+    def test_permission_role_creation_writes_audit_event(self):
+        from unittest.mock import patch
+        from audittrail.models import AuditEvent
+
+        self.membership.role = "admin"
+        self.membership.save(update_fields=["role"])
+        self.client.login(username="teacher", password="test")
+        with patch("schools.views.get_default_school", return_value=self.school):
+            response = self.client.post(reverse("school_role_create"), {
+                "name": "Campus Finance Reviewer",
+                "description": "Read-only campus finance access",
+            })
+        self.assertEqual(response.status_code, 302)
+        role = SchoolRole.objects.get(school=self.school, name="Campus Finance Reviewer")
+        event = AuditEvent.objects.get(
+            school=self.school, module="access-control",
+            object_type="SchoolRole", object_id=str(role.pk),
+        )
+        self.assertEqual(event.action, "create")
+        self.assertEqual(event.actor, self.user)
+        self.assertEqual(event.changes["name"]["after"], role.name)
+
+    def test_permission_role_toggle_writes_access_audit_event(self):
+        from unittest.mock import patch
+        from audittrail.models import AuditEvent
+
+        self.membership.role = "admin"
+        self.membership.save(update_fields=["role"])
+        self.client.login(username="teacher", password="test")
+        role = SchoolRole.objects.create(
+            school=self.school, name="Temporary role", permissions={}
+        )
+        with patch("schools.views.get_default_school", return_value=self.school):
+            response = self.client.post(reverse("school_role_toggle", args=[role.pk]))
+        self.assertEqual(response.status_code, 302)
+        role.refresh_from_db()
+        self.assertFalse(role.is_active)
+        event = AuditEvent.objects.get(
+            school=self.school, module="access-control",
+            object_type="SchoolRole", object_id=str(role.pk),
+        )
+        self.assertEqual(event.action, "access")
+        self.assertEqual(event.changes["is_active"], {"before": True, "after": False})
+
     def test_create_only_permission_does_not_require_read(self):
         module = ModuleDefinition.objects.get(key="fees")
         SchoolModule.objects.update_or_create(
