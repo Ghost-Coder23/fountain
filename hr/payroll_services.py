@@ -305,7 +305,7 @@ def prepare_payroll_payment_batch(*, run, currency, payment_method="bank", actor
             for row in run.lines.filter(currency=currency, category="deduction").values("employee_id").annotate(total=Sum("amount"))
         }
         for row in totals:
-            net = (row["gross"] or Decimal("0.00")) - deductions.get(row["employee_id"], Decimal("0.00"))
+            net = ((row["gross"] or Decimal("0.00")) - deductions.get(row["employee_id"], Decimal("0.00"))).quantize(Decimal("0.01"))
             if net < 0:
                 raise ValidationError("Employee deductions exceed earnings. Resolve the payroll lines before payment.")
             if net > 0:
@@ -313,6 +313,11 @@ def prepare_payroll_payment_batch(*, run, currency, payment_method="bank", actor
                     batch=batch, employee_id=row["employee_id"], amount=net,
                     currency=currency, status="pending",
                 )
+    if not batch.payments.exists():
+        raise ValidationError(f"No positive net payments are due in {currency} for this payroll run.")
+    if batch.status == "draft":
+        batch.status = "ready"
+        batch.save(update_fields=["status"])
     return batch
 
 
