@@ -241,6 +241,8 @@ class ConfirmedPaymentEditGuardTests(TestCase):
         from django.contrib.messages.storage.fallback import FallbackStorage
         from django.contrib.sessions.backends.db import SessionStore
         from django.test import RequestFactory
+        from copy import copy
+        from unittest.mock import Mock
         from academics.models import Student
         from fees.models import FeeInvoice, FeePayment
         from fees import views
@@ -276,14 +278,12 @@ class ConfirmedPaymentEditGuardTests(TestCase):
             invoice=invoice, amount=Decimal("25.00"), currency="USD",
             method="cash", status="confirmed",
         )
-        request = RequestFactory().post(
-            f"/fees/payments/{payment.pk}/edit/",
-            {
-                "amount": "75.00", "currency": "USD", "method": "cash",
-                "reference": "CPG-REC-001", "payment_date": payment.payment_date.date().isoformat(),
-                "notes": "Corrected amount",
-            },
-        )
+        candidate = copy(payment)
+        candidate.amount = Decimal("75.00")
+        form = Mock()
+        form.is_valid.return_value = True
+        form.save.return_value = candidate
+        request = RequestFactory().post(f"/fees/payments/{payment.pk}/edit/", {})
         request.user = user
         request.session = SessionStore()
         request._messages = FallbackStorage(request)
@@ -291,7 +291,7 @@ class ConfirmedPaymentEditGuardTests(TestCase):
         with patch("fees.views.get_default_school", return_value=school), patch(
             "fees.views._accessible_payments",
             return_value=FeePayment.objects.filter(invoice__school=school),
-        ):
+        ), patch("fees.views.FeePaymentForm", return_value=form):
             response = views.edit_payment(request, payment.pk)
 
         payment.refresh_from_db()
