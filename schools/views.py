@@ -822,9 +822,29 @@ def school_role_edit(request, pk=None):
             permissions = {}
             for module in MODULES:
                 permissions[module['key']] = {action['key']: request.POST.get('perm__' + module['key'] + '__' + action['key']) == 'on' for action in ACTIONS}
+            is_new_role = role is None
+            previous_name = role.name if role else ""
+            previous_permissions = role.permissions if role else {}
+            changed_modules = sorted(
+                module_key for module_key in set(previous_permissions) | set(permissions)
+                if previous_permissions.get(module_key, {}) != permissions.get(module_key, {})
+            )
             if role is None: role = SchoolRole(school=school, created_by=request.user)
             role.name, role.description, role.permissions = name, description, permissions
             role.save()
+            record_event(
+                school=school,
+                actor=request.user,
+                action="create" if is_new_role else "access",
+                module="access-control",
+                summary=("Created" if is_new_role else "Updated") + f" permission role: {role.name}",
+                obj=role,
+                changes={
+                    "name": {"before": previous_name, "after": role.name},
+                    "permission_modules_changed": changed_modules,
+                },
+                request=request,
+            )
             messages.success(request, role.name + ' permissions saved.')
             return redirect('school_roles')
     selected = role.permissions if role else {}
@@ -841,7 +861,18 @@ def school_role_toggle(request, pk):
         raise PermissionDenied('Use the role action form to change role status.')
     school = get_default_school()
     role = get_object_or_404(SchoolRole, pk=pk, school=school)
+    was_active = role.is_active
     role.is_active = not role.is_active
     role.save(update_fields=['is_active', 'updated_at'])
+    record_event(
+        school=school,
+        actor=request.user,
+        action="access",
+        module="access-control",
+        summary=f"{'Activated' if role.is_active else 'Deactivated'} permission role: {role.name}",
+        obj=role,
+        changes={"is_active": {"before": was_active, "after": role.is_active}},
+        request=request,
+    )
     messages.success(request, role.name + (' is now active.' if role.is_active else ' is now inactive.'))
     return redirect('school_roles')
