@@ -121,7 +121,7 @@ class ModuleLifecycleTests(TestCase):
         self.assertEqual(registered, expected)
         self.assertEqual(
             ModuleDefinition.objects.get(key="transport").availability_status,
-            "in_development",
+            "available",
         )
         self.assertEqual(
             ModuleDefinition.objects.get(key="hostel").availability_status,
