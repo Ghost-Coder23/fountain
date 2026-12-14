@@ -895,6 +895,7 @@ class PayrollAccountingMapping(models.Model):
     employer_contribution_expense_account = models.ForeignKey("finance.Account", on_delete=models.PROTECT, related_name="hr_employer_expense_mappings")
     payroll_payable_account = models.ForeignKey("finance.Account", on_delete=models.PROTECT, related_name="hr_payroll_payable_mappings")
     statutory_payable_account = models.ForeignKey("finance.Account", on_delete=models.PROTECT, related_name="hr_statutory_payable_mappings")
+    other_deduction_payable_account = models.ForeignKey("finance.Account", on_delete=models.PROTECT, related_name="hr_other_deduction_payable_mappings")
     updated_at = models.DateTimeField(auto_now=True)
 
     def clean(self):
@@ -903,6 +904,7 @@ class PayrollAccountingMapping(models.Model):
         for field_name in (
             "salary_expense_account", "employer_contribution_expense_account",
             "payroll_payable_account", "statutory_payable_account",
+            "other_deduction_payable_account",
         ):
             account = getattr(self, field_name) if getattr(self, f"{field_name}_id") else None
             if account and account.school_id != self.school_id:
@@ -915,6 +917,8 @@ class PayrollAccountingMapping(models.Model):
             raise ValidationError({"payroll_payable_account": "Choose a liability account."})
         if self.statutory_payable_account_id and self.statutory_payable_account.account_type != "liability":
             raise ValidationError({"statutory_payable_account": "Choose a liability account."})
+        if self.other_deduction_payable_account_id and self.other_deduction_payable_account.account_type != "liability":
+            raise ValidationError({"other_deduction_payable_account": "Choose a liability account."})
 
     def save(self, *args, **kwargs):
         self.full_clean()
