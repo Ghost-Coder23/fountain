@@ -290,7 +290,11 @@ class ResultApprovalAccessTests(TestCase):
             "core.module_access_middleware.user_can_access_module", return_value=True,
         ):
             entry_response = self.client.get(
-                reverse("results:result_entry"), self._selection()
+                reverse("results:result_entry"), {
+                    "class": str(self.class_section.pk),
+                    "subject": str(self.subject.pk),
+                    "term": str(self.term.pk),
+                }
             )
             approval_response = self.client.get(
                 reverse("results:pending_approvals")
