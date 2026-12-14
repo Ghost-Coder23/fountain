@@ -371,6 +371,7 @@ class SchoolRolePermissionTests(TestCase):
             ("quiz_start", "POST", "create"),
             ("quiz_answer_grade", "POST", "approve"),
             ("visitor_checkout", "POST", "approve"),
+            ("student_autocomplete", "GET", "read"),
         ]
         for route_name, method, expected in cases:
             request = getattr(RequestFactory(), method.lower())("/")
