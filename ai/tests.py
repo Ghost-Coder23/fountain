@@ -532,3 +532,53 @@ class ModuleInsightEntryPointTests(SimpleTestCase):
         self.assertIn("data-ai-launch-url=", rendered)
         self.assertIn("module=fees", rendered)
         self.assertNotIn('href="/ai/', rendered)
+
+
+
+class ContextualAssistantRequestTests(TestCase):
+    def test_embedded_assistant_receives_validated_module_context(self):
+        from django.contrib.auth import get_user_model
+        from django.test import Client
+        from unittest.mock import patch
+        from schools.models import SchoolUser
+
+        school = School.objects.create(
+            name="Contextual AI School",
+            subdomain="contextual-ai-school",
+            email="contextual-ai@example.test",
+            status="active",
+        )
+        user = get_user_model().objects.create_user(
+            username="contextual-ai-admin", password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=user, school=school, role="admin", is_active=True,
+        )
+        AIWorkspaceAccess.objects.create(
+            school=school, provider_api_key_encrypted="test-encrypted-provider-key",
+        )
+        client = Client()
+        client.force_login(user)
+
+        with patch("ai.views.get_default_school", return_value=school), patch(
+            "ai.views.detect_report_requests", return_value=[]
+        ), patch("ai.views.detect_data_questions", return_value=[]), patch(
+            "ai.views.get_max_response_tokens", return_value=32
+        ), patch(
+            "ai.views.request_completion",
+            return_value=("Fees are recorded in the Fees module.", {"total_tokens": 12}, "test-model"),
+        ) as completion:
+            response = client.post(
+                "/ai/?embedded=1&module=fees",
+                {"message": "Explain this module", "context_module": "fees"},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                HTTP_ACCEPT="application/json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        provider_messages = completion.call_args.args[0]
+        self.assertIn("Fees module", provider_messages[0]["content"])
+        self.assertIn("not automatically visible", provider_messages[0]["content"])
+        self.assertIn("embedded=1", response.json()["conversation_url"])
+        self.assertIn("module=fees", response.json()["conversation_url"])
