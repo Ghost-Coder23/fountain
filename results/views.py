@@ -16,9 +16,10 @@ from django.contrib import messages
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
 from django.db import transaction
+import math
 
 from core.utils import SchoolRoleMixin, school_role_required, get_default_school
-from .models import Term, GradeScale, StudentResult, TermSummary, AssessmentComponent
+from .models import Term, GradeScale, StudentResult, StudentResultComponent, TermSummary, AssessmentComponent
 from .forms import TermForm, GradeScaleForm, StudentResultForm, BulkResultEntryForm, TermApprovalForm, AssessmentComponentForm
 from academics.models import Student, Subject, ClassSection, AcademicYear
 from schools.campus_services import get_accessible_campuses
@@ -263,13 +264,17 @@ class ResultEntryView(TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         school = get_default_school()
-
         class_section_id = self.request.GET.get('class')
         subject_id = self.request.GET.get('subject')
         term_id = self.request.GET.get('term')
 
+        context.update({
+            'class_section': None, 'subject': None, 'term': None,
+            'result_rows': [], 'results': [],
+            'assessment_components': [], 'component_grading': False,
+        })
+        campuses = get_accessible_campuses(self.request.user, school)
         if class_section_id and subject_id and term_id:
-            campuses = get_accessible_campuses(self.request.user, school)
             class_section = get_object_or_404(
                 ClassSection, id=class_section_id, school=school, campus__in=campuses
             )
@@ -278,69 +283,145 @@ class ResultEntryView(TemplateView):
                 Term, id=term_id, academic_year__school=school,
                 academic_year__campus=class_section.campus,
             )
-
             students = Student.objects.filter(
-                current_class=class_section,
-                school=school,
-                is_active=True
-            ).select_related('user')
-
-            school_user = self.request.user.school_memberships.filter(school=school).first()
-
+                current_class=class_section, school=school, is_active=True
+            ).select_related('user').order_by('user__last_name', 'user__first_name')
             existing_results = StudentResult.objects.filter(
-                student__in=students,
-                subject=subject,
-                term=term
-            ).select_related('student', 'student__user')
+                student__in=students, subject=subject, term=term
+            ).select_related('student', 'student__user').prefetch_related('components__component')
+            results_map = {result.student_id: result for result in existing_results}
 
-            results_map = {r.student_id: r for r in existing_results}
+            component_grading = school.grading_system in {'multiple_components', 'subject_specific'}
+            components = []
+            if component_grading:
+                components = list(AssessmentComponent.objects.filter(
+                    school=school, subject=subject
+                ).order_by('order', 'name'))
+                if not components:
+                    components = list(AssessmentComponent.objects.filter(
+                        school=school, subject__isnull=True
+                    ).order_by('order', 'name'))
 
-            # FIX: do NOT call StudentResult.objects.create() here.
-            # Creating records on GET breaks offline replay because the GET is
-            # served from SW cache — the DB write never happens offline, so the
-            # IDs don't exist when the POST is later replayed on the server.
-            # Instead, pass the student list + existing results to the template
-            # and let the POST handler use get_or_create.
             result_rows = []
             for student in students:
+                result = results_map.get(student.pk)
+                component_scores = {
+                    item.component_id: item.score
+                    for item in result.components.all()
+                } if result else {}
                 result_rows.append({
                     'student': student,
-                    'result': results_map.get(student.id),  # None if not yet created
+                    'result': result,
+                    'component_scores': [
+                        {'component': component, 'score': component_scores.get(component.pk, 0)}
+                        for component in components
+                    ],
                 })
 
-            context['class_section'] = class_section
-            context['subject'] = subject
-            context['term'] = term
-            context['result_rows'] = result_rows
-            # Keep 'results' for any existing template references
-            context['results'] = [row['result'] for row in result_rows if row['result']]
+            context.update({
+                'class_section': class_section, 'subject': subject, 'term': term,
+                'result_rows': result_rows,
+                'results': [row['result'] for row in result_rows if row['result']],
+                'assessment_components': components,
+                'component_grading': component_grading,
+            })
 
-        campuses = get_accessible_campuses(self.request.user, school)
-        context['classes'] = ClassSection.objects.filter(school=school, campus__in=campuses)
+        context['classes'] = ClassSection.objects.filter(
+            school=school, campus__in=campuses
+        ).select_related('class_level', 'campus')
         context['subjects'] = Subject.objects.filter(school=school)
         context['terms'] = Term.objects.filter(
             academic_year__school=school, academic_year__campus__in=campuses
-        )
+        ).select_related('academic_year', 'academic_year__campus')
         return context
 
     def post(self, request, *args, **kwargs):
         school = get_default_school()
-        school_user = request.user.school_memberships.filter(school=school).first()
-
+        school_user = request.user.school_memberships.filter(
+            school=school, is_active=True
+        ).first() if school else None
         class_id = request.POST.get('class')
         subject_id = request.POST.get('subject')
         term_id = request.POST.get('term')
+        if not school or not all((class_id, subject_id, term_id)):
+            messages.error(request, "Select a class, subject and term before submitting results.")
+            return redirect('results:result_entry')
 
-        # Resolve objects once upfront so get_or_create has all defaults
         campuses = get_accessible_campuses(request.user, school)
         class_section = get_object_or_404(
             ClassSection, id=class_id, school=school, campus__in=campuses
-        ) if class_id else None
-        subject = get_object_or_404(Subject, id=subject_id, school=school) if subject_id else None
+        )
+        subject = get_object_or_404(Subject, id=subject_id, school=school)
         term = get_object_or_404(
             Term, id=term_id, academic_year__school=school,
             academic_year__campus=class_section.campus,
-        ) if term_id and class_section else None
+        )
+        students = list(Student.objects.filter(
+            current_class=class_section, school=school, is_active=True
+        ).select_related('user'))
+        existing = {
+            result.student_id: result
+            for result in StudentResult.objects.filter(
+                student__in=students, subject=subject, term=term
+            )
+        }
+
+        component_grading = school.grading_system in {'multiple_components', 'subject_specific'}
+        components = []
+        if component_grading:
+            components = list(AssessmentComponent.objects.filter(
+                school=school, subject=subject
+            ).order_by('order', 'name'))
+            if not components:
+                components = list(AssessmentComponent.objects.filter(
+                    school=school, subject__isnull=True
+                ).order_by('order', 'name'))
+            weight_total = sum(item.weight for item in components)
+            if not components or abs(weight_total - 100.0) > 0.01:
+                messages.error(
+                    request,
+                    "Configure assessment components whose weights total 100% before entering results."
+                )
+                return redirect(f"{request.path}?class={class_id}&subject={subject_id}&term={term_id}")
+
+        validated_rows = []
+        for student in students:
+            current = existing.get(student.pk)
+            if current and current.status == 'locked':
+                continue
+            if current and current.class_section_id != class_section.pk:
+                messages.error(
+                    request,
+                    f"{student.user.get_full_name()} already has a result recorded against another class for this term."
+                )
+                return redirect(f"{request.path}?class={class_id}&subject={subject_id}&term={term_id}")
+            try:
+                if component_grading:
+                    scores = {}
+                    for component in components:
+                        raw = request.POST.get(f"component_{student.pk}_{component.pk}", "0")
+                        score = float(raw or 0)
+                        if not math.isfinite(score) or not 0 <= score <= 100:
+                            raise ValueError
+                        scores[component.pk] = score
+                    validated_rows.append((student, current, scores))
+                else:
+                    ca = float(request.POST.get(f"ca_{student.pk}", "0") or 0)
+                    exam = float(request.POST.get(f"exam_{student.pk}", "0") or 0)
+                    if not math.isfinite(ca) or not math.isfinite(exam) or not 0 <= ca <= 100 or not 0 <= exam <= 100:
+                        raise ValueError
+                    comment = request.POST.get(f"comment_{student.pk}", "").strip()[:2000]
+                    validated_rows.append((student, current, {'ca': ca, 'exam': exam, 'comment': comment}))
+            except (TypeError, ValueError):
+                messages.error(
+                    request,
+                    f"Enter valid scores from 0 to 100 for {student.user.get_full_name()}."
+                )
+                return redirect(f"{request.path}?class={class_id}&subject={subject_id}&term={term_id}")
+
+        if not validated_rows:
+            messages.warning(request, "There are no editable student results to submit.")
+            return redirect(f"{request.path}?class={class_id}&subject={subject_id}&term={term_id}")
 
         from configcenter.services import get_effective_setting
         require_approval = bool(get_effective_setting(
@@ -349,68 +430,58 @@ class ResultEntryView(TemplateView):
         final_status = "submitted" if require_approval else "approved"
 
         with transaction.atomic():
-            for key, value in request.POST.items():
-                if key.startswith('ca_'):
-                    result_id = key.replace('ca_', '')
-                    try:
-                        # FIX: use get_or_create instead of get() so this works
-                        # whether the page was loaded live or from SW cache offline.
-                        # If the result row was never created (offline GET from cache),
-                        # we create it now during the POST replay.
-                        result, _ = StudentResult.objects.get_or_create(
-                            id=result_id,
-                            defaults={
-                                'subject': subject,
-                                'term': term,
-                                'class_section': class_section,
-                                'entered_by': school_user,
-                                'status': 'draft',
-                                # student must be resolved from the result_id prefix in the form
-                                # The template should include a hidden student_<result_id> field
-                                # (see note in template comments)
-                            }
+            for student, current, values in validated_rows:
+                result, _created = StudentResult.objects.get_or_create(
+                    student=student, subject=subject, term=term,
+                    defaults={
+                        'class_section': class_section,
+                        'entered_by': school_user,
+                        'status': 'draft',
+                    },
+                )
+                if component_grading:
+                    for component in components:
+                        StudentResultComponent.objects.update_or_create(
+                            student_result=result,
+                            component=component,
+                            defaults={'score': values[component.pk]},
                         )
+                else:
+                    result.continuous_assessment = values['ca']
+                    result.exam_score = values['exam']
+                    result.teacher_comment = values['comment']
+                result.entered_by = school_user
+                result.calculate_total()
+                stage = class_section.class_level.education_stage
+                grade_scales = GradeScale.objects.filter(
+                    school=school, education_stage=stage
+                ).order_by('-min_score')
+                if not grade_scales.exists() and stage != "other":
+                    grade_scales = GradeScale.objects.filter(
+                        school=school, education_stage="other"
+                    ).order_by('-min_score')
+                result.assign_grade(grade_scales)
+                result.status = final_status
+                result.approved_by = None if require_approval else school_user
+                result.save()
 
-                        if result.status == 'locked':
-                            continue
-
-                        result.continuous_assessment = float(value or 0)
-                        result.exam_score = float(request.POST.get(f'exam_{result_id}', 0) or 0)
-                        result.teacher_comment = request.POST.get(f'comment_{result_id}', '')
-                        result.entered_by = school_user
-                        result.calculate_total()
-
-                        stage = class_section.class_level.education_stage if class_section else "other"
-                        grade_scales = GradeScale.objects.filter(school=school, education_stage=stage).order_by('-min_score')
-                        if not grade_scales.exists() and stage != "other":
-                            grade_scales = GradeScale.objects.filter(school=school, education_stage="other").order_by('-min_score')
-                        result.assign_grade(grade_scales)
-
-                        result.status = final_status
-                        if not require_approval:
-                            result.approved_by = school_user
-                        result.save()
-                    except (StudentResult.DoesNotExist, ValueError):
-                        continue
-
-        # Auto-calculate positions per subject
-        if class_id and subject_id and term_id:
             sub_results = StudentResult.objects.filter(
-                class_section_id=class_id,
-                subject_id=subject_id,
-                term_id=term_id,
-                status=final_status
-            ).order_by('-total_score')
-            for i, r in enumerate(sub_results, 1):
-                r.position = i
-                r.save(update_fields=['position'])
+                class_section=class_section, subject=subject, term=term,
+                status__in=['submitted', 'approved', 'locked'],
+            ).order_by('-total_score', 'student__admission_number')
+            for position, result in enumerate(sub_results, 1):
+                result.position = position
+                result.save(update_fields=['position'])
 
         messages.success(
             request,
             "Results submitted for headmaster approval." if require_approval
             else "Results submitted and approved automatically under the school policy."
         )
-        log_activity(school, request.user, 'submitted results', 'StudentResult', '', f"Submitted results for {subject.name} - {class_section}")
+        log_activity(
+            school, request.user, 'submitted results', 'StudentResult', '',
+            f"Submitted results for {subject.name} - {class_section}"
+        )
         return redirect(f"{request.path}?class={class_id}&subject={subject_id}&term={term_id}")
 
 
