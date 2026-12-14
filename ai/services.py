@@ -562,10 +562,13 @@ def request_completion(messages, access):
     if not model:
         raise RuntimeError("No AI model is configured. Open AI Settings and select a model.")
     headers = {"Content-Type": "application/json"}
-    if provider in {"openrouter", "openai"}:
+    if provider in {"openrouter", "openai", "groq"}:
         if provider == "openrouter":
             url = "https://openrouter.ai/api/v1/chat/completions"
             headers.update({"Authorization": f"Bearer {api_key}", "HTTP-Referer": os.environ.get("ACADEMIALINK_PUBLIC_URL", "https://academialink-staging.onrender.com"), "X-Title": "AcademiaLink AI"})
+        elif provider == "groq":
+            url = "https://api.groq.com/openai/v1/chat/completions"
+            headers["Authorization"] = f"Bearer {api_key}"
         else:
             url = "https://api.openai.com/v1/chat/completions"
             headers["Authorization"] = f"Bearer {api_key}"
@@ -586,7 +589,7 @@ def request_completion(messages, access):
         if system_parts:
             payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_parts)}]}
     else:
-        raise RuntimeError("Unsupported AI provider. Choose OpenRouter, OpenAI, Anthropic or Google Gemini.")
+        raise RuntimeError("Unsupported AI provider. Choose OpenRouter, OpenAI, Groq, Anthropic or Google Gemini.")
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=35) as response:
