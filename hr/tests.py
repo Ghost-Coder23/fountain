@@ -985,6 +985,30 @@ class PayrollRunDetailViewTests(HRFoundationTests):
         batch.refresh_from_db()
         self.assertEqual(batch.status, "exported")
 
+    def test_approved_run_exports_statutory_register(self):
+        approver = get_user_model().objects.create_user(username="statutory-export-approver")
+        self.run.status = "reviewed"
+        self.run.reviewed_by = self.user
+        self.run.reviewed_at = timezone.now()
+        self.run.save()
+        self.run.status = "approved"
+        self.run.approved_by = approver
+        self.run.approved_at = timezone.now()
+        self.run.save()
+        PayrollLine.objects.create(
+            run=self.run, employee=self.employee, component_code="PAYE",
+            component_label="PAYE", category="deduction",
+            amount=Decimal("65.00"), currency="USD",
+            taxable=False, pensionable=False, source="statutory",
+            source_reference="ZIMRA PAYE TEST-1",
+        )
+        response = self.client.post(
+            reverse("hr:payroll_statutory_export", kwargs={"pk": self.run.pk})
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"ZIMRA PAYE TEST-1", response.content)
+        self.assertIn(b"PAYE", response.content)
+
     def test_employee_can_view_only_their_own_payslip(self):
         self.membership.role = "teacher"
         self.membership.save(update_fields=["role"])
