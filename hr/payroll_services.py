@@ -21,7 +21,7 @@ def effective_rule_set(*, school, authority, code, currency_scope, on_date):
     ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=on_date)).order_by("-effective_from", "-id").first()
 
 
-def build_employee_pay_lines(*, contract, on_date):
+def build_employee_pay_lines(*, contract, on_date, basic_salary_amount=None):
     """Build deterministic, currency-separated contractual lines.
 
     This stage deliberately does not invent statutory tax calculations. The
@@ -37,9 +37,9 @@ def build_employee_pay_lines(*, contract, on_date):
 
     lines = [{
         "code": "BASIC", "label": "Basic salary", "category": "earning",
-        "amount": Decimal(contract.base_salary).quantize(Decimal("0.01")),
+        "amount": Decimal(basic_salary_amount if basic_salary_amount is not None else contract.base_salary).quantize(Decimal("0.01")),
         "currency": contract.currency, "taxable": True, "pensionable": True,
-        "source": "contract",
+        "source": "contract", "prorate": False,
     }]
     structure_lines = SalaryStructureLine.objects.filter(
         structure=contract.salary_structure, active=True, effective_from__lte=on_date,
@@ -49,12 +49,13 @@ def build_employee_pay_lines(*, contract, on_date):
     for item in structure_lines:
         amount = item.amount
         if item.amount_type == "percent_basic":
-            amount = Decimal(contract.base_salary) * amount / Decimal("100")
+            amount = Decimal(basic_salary_amount if basic_salary_amount is not None else contract.base_salary) * amount / Decimal("100")
         lines.append({
             "code": item.component.code, "label": item.component.name,
             "category": item.component.category, "amount": amount.quantize(Decimal("0.01")),
             "currency": item.currency, "taxable": item.component.taxable,
             "pensionable": item.component.pensionable, "source": "salary_structure",
+            "prorate": item.amount_type == "fixed",
         })
 
     pay_items = EmployeePayItem.objects.filter(
@@ -68,7 +69,7 @@ def build_employee_pay_lines(*, contract, on_date):
             "category": item.component.category, "amount": Decimal(item.amount).quantize(Decimal("0.01")),
             "currency": item.currency, "taxable": item.component.taxable,
             "pensionable": item.component.pensionable, "source": "employee_pay_item",
-            "reference": item.reference,
+            "reference": item.reference, "prorate": True,
         })
     return lines
 
@@ -102,11 +103,17 @@ def calculate_payroll_run(*, run, actor=None):
     count = 0
     for contract in contracts:
         employee = contract.employee
-        if contract.pay_frequency != "monthly":
-            raise ValidationError(
-                f"{employee.employee_number} uses {contract.pay_frequency} pay. "
-                "Configure a frequency-specific payroll calendar before this run can be calculated."
-            )
+        period_days = (period.end_date - period.start_date).days + 1
+        expected_period_days = {
+            "weekly": (6, 8), "fortnightly": (13, 15), "monthly": (26, 35),
+        }
+        if contract.pay_frequency in expected_period_days:
+            lower, upper = expected_period_days[contract.pay_frequency]
+            if not lower <= period_days <= upper:
+                raise ValidationError(
+                    f"{employee.employee_number} is paid {contract.pay_frequency}; "
+                    f"the payroll period must cover {lower}–{upper} calendar days."
+                )
         if contract.start_date > period.start_date or (contract.end_date and contract.end_date < period.end_date):
             raise ValidationError(
                 f"{employee.employee_number} has a contract that starts or ends inside this period. "
@@ -130,7 +137,6 @@ def calculate_payroll_run(*, run, actor=None):
                 f"{employee.employee_number} has approved leave crossing a payroll-period boundary. "
                 "Split the leave request at the period boundary so paid days can be allocated accurately."
             )
-        pay_lines = build_employee_pay_lines(contract=contract, on_date=period.end_date)
         paid_days = WorkEntry.objects.filter(
             employee=employee, work_date__range=(period.start_date, period.end_date),
             approved=True,
@@ -140,10 +146,35 @@ def calculate_payroll_run(*, run, actor=None):
                 f"{employee.employee_number}: approved paid days exceed the configured working days."
             )
         factor = paid_days / period.scheduled_working_days
+        if contract.pay_frequency == "daily":
+            basic_salary_amount = Decimal(contract.base_salary) * paid_days
+        elif contract.pay_frequency == "hourly":
+            if period.standard_hours_per_day is None or period.standard_hours_per_day <= 0:
+                raise ValidationError(
+                    f"{employee.employee_number}: configure standard hours per day for hourly payroll."
+                )
+            regular_hours = WorkEntry.objects.filter(
+                employee=employee, work_date__range=(period.start_date, period.end_date),
+                approved=True,
+            ).aggregate(total=Sum("regular_hours"))["total"] or Decimal("0.00")
+            paid_leave_days = WorkEntry.objects.filter(
+                employee=employee, source="leave",
+                work_date__range=(period.start_date, period.end_date), approved=True,
+            ).aggregate(total=Sum("paid_days"))["total"] or Decimal("0.00")
+            paid_hours = regular_hours + (paid_leave_days * period.standard_hours_per_day)
+            expected_hours = period.scheduled_working_days * period.standard_hours_per_day
+            factor = min(Decimal("1.00"), paid_hours / expected_hours)
+            basic_salary_amount = Decimal(contract.base_salary) * paid_hours
+        else:
+            basic_salary_amount = Decimal(contract.base_salary) * factor
+        pay_lines = build_employee_pay_lines(
+            contract=contract, on_date=period.end_date,
+            basic_salary_amount=basic_salary_amount,
+        )
         prorated_lines = []
         for line in pay_lines:
             snapshot = dict(line)
-            if snapshot["category"] == "earning":
+            if snapshot["category"] == "earning" and snapshot.get("prorate", True):
                 snapshot["amount"] = (Decimal(snapshot["amount"]) * factor).quantize(Decimal("0.01"))
             prorated_lines.append(snapshot)
         earning_currencies = {
@@ -181,10 +212,15 @@ def calculate_payroll_run(*, run, actor=None):
             )
             if overtime_rules is None:
                 raise ValidationError("An approved, effective-dated OVERTIME rule set is required to pay overtime.")
-            hourly_rate = (
-                Decimal(contract.base_salary) /
-                (period.scheduled_working_days * period.standard_hours_per_day)
-            )
+            if contract.pay_frequency == "hourly":
+                hourly_rate = Decimal(contract.base_salary)
+            elif contract.pay_frequency == "daily":
+                hourly_rate = Decimal(contract.base_salary) / period.standard_hours_per_day
+            else:
+                hourly_rate = (
+                    Decimal(contract.base_salary) /
+                    (period.scheduled_working_days * period.standard_hours_per_day)
+                )
             for work in overtime_entries:
                 try:
                     overtime_id = int(work.reference.split("-", 1)[1])
