@@ -473,11 +473,12 @@ def payroll_run_detail(request, pk):
         "employee_count": lines.values("employee_id").distinct().count(),
         "line_count": lines.count(),
         "is_final_payroll": run.status in ("approved", "posted", "paid"),
+        "can_approve_reversal": request.user.is_superuser or has_school_permission(request.user, "hr-payroll", "approve", school),
         "payslips": run.payslips.select_related("employee").all(),
         "payment_batches": run.payment_batches.order_by("currency", "payment_method"),
         "journal_entries": JournalEntry.objects.filter(
             school=school, source="hr_payroll",
-            source_object_id__startswith=f"{run.pk}:",
+            source_object_id__startswith=f"{run.pk}:", status="posted",
         ).exclude(
             pk__in=PayrollJournalReversalRequest.objects.filter(payroll_run=run).values("journal_entry_id"),
         ).prefetch_related("lines", "reversal_entries").order_by("entry_date", "id"),
