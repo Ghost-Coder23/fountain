@@ -441,7 +441,7 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
         self._create_approved_rule("other", "OVERTIME", "BOTH", [
             {"code": "WEEKDAY", "label": "Weekday overtime 1.5x",
              "rule_type": "fixed", "currency": "USD",
-             "rate_percent": Decimal("150")},
+             "rate_percent": Decimal("150"), "taxable": True, "pensionable": False},
         ])
         overtime = OvertimeRequest.objects.create(
             employee=self.employee, work_date=date(2026, 2, 2),
@@ -456,7 +456,7 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
         overtime_line = self.run.lines.get(employee=self.employee, source="overtime")
         self.assertEqual(overtime_line.amount, Decimal("375.00"))
         self.assertTrue(overtime_line.taxable)
-        self.assertTrue(overtime_line.pensionable)
+        self.assertFalse(overtime_line.pensionable)
 
     def test_overtime_blocks_payroll_without_period_hours_or_approved_multiplier(self):
         overtime = OvertimeRequest.objects.create(
