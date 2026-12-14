@@ -1280,6 +1280,7 @@ def decide_payroll_journal_reversal(*, request_id, actor, decision, note=""):
             reason=reversal_request.reason,
             entry_date=timezone.localdate(),
         )
+        reversal_request.journal_entry.refresh_from_db()
         reversal_request.status = "approved"
         reversal_request.reversal_entry = reversal
     else:
