@@ -375,7 +375,7 @@ class StudentAutocompleteAccessTests(TestCase):
         from fees.models import FeeInvoice
         FeeInvoice.objects.create(
             school=self.school, student=self.assigned_student,
-            invoice_number="PRIVATE-FEE-001", amount="125.00", currency="USD",
+            invoice_number="PRIVATE-FEE-001", amount=125, currency="USD",
         )
         self.client.force_login(self.teacher_user)
         with patch("academics.views.get_default_school", return_value=self.school), patch(
