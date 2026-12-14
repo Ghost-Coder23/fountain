@@ -70,3 +70,13 @@ A workstream is complete only when its models, validation, permissions, user int
 - Compare old and new payroll outputs using controlled, anonymised worked examples before any production migration.
 
 These are design lessons, not statutory rates or certification.
+
+
+## Delivery notes — 14 December 2026
+
+- Compensation adjustment requests now use maker-checker approval and preserve decided requests as audit records. Approved requests create effective-dated employee pay items.
+- Payroll journal reversal requests now require an independent approver. Approval creates a balanced counter-entry through the Finance reversal service and retains the original posted journal.
+- Reversal requests and decisions are audited. Payment preparation and payment completion are blocked while a reversal is pending or approved. The workflow explicitly excludes reversing an employee payment that has already been made.
+- A payroll accrual reversal is currently allowed only when the run is posted and no payment batch has been completed. Reversing the accrual does not itself create a corrected payroll calculation or a replacement payslip.
+- **Still outstanding in workstream 2:** dedicated off-cycle calculation semantics, employee-scoped correction runs, duplicate-payment and loan-repayment reconciliation, and corrected payslip versioning. These must be designed and tested before the workstream can be marked complete.
+- The reversal workflow is on the `academialink` branch. Automated checks are running; browser/mobile UAT and accountant review remain release gates.
