@@ -37,7 +37,7 @@ def get_accessible_campuses(user, school):
         from django.db.models import Q
         from academics.models import ParentStudentLink, Student, StudentCampusEnrollment
         child_ids = ParentStudentLink.objects.filter(
-            school=school, parent=membership
+            parent=membership, student__school=school
         ).values_list("student_id", flat=True)
         campus_ids = StudentCampusEnrollment.objects.filter(
             student_id__in=child_ids, is_current=True
