@@ -275,3 +275,24 @@ class PayrollCalendarImportForm(forms.Form):
     file = forms.FileField(
         help_text="CSV columns: date (YYYY-MM-DD), day_type (working/weekend/holiday/closure), standard_hours (optional), description (optional).",
     )
+
+
+
+class SalaryAdjustmentRequestForm(forms.ModelForm):
+    class Meta:
+        from .models import SalaryAdjustmentRequest
+        model = SalaryAdjustmentRequest
+        fields = ("employee", "component", "amount", "currency", "effective_from",
+                  "effective_to", "is_recurring", "reason")
+        widgets = {
+            "effective_from": forms.DateInput(attrs={"type": "date"}),
+            "effective_to": forms.DateInput(attrs={"type": "date"}),
+            "reason": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, employees, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["employee"].queryset = employees
+        self.fields["component"].queryset = __import__(
+            "hr.models", fromlist=["SalaryComponent"]
+        ).SalaryComponent.objects.filter(school=school, active=True).order_by("name")
