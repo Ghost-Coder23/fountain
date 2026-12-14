@@ -567,20 +567,34 @@ class StudentResultsView(DetailView):
             return queryset.filter(
                 parent_links__school=school, parent_links__parent=membership,
             ).distinct()
+        if membership and membership.role == "student":
+            return queryset.filter(school_user=membership)
+        if membership and membership.role not in {"admin", "headmaster", "central_bursar"}:
+            campuses = get_accessible_campuses(self.request.user, school)
+            return queryset.filter(current_class__campus__in=campuses)
+        if not membership and not self.request.user.is_superuser:
+            return queryset.none()
         return queryset
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         student = self.object
-
         context['term_summaries'] = TermSummary.objects.filter(
             student=student
-        ).select_related('term', 'term__academic_year').order_by('term__academic_year', 'term__term_number')
+        ).select_related('term', 'term__academic_year').order_by(
+            'term__academic_year', 'term__term_number'
+        )
 
+        campus_id = (
+            student.current_class.campus_id if student.current_class_id
+            else student.campus_enrollments.filter(is_current=True)
+                .values_list('campus_id', flat=True).first()
+        )
         current_term = Term.objects.filter(
             academic_year__school=get_default_school(),
-            is_current=True
-        ).first()
+            academic_year__campus_id=campus_id,
+            is_current=True,
+        ).select_related('academic_year', 'academic_year__campus').first() if campus_id else None
 
         if current_term:
             context['current_results'] = StudentResult.objects.filter(
