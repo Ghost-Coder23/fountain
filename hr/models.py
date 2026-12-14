@@ -998,8 +998,13 @@ class PayrollJournalReversalRequest(models.Model):
                 raise ValidationError("Only a journal created by this payroll run can be reversed here.")
             if self.payroll_run.status != "posted":
                 raise ValidationError("Only posted, unpaid payroll runs can request an accrual reversal.")
-            if entry.status != "posted" or entry.reversal_entries.exists():
+            if self.status == "pending" and (entry.status != "posted" or entry.reversal_entries.exists()):
                 raise ValidationError("This payroll journal is not eligible for reversal.")
+            if self.status == "approved" and (
+                entry.status != "reversed" or not self.reversal_entry_id
+                or self.reversal_entry.reversed_entry_id != entry.pk
+            ):
+                raise ValidationError("Approved reversal requests must reference the posted journal's reversal.")
         if not (self.reason or "").strip():
             raise ValidationError({"reason": "A clear reversal reason is required."})
         if self.status == "pending" and (self.decided_by_id or self.decided_at or self.reversal_entry_id):
