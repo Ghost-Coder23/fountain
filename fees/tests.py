@@ -10,7 +10,7 @@ from academics.models import AcademicYear, ClassLevel, ClassSection, Student
 from results.models import Term
 from schools.models import Campus, School, SchoolUser
 from . import views
-from .models import FeeInvoice, FeePayment, FeeStructure
+from .models import FeeInvoice, FeePayment, FeeStructure, StudentCredit
 from .periods import get_selected_billing_period
 
 
@@ -191,3 +191,44 @@ class CampusBulkBillingTests(TestCase):
             school=self.school, fee_structure=self.structure,
         ).exists())
 
+
+
+class FeeDashboardStudentCreditScopeTests(TestCase):
+    def test_student_sees_only_their_own_credit_total(self):
+        school = School.objects.create(
+            name="Credit Scope School", subdomain="credit-scope-school",
+            email="credit-scope@example.test", status="active",
+        )
+        student_user = get_user_model().objects.create_user(
+            username="credit-scope-student", password="test-password",
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=student_user, school=school, school_user=student_membership,
+            admission_number="CREDIT-001", gender="F", address="Harare",
+        )
+        other_user = get_user_model().objects.create_user(
+            username="credit-scope-other", password="test-password",
+        )
+        other_membership = SchoolUser.objects.create(
+            user=other_user, school=school, role="student", is_active=True,
+        )
+        other_student = Student.objects.create(
+            user=other_user, school=school, school_user=other_membership,
+            admission_number="CREDIT-002", gender="M", address="Harare",
+        )
+        StudentCredit.objects.create(school=school, student=student, balance="12.50")
+        StudentCredit.objects.create(school=school, student=other_student, balance="900.00")
+
+        self.client.force_login(student_user)
+        with patch("fees.views.get_default_school", return_value=school), patch(
+            "core.module_access_middleware.get_default_school", return_value=school,
+        ), patch(
+            "core.module_access_middleware.user_can_access_module", return_value=True,
+        ):
+            response = self.client.get(reverse("fees:home"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["total_credit"], Decimal("12.50"))
