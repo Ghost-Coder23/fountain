@@ -246,7 +246,7 @@ class ConfirmedPaymentEditGuardTests(TestCase):
         from academics.models import Student
         from fees.models import FeeInvoice, FeePayment
         from fees import views
-        from schools.models import School, SchoolUser
+        from schools.models import School, SchoolRole, SchoolUser
 
         school = School.objects.create(
             name="Confirmed Payment Guard School",
@@ -257,8 +257,12 @@ class ConfirmedPaymentEditGuardTests(TestCase):
         user = get_user_model().objects.create_user(
             username="confirmed-payment-guard-user", password="test-password",
         )
+        role = SchoolRole.objects.create(
+            school=school, name="Fee editor without approval",
+            permissions={"fees": {"access": True, "edit": True, "approve": False}},
+        )
         membership = SchoolUser.objects.create(
-            user=user, school=school, role="central_bursar", is_active=True,
+            user=user, school=school, role="secretary", custom_role=role, is_active=True,
         )
         student_user = get_user_model().objects.create_user(
             username="confirmed-payment-guard-student", password="test-password",
