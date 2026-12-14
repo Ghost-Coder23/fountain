@@ -8,6 +8,7 @@ from django.views.decorators.http import require_POST
 from core.utils import get_default_school
 from .campus_forms import CampusAssignmentForm, CampusForm
 from .models import Campus, CampusUserAssignment, SchoolUser
+from audittrail.services import record_event
 
 
 def _school_admin(request):
@@ -55,6 +56,7 @@ def campus_create(request):
         campus.school = school
         campus.is_default = False
         campus.save()
+        record_event(school=school, campus=campus, actor=request.user, action="create", module="users", obj=campus, summary=f"Created campus {campus.name}", changes={"name": campus.name, "code": campus.code, "is_active": campus.is_active}, request=request)
         messages.success(request, f"{campus.name} has been added.")
     else:
         messages.error(request, "Please correct the campus details and try again.")
@@ -68,7 +70,12 @@ def campus_update(request, campus_id):
     campus = get_object_or_404(Campus, pk=campus_id, school=school)
     form = CampusForm(request.POST, instance=campus, school=school)
     if form.is_valid():
-        form.save()
+        before = {"name": campus.name, "code": campus.code, "is_active": campus.is_active}
+        campus = form.save()
+        after = {"name": campus.name, "code": campus.code, "is_active": campus.is_active}
+        changes = {key: {"before": before[key], "after": after[key]} for key in before if before[key] != after[key]}
+        if changes:
+            record_event(school=school, campus=campus, actor=request.user, action="update", module="users", obj=campus, summary=f"Updated campus {campus.name}", changes=changes, request=request)
         messages.success(request, f"{campus.name} has been updated.")
     else:
         messages.error(request, "Campus details were not saved. Check the fields and try again.")
@@ -92,12 +99,16 @@ def campus_assign_user(request, campus_id):
     if form.is_valid():
         assignment = form.save(commit=False)
         assignment.campus = campus
+        before = None if existing is None else {"role": existing.role, "is_active": existing.is_active, "is_primary": existing.is_primary}
         with transaction.atomic():
             if assignment.is_primary:
                 CampusUserAssignment.objects.filter(
                     school_user=assignment.school_user, is_primary=True
                 ).exclude(pk=assignment.pk).update(is_primary=False)
             assignment.save()
+        after = {"role": assignment.role, "is_active": assignment.is_active, "is_primary": assignment.is_primary}
+        if before != after:
+            record_event(school=school, campus=campus, actor=request.user, action="access", module="users", obj=assignment, summary=f"Changed campus access for {assignment.school_user.user.get_full_name() or assignment.school_user.user.username}", changes={"before": before, "after": after}, request=request)
         messages.success(
             request,
             f"{assignment.school_user.user.get_full_name() or assignment.school_user.user.username} was assigned to {campus.name}.",
@@ -114,8 +125,10 @@ def campus_assignment_deactivate(request, assignment_id):
     assignment = get_object_or_404(
         CampusUserAssignment, pk=assignment_id, campus__school=school
     )
+    before = {"is_active": assignment.is_active, "is_primary": assignment.is_primary}
     assignment.is_active = False
     assignment.is_primary = False
     assignment.save(update_fields=("is_active", "is_primary", "updated_at"))
+    record_event(school=school, campus=assignment.campus, actor=request.user, action="access", module="users", obj=assignment, summary=f"Deactivated campus access for {assignment.school_user.user.get_full_name() or assignment.school_user.user.username}", changes={"before": before, "after": {"is_active": False, "is_primary": False}}, request=request)
     messages.success(request, "The campus assignment has been deactivated.")
     return redirect("campuses")
