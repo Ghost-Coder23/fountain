@@ -215,3 +215,69 @@ class OfflineSyncAccessControlWriteGuardTests(TestCase):
         self.assertEqual(response.data["results"][0]["status"], "error")
         self.assertIn("Access Control", response.data["results"][0]["message"])
         self.assertEqual(membership.role, "teacher")
+
+
+
+class OfflineSyncPaymentWorkflowGuardTests(TestCase):
+    def setUp(self):
+        from decimal import Decimal
+        from django.contrib.auth import get_user_model
+        from academics.models import Student
+        from fees.models import FeeInvoice, FeePayment
+        from schools.models import School, SchoolRole, SchoolUser
+
+        self.school = School.objects.create(
+            name="Sync Payment Guard School",
+            subdomain="sync-payment-guard",
+            email="sync-payment-guard@example.test",
+            status="active",
+        )
+        self.user = get_user_model().objects.create_user(
+            username="sync-payment-guard-user", password="test-password",
+        )
+        self.role = SchoolRole.objects.create(
+            school=self.school,
+            name="Payment editor without approval",
+            permissions={"fees": {"access": True, "edit": True, "approve": False}},
+        )
+        self.membership = SchoolUser.objects.create(
+            user=self.user, school=self.school, role="secretary",
+            custom_role=self.role, is_active=True,
+        )
+        self.student = Student.objects.create(
+            school=self.school, school_user=self.membership,
+            admission_number="SYNC-PAY-001", gender="F", address="Harare",
+        )
+        self.invoice = FeeInvoice.objects.create(
+            school=self.school, student=self.student,
+            invoice_number="SYNC-PAY-INV-001",
+            amount=Decimal("100.00"), currency="USD",
+        )
+        self.payment = FeePayment.objects.create(
+            invoice=self.invoice, amount=Decimal("25.00"),
+            currency="USD", status="pending",
+        )
+
+    def test_pending_payment_cannot_be_confirmed_without_approve_permission(self):
+        from unittest.mock import patch
+        from rest_framework.test import APIRequestFactory, force_authenticate
+        from .views import BatchSyncView
+
+        request = APIRequestFactory().post("/api/sync/", {
+            "operations": [{
+                "model": "fee_payment",
+                "type": "update",
+                "data": {"id": self.payment.pk, "status": "confirmed"},
+            }],
+        }, format="json")
+        force_authenticate(request, user=self.user)
+        with patch("api.views.get_default_school", return_value=self.school), patch(
+            "api.views.ensure_core_modules"
+        ), patch("api.views.user_can_access_module", return_value=True):
+            response = BatchSyncView.as_view()(request)
+
+        self.payment.refresh_from_db()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["results"][0]["status"], "error")
+        self.assertIn("confirming a pending payment", response.data["results"][0]["message"])
+        self.assertEqual(self.payment.status, "pending")
