@@ -399,15 +399,22 @@ class ResultEntryView(TemplateView):
                 if component_grading:
                     scores = {}
                     for component in components:
-                        raw = request.POST.get(f"component_{student.pk}_{component.pk}", "0")
+                        field_name = f"component_{student.pk}_{component.pk}"
+                        if field_name not in request.POST:
+                            raise ValueError
+                        raw = request.POST.get(field_name, "")
                         score = float(raw or 0)
                         if not math.isfinite(score) or not 0 <= score <= 100:
                             raise ValueError
                         scores[component.pk] = score
                     validated_rows.append((student, current, scores))
                 else:
-                    ca = float(request.POST.get(f"ca_{student.pk}", "0") or 0)
-                    exam = float(request.POST.get(f"exam_{student.pk}", "0") or 0)
+                    ca_key = f"ca_{student.pk}"
+                    exam_key = f"exam_{student.pk}"
+                    if ca_key not in request.POST or exam_key not in request.POST:
+                        raise ValueError
+                    ca = float(request.POST.get(ca_key, "") or 0)
+                    exam = float(request.POST.get(exam_key, "") or 0)
                     if not math.isfinite(ca) or not math.isfinite(exam) or not 0 <= ca <= 100 or not 0 <= exam <= 100:
                         raise ValueError
                     comment = request.POST.get(f"comment_{student.pk}", "").strip()[:2000]
