@@ -446,6 +446,35 @@ def payroll_accounting_mapping(request):
 
 @login_required
 @require_POST
+def payroll_statutory_export(request, pk):
+    school, member, campuses = _payroll_workspace(request)
+    run = get_object_or_404(
+        PayrollRun, school=school, pk=pk, status__in=("approved", "posted", "paid"),
+    )
+    lines = run.lines.filter(source="statutory").select_related("employee").order_by(
+        "component_code", "currency", "employee__employee_number",
+    )
+    if not lines.exists():
+        messages.error(request, "No statutory lines exist in this approved payroll run.")
+        return redirect("hr:payroll_run_detail", pk=run.pk)
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="academialink-statutory-{run.run_number}.csv"'
+    writer = csv.writer(response)
+    writer.writerow([
+        "Payroll run", "Employee number", "Employee name", "Component",
+        "Description", "Currency", "Amount", "Rule reference",
+    ])
+    for line in lines:
+        writer.writerow([
+            run.run_number, line.employee.employee_number, line.employee.display_name,
+            line.component_code, line.component_label, line.currency,
+            f"{line.amount:.2f}", line.source_reference,
+        ])
+    return response
+
+
+@login_required
+@require_POST
 def payroll_run_post(request, pk):
     school, member, campuses = _payroll_workspace(request, "approve")
     run = get_object_or_404(PayrollRun, school=school, pk=pk)
