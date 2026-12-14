@@ -872,7 +872,7 @@ def post_payroll_run_to_accounting(*, run, actor=None):
         raise ValidationError("Only an approved payroll run can be posted to Accounting.")
     mapping = PayrollAccountingMapping.objects.filter(school=run.school).select_related(
         "journal", "salary_expense_account", "employer_contribution_expense_account",
-        "payroll_payable_account", "statutory_payable_account",
+        "payroll_payable_account", "statutory_payable_account", "other_deduction_payable_account",
     ).first()
     if mapping is None:
         raise ValidationError("Configure the school's Payroll-to-Accounting account mapping before posting.")
@@ -886,14 +886,17 @@ def post_payroll_run_to_accounting(*, run, actor=None):
         key = (line.currency, campus.pk if campus else None)
         bucket = grouped.setdefault(key, {
             "currency": line.currency, "campus": campus,
-            "gross": Decimal("0.00"), "deductions": Decimal("0.00"),
-            "employer": Decimal("0.00"),
+            "gross": Decimal("0.00"), "statutory_deductions": Decimal("0.00"),
+            "other_deductions": Decimal("0.00"), "employer": Decimal("0.00"),
         })
         amount = Decimal(line.amount).quantize(Decimal("0.01"))
         if line.category == "earning":
             bucket["gross"] += amount
         elif line.category == "deduction":
-            bucket["deductions"] += amount
+            if line.source == "statutory":
+                bucket["statutory_deductions"] += amount
+            else:
+                bucket["other_deductions"] += amount
         elif line.category == "employer":
             bucket["employer"] += amount
 
@@ -901,8 +904,10 @@ def post_payroll_run_to_accounting(*, run, actor=None):
     entries = []
     for (currency, campus_id), bucket in grouped.items():
         gross = bucket["gross"].quantize(Decimal("0.01"))
-        deductions = bucket["deductions"].quantize(Decimal("0.01"))
+        statutory_deductions = bucket["statutory_deductions"].quantize(Decimal("0.01"))
+        other_deductions = bucket["other_deductions"].quantize(Decimal("0.01"))
         employer = bucket["employer"].quantize(Decimal("0.01"))
+        deductions = statutory_deductions + other_deductions
         net = (gross - deductions).quantize(Decimal("0.01"))
         if net < 0:
             raise ValidationError(f"Payroll deductions exceed gross earnings for {currency} campus allocation.")
@@ -922,11 +927,18 @@ def post_payroll_run_to_accounting(*, run, actor=None):
                 "account": mapping.payroll_payable_account, "debit": Decimal("0.00"),
                 "credit": net, "description": "Net employee pay payable",
             })
-        statutory_liability = deductions + employer
+        statutory_liability = statutory_deductions + employer
         if statutory_liability:
             journal_lines.append({
                 "account": mapping.statutory_payable_account, "debit": Decimal("0.00"),
-                "credit": statutory_liability, "description": "Employee deductions and statutory liabilities",
+                "credit": statutory_liability, "description": "Statutory employee and employer liabilities",
+            })
+        if other_deductions:
+            if mapping.other_deduction_payable_account_id is None:
+                raise ValidationError("Configure an other-deduction payable account before posting loans or non-statutory deductions.")
+            journal_lines.append({
+                "account": mapping.other_deduction_payable_account, "debit": Decimal("0.00"),
+                "credit": other_deductions, "description": "Employee loan and other deductions payable",
             })
         if len(journal_lines) < 2:
             continue
