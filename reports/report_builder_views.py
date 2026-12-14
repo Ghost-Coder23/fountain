@@ -484,12 +484,10 @@ def _require_sensitive_report_access(request, report_type, school):
         if membership is None or membership.role not in {"admin", "headmaster"}:
             raise PermissionDenied("Restricted discipline reports are available only to the school administrator or headteacher.")
     if report_type in HR_REPORT_TYPES:
-        if membership is None or membership.role not in {"admin", "headmaster", "central_bursar"}:
-            raise PermissionDenied("Restricted HR reports are available only to authorised HR and payroll roles.")
-        if membership.role == "central_bursar" and not has_school_permission(
+        if membership is None or not has_school_permission(
             request.user, "hr-payroll", "read", school
         ):
-            raise PermissionDenied("You do not have permission to read HR and payroll reports.")
+            raise PermissionDenied("Restricted HR reports require HR & Payroll read permission.")
 
 
 def _queryset(report_type, school, filters, campus_ids=None):
