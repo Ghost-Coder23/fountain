@@ -97,13 +97,11 @@
     </div>
 </div>
 
-{% if results %}
+{% if result_rows %}
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center result-summary">
-        <span>
-            <strong>{{ subject.name }}</strong> &mdash; {{ class_section }} &mdash; {{ term }}
-        </span>
-        <span class="text-muted small">{{ results|length }} student{{ results|length|pluralize }}</span>
+        <span><strong>{{ subject.name }}</strong> &mdash; {{ class_section }} &mdash; {{ term }}</span>
+        <span class="text-muted small">{{ result_rows|length }} student{{ result_rows|length|pluralize }}</span>
     </div>
     <form method="post" data-offline-model="student_result" data-offline-label="Results submission">
         {% csrf_token %}
@@ -115,53 +113,70 @@
                 <thead class="table-light">
                     <tr>
                         <th>Student</th>
-                        <th style="width:130px;">CA Score <small class="text-muted">(30%)</small></th>
-                        <th style="width:130px;">Exam Score <small class="text-muted">(70%)</small></th>
+                        {% if component_grading %}
+                            {% for component in assessment_components %}
+                            <th>{{ component.name }} <small class="text-muted">({{ component.weight }}%)</small></th>
+                            {% endfor %}
+                        {% else %}
+                            <th style="width:130px;">CA Score</th>
+                            <th style="width:130px;">Exam Score</th>
+                        {% endif %}
                         <th style="width:100px;">Total</th>
                         <th style="width:70px;">Grade</th>
-                        <th>Comment</th>
+                        {% if not component_grading %}<th>Comment</th>{% endif %}
                         <th>Status</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {% for result in results %}
+                    {% for row in result_rows %}
                     <tr>
                         <td data-label="Student">
-                            <div class="fw-medium">{{ result.student.user.get_full_name }}</div>
-                            <div class="text-muted small">{{ result.student.admission_number }}</div>
+                            <div class="fw-medium">{{ row.student.user.get_full_name }}</div>
+                            <div class="text-muted small">{{ row.student.admission_number }}</div>
                         </td>
-                        <td data-label="CA Score">
-                            <input type="number" name="ca_{{ result.id }}" value="{{ result.continuous_assessment }}"
-                                class="form-control form-control-sm ca-input" data-id="{{ result.id }}"
-                                min="0" max="100" step="0.5"
-                                {% if result.status == 'locked' %}readonly{% endif %}>
-                        </td>
-                        <td data-label="Exam Score">
-                            <input type="number" name="exam_{{ result.id }}" value="{{ result.exam_score }}"
-                                class="form-control form-control-sm exam-input" data-id="{{ result.id }}"
-                                min="0" max="100" step="0.5"
-                                {% if result.status == 'locked' %}readonly{% endif %}>
-                        </td>
-                        <td data-label="Total">
-                            <span class="fw-bold total-{{ result.id }}">{{ result.total_score|floatformat:1 }}</span>
-                        </td>
-                        <td data-label="Grade">
-                            <span class="badge bg-primary grade-{{ result.id }}">{{ result.grade|default:'-' }}</span>
-                        </td>
+                        {% if component_grading %}
+                            {% for score_row in row.component_scores %}
+                            <td data-label="{{ score_row.component.name }}">
+                                <input type="number"
+                                    name="component_{{ row.student.id }}_{{ score_row.component.id }}"
+                                    value="{{ score_row.score }}"
+                                    class="form-control form-control-sm"
+                                    min="0" max="100" step="0.5"
+                                    {% if row.result.status == 'locked' %}readonly{% endif %}>
+                            </td>
+                            {% endfor %}
+                        {% else %}
+                            <td data-label="CA Score">
+                                <input type="number" name="ca_{{ row.student.id }}"
+                                    value="{{ row.result.continuous_assessment|default:0 }}"
+                                    class="form-control form-control-sm ca-input"
+                                    data-id="{{ row.student.id }}" min="0" max="100" step="0.5"
+                                    {% if row.result.status == 'locked' %}readonly{% endif %}>
+                            </td>
+                            <td data-label="Exam Score">
+                                <input type="number" name="exam_{{ row.student.id }}"
+                                    value="{{ row.result.exam_score|default:0 }}"
+                                    class="form-control form-control-sm exam-input"
+                                    data-id="{{ row.student.id }}" min="0" max="100" step="0.5"
+                                    {% if row.result.status == 'locked' %}readonly{% endif %}>
+                            </td>
+                        {% endif %}
+                        <td data-label="Total"><span class="fw-bold total-{{ row.student.id }}">{{ row.result.total_score|default:0|floatformat:1 }}</span></td>
+                        <td data-label="Grade"><span class="badge bg-primary grade-{{ row.student.id }}">{{ row.result.grade|default:'-' }}</span></td>
+                        {% if not component_grading %}
                         <td data-label="Comment">
-                            <input type="text" name="comment_{{ result.id }}" value="{{ result.teacher_comment }}"
+                            <input type="text" name="comment_{{ row.student.id }}"
+                                value="{{ row.result.teacher_comment|default:'' }}"
                                 class="form-control form-control-sm" placeholder="Optional"
-                                {% if result.status == 'locked' %}readonly{% endif %}>
+                                maxlength="2000" {% if row.result.status == 'locked' %}readonly{% endif %}>
                         </td>
+                        {% endif %}
                         <td data-label="Status">
-                            {% if result.status == 'draft' %}
-                            <span class="badge bg-secondary">Draft</span>
-                            {% elif result.status == 'submitted' %}
-                            <span class="badge bg-warning text-dark">Submitted</span>
-                            {% elif result.status == 'approved' %}
-                            <span class="badge bg-success">Approved</span>
-                            {% elif result.status == 'locked' %}
-                            <span class="badge bg-dark">Locked</span>
+                            {% if not row.result %}<span class="badge bg-secondary">Not entered</span>
+                            {% elif row.result.status == 'draft' %}<span class="badge bg-secondary">Draft</span>
+                            {% elif row.result.status == 'submitted' %}<span class="badge bg-warning text-dark">Submitted</span>
+                            {% elif row.result.status == 'approved' %}<span class="badge bg-success">Approved</span>
+                            {% elif row.result.status == 'locked' %}<span class="badge bg-dark">Locked</span>
                             {% endif %}
                         </td>
                     </tr>
@@ -170,18 +185,17 @@
             </table>
         </div>
         <div class="card-footer d-flex justify-content-between align-items-center results-footer">
-            <small class="text-muted">Results will be submitted for headmaster approval.</small>
-            <button type="submit" class="btn btn-primary">
-                <i class="bi bi-send me-1"></i>Submit Results
-            </button>
+            <small class="text-muted">
+                {% if component_grading %}Scores are calculated using the configured assessment component weights.{% else %}Results use the school's configured CA and examination weighting.{% endif %}
+            </small>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-send me-1"></i>Submit Results</button>
         </div>
     </form>
 </div>
-
 {% elif class_section %}
 <div class="card"><div class="card-body text-center py-5 text-muted">
     <i class="bi bi-people fs-1 d-block mb-2"></i>
-    No active students in this class, or selection incomplete.
+    No active students in this class.
 </div></div>
 {% else %}
 <div class="card"><div class="card-body text-center py-5 text-muted">
