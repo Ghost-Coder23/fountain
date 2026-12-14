@@ -101,7 +101,7 @@ from .models import (
     EmployeePayItem, PayrollExchangeRate, SalaryComponent, SalaryStructure,
     SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet,
     EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry,
-    PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollAccountingMapping, EmployeeLoan, EmployeeLoanRepayment, PayrollPaymentBatch,
+    PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollAccountingMapping, EmployeeLoan, EmployeeLoanRepayment, PayrollWorkCalendarDay, PayrollPaymentBatch,
     StaffAttendance, OvertimeRequest, WorkEntry,
 )
 from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules, calculate_employee_statutory_components, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan)
@@ -470,6 +470,32 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
         self.period.standard_hours_per_day = Decimal("8.00")
         self.period.save()
         with self.assertRaisesMessage(ValidationError, "OVERTIME rule set"):
+            calculate_payroll_run(run=self.run, actor=self.user)
+
+    def test_dated_school_calendar_handles_holidays_and_partial_contracts(self):
+        self.contract.start_date = date(2026, 2, 2)
+        self.contract.save()
+        current = date(2026, 2, 1)
+        for day_index in range(28):
+            day_type = "working" if current == date(2026, 2, 2) else ("holiday" if current == date(2026, 2, 1) else "weekend")
+            PayrollWorkCalendarDay.objects.create(
+                school=self.school, calendar_date=current, day_type=day_type,
+                standard_hours=Decimal("8.00") if day_type == "working" else None,
+                description="Synthetic calendar test",
+            )
+            current += timedelta(days=1)
+        self.period.scheduled_working_days = None
+        self.period.save()
+        calculate_payroll_run(run=self.run, actor=self.user)
+        basic = self.run.lines.get(employee=self.employee, component_code="BASIC")
+        self.assertEqual(basic.amount, Decimal("1000.00"))
+
+    def test_incomplete_dated_school_calendar_blocks_payroll(self):
+        PayrollWorkCalendarDay.objects.create(
+            school=self.school, calendar_date=date(2026, 2, 2),
+            day_type="working", standard_hours=Decimal("8.00"),
+        )
+        with self.assertRaisesMessage(ValidationError, "exactly one entry for every date"):
             calculate_payroll_run(run=self.run, actor=self.user)
 
     def test_weekly_payroll_uses_the_configured_pay_cycle(self):
