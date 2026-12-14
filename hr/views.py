@@ -421,7 +421,7 @@ def payroll_run_approve(request, pk):
 
 @login_required
 def payroll_slip_detail(request, pk):
-    school, member, campuses = _payroll_workspace(request)
+    school, member, campuses = _workspace(request)
     slip = get_object_or_404(
         PayrollSlip.objects.select_related("run", "run__period", "employee"),
         pk=pk, run__school=school,
