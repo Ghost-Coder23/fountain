@@ -1495,16 +1495,18 @@ def student_autocomplete(request):
     q = request.GET.get('q', '').strip()
     results = []
     if q:
-        qs = Student.objects.filter(school=get_default_school()).select_related('user')
-        # search across first/last name and admission_number
+        # Autocomplete must use the same school, parent-link, teacher-assignment,
+        # student-self and campus visibility rules as the student directory.
+        # A school-wide queryset here would disclose names/admission numbers from
+        # classes or campuses the signed-in user cannot otherwise view.
+        qs = _students_visible_to_request(request).filter(
+            is_active=True, is_deleted=False
+        ).select_related('user')
         qs = qs.filter(
-            user__first_name__icontains=q
-        ) | qs.filter(
-            user__last_name__icontains=q
-        ) | qs.filter(
-            admission_number__icontains=q
-        )
-        qs = qs.order_by('user__first_name')[:10]
+            Q(user__first_name__icontains=q)
+            | Q(user__last_name__icontains=q)
+            | Q(admission_number__icontains=q)
+        ).order_by('user__first_name')[:10]
         for s in qs:
             label = f"{s.user.get_full_name()} — {s.admission_number}"
             results.append({"id": str(s.id), "label": escape(label)})
