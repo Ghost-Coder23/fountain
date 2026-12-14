@@ -565,6 +565,38 @@ class PayrollAccountingPostingTests(PayrollRunWorkflowTests):
         self.assertEqual([item.pk for item in again], [entry.pk])
         self.assertEqual(self.school.finance_entries.filter(source="hr_payroll").count(), 1)
 
+    def test_loan_deductions_post_to_their_separate_payable_account(self):
+        loan = EmployeeLoan.objects.create(
+            employee=self.employee, reference="ADV-JRN",
+            description="Payroll journal loan test",
+            principal_amount=Decimal("200.00"),
+            installment_amount=Decimal("100.00"),
+            currency="USD", start_date=date(2026, 2, 1),
+            created_by=self.user,
+        )
+        loan_approver = get_user_model().objects.create_user(username="loan-journal-approver")
+        approve_employee_loan(loan=loan, approver=loan_approver)
+        calculate_payroll_run(run=self.run, actor=self.user)
+        reviewed = mark_payroll_run_reviewed(run=self.run, actor=self.user)
+        payroll_approver = get_user_model().objects.create_user(username="loan-journal-payroll-approver")
+        approved = approve_payroll_run(run=reviewed, actor=payroll_approver)
+        from finance.services import ensure_finance_setup
+        accounts = ensure_finance_setup(self.school)
+        PayrollAccountingMapping.objects.create(
+            school=self.school, journal=self.school.finance_journals.get(code="GEN"),
+            salary_expense_account=accounts["5000"],
+            employer_contribution_expense_account=accounts["5000"],
+            payroll_payable_account=accounts["2000"],
+            statutory_payable_account=accounts["2000"],
+            other_deduction_payable_account=accounts["2000"],
+        )
+        entries = post_payroll_run_to_accounting(run=approved, actor=self.user)
+        self.assertEqual(len(entries), 1)
+        loan_liability = entries[0].lines.filter(description="Employee loan and other deductions payable").first()
+        self.assertIsNotNone(loan_liability)
+        self.assertEqual(loan_liability.credit, Decimal("100.00"))
+        self.assertEqual(entries[0].total_debit, entries[0].total_credit)
+
     def test_payroll_posting_requires_school_account_mapping(self):
         calculate_payroll_run(run=self.run, actor=self.user)
         reviewed = mark_payroll_run_reviewed(run=self.run, actor=self.user)
