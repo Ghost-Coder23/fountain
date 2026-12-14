@@ -382,6 +382,13 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
         loan.refresh_from_db()
         self.assertEqual(loan.outstanding_balance, Decimal("100.00"))
         self.assertEqual(loan.status, "approved")
+        loan.principal_amount = Decimal("500.00")
+        with self.assertRaisesMessage(ValidationError, "immutable"):
+            loan.save()
+        with self.assertRaisesMessage(ValidationError, "bulk updates"):
+            EmployeeLoan.objects.filter(pk=loan.pk).update(principal_amount=Decimal("500.00"))
+        with self.assertRaisesMessage(ValidationError, "cannot be deleted"):
+            loan.delete()
 
     def test_unapproved_employee_loan_is_not_deducted(self):
         EmployeeLoan.objects.create(
