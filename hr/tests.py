@@ -1622,6 +1622,8 @@ class PayrollJournalReversalWorkflowTests(PayrollConfigurationTests):
         self.assertEqual(reversal_request.status, "pending")
         entry.refresh_from_db()
         self.assertEqual(entry.status, "posted")
+        with self.assertRaisesMessage(ValidationError, "reversal is pending or completed"):
+            prepare_payroll_payment_batch(run=run, currency="USD")
 
         approver = get_user_model().objects.create_user(username="payroll-reversal-approver")
         SchoolUser.objects.create(user=approver, school=self.school, role="admin")
