@@ -867,26 +867,35 @@ class StudentDetailView(DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        # Add student invoices and payments
-        from fees.models import FeeInvoice, FeePayment
-        from django.db.models import Sum
-        invoices = FeeInvoice.objects.filter(student=self.object).select_related('fee_structure').prefetch_related('payments').order_by('-issued_date')
-        context['invoices'] = invoices
-
-        # Totals for the student
-        from fees.models import StudentCredit
-        total_invoiced = invoices.aggregate(t=Sum('amount'))['t'] or 0
-        total_paid = FeePayment.objects.filter(
-            invoice__student=self.object, status='confirmed'
-        ).aggregate(t=Sum('applied_amount'))['t'] or 0
-        outstanding = invoices.aggregate(t=Sum('balance'))['t'] or 0
-        credit = StudentCredit.objects.filter(
-            school=self.object.school, student=self.object
-        ).first()
-        context['student_total_invoiced'] = total_invoiced
-        context['student_total_paid'] = total_paid
-        context['student_balance'] = outstanding
-        context['student_credit_balance'] = credit.balance if credit else 0
+        # Fee balances are sensitive financial information. A user who can
+        # view a student profile does not automatically inherit permission to
+        # view that student's invoices and payments.
+        from core.permissions import has_school_permission
+        can_view_fees = has_school_permission(
+            self.request.user, "fees", "read", self.object.school
+        )
+        context["can_view_fee_details"] = can_view_fees
+        if can_view_fees:
+            from fees.models import FeeInvoice, FeePayment, StudentCredit
+            from django.db.models import Sum
+            invoices = FeeInvoice.objects.filter(
+                student=self.object
+            ).select_related("fee_structure").prefetch_related("payments").order_by("-issued_date")
+            total_invoiced = invoices.aggregate(t=Sum("amount"))["t"] or 0
+            total_paid = FeePayment.objects.filter(
+                invoice__student=self.object, status="confirmed"
+            ).aggregate(t=Sum("applied_amount"))["t"] or 0
+            outstanding = invoices.aggregate(t=Sum("balance"))["t"] or 0
+            credit = StudentCredit.objects.filter(
+                school=self.object.school, student=self.object
+            ).first()
+            context["invoices"] = invoices
+            context["student_total_invoiced"] = total_invoiced
+            context["student_total_paid"] = total_paid
+            context["student_balance"] = outstanding
+            context["student_credit_balance"] = credit.balance if credit else 0
+        else:
+            context["invoices"] = []
         context['campus_enrollments'] = self.object.campus_enrollments.select_related('campus').order_by('-start_date')
         context['current_campus_enrollment'] = self.object.campus_enrollments.filter(is_current=True).select_related('campus').first()
         return context
