@@ -178,6 +178,7 @@ class StatutoryRuleSetForm(forms.ModelForm):
             "authority", "code", "name", "version", "currency_scope",
             "effective_from", "effective_to", "source_title",
             "source_reference", "source_url", "publication_date",
+            "remittance_frequency", "remittance_due_day", "remittance_month_offset",
         )
         widgets = {
             "effective_from": forms.DateInput(attrs={"type": "date"}),
