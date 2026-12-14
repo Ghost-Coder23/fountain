@@ -34,6 +34,7 @@ urlpatterns = [
     path("payroll/runs/<int:pk>/approve/", views.payroll_run_approve, name="payroll_run_approve"),
     path("payroll/accounting-mapping/", views.payroll_accounting_mapping, name="payroll_accounting_mapping"),
     path("payroll/runs/<int:pk>/post/", views.payroll_run_post, name="payroll_run_post"),
+    path("payroll/runs/<int:pk>/statutory-export/", views.payroll_statutory_export, name="payroll_statutory_export"),
     path("payroll/slips/<int:pk>/", views.payroll_slip_detail, name="payroll_slip_detail"),
     path("payroll/runs/<int:pk>/payment-batches/add/", views.payroll_payment_batch_create, name="payroll_payment_batch_create"),
     path("payroll/payment-batches/<int:pk>/", views.payroll_payment_batch_detail, name="payroll_payment_batch_detail"),
