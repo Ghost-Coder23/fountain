@@ -97,12 +97,13 @@
   </div>
   {% endif %}
 
-  {% if run.status == "posted" %}
+  {% if run.status == "posted" or run.status == "paid" %}
   <section class="mb-4">
     <h3 class="h6 mb-3">Accounting journals and corrections</h3>
     <div class="card border-0 shadow-sm mb-3">
       <div class="card-body">
         <p class="small text-muted mb-3">A reversal creates a separate, balanced journal entry. The original payroll journal and payslips are retained. Reversing this accrual does not reverse a payment already made to an employee.</p>
+        {% if run.status == "posted" %}
         {% for entry in journal_entries %}
         <form method="post" action="{% url 'hr:payroll_journal_reversal_request' run.pk %}" class="border-top py-3">
           {% csrf_token %}
@@ -119,6 +120,7 @@
         {% empty %}
         <p class="text-muted mb-0">No unreversed payroll journals are available for a new reversal request.</p>
         {% endfor %}
+        {% endif %}
       </div>
     </div>
     {% for reversal in reversal_requests %}
