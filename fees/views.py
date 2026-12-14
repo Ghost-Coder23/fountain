@@ -542,11 +542,13 @@ def edit_payment(request, payment_pk):
                     )
                 )
                 if protected_fields_changed:
-                    messages.error(
-                        request,
-                        "Confirmed payment amount, currency, method and payment date are locked. Use the authorised payment correction workflow instead.",
-                    )
-                    return redirect("fees:invoice_detail", pk=payment.invoice.pk)
+                    from core.permissions import has_school_permission
+                    if not has_school_permission(request.user, "fees", "approve", school):
+                        messages.error(
+                            request,
+                            "Changing a confirmed payment requires the Fees approval permission. The original payment has not been changed.",
+                        )
+                        return redirect("fees:invoice_detail", pk=payment.invoice.pk)
             from configcenter.services import get_effective_setting
             allow_partial = bool(get_effective_setting(
                 key="fees.allow_partial_payments", school=school
