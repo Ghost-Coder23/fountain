@@ -244,8 +244,14 @@ class OfflineSyncPaymentWorkflowGuardTests(TestCase):
             user=self.user, school=self.school, role="secretary",
             custom_role=self.role, is_active=True,
         )
+        student_user = get_user_model().objects.create_user(
+            username="sync-payment-student", password="test-password",
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=self.school, role="student", is_active=True,
+        )
         self.student = Student.objects.create(
-            school=self.school, school_user=self.membership,
+            user=student_user, school=self.school, school_user=student_membership,
             admission_number="SYNC-PAY-001", gender="F", address="Harare",
         )
         self.invoice = FeeInvoice.objects.create(
