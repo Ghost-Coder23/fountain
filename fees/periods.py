@@ -54,10 +54,15 @@ def parse_period_key(period_key, today=None):
     }
 
 
-def get_selected_billing_period(request, school, today=None):
+def get_selected_billing_period(request, school, today=None, campus=None):
     today = today or date.today()
-    current_term = Term.objects.filter(academic_year__school=school, is_current=True).first()
-    current_year = AcademicYear.objects.filter(school=school, is_current=True).first()
+    term_queryset = Term.objects.filter(academic_year__school=school)
+    year_queryset = AcademicYear.objects.filter(school=school)
+    if campus is not None:
+        term_queryset = term_queryset.filter(academic_year__campus=campus)
+        year_queryset = year_queryset.filter(campus=campus)
+    current_term = term_queryset.filter(is_current=True).order_by('start_date').first()
+    current_year = year_queryset.filter(is_current=True).order_by('start_date').first()
     selected = parse_period_key(request.GET.get('period'), today=today)
 
     if selected['scope'] == 'term':
@@ -76,16 +81,14 @@ def get_selected_billing_period(request, school, today=None):
             selected['start'] = current_year.start_date
             selected['end'] = current_year.end_date
     else:
-        selected['term'] = Term.objects.filter(
-            academic_year__school=school,
-            start_date__lte=selected['start'],
-            end_date__gte=selected['start'],
-        ).first() or current_term
-        selected['academic_year'] = AcademicYear.objects.filter(
-            school=school,
-            start_date__lte=selected['start'],
-            end_date__gte=selected['start'],
-        ).first() or current_year
+        matching_terms = term_queryset.filter(
+            start_date__lte=selected['start'], end_date__gte=selected['start'],
+        )
+        matching_years = year_queryset.filter(
+            start_date__lte=selected['start'], end_date__gte=selected['start'],
+        )
+        selected['term'] = matching_terms.order_by('start_date').first() or current_term
+        selected['academic_year'] = matching_years.order_by('start_date').first() or current_year
 
     # Offer both Whole Term and Whole Academic Year as top-level options so users can choose
     options = [
