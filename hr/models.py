@@ -822,7 +822,7 @@ class PayrollAccountingMapping(models.Model):
             "salary_expense_account", "employer_contribution_expense_account",
             "payroll_payable_account", "statutory_payable_account",
         ):
-            account = getattr(self, field_name, None)
+            account = getattr(self, field_name) if getattr(self, f"{field_name}_id") else None
             if account and account.school_id != self.school_id:
                 raise ValidationError({field_name: "Payroll accounts must belong to this school."})
         if self.salary_expense_account_id and self.salary_expense_account.account_type != "expense":
