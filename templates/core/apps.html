@@ -2,7 +2,7 @@
 {% block title %}Apps Marketplace | AcademiaLink{% endblock %}
 {% block page_title %}Apps Marketplace{% endblock %}
 {% block extra_css %}
-<style>
+
 /* Marketplace deliberately follows the main Apps launcher visual system. */
 .al-marketplace{max-width:1320px;margin:0 auto;display:grid;gap:24px}
 .al-marketplace-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;padding:8px 2px 2px}
@@ -33,7 +33,7 @@
 @media(max-width:700px){.al-marketplace{gap:19px}.al-marketplace-heading{align-items:stretch;flex-direction:column}.al-marketplace-toolbar{grid-template-columns:1fr 1fr}.al-marketplace-search{grid-column:1/-1}.al-marketplace-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.al-marketplace-card .al-app-tile{min-height:132px;padding:14px}.al-marketplace-card .al-app-tile-icon{width:44px;height:44px;flex-basis:44px;font-size:1.3rem}}
 @media(max-width:360px){.al-marketplace-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.al-marketplace-card .al-app-tile{transition:none!important}.al-marketplace-card .al-app-tile:hover{transform:none}}
-</style>
+
 {% endblock %}
 {% block content %}
 <div class="al-marketplace">
