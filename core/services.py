@@ -163,9 +163,19 @@ def user_can_access_module(*, user, school, module_key):
     if membership.role in {"admin", "headmaster"}:
         return True
     # The school's app-level role allow-list is a hard gate for every
-    # non-administrator, including parents and custom-role members.
+    # non-administrator, including parents and custom-role members. A campus
+    # bursar is a campus assignment overlay rather than a SchoolUser role, so
+    # explicitly preserve that assignment's access to the two bursar apps.
     if installation.allowed_roles and membership.role not in installation.allowed_roles:
-        return False
+        from schools.models import CampusUserAssignment
+        campus_bursar_allowed = (
+            module_key in {"basic-finance", "fees"}
+            and CampusUserAssignment.objects.filter(
+                school_user=membership, is_active=True, role="bursar"
+            ).exists()
+        )
+        if not campus_bursar_allowed:
+            return False
     if membership.role == "parent":
         if module_key not in {"students", "fees", "examinations", "attendance"}:
             return False
