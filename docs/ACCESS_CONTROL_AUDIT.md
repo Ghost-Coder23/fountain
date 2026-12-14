@@ -131,3 +131,5 @@ All changes remain on `academialink`; do not merge to `main` or deploy productio
 A follow-up review found that the normal fee payment edit form still allowed a confirmed payment's amount, currency, method or payment date to be changed. The view now requires the Fees approval permission before changing those fields. The existing finance signal preserves the accounting trail by reversing the prior journal posting and creating a corrected posting; the regression test verifies that a role with edit but no approval cannot make the change.
 
 - Each new contextual AI dialog starts a separate conversation rather than silently continuing the user's latest general or other-module thread. The module context is retained across messages in that dialog.
+
+- The fee-payment reversal signal now processes an explicit reversal before the generic amendment path, so the counter-entry records the supplied reversal reason instead of a misleading “corrected posting follows” reason. A regression test checks the balanced counter-entry and reason.
