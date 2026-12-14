@@ -1,7 +1,16 @@
+from datetime import date
+from decimal import Decimal
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase
+from django.urls import reverse
 
+from academics.models import AcademicYear, ClassLevel, ClassSection, Student
+from results.models import Term
+from schools.models import Campus, School, SchoolUser
 from . import views
+from .models import FeeInvoice, FeePayment, FeeStructure
 
 
 class FeePaymentMethodTests(TestCase):
@@ -12,14 +21,127 @@ class FeePaymentMethodTests(TestCase):
         self.factory = RequestFactory()
 
     def test_record_payment_rejects_get_requests(self):
-        request = self.factory.get("/fees/invoices/1/payment/")
+        request = self.factory.get("/fees/invoice/00000000/payment/")
         request.user = self.user
-        response = views.record_payment(request, invoice_pk=1)
+        response = views.record_payment(request, invoice_pk="00000000")
         self.assertEqual(response.status_code, 405)
-
 
     def test_fee_structure_delete_rejects_get_requests(self):
-        request = self.factory.get("/fees/structures/1/delete/")
+        request = self.factory.get("/fees/structures/00000000/delete/")
         request.user = self.user
-        response = views.fee_structure_delete(request, pk=1)
+        response = views.fee_structure_delete(request, pk="00000000")
         self.assertEqual(response.status_code, 405)
+
+
+class CampusBulkBillingTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.school = School.objects.create(
+            name="Bulk Billing School", subdomain="bulk-billing-school",
+            email="billing@example.test", status="active",
+        )
+        self.main_campus = Campus.objects.get(school=self.school, code="MAIN")
+        self.north_campus = Campus.objects.create(
+            school=self.school, name="North Campus", code="NORTH",
+        )
+        self.admin = User.objects.create_superuser(
+            username="bulk-billing-admin", email="billing-admin@example.test",
+            password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=self.admin, school=self.school, role="admin", is_active=True,
+        )
+        self.main_year = AcademicYear.objects.create(
+            school=self.school, campus=self.main_campus, name="2026 Main",
+            education_stage="primary", start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+        )
+        self.north_year = AcademicYear.objects.create(
+            school=self.school, campus=self.north_campus, name="2026 North",
+            education_stage="primary", start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+        )
+        self.level = ClassLevel.objects.create(
+            school=self.school, name="Grade 1", education_stage="primary",
+        )
+        self.main_class = ClassSection.objects.create(
+            school=self.school, class_level=self.level, section_name="A",
+            academic_year=self.main_year, campus=self.main_campus,
+        )
+        self.north_class = ClassSection.objects.create(
+            school=self.school, class_level=self.level, section_name="A",
+            academic_year=self.north_year, campus=self.north_campus,
+        )
+        self.main_term = Term.objects.create(
+            academic_year=self.main_year, term_number=1, name="Term 1",
+            start_date=date(2026, 1, 1), end_date=date(2026, 4, 30),
+        )
+        self.north_term = Term.objects.create(
+            academic_year=self.north_year, term_number=1, name="Term 1",
+            start_date=date(2026, 1, 1), end_date=date(2026, 4, 30),
+        )
+        self.main_student = self._create_student(
+            User, "main-campus-student", "MAIN-001", self.main_class
+        )
+        self.north_student = self._create_student(
+            User, "north-campus-student", "NORTH-001", self.north_class
+        )
+        self.structure = FeeStructure.objects.create(
+            school=self.school, name="Grade 1 Tuition", class_level=self.level,
+            academic_year=self.main_year, billing_cycle="termly",
+            term=self.main_term, amount=Decimal("100.00"), currency="USD",
+        )
+        self.client.force_login(self.admin)
+
+    def _create_student(self, User, username, admission_number, class_section):
+        user = User.objects.create_user(
+            username=username, email=f"{username}@example.test",
+            password="test-password", first_name=username, last_name="Learner",
+        )
+        membership = SchoolUser.objects.create(
+            user=user, school=self.school, role="student", is_active=True,
+        )
+        return Student.objects.create(
+            user=user, school=self.school, school_user=membership,
+            admission_number=admission_number, gender="F", address="Harare",
+            current_class=class_section,
+        )
+
+    def _run_bulk_billing(self, class_id=""):
+        period = {
+            "scope": "term", "month": None, "year": None,
+            "term": self.main_term, "academic_year": self.main_year,
+            "key": "term-1", "label": "Term 1",
+        }
+        with patch("fees.views.get_default_school", return_value=self.school), patch(
+            "fees.views.get_selected_billing_period", return_value=period
+        ), patch(
+            "fees.views.get_accessible_campuses",
+            return_value=Campus.objects.filter(school=self.school),
+        ):
+            return self.client.post(reverse("fees:bulk_invoice"), {
+                "fee_structure": str(self.structure.pk),
+                "class_section": str(class_id),
+            })
+
+    def test_whole_campus_bulk_billing_does_not_invoice_other_campuses(self):
+        response = self._run_bulk_billing()
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(FeeInvoice.objects.filter(
+            school=self.school, student=self.main_student,
+            fee_structure=self.structure, is_void=False,
+        ).exists())
+        self.assertFalse(FeeInvoice.objects.filter(
+            school=self.school, student=self.north_student,
+            fee_structure=self.structure, is_void=False,
+        ).exists())
+
+    def test_bulk_billing_rejects_class_from_another_campus(self):
+        response = self._run_bulk_billing(self.north_class.pk)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(FeeInvoice.objects.filter(
+            school=self.school, fee_structure=self.structure,
+        ).exists())
+
