@@ -263,3 +263,20 @@ class LMSVideoAndProgressTests(LMSIntegrityTests):
   lesson=Lesson.objects.create(course=self.course,title="Restricted lesson",order=1)
   with self.assertRaises(ValidationError):
    LessonProgress.objects.create(lesson=lesson,student=other_student)
+
+
+ def test_student_can_mark_published_lesson_complete(self):
+  from django.contrib.messages.storage.fallback import FallbackStorage
+  from django.contrib.sessions.backends.db import SessionStore
+  from django.test import RequestFactory
+  from unittest.mock import patch
+  from . import views
+  lesson=Lesson.objects.create(course=self.course,title="Published chapter",order=1,is_published=True)
+  request=RequestFactory().post(f"/lms/lessons/{lesson.pk}/complete/")
+  request.user=self.student_user
+  request.session=SessionStore()
+  request._messages=FallbackStorage(request)
+  with patch("lms.views.get_default_school",return_value=self.school), patch("lms.views.user_can_access_module",return_value=True):
+   response=views.lesson_complete(request,lesson.pk)
+  self.assertEqual(response.status_code,302)
+  self.assertTrue(LessonProgress.objects.filter(lesson=lesson,student=self.student).exists())
