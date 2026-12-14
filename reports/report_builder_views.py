@@ -19,6 +19,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 from academics.models import Student
 from attendance.models import AttendanceRecord
 from core.utils import get_default_school
+from core.permissions import has_school_permission
 from fees.models import FeeInvoice, FeePayment
 from hostel.models import BoardingAllocation, HostelRollCallEntry, HostelLeavePass, HostelVisitorLog, HostelInspection
 from library.models import LibraryCopy, LibraryLoan, LibraryReservation
@@ -450,14 +451,28 @@ def _accessible_campus_ids(request, school):
     ).values_list("campus_id", flat=True))
 
 
+HR_REPORT_TYPES = {
+    "hr_employees", "hr_contracts", "hr_attendance",
+    "hr_leave", "hr_overtime", "hr_payroll",
+}
+
+
 def _require_sensitive_report_access(request, report_type, school):
-    if report_type != 'discipline_cases' or request.user.is_superuser:
+    if request.user.is_superuser:
         return
     membership = SchoolUser.objects.filter(
         user=request.user, school=school, is_active=True
     ).first()
-    if membership is None or membership.role not in {'admin', 'headmaster'}:
-        raise PermissionDenied("Restricted discipline reports are available only to the school administrator or headteacher.")
+    if report_type == "discipline_cases":
+        if membership is None or membership.role not in {"admin", "headmaster"}:
+            raise PermissionDenied("Restricted discipline reports are available only to the school administrator or headteacher.")
+    if report_type in HR_REPORT_TYPES:
+        if membership is None or membership.role not in {"admin", "headmaster", "central_bursar"}:
+            raise PermissionDenied("Restricted HR reports are available only to authorised HR and payroll roles.")
+        if membership.role == "central_bursar" and not has_school_permission(
+            request.user, "hr-payroll", "read", school
+        ):
+            raise PermissionDenied("You do not have permission to read HR and payroll reports.")
 
 
 def _queryset(report_type, school, filters, campus_ids=None):
@@ -693,6 +708,62 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if campus_ids is not None:
             qs = qs.filter(campus_id__in=campus_ids)
         return qs.order_by('-incident_date', '-created_at')
+    if report_type == "hr_employees":
+        qs = Employee.objects.filter(school=school).select_related("department", "position", "primary_campus")
+        if date_from:
+            qs = qs.filter(hire_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(hire_date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(primary_campus_id__in=campus_ids)
+        return qs.order_by("employee_number")
+    if report_type == "hr_contracts":
+        qs = EmploymentContract.objects.filter(employee__school=school).select_related("employee", "employee__department", "employee__primary_campus")
+        if date_from:
+            qs = qs.filter(start_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(start_date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(employee__primary_campus_id__in=campus_ids)
+        return qs.order_by("-start_date", "employee__employee_number")
+    if report_type == "hr_attendance":
+        qs = StaffAttendance.objects.filter(employee__school=school).select_related("employee", "campus")
+        if date_from:
+            qs = qs.filter(attendance_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(attendance_date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(campus_id__in=campus_ids)
+        return qs.order_by("-attendance_date", "employee__employee_number")
+    if report_type == "hr_leave":
+        qs = LeaveRequest.objects.filter(employee__school=school).select_related("employee", "leave_type")
+        if date_from:
+            qs = qs.filter(start_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(start_date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(employee__primary_campus_id__in=campus_ids)
+        return qs.order_by("-start_date", "employee__employee_number")
+    if report_type == "hr_overtime":
+        qs = OvertimeRequest.objects.filter(employee__school=school).select_related("employee")
+        if date_from:
+            qs = qs.filter(work_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(work_date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(employee__primary_campus_id__in=campus_ids)
+        return qs.order_by("-work_date", "employee__employee_number")
+    if report_type == "hr_payroll":
+        qs = PayrollLine.objects.filter(
+            run__school=school, run__status__in=("approved", "posted", "paid"),
+        ).select_related("run", "employee")
+        if date_from:
+            qs = qs.filter(run__period__end_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(run__period__end_date__lte=date_to)
+        if campus_ids is not None:
+            qs = qs.filter(employee__primary_campus_id__in=campus_ids)
+        return qs.order_by("-run__period__end_date", "employee__employee_number", "component_code")
     raise PermissionDenied("Unsupported report type.")
 
 
