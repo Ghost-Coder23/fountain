@@ -101,10 +101,10 @@ from .models import (
     EmployeePayItem, PayrollExchangeRate, SalaryComponent, SalaryStructure,
     SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet,
     EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry,
-    PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollAccountingMapping, PayrollPaymentBatch,
+    PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollAccountingMapping, EmployeeLoan, EmployeeLoanRepayment, PayrollPaymentBatch,
     StaffAttendance, OvertimeRequest, WorkEntry,
 )
-from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules, calculate_employee_statutory_components, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting)
+from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules, calculate_employee_statutory_components, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan)
 
 
 class PayrollConfigurationTests(HRFoundationTests):
@@ -359,6 +359,41 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
         rule_set.approved_by = self.user
         rule_set.approved_at = timezone.now()
         rule_set.save()
+
+    def test_approved_employee_loan_is_deducted_and_repaid_once_on_payroll_approval(self):
+        loan = EmployeeLoan.objects.create(
+            employee=self.employee, reference="ADV-001",
+            description="Emergency salary advance",
+            principal_amount=Decimal("200.00"),
+            installment_amount=Decimal("100.00"),
+            currency="USD", start_date=date(2026, 2, 1),
+            created_by=self.user,
+        )
+        approver = get_user_model().objects.create_user(username="loan-approver")
+        approve_employee_loan(loan=loan, approver=approver)
+        calculate_payroll_run(run=self.run, actor=self.user)
+        loan_line = self.run.lines.get(employee=self.employee, source="loan")
+        self.assertEqual(loan_line.amount, Decimal("100.00"))
+        reviewed = mark_payroll_run_reviewed(run=self.run, actor=self.user)
+        payroll_approver = get_user_model().objects.create_user(username="loan-payroll-approver")
+        approved = approve_payroll_run(run=reviewed, actor=payroll_approver)
+        repayment = EmployeeLoanRepayment.objects.get(loan=loan, payroll_run=approved)
+        self.assertEqual(repayment.amount, Decimal("100.00"))
+        loan.refresh_from_db()
+        self.assertEqual(loan.outstanding_balance, Decimal("100.00"))
+        self.assertEqual(loan.status, "approved")
+
+    def test_unapproved_employee_loan_is_not_deducted(self):
+        EmployeeLoan.objects.create(
+            employee=self.employee, reference="ADV-DRAFT",
+            description="Unapproved advance",
+            principal_amount=Decimal("200.00"),
+            installment_amount=Decimal("100.00"),
+            currency="USD", start_date=date(2026, 2, 1),
+            created_by=self.user,
+        )
+        calculate_payroll_run(run=self.run, actor=self.user)
+        self.assertFalse(self.run.lines.filter(source="loan").exists())
 
     def test_payroll_run_snapshots_contract_and_currency_lines(self):
         PayrollStructureLine = SalaryStructureLine
