@@ -122,3 +122,8 @@ All changes remain on `academialink`; do not merge to `main` or deploy productio
 - The built-in `central_bursar` preset currently grants read/create/edit/approve/export across the combined `hr-payroll` module. Because HR and Payroll are bundled under one permission key, this may expose employee and contract information beyond what a bursar needs. A safer long-term design is to split HR personnel permissions from payroll operations/finance permissions, or require a deliberately assigned custom role. This audit does not silently change the preset.
 - The in-module Ask AI insight remains visible only to school administrators/headteachers, matching the existing AI Assistant owner-only policy. The new dialog preserves that policy; extending contextual AI to teachers, bursars or other roles requires an explicit role/data-access decision.
 - Route actions are partly inferred from URL-name tokens and HTTP methods. Sensitive workflows should keep explicit service/view-level authorization and receive route-by-route negative tests rather than relying solely on inference.
+
+
+### Confirmed payment could also be changed through the normal edit screen
+
+A follow-up review found that the normal fee payment edit form still allowed a confirmed payment's amount, currency, method or payment date to be changed. The view now locks those fields for confirmed payments while allowing non-financial receipt notes/reference maintenance. The regression test exercises the actual view guard.
