@@ -1,0 +1,34 @@
+{% extends "base_academialink.html" %}
+{% block title %}{{ page_heading }} | AcademiaLink{% endblock %}
+{% block page_title %}{{ page_heading }}{% endblock %}
+{% block content %}
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><h2 class="h4 mb-1">Salary adjustments</h2><p class="text-muted mb-0">Allowances, bonuses and deductions require independent approval before entering payroll.</p></div>
+    <a class="btn btn-primary" href="{% url 'hr:salary_adjustment_create' %}">Request adjustment</a>
+  </div>
+  <div class="card border-0 shadow-sm"><div class="list-group list-group-flush">
+    {% for record in records %}
+    <div class="list-group-item py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div>
+        <div class="fw-semibold">{{ record.employee.display_name }} · {{ record.component.name }}</div>
+        <div class="small text-muted">{{ record.currency }} {{ record.amount|floatformat:2 }} · Effective {{ record.effective_from }}{% if record.effective_to %} to {{ record.effective_to }}{% endif %} · {{ record.get_status_display }}</div>
+        <div class="small mt-1">{{ record.reason }}</div>
+        <div class="small text-muted">Requested by {{ record.requested_by }}{% if record.decided_by %} · Decided by {{ record.decided_by }}{% endif %}</div>
+        {% if record.decision_note %}<div class="small text-muted">{{ record.decision_note }}</div>{% endif %}
+      </div>
+      {% if record.status == "pending" %}
+      <div class="d-flex flex-wrap gap-2">
+        {% if record.requested_by_id == user.id %}
+        <form method="post" action="{% url 'hr:salary_adjustment_decide' record.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" name="decision" value="cancel">Cancel request</button></form>
+        {% endif %}
+        {% if can_decide and record.requested_by_id != user.id %}
+        <form method="post" action="{% url 'hr:salary_adjustment_decide' record.pk %}" class="d-flex flex-wrap gap-2">{% csrf_token %}<input class="form-control form-control-sm" name="decision_note" placeholder="Decision note (optional)" aria-label="Decision note"><button class="btn btn-sm btn-success" name="decision" value="approve">Approve</button><button class="btn btn-sm btn-outline-danger" name="decision" value="reject">Reject</button></form>
+        {% endif %}
+      </div>
+      {% elif record.pay_item_id %}<span class="badge text-bg-success">Included in payroll inputs</span>{% endif %}
+    </div>
+    {% empty %}<div class="p-4 text-center text-muted">No salary adjustment requests yet.</div>{% endfor %}
+  </div></div>
+</div>
+{% endblock %}
