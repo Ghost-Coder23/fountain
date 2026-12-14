@@ -296,3 +296,19 @@ class LMSLessonMarkdownTests(LMSIntegrityTests):
   self.assertNotIn("<script",rendered)
   self.assertNotIn("onerror",rendered)
   self.assertNotIn("javascript:",rendered)
+
+class LMSVideoStorageGuardTests(LMSIntegrityTests):
+ def test_local_video_upload_field_is_disabled_without_durable_storage(self):
+  from django.test import override_settings
+  from .forms import LessonForm
+  with override_settings(LMS_ALLOW_LOCAL_VIDEO_UPLOADS=False):
+   form=LessonForm()
+  self.assertTrue(form.fields["video_file"].disabled)
+  self.assertIn("durable media storage",form.fields["video_file"].help_text)
+
+ def test_local_video_upload_field_can_be_enabled_after_storage_is_configured(self):
+  from django.test import override_settings
+  from .forms import LessonForm
+  with override_settings(LMS_ALLOW_LOCAL_VIDEO_UPLOADS=True):
+   form=LessonForm()
+  self.assertFalse(form.fields["video_file"].disabled)
