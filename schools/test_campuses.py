@@ -162,4 +162,4 @@ class CampusManagementViewTests(TestCase):
         event = AuditEvent.objects.get(object_type="CampusUserAssignment", object_id=str(assignment.pk))
         self.assertEqual(event.action, "access")
         self.assertEqual(event.campus, campus)
-        self.assertEqual(event.changes["after"]["role"], "teacher')
+        self.assertEqual(event.changes["after"]["role"], "teacher")
