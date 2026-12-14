@@ -538,6 +538,11 @@ def approve_leave_request(*, request, reviewer, review_note=""):
     leave.reviewed_at = timezone.now()
     leave.review_note = review_note
     leave.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+    _audit_hr(
+        school=leave.employee.school, actor=reviewer, action="update",
+        summary=f"Approved leave request for {leave.employee.employee_number}",
+        obj=leave, changes={"status": "approved", "leave_type": leave.leave_type.code},
+    )
     return leave
 
 
@@ -553,6 +558,11 @@ def review_leave_request(*, request, reviewer, approve, review_note=""):
     leave.reviewed_at = timezone.now()
     leave.review_note = review_note
     leave.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+    _audit_hr(
+        school=leave.employee.school, actor=reviewer, action="update",
+        summary=f"Rejected leave request for {leave.employee.employee_number}",
+        obj=leave, changes={"status": "rejected"},
+    )
     return leave
 
 
