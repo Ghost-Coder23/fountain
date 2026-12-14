@@ -76,7 +76,7 @@ def course_detail(request,pk):
  assignments=list(assignments.prefetch_related("submissions__student__user"))
  completed_lesson_ids=set()
  if student:
-  completed_lesson_ids=set(LessonProgress.objects.filter(student=student,lesson__course=course).values_list("lesson_id",flat=True))
+  completed_lesson_ids=set(LessonProgress.objects.filter(student=student,lesson__in=lessons).values_list("lesson_id",flat=True))
  lesson_total=lessons.count()
  lesson_completion_percent=round((len(completed_lesson_ids)/lesson_total)*100) if student and lesson_total else 0
  for assignment in assignments: assignment.my_submission=own_submissions.get(assignment.pk)
