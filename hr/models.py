@@ -506,6 +506,10 @@ class EmployeePayrollProfile(models.Model):
     union_name = models.CharField(max_length=120, blank=True)
     union_member = models.BooleanField(default=False)
     union_stop_order_authorised = models.BooleanField(default=False)
+    tax_credit_codes = models.JSONField(
+        default=list, blank=True,
+        help_text="Approved tax-credit rule codes for which this employee is eligible.",
+    )
     bank_name = models.CharField(max_length=120, blank=True)
     bank_branch = models.CharField(max_length=120, blank=True)
     account_name = models.CharField(max_length=160, blank=True)
