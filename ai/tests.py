@@ -241,6 +241,17 @@ class AIProviderAdapterTests(SimpleTestCase):
         self.assertEqual((answer, usage["total_tokens"], model), ("Existing setup works", 7, "openai/gpt-4o-mini"))
 
     @patch("ai.services.urllib.request.urlopen")
+    def test_groq_uses_openai_compatible_endpoint_and_bearer_auth(self, mocked):
+        mocked.return_value = self._mock_response({"choices": [{"message": {"content": "Groq reply"}}], "usage": {"prompt_tokens": 5, "completion_tokens": 4, "total_tokens": 9}})
+        answer, usage, model = request_completion([{"role": "system", "content": "Be concise"}, {"role": "user", "content": "Hi"}], self._access("groq", "openai/gpt-oss-20b"))
+        request = mocked.call_args.args[0]
+        body = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(request.full_url, "https://api.groq.com/openai/v1/chat/completions")
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-provider-key-123456789012345")
+        self.assertEqual(body["model"], "openai/gpt-oss-20b")
+        self.assertEqual((answer, usage["total_tokens"], model), ("Groq reply", 9, "openai/gpt-oss-20b"))
+
+    @patch("ai.services.urllib.request.urlopen")
     def test_openai_uses_openai_endpoint_and_bearer_auth(self, mocked):
         mocked.return_value = self._mock_response({"choices": [{"message": {"content": "Hello"}}], "usage": {"prompt_tokens": 4, "completion_tokens": 2, "total_tokens": 6}})
         answer, usage, model = request_completion([{"role": "user", "content": "Hi"}], self._access("openai", "gpt-4o-mini"))
