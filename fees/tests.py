@@ -232,3 +232,68 @@ class FeeDashboardStudentCreditScopeTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["total_credit"], Decimal("12.50"))
+
+
+
+class ConfirmedPaymentEditGuardTests(TestCase):
+    def test_interactive_edit_cannot_change_confirmed_payment_amount(self):
+        from django.contrib.auth import get_user_model
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.contrib.sessions.backends.db import SessionStore
+        from django.test import RequestFactory
+        from academics.models import Student
+        from fees.models import FeeInvoice, FeePayment
+        from fees import views
+        from schools.models import School, SchoolUser
+
+        school = School.objects.create(
+            name="Confirmed Payment Guard School",
+            subdomain="confirmed-payment-guard",
+            email="confirmed-payment-guard@example.test",
+            status="active",
+        )
+        user = get_user_model().objects.create_user(
+            username="confirmed-payment-guard-user", password="test-password",
+        )
+        membership = SchoolUser.objects.create(
+            user=user, school=school, role="central_bursar", is_active=True,
+        )
+        student_user = get_user_model().objects.create_user(
+            username="confirmed-payment-guard-student", password="test-password",
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=student_user, school=school, school_user=student_membership,
+            admission_number="CPG-001", gender="F", address="Harare",
+        )
+        invoice = FeeInvoice.objects.create(
+            school=school, student=student, invoice_number="CPG-INV-001",
+            amount=Decimal("100.00"), currency="USD",
+        )
+        payment = FeePayment.objects.create(
+            invoice=invoice, amount=Decimal("25.00"), currency="USD",
+            method="cash", status="confirmed",
+        )
+        request = RequestFactory().post(
+            f"/fees/payments/{payment.pk}/edit/",
+            {
+                "amount": "75.00", "currency": "USD", "method": "cash",
+                "reference": "CPG-REC-001", "payment_date": payment.payment_date.date().isoformat(),
+                "notes": "Corrected amount",
+            },
+        )
+        request.user = user
+        request.session = SessionStore()
+        request._messages = FallbackStorage(request)
+
+        with patch("fees.views.get_default_school", return_value=school), patch(
+            "fees.views._accessible_payments",
+            return_value=FeePayment.objects.filter(invoice__school=school),
+        ):
+            response = views.edit_payment(request, payment.pk)
+
+        payment.refresh_from_db()
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(payment.amount, Decimal("25.00"))
