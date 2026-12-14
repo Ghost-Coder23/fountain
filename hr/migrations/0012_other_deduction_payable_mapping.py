@@ -11,10 +11,10 @@ class Migration(migrations.Migration):
             name="other_deduction_payable_account",
             field=models.ForeignKey(
                 on_delete=django.db.models.deletion.PROTECT,
+                blank=True,
+                null=True,
                 related_name="hr_other_deduction_payable_mappings",
                 to="finance.account",
-                default=1,
             ),
-            preserve_default=False,
         ),
     ]
