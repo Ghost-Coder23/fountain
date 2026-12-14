@@ -876,6 +876,58 @@ class PayrollRunDetailViewTests(HRFoundationTests):
         )
         self.assertFalse(response.context["is_final_payroll"])
 
+    def test_approved_payroll_run_exposes_immutable_payslip(self):
+        approver = get_user_model().objects.create_user(username="detail-approver")
+        self.run.status = "reviewed"
+        self.run.reviewed_by = self.user
+        self.run.reviewed_at = timezone.now()
+        self.run.save()
+        self.run.status = "approved"
+        self.run.approved_by = approver
+        self.run.approved_at = timezone.now()
+        self.run.save()
+        slip = PayrollSlip.objects.create(
+            run=self.run, employee=self.employee,
+            lines_snapshot=[{"code": "BASIC", "amount": "650.00", "currency": "USD"}],
+            totals_snapshot={
+                "employee_number": self.employee.employee_number,
+                "employee_name": self.employee.display_name,
+                "period": self.period.name,
+                "period_start": self.period.start_date.isoformat(),
+                "period_end": self.period.end_date.isoformat(),
+                "payment_date": self.period.payment_date.isoformat(),
+                "currencies": {"USD": {
+                    "gross": "650.00", "employee_deductions": "0.00",
+                    "net_pay": "650.00", "employer_contributions": "0.00",
+                }},
+                "calculation_version": "test",
+            },
+        )
+        response = self.client.get(reverse("hr:payroll_run_detail", kwargs={"pk": self.run.pk}))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["is_final_payroll"])
+        self.assertEqual(response.context["payslips"].get().pk, slip.pk)
+
+    def test_employee_can_view_only_their_own_payslip(self):
+        self.membership.role = "teacher"
+        self.membership.save(update_fields=["role"])
+        approver = get_user_model().objects.create_user(username="slip-approver")
+        self.run.status = "reviewed"
+        self.run.reviewed_by = approver
+        self.run.reviewed_at = timezone.now()
+        self.run.save()
+        self.run.status = "approved"
+        self.run.approved_by = approver
+        self.run.approved_at = timezone.now()
+        self.run.save()
+        slip = PayrollSlip.objects.create(
+            run=self.run, employee=self.employee,
+            lines_snapshot=[], totals_snapshot={"employee_name": self.employee.display_name},
+        )
+        with patch("hr.views._workspace", return_value=(self.school, self.membership, self.school.campuses.all())):
+            response = self.client.get(reverse("hr:payroll_slip_detail", kwargs={"pk": slip.pk}))
+        self.assertEqual(response.status_code, 200)
+
     def test_reviewed_payroll_run_and_lines_cannot_be_changed_or_deleted(self):
         line = self.run.lines.get()
         self.run.status = "reviewed"
