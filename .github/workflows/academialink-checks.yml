@@ -10,7 +10,12 @@ on:
 
 jobs:
   django-checks:
+    name: Django checks (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
     env:
       DJANGO_DEBUG: "True"
     steps:
@@ -19,11 +24,18 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Django system checks
+        run: python manage.py check
+      - name: Production-settings smoke check
+        env:
+          DJANGO_DEBUG: "false"
+          DJANGO_SECRET_KEY: "ci-only-not-a-production-secret"
+          DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+          CSRF_TRUSTED_ORIGINS: "https://localhost"
         run: python manage.py check
       - name: Verify migration state
         run: python manage.py makemigrations --check --dry-run
