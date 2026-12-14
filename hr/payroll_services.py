@@ -9,7 +9,7 @@ from schools.models import SchoolUser
 from .models import (
     EmployeePayItem, EmployeePayrollProfile, EmployeeLoan, EmployeeLoanRepayment, EmploymentContract, PayrollLine, PayrollPayment,
     PayrollAccountingMapping, PayrollPaymentBatch, PayrollRun, PayrollSlip, SalaryStructureLine, StatutoryRuleSet,
-    StaffAttendance, WorkEntry, LeaveRequest,
+    StaffAttendance, WorkEntry, LeaveRequest, OvertimeRequest,
 )
 
 
@@ -166,6 +166,57 @@ def calculate_payroll_run(*, run, actor=None):
                     "currency": loan.currency, "taxable": False, "pensionable": False,
                     "source": "loan", "reference": f"LOAN:{loan.pk}",
                 })
+        overtime_entries = list(WorkEntry.objects.filter(
+            employee=employee, source="overtime", approved=True,
+            work_date__range=(period.start_date, period.end_date), overtime_hours__gt=0,
+        ).order_by("work_date", "id"))
+        if overtime_entries:
+            if period.standard_hours_per_day is None or period.standard_hours_per_day <= 0:
+                raise ValidationError(
+                    f"{employee.employee_number}: configure standard hours per day before calculating approved overtime."
+                )
+            overtime_rules = effective_rule_set(
+                school=run.school, authority="other", code="OVERTIME",
+                currency_scope="BOTH", on_date=period.end_date,
+            )
+            if overtime_rules is None:
+                raise ValidationError("An approved, effective-dated OVERTIME rule set is required to pay overtime.")
+            hourly_rate = (
+                Decimal(contract.base_salary) /
+                (period.scheduled_working_days * period.standard_hours_per_day)
+            )
+            for work in overtime_entries:
+                try:
+                    overtime_id = int(work.reference.split("-", 1)[1])
+                except (IndexError, ValueError):
+                    raise ValidationError(f"{employee.employee_number}: overtime work entry has no valid request reference.")
+                overtime_request = OvertimeRequest.objects.filter(
+                    pk=overtime_id, employee=employee, work_date=work.work_date,
+                    status="approved",
+                ).first()
+                if overtime_request is None:
+                    raise ValidationError(f"{employee.employee_number}: overtime work entry has no approved request.")
+                rate_rule = overtime_rules.items.filter(
+                    code=overtime_request.overtime_type.upper(),
+                    rule_type="fixed", currency__in=(contract.currency, "BOTH"),
+                ).order_by("sequence", "id").first()
+                if rate_rule is None or rate_rule.rate_percent is None or Decimal(rate_rule.rate_percent) <= 0:
+                    raise ValidationError(
+                        f"No approved {overtime_request.overtime_type} overtime multiplier is configured for {contract.currency}."
+                    )
+                overtime_amount = (
+                    hourly_rate * Decimal(work.overtime_hours) *
+                    Decimal(rate_rule.rate_percent) / Decimal("100")
+                ).quantize(Decimal("0.01"))
+                if overtime_amount:
+                    prorated_lines.append({
+                        "code": f"OVERTIME-{work.pk}",
+                        "label": f"Approved {overtime_request.get_overtime_type_display()} overtime",
+                        "category": "earning", "amount": overtime_amount,
+                        "currency": contract.currency, "taxable": True,
+                        "pensionable": True, "source": "overtime",
+                        "reference": f"OT:{overtime_request.pk}:{overtime_rules.version}",
+                    })
         statutory = calculate_employee_statutory_components(
             contract=contract, earning_lines=prorated_lines, on_date=period.end_date,
         )
