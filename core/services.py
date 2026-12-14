@@ -160,6 +160,12 @@ def user_can_access_module(*, user, school, module_key):
         ).first()
     if installation is None or not installation.has_valid_entitlement:
         return False
+    if membership.role in {"admin", "headmaster"}:
+        return True
+    # The school's app-level role allow-list is a hard gate for every
+    # non-administrator, including parents and custom-role members.
+    if installation.allowed_roles and membership.role not in installation.allowed_roles:
+        return False
     if membership.role == "parent":
         if module_key not in {"students", "fees", "examinations", "attendance"}:
             return False
@@ -168,8 +174,6 @@ def user_can_access_module(*, user, school, module_key):
             school=school, parent=membership, student__school=school,
             student__is_active=True, student__is_deleted=False,
         ).exists()
-    if membership.role in {"admin", "headmaster"}:
-        return True
     # Full double-entry accounting is a central finance workspace. Campus
     # bursars use Basic Accounting and cannot open school-wide ledgers.
     if module_key == "accounting" and membership.role != "central_bursar":
@@ -177,8 +181,6 @@ def user_can_access_module(*, user, school, module_key):
     if membership.custom_role_id:
         role = membership.custom_role
         if not role.is_active or role.school_id != school.pk:
-            return False
-        if installation.allowed_roles and membership.role not in installation.allowed_roles:
             return False
         legacy_permission_module = {"timetable": "academics", "notifications": "communication", "audit": "users"}.get(module_key, module_key)
         permission_module = module_key if module_key in role.permissions else legacy_permission_module
