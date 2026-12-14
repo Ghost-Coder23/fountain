@@ -64,3 +64,113 @@ class OfflineSyncScopeTests(SimpleTestCase):
     def test_school_wide_role_can_sync_all_campuses(self):
         record = SimpleNamespace(campus_id=22)
         self.assertTrue(_instance_is_in_campus_scope(record, None))
+
+
+from datetime import date
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from rest_framework.test import APIRequestFactory, force_authenticate
+
+from academics.campus_services import ensure_student_campus_enrollment
+from academics.models import AcademicYear, ClassLevel, ClassSection, Student
+from fees.models import FeeStructure
+from results.models import Term
+from schools.models import Campus, School, SchoolUser
+from .views import InitialSyncView
+
+
+class InitialSyncCampusScopeTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.school = School.objects.create(
+            name="Offline Campus Scope School",
+            subdomain="offline-campus-scope",
+            email="offline-scope@example.test",
+            status="active",
+        )
+        self.main = Campus.objects.get(school=self.school, code="MAIN")
+        self.north = Campus.objects.create(
+            school=self.school, name="North Campus", code="NORTH",
+        )
+        self.user = User.objects.create_user(
+            username="offline-campus-student", password="test-password",
+        )
+        self.membership = SchoolUser.objects.create(
+            user=self.user, school=self.school, role="student", is_active=True,
+        )
+        self.level = ClassLevel.objects.create(
+            school=self.school, name="Grade 3", education_stage="primary",
+        )
+        self.main_year = AcademicYear.objects.create(
+            school=self.school, campus=self.main, name="2026 Main",
+            education_stage="primary", start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+        )
+        self.north_year = AcademicYear.objects.create(
+            school=self.school, campus=self.north, name="2026 North",
+            education_stage="primary", start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+        )
+        self.main_class = ClassSection.objects.create(
+            school=self.school, campus=self.main, class_level=self.level,
+            academic_year=self.main_year, section_name="A",
+        )
+        self.north_class = ClassSection.objects.create(
+            school=self.school, campus=self.north, class_level=self.level,
+            academic_year=self.north_year, section_name="A",
+        )
+        self.subject = Subject.objects.create(
+            school=self.school, name="English", code="ENG",
+        )
+        self.student = Student.objects.create(
+            user=self.user, school=self.school, school_user=self.membership,
+            admission_number="SYNC-001", gender="F", address="Harare",
+            current_class=self.main_class,
+        )
+        ensure_student_campus_enrollment(student=self.student)
+        self.main_term = Term.objects.create(
+            academic_year=self.main_year, term_number=1, name="Main Term 1",
+            start_date=date(2026, 1, 1), end_date=date(2026, 4, 30),
+        )
+        self.north_term = Term.objects.create(
+            academic_year=self.north_year, term_number=1, name="North Term 1",
+            start_date=date(2026, 1, 1), end_date=date(2026, 4, 30),
+        )
+        self.main_structure = FeeStructure.objects.create(
+            school=self.school, name="Main Tuition", class_level=self.level,
+            academic_year=self.main_year, term=self.main_term,
+            amount="100.00", currency="USD",
+        )
+        self.north_structure = FeeStructure.objects.create(
+            school=self.school, name="North Tuition", class_level=self.level,
+            academic_year=self.north_year, term=self.north_term,
+            amount="200.00", currency="USD",
+        )
+
+    def test_student_offline_sync_only_receives_their_campus_academic_and_fee_data(self):
+        from unittest.mock import patch
+
+        request = APIRequestFactory().get("/api/initial-sync/")
+        force_authenticate(request, user=self.user)
+        with patch("api.views.get_default_school", return_value=self.school), patch(
+            "api.views.ensure_core_modules"
+        ), patch("api.views.user_can_access_module", return_value=True):
+            response = InitialSyncView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            {item["id"] for item in response.data["academic_years"]},
+            {str(self.main_year.pk)},
+        )
+        self.assertEqual(
+            {item["id"] for item in response.data["terms"]},
+            {str(self.main_term.pk)},
+        )
+        self.assertEqual(
+            {item["id"] for item in response.data["fee_structures"]},
+            {str(self.main_structure.pk)},
+        )
+        self.assertEqual(
+            {item["id"] for item in response.data["class_sections"]},
+            {str(self.main_class.pk)},
+        )
