@@ -1,4 +1,5 @@
 from django import forms
+from django.conf import settings
 from .models import LearningCourse,Lesson,Assignment,Submission
 from academics.models import ClassSection,Subject
 from schools.models import Campus,SchoolUser
@@ -39,6 +40,9 @@ class LessonForm(forms.ModelForm):
   self.fields["content"].help_text="Write lesson notes using the formatting toolbar. Markdown headings, bold, italic, lists, links and code are supported. Unsafe HTML is removed before students see the lesson."
   self.fields["video_file"].label="Upload a video"
   self.fields["video_file"].help_text="MP4, WebM or OGV video; maximum 500 MB."
+  if not getattr(settings,"LMS_ALLOW_LOCAL_VIDEO_UPLOADS",False):
+   self.fields["video_file"].disabled=True
+   self.fields["video_file"].help_text="Video file uploads are disabled until durable media storage is configured. Add a secure YouTube or Vimeo link instead."
   self.fields["video_url"].label="External video link"
   self.fields["video_url"].help_text="Use a YouTube or Vimeo HTTPS link. Do not fill this if uploading a video."
 
