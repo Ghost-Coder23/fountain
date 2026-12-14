@@ -6,7 +6,7 @@ from django.core.exceptions import PermissionDenied
 from django.test import SimpleTestCase
 
 from reports.models import ReportDefinition
-from reports.report_builder_views import REPORTS, _rows
+from reports.report_builder_views import REPORTS, _rows, _require_sensitive_report_access
 
 
 class ReportBuilderRegistryTests(SimpleTestCase):
@@ -21,6 +21,8 @@ class ReportBuilderRegistryTests(SimpleTestCase):
                 'library_reservations', 'hostel_inspections', 'inventory_stocktakes',
                 'transport_maintenance', 'canteen_sales', 'lms_submissions',
                 'lms_quiz_attempts', 'discipline_cases',
+                'hr_employees', 'hr_contracts', 'hr_attendance',
+                'hr_leave', 'hr_overtime', 'hr_payroll',
             },
         )
         for report_type, spec in REPORTS.items():
@@ -70,3 +72,21 @@ class ReportBuilderRegistryTests(SimpleTestCase):
 
         self.assertEqual(len(headers), len(REPORTS['students']['fields']))
         self.assertEqual(len(rows[0]), len(headers))
+
+
+
+class HRReportAccessTests(SimpleTestCase):
+    @patch("reports.report_builder_views.SchoolUser.objects.filter")
+    def test_teacher_cannot_access_restricted_hr_reports(self, membership_query):
+        membership_query.return_value.first.return_value = SimpleNamespace(role="teacher")
+        request = SimpleNamespace(user=SimpleNamespace(is_superuser=False))
+        with self.assertRaises(PermissionDenied):
+            _require_sensitive_report_access(request, "hr_payroll", SimpleNamespace())
+
+    @patch("reports.report_builder_views.has_school_permission", return_value=True)
+    @patch("reports.report_builder_views.SchoolUser.objects.filter")
+    def test_central_bursar_with_hr_read_permission_can_access_hr_reports(self, membership_query, permission):
+        membership_query.return_value.first.return_value = SimpleNamespace(role="central_bursar")
+        request = SimpleNamespace(user=SimpleNamespace(is_superuser=False))
+        _require_sensitive_report_access(request, "hr_payroll", SimpleNamespace())
+        permission.assert_called_once_with(request.user, "hr-payroll", "read", unittest.mock.ANY)
