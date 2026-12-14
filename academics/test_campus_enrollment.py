@@ -1,3 +1,4 @@
+from datetime import date
 from django.utils import timezone
 from decimal import Decimal
 
@@ -42,8 +43,8 @@ class StudentCampusEnrollmentTests(TestCase):
         academic_year = AcademicYear.objects.create(
             school=self.school, campus=self.main, name="2026 Main",
             education_stage="primary",
-            start_date=timezone.datetime(2026, 1, 1).date(),
-            end_date=timezone.datetime(2026, 12, 31).date(),
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
         )
         level = ClassLevel.objects.create(
             school=self.school, name="Grade 2", education_stage="primary",
