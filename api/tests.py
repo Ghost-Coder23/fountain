@@ -313,3 +313,31 @@ class OfflineSyncPaymentWorkflowGuardTests(TestCase):
         self.assertEqual(response.data["results"][0]["status"], "error")
         self.assertIn("requires the Fees approval permission", response.data["results"][0]["message"])
         self.assertEqual(self.payment.amount, Decimal("25.00"))
+
+    def test_confirmed_payment_reversal_requires_approve_permission(self):
+        from unittest.mock import patch
+        from rest_framework.test import APIRequestFactory, force_authenticate
+        from .views import BatchSyncView
+
+        self.payment.status = "confirmed"
+        self.payment.save()
+        request = APIRequestFactory().post("/api/sync/", {
+            "operations": [{
+                "model": "fee_payment",
+                "type": "update",
+                "data": {
+                    "id": self.payment.pk, "status": "reversed",
+                    "notes": "Payment was entered against the wrong receipt.",
+                },
+            }],
+        }, format="json")
+        force_authenticate(request, user=self.user)
+        with patch("api.views.get_default_school", return_value=self.school), patch(
+            "api.views.ensure_core_modules"
+        ), patch("api.views.user_can_access_module", return_value=True):
+            response = BatchSyncView.as_view()(request)
+
+        self.payment.refresh_from_db()
+        self.assertEqual(response.data["results"][0]["status"], "error")
+        self.assertIn("requires the Fees approval permission", response.data["results"][0]["message"])
+        self.assertEqual(self.payment.status, "confirmed")
