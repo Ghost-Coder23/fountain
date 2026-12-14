@@ -404,7 +404,7 @@ def _progressive_tax_amount(taxable_income, bands):
     return tax.quantize(Decimal("0.01"))
 
 
-def calculate_paye_from_approved_rules(*, school, taxable_by_currency, on_date):
+def calculate_paye_from_approved_rules(*, school, taxable_by_currency, on_date, eligible_credit_codes=None):
     """Calculate PAYE/Aids Levy from approved, effective-dated ZIMRA rules.
 
     For mixed USD/ZiG remuneration, ZiG taxable income is converted to USD
@@ -441,7 +441,11 @@ def calculate_paye_from_approved_rules(*, school, taxable_by_currency, on_date):
         )
 
     bands = list(table.items.filter(rule_type="tax_band", currency__in=(table_currency, "BOTH")))
-    credits = list(table.items.filter(rule_type="credit", currency__in=(table_currency, "BOTH")))
+    eligible_credit_codes = set(eligible_credit_codes or [])
+    credits = list(table.items.filter(
+        rule_type="credit", currency__in=(table_currency, "BOTH"),
+        code__in=eligible_credit_codes,
+    ))
     levy_item = levy_rules.items.filter(
         rule_type="levy", currency__in=(table_currency, "BOTH"), rate_percent__isnull=False,
     ).first()
@@ -627,6 +631,7 @@ def calculate_employee_statutory_components(*, contract, earning_lines, on_date)
     if taxable_by_currency:
         paye = calculate_paye_from_approved_rules(
             school=school, taxable_by_currency=taxable_by_currency, on_date=on_date,
+            eligible_credit_codes=profile.tax_credit_codes if profile else [],
         )
         summaries["paye"] = paye
         for currency, amount in paye["currency_paye_liabilities"].items():
