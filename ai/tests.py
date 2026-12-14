@@ -89,6 +89,12 @@ class AIReportIntentTests(SimpleTestCase):
         for expected, question in examples:
             with self.subTest(question=question):
                 self.assertEqual(detect_data_question(question), expected)
+    def test_detects_hr_payroll_report(self):
+        self.assertEqual(detect_report_request("Generate the payroll report"), "hr_payroll")
+
+    def test_detects_employee_loan_report(self):
+        self.assertEqual(detect_report_request("Generate the employee loans report"), "hr_loans")
+
     def test_detects_attendance_report(self):
         self.assertEqual(detect_report_request("Generate the attendance report"), "attendance")
 
