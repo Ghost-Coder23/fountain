@@ -76,3 +76,42 @@ The module allow-list correctly acts as a hard gate for parent and custom roles,
 ## Release boundary
 
 No changes were made to `main` or production. A green automated test run will be evidence for the covered regression suite only; it will not substitute for browser UAT, independent security testing or deployment verification.
+
+
+## Additional findings and remediations — 14 December 2026
+
+### Generic offline sync could edit school memberships
+
+The sync API exposed `school_user` through a generic `ModelSerializer(fields="__all__")`. A user granted delegated user-edit permissions could potentially submit role, custom-role or active-state changes through the offline queue, bypassing the dedicated Access Control workflow.
+
+**Change:** generic offline sync now rejects all `school_user` operations. Membership and role changes must go through the audited Access Control views.
+
+### Offline sync could mutate confirmed payments
+
+The fee payment serializer exposes all model fields. Generic update operations previously relied on the broad `fees.edit` permission, which was insufficient for a sensitive payment status transition and could allow alteration of a confirmed payment's amount or status.
+
+**Changes:**
+- Updating a missing payment ID is rejected rather than treated as an implicit create.
+- Confirming a pending payment through sync requires `fees.approve` as well as the normal edit permission.
+- Confirmed payment amount, applied amount, currency, invoice and status are locked against generic sync edits.
+- A reversed payment cannot be created directly through sync; payment corrections must use the authorised workflow.
+
+### Contextual AI navigation interrupted module work
+
+The module insight previously linked directly to the AI Assistant app.
+
+**Change:** Ask AI now opens an in-page dialog with an embedded assistant. The module key is validated against the permission catalogue and passed as context. The system prompt tells the assistant not to claim access to the current screen or an individual record unless that information was explicitly supplied. The dedicated AI Assistant app remains available separately.
+
+## Additional automated tests
+
+- Contextual AI module key resolution, including legacy route aliases.
+- Module insight opens a dialog rather than linking to the AI app.
+- Offline sync cannot elevate a school membership to administrator.
+- Offline sync cannot confirm a pending payment without approval.
+- Offline sync cannot alter confirmed payment values.
+
+## Remaining release gates
+
+Access Control is **not security-certified**. Remaining work includes a complete route/API coverage matrix, full writable-field review for every sync serializer, campus isolation checks in every operational module, and browser UAT for direct URL and forged POST attempts. A green CI run is not a substitute for these checks.
+
+All changes remain on `academialink`; do not merge to `main` or deploy production without explicit approval.
