@@ -527,7 +527,7 @@ def payroll_accounting_mapping(request):
 @login_required
 @require_POST
 def payroll_remittance_export(request, pk):
-    school, member, campuses = _payroll_workspace(request)
+    school, member, campuses = _payroll_workspace(request, "export")
     run = get_object_or_404(
         PayrollRun, school=school, pk=pk, status__in=("approved", "posted", "paid"),
     )
@@ -609,7 +609,7 @@ def payroll_remittance_export(request, pk):
 @login_required
 @require_POST
 def payroll_statutory_export(request, pk):
-    school, member, campuses = _payroll_workspace(request)
+    school, member, campuses = _payroll_workspace(request, "export")
     run = get_object_or_404(
         PayrollRun, school=school, pk=pk, status__in=("approved", "posted", "paid"),
     )
@@ -689,7 +689,7 @@ def payroll_payment_batch_detail(request, pk):
 @login_required
 @require_POST
 def payroll_payment_batch_export(request, pk):
-    school, member, campuses = _payroll_workspace(request, "edit")
+    school, member, campuses = _payroll_workspace(request, "export")
     batch = get_object_or_404(PayrollPaymentBatch, pk=pk, run__school=school)
     if batch.status not in ("ready", "exported"):
         messages.error(request, "Only ready payment batches can be exported.")
