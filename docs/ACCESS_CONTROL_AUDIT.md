@@ -38,6 +38,22 @@ The fees dashboard correctly scoped invoices and payments to accessible students
 
 **Regression test:** a student sees their own credit balance, not another student's balance.
 
+### 5. Route-name substring caused false approval classification
+
+The action resolver searched for action words as arbitrary substrings. The read-only `student_autocomplete` route contains the substring `complete`, so it was incorrectly classified as an approval action and blocked for ordinary roles.
+
+**Fix:** action inference now matches whole underscore-delimited route-name tokens. Parent autocomplete is explicitly permitted as a GET-only route; its results are still filtered by verified parent-child links.
+
+**Regression test:** `student_autocomplete` resolves to the read action.
+
+### 6. Module allow-list blocked campus bursars from their assigned finance apps
+
+The module allow-list correctly acts as a hard gate for parent and custom roles, but campus bursars are a campus-assignment overlay rather than a `SchoolUser` role. The default finance allow-list therefore blocked a properly assigned campus bursar from Basic Accounting and Fees.
+
+**Fix:** retain the hard allow-list for ordinary roles while explicitly recognising an active campus-bursar assignment for Fees and Basic Accounting only. This does not grant access to Full Accounting.
+
+**Regression coverage:** existing campus-bursar cashbook and module-access tests exercise this assignment path.
+
 ## Existing controls reviewed
 
 - Granular permissions cover app access, read, create, edit, delete, approve and export.
