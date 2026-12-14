@@ -429,6 +429,8 @@ class StatutoryRuleItem(models.Model):
     institution_classification = models.CharField(max_length=100, blank=True)
     grade = models.CharField(max_length=32, blank=True)
     sequence = models.PositiveSmallIntegerField(default=10)
+    taxable = models.BooleanField(default=True)
+    pensionable = models.BooleanField(default=True)
     notes = models.TextField(blank=True)
 
     class Meta:
