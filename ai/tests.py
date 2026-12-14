@@ -248,6 +248,7 @@ class AIProviderAdapterTests(SimpleTestCase):
         body = json.loads(request.data.decode("utf-8"))
         self.assertEqual(request.full_url, "https://api.groq.com/openai/v1/chat/completions")
         self.assertEqual(request.get_header("Authorization"), "Bearer test-provider-key-123456789012345")
+        self.assertEqual(request.get_header("User-agent"), "AcademiaLink/1.0")
         self.assertEqual(body["model"], "openai/gpt-oss-20b")
         self.assertEqual((answer, usage["total_tokens"], model), ("Groq reply", 9, "openai/gpt-oss-20b"))
 
