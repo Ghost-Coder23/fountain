@@ -345,11 +345,23 @@ def add_school_user(request):
                 )
 
             # Create SchoolUser membership
-            SchoolUser.objects.create(
+            school_user = SchoolUser.objects.create(
                 user=user,
                 school=school,
                 role=role,
                 is_active=True
+            )
+            record_event(
+                school=school, actor=request.user, action="create",
+                module="access-control",
+                summary=f"Added {user.get_full_name() or user.username} to the school",
+                obj=school_user,
+                changes={
+                    "role": {"before": None, "after": role},
+                    "is_active": {"before": None, "after": True},
+                    "custom_role_id": {"before": None, "after": None},
+                },
+                request=request,
             )
 
             # Send welcome/notification email
@@ -378,6 +390,14 @@ def school_user_edit(request, pk):
         school_user_form = SchoolUserEditForm(request.POST, instance=school_user, school=school)
         
         if user_form.is_valid() and school_user_form.is_valid():
+            previous_values = {
+                "role": school_user.role,
+                "custom_role_id": str(school_user.custom_role_id) if school_user.custom_role_id else None,
+                "is_active": school_user.is_active,
+                "first_name": school_user.user.first_name,
+                "last_name": school_user.user.last_name,
+                "email": school_user.user.email,
+            }
             if not _is_school_admin(request.user, school):
                 requested_role = school_user_form.cleaned_data['role']
                 requested_custom_role = school_user_form.cleaned_data['custom_role']
@@ -390,6 +410,28 @@ def school_user_edit(request, pk):
             school_user.user.save()
             
             school_user_form.save()
+            current_values = {
+                "role": school_user.role,
+                "custom_role_id": str(school_user.custom_role_id) if school_user.custom_role_id else None,
+                "is_active": school_user.is_active,
+                "first_name": school_user.user.first_name,
+                "last_name": school_user.user.last_name,
+                "email": school_user.user.email,
+            }
+            changes = {
+                key: {"before": previous_values[key], "after": current_values[key]}
+                for key in previous_values
+                if previous_values[key] != current_values[key]
+            }
+            if changes:
+                access_changed = any(key in changes for key in ("role", "custom_role_id", "is_active"))
+                record_event(
+                    school=school, actor=request.user,
+                    action="access" if access_changed else "update",
+                    module="access-control",
+                    summary=f"Updated school access for {school_user.user.get_full_name() or school_user.user.username}",
+                    obj=school_user, changes=changes, request=request,
+                )
             messages.success(request, f'User {school_user.user.get_full_name()} updated successfully!')
             return redirect('user_management')
     else:
@@ -416,9 +458,19 @@ def school_user_deactivate(request, pk):
     school = get_default_school()
     school_user = get_object_or_404(SchoolUser, pk=pk, school=school)
 
+    previous_active = school_user.is_active
     school_user.is_active = not school_user.is_active
     action = 'deactivated' if not school_user.is_active else 'reactivated'
-    school_user.save()
+    school_user.save(update_fields=("is_active", "updated_at"))
+    record_event(
+        school=school, actor=request.user,
+        action="deactivate" if previous_active else "activate",
+        module="access-control",
+        summary=f"{action.title()} school access for {school_user.user.get_full_name() or school_user.user.username}",
+        obj=school_user,
+        changes={"is_active": {"before": previous_active, "after": school_user.is_active}},
+        request=request,
+    )
     messages.success(request, f"User {school_user.user.get_full_name()} {action} successfully!")
     return redirect('user_management')
 
