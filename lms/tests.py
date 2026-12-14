@@ -312,3 +312,9 @@ class LMSVideoStorageGuardTests(LMSIntegrityTests):
   with override_settings(LMS_ALLOW_LOCAL_VIDEO_UPLOADS=True):
    form=LessonForm()
   self.assertFalse(form.fields["video_file"].disabled)
+
+class LMSMarkdownTemplateDiscoveryTests(TestCase):
+ def test_course_detail_template_loads_markdown_filter(self):
+  from django.template.loader import get_template
+  template=get_template("lms/course_detail.html")
+  self.assertIsNotNone(template)
