@@ -497,6 +497,18 @@ class PayrollExchangeRate(models.Model):
 
 
 
+class EmployeeLoanQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        if self.filter(status__in=("approved", "settled")).exists():
+            raise ValidationError("Approved loan terms cannot be changed through bulk updates.")
+        return super().update(**kwargs)
+
+    def delete(self):
+        if self.filter(status__in=("approved", "settled")).exists():
+            raise ValidationError("Approved or settled loans cannot be deleted.")
+        return super().delete()
+
+
 class EmployeeLoan(models.Model):
     STATUSES = [("draft", "Draft"), ("approved", "Approved"), ("settled", "Settled"), ("cancelled", "Cancelled")]
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="loans")
@@ -512,6 +524,7 @@ class EmployeeLoan(models.Model):
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="approved_hr_loans")
     approved_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    objects = EmployeeLoanQuerySet.as_manager()
 
     class Meta:
         ordering = ("-created_at",)
@@ -549,6 +562,11 @@ class EmployeeLoan(models.Model):
                     raise ValidationError("A settled loan cannot be reopened in place.")
         self.full_clean()
         return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.status in ("approved", "settled") or self.repayments.exists():
+            raise ValidationError("Approved or repaid loans cannot be deleted.")
+        return super().delete(*args, **kwargs)
 
 
 class EmployeeLoanRepaymentQuerySet(models.QuerySet):
