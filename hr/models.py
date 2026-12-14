@@ -895,7 +895,7 @@ class PayrollAccountingMapping(models.Model):
     employer_contribution_expense_account = models.ForeignKey("finance.Account", on_delete=models.PROTECT, related_name="hr_employer_expense_mappings")
     payroll_payable_account = models.ForeignKey("finance.Account", on_delete=models.PROTECT, related_name="hr_payroll_payable_mappings")
     statutory_payable_account = models.ForeignKey("finance.Account", on_delete=models.PROTECT, related_name="hr_statutory_payable_mappings")
-    other_deduction_payable_account = models.ForeignKey("finance.Account", on_delete=models.PROTECT, related_name="hr_other_deduction_payable_mappings")
+    other_deduction_payable_account = models.ForeignKey("finance.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="hr_other_deduction_payable_mappings")
     updated_at = models.DateTimeField(auto_now=True)
 
     def clean(self):
