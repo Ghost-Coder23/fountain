@@ -530,6 +530,23 @@ def edit_payment(request, payment_pk):
         form = FeePaymentForm(data=request.POST, instance=payment)
         if form.is_valid():
             candidate = form.save(commit=False)
+            if payment.status == "confirmed":
+                protected_fields_changed = (
+                    candidate.amount != payment.amount
+                    or candidate.currency != payment.currency
+                    or candidate.method != payment.method
+                    or (
+                        candidate.payment_date and payment.payment_date
+                        and timezone.localtime(candidate.payment_date).date()
+                        != timezone.localtime(payment.payment_date).date()
+                    )
+                )
+                if protected_fields_changed:
+                    messages.error(
+                        request,
+                        "Confirmed payment amount, currency, method and payment date are locked. Use the authorised payment correction workflow instead.",
+                    )
+                    return redirect("fees:invoice_detail", pk=payment.invoice.pk)
             from configcenter.services import get_effective_setting
             allow_partial = bool(get_effective_setting(
                 key="fees.allow_partial_payments", school=school
