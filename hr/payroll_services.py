@@ -7,7 +7,7 @@ from django.utils import timezone
 from schools.models import SchoolUser
 
 from .models import (
-    EmployeePayItem, EmployeePayrollProfile, EmploymentContract, PayrollLine, PayrollPayment,
+    EmployeePayItem, EmployeePayrollProfile, EmployeeLoan, EmployeeLoanRepayment, EmploymentContract, PayrollLine, PayrollPayment,
     PayrollAccountingMapping, PayrollPaymentBatch, PayrollRun, PayrollSlip, SalaryStructureLine, StatutoryRuleSet,
     StaffAttendance, WorkEntry, LeaveRequest,
 )
@@ -146,6 +146,26 @@ def calculate_payroll_run(*, run, actor=None):
             if snapshot["category"] == "earning":
                 snapshot["amount"] = (Decimal(snapshot["amount"]) * factor).quantize(Decimal("0.01"))
             prorated_lines.append(snapshot)
+        earning_currencies = {
+            line["currency"] for line in prorated_lines if line["category"] == "earning"
+        }
+        active_loans = EmployeeLoan.objects.filter(
+            employee=employee, status="approved", start_date__lte=period.end_date,
+        ).filter(Q(end_date__isnull=True) | Q(end_date__gte=period.start_date)).order_by("id")
+        for loan in active_loans:
+            if loan.currency not in earning_currencies:
+                raise ValidationError(
+                    f"{employee.employee_number} has loan {loan.reference} in {loan.currency}, "
+                    "but no earnings are available in that currency for repayment."
+                )
+            repayment = min(loan.installment_amount, loan.outstanding_balance).quantize(Decimal("0.01"))
+            if repayment > 0:
+                prorated_lines.append({
+                    "code": f"LOAN-{loan.pk}", "label": f"Loan repayment · {loan.description}",
+                    "category": "deduction", "amount": repayment,
+                    "currency": loan.currency, "taxable": False, "pensionable": False,
+                    "source": "loan", "reference": f"LOAN:{loan.pk}",
+                })
         statutory = calculate_employee_statutory_components(
             contract=contract, earning_lines=prorated_lines, on_date=period.end_date,
         )
@@ -205,6 +225,21 @@ def approve_payroll_run(*, run, actor):
         employee_lines = list(run.lines.filter(employee_id=employee_id).select_related("employee"))
         employee = employee_lines[0].employee
         currencies = sorted({line.currency for line in employee_lines})
+        for line in employee_lines:
+            if line.source == "loan":
+                try:
+                    loan_id = int(line.source_reference.split(":", 1)[1])
+                except (IndexError, ValueError):
+                    raise ValidationError("A loan deduction line has an invalid loan reference.")
+                loan = EmployeeLoan.objects.select_for_update().get(
+                    pk=loan_id, employee=employee, status="approved",
+                )
+                EmployeeLoanRepayment.objects.create(
+                    loan=loan, payroll_run=run, amount=line.amount, currency=line.currency,
+                )
+                if loan.outstanding_balance == 0:
+                    loan.status = "settled"
+                    loan.save(update_fields=["status"])
         lines_snapshot = [{
             "code": line.component_code,
             "label": line.component_label,
@@ -807,6 +842,20 @@ def calculate_employee_statutory_components(*, contract, earning_lines, on_date)
 
     return {"lines": statutory_lines, "summaries": summaries}
 
+
+
+@transaction.atomic
+def approve_employee_loan(*, loan, approver):
+    loan = EmployeeLoan.objects.select_for_update().get(pk=loan.pk)
+    if loan.status != "draft":
+        raise ValidationError("Only draft employee loans can be approved.")
+    if loan.created_by_id == approver.pk:
+        raise ValidationError("The loan creator and approver must be different people.")
+    loan.status = "approved"
+    loan.approved_by = approver
+    loan.approved_at = timezone.now()
+    loan.save(update_fields=["status", "approved_by", "approved_at"])
+    return loan
 
 
 @transaction.atomic
