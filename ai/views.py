@@ -162,7 +162,11 @@ def assistant(request):
     conversation = None
     if conversation_id:
         conversation = get_object_or_404(AIConversation, pk=conversation_id, school=school, user=request.user)
-    elif conversations and request.GET.get("new") != "1":
+    elif (
+        conversations
+        and request.GET.get("new") != "1"
+        and request.GET.get("embedded") != "1"
+    ):
         conversation = conversations[0]
     if request.method == "POST":
         if not access.provider_is_configured:
