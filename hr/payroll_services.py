@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from .models import (
     EmployeePayItem, EmployeePayrollProfile, EmploymentContract, PayrollLine, PayrollPayment,
-    PayrollPaymentBatch, PayrollRun, SalaryStructureLine, StatutoryRuleSet,
+    PayrollPaymentBatch, PayrollRun, PayrollSlip, SalaryStructureLine, StatutoryRuleSet,
     StaffAttendance, WorkEntry, LeaveRequest,
 )
 
@@ -181,16 +181,89 @@ def mark_payroll_run_reviewed(*, run, actor):
 
 @transaction.atomic
 def approve_payroll_run(*, run, actor):
-    run = PayrollRun.objects.select_for_update().get(pk=run.pk)
+    run = PayrollRun.objects.select_for_update().select_related("period", "school").get(pk=run.pk)
     if run.status != "reviewed":
         raise ValidationError("A payroll run must be reviewed before approval.")
     if run.reviewed_by_id == actor.pk:
         raise ValidationError("The reviewer and approver must be different people.")
-    # Never label a contractual-only preview as a final payroll approval.
-    raise ValidationError(
-        "Final approval is disabled until attendance proration and approved "
-        "ZIMRA, NSSA, NEC and APWCS calculations are available for this period."
+    if run.calculation_version != "academialink-zimbabwe-statutory-v2":
+        raise ValidationError("This payroll run does not contain a complete statutory calculation snapshot.")
+    if not run.lines.exists():
+        raise ValidationError("A payroll run with no lines cannot be approved.")
+
+    employees = list(
+        EmployeePayrollProfile.objects.filter(employee__school=run.school)
+        .values_list("employee_id", flat=True)
     )
+    line_employee_ids = list(run.lines.values_list("employee_id", flat=True).distinct())
+    if not line_employee_ids:
+        raise ValidationError("A payroll run with no employee earnings cannot be approved.")
+
+    for employee_id in line_employee_ids:
+        employee_lines = list(run.lines.filter(employee_id=employee_id).select_related("employee"))
+        employee = employee_lines[0].employee
+        currencies = sorted({line.currency for line in employee_lines})
+        lines_snapshot = [{
+            "code": line.component_code,
+            "label": line.component_label,
+            "category": line.category,
+            "amount": str(Decimal(line.amount).quantize(Decimal("0.01"))),
+            "currency": line.currency,
+            "taxable": line.taxable,
+            "pensionable": line.pensionable,
+            "source": line.source,
+            "source_reference": line.source_reference,
+        } for line in employee_lines]
+        totals = {}
+        for currency in currencies:
+            gross = sum(
+                (Decimal(line.amount) for line in employee_lines
+                 if line.currency == currency and line.category == "earning"),
+                Decimal("0.00"),
+            )
+            deductions = sum(
+                (Decimal(line.amount) for line in employee_lines
+                 if line.currency == currency and line.category == "deduction"),
+                Decimal("0.00"),
+            )
+            employer_cost = sum(
+                (Decimal(line.amount) for line in employee_lines
+                 if line.currency == currency and line.category == "employer"),
+                Decimal("0.00"),
+            )
+            net = (gross - deductions).quantize(Decimal("0.01"))
+            if net < 0:
+                raise ValidationError(
+                    f"{employee.employee_number} has deductions exceeding earnings in {currency}."
+                )
+            totals[currency] = {
+                "gross": str(gross.quantize(Decimal("0.01"))),
+                "employee_deductions": str(deductions.quantize(Decimal("0.01"))),
+                "net_pay": str(net),
+                "employer_contributions": str(employer_cost.quantize(Decimal("0.01"))),
+            }
+        if not any(Decimal(item["gross"]) > 0 for item in totals.values()):
+            raise ValidationError(f"{employee.employee_number} has no gross earnings in this payroll run.")
+        PayrollSlip.objects.create(
+            run=run, employee=employee,
+            lines_snapshot=lines_snapshot,
+            totals_snapshot={
+                "employee_number": employee.employee_number,
+                "employee_name": employee.display_name,
+                "period": run.period.name,
+                "period_start": run.period.start_date.isoformat(),
+                "period_end": run.period.end_date.isoformat(),
+                "payment_date": run.period.payment_date.isoformat(),
+                "currencies": totals,
+                "calculation_version": run.calculation_version,
+            },
+        )
+
+    run.status = "approved"
+    run.approved_by = actor
+    run.approved_at = timezone.now()
+    run.save(update_fields=["status", "approved_by", "approved_at"])
+    return run
 
 
 def payroll_currency_summary(run):
