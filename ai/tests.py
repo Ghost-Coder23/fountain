@@ -15,6 +15,15 @@ from reports.report_builder_views import REPORTS
 
 
 class AIReportIntentTests(SimpleTestCase):
+    def test_assistant_chat_uses_a_bounded_internal_scroll_region(self):
+        from pathlib import Path
+        template_path = Path(__file__).parent / "templates" / "ai" / "assistant.html"
+        source = template_path.read_text()
+        self.assertIn("flex:1 1 0%;min-height:0;height:0;overflow-y:auto", source)
+        self.assertIn("overflow-anchor:none", source)
+        self.assertIn("box.scrollTop=box.scrollHeight", source)
+        self.assertIn("window.scrollTo({top:pageScrollY,left:0,behavior:\"instant\"})", source)
+
     def test_contextual_assistant_resolves_module_names_and_legacy_aliases(self):
         self.assertEqual(_resolve_ai_module_context("fees"), ("fees", "Fees"))
         self.assertEqual(_resolve_ai_module_context("results"), ("examinations", "Examinations"))
