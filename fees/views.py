@@ -15,6 +15,7 @@ from django.core.exceptions import PermissionDenied
 from django.contrib import messages
 from django.http import HttpResponse, JsonResponse
 from django.db.models import Sum, Count, Q
+from django.db import transaction
 from django.utils import timezone
 import io
 from django.template.loader import render_to_string
@@ -608,56 +609,105 @@ def student_fee_statement(request, student_id):
 
 @login_required
 def bulk_invoice(request):
-    """Create invoices for all students in a class for a fee structure"""
+    """Generate invoices for one campus and fee structure at a time."""
     school = get_default_school()
-    school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
+    school_user = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
     billing_period = get_selected_billing_period(request, school)
-    structures = _accessible_fee_structures(request, school)
+    structures = _accessible_fee_structures(request, school).select_related(
+        "academic_year__campus", "term", "class_level"
+    )
     from academics.models import ClassSection
-    classes = ClassSection.objects.filter(school=school, campus__in=get_accessible_campuses(request.user, school))
+    classes = ClassSection.objects.filter(
+        school=school,
+        campus__in=get_accessible_campuses(request.user, school),
+    ).select_related("campus", "class_level")
 
     if request.method == 'POST':
-        structure_id = request.POST.get('fee_structure')
-        class_id = request.POST.get('class_section')
-        structure = get_object_or_404(FeeStructure, id=structure_id, school=school)
+        structure = get_object_or_404(
+            structures, id=request.POST.get('fee_structure')
+        )
+        billing_campus = structure.academic_year.campus
+        selected_year = billing_period.get('academic_year') or structure.academic_year
+        selected_term = billing_period.get('term') or structure.term
 
+        if selected_year and selected_year.campus_id != billing_campus.pk:
+            messages.error(
+                request,
+                "The selected billing period belongs to a different campus than this fee structure."
+            )
+            return redirect(request.path)
+        if selected_term and selected_term.academic_year_id != selected_year.pk:
+            messages.error(
+                request,
+                "The selected term does not belong to the fee structure's academic year."
+            )
+            return redirect(request.path)
+
+        class_id = request.POST.get('class_section')
         if class_id:
-            students = _accessible_students(request, school).filter(current_class_id=class_id, is_active=True)
+            class_section = get_object_or_404(classes, id=class_id)
+            if class_section.campus_id != billing_campus.pk:
+                messages.error(
+                    request,
+                    "You can only use this fee structure for a class at its own campus."
+                )
+                return redirect(request.path)
+            if structure.class_level_id and class_section.class_level_id != structure.class_level_id:
+                messages.error(
+                    request,
+                    "This fee structure is configured for a different class or grade level."
+                )
+                return redirect(request.path)
+            students = _accessible_students(request, school).filter(
+                current_class=class_section, is_active=True
+            )
         else:
-            students = _accessible_students(request, school).filter(is_active=True)
+            students = _accessible_students(request, school).filter(
+                current_class__campus=billing_campus, is_active=True
+            )
+            if structure.class_level_id:
+                students = students.filter(
+                    current_class__class_level_id=structure.class_level_id
+                )
 
         created = 0
-        for student in students:
-            # For monthly structures, check if invoice exists for this month
-            # For termly structures, check term
-            # For general, check if any invoice exists for structure
-            invoice_exists = False
-            if structure.billing_cycle == 'monthly' and structure.month:
-                # Check if there's an invoice for this structure and month in the current academic year
-                invoice_exists = FeeInvoice.objects.filter(
-                    student=student,
-                    fee_structure=structure,
-                    billing_month=billing_period['month'] if billing_period['scope'] == 'month' else structure.month,
-                    billing_year=billing_period['year'] if billing_period['scope'] == 'month' else structure.academic_year.start_date.year,
-                ).exists()
-            elif structure.billing_cycle == 'termly' and structure.term:
-                # Check if there's an invoice for this structure and term
-                invoice_exists = FeeInvoice.objects.filter(
-                    student=student,
-                    fee_structure=structure,
-                    term=billing_period.get('term') or structure.term,
-                ).exists()
-            else:
-                # For general structures, check if any invoice exists
-                invoice_exists = FeeInvoice.objects.filter(student=student, fee_structure=structure).exists()
+        with transaction.atomic():
+            # Serialise billing runs for the same structure to reduce duplicate
+            # invoices when two bursars submit the same batch concurrently.
+            structure = FeeStructure.objects.select_for_update().get(pk=structure.pk)
+            for student in students.select_for_update().select_related("current_class"):
+                if student.current_class_id is None or student.current_class.campus_id != billing_campus.pk:
+                    continue
+                if structure.class_level_id and student.current_class.class_level_id != structure.class_level_id:
+                    continue
 
-            if not invoice_exists:
-                FeeInvoice.objects.create(
+                if structure.billing_cycle == 'monthly' and structure.month:
+                    invoice_exists = FeeInvoice.objects.filter(
+                        student=student, fee_structure=structure, is_void=False,
+                        billing_month=billing_period['month'] if billing_period['scope'] == 'month' else structure.month,
+                        billing_year=billing_period['year'] if billing_period['scope'] == 'month' else structure.academic_year.start_date.year,
+                    ).exists()
+                elif structure.billing_cycle == 'termly' and structure.term:
+                    invoice_exists = FeeInvoice.objects.filter(
+                        student=student, fee_structure=structure, is_void=False,
+                        term=billing_period.get('term') or structure.term,
+                    ).exists()
+                else:
+                    invoice_exists = FeeInvoice.objects.filter(
+                        student=student, fee_structure=structure, is_void=False
+                    ).exists()
+
+                if invoice_exists:
+                    continue
+
+                invoice = FeeInvoice.objects.create(
                     school=school,
                     student=student,
                     fee_structure=structure,
-                    academic_year=billing_period.get('academic_year') or structure.academic_year,
-                    term=billing_period.get('term') or structure.term,
+                    academic_year=selected_year,
+                    term=selected_term,
                     billing_month=billing_period['month'] if billing_period['scope'] == 'month' else None,
                     billing_year=billing_period['year'] if billing_period['scope'] == 'month' else None,
                     invoice_number=str(uuid.uuid4().int)[:8],
@@ -667,19 +717,23 @@ def bulk_invoice(request):
                     balance=structure.amount,
                     created_by=school_user,
                 )
-                # Apply credit if any
                 try:
-                    inv = FeeInvoice.objects.filter(student=student, fee_structure=structure).order_by('-created_at').first()
-                    if inv:
-                        inv.apply_student_credit()
+                    invoice.apply_student_credit()
                 except Exception:
+                    # Credit application is a separate ledger workflow; an
+                    # invoice must not disappear because a credit could not apply.
                     pass
                 created += 1
-        messages.success(request, f'{created} invoices created.')
+
+        messages.success(
+            request,
+            f'{created} invoices created for {billing_campus.name}.'
+        )
         return redirect(f"{reverse('fees:invoice_list')}?{period_query_string(billing_period)}")
 
-    return render(request, 'fees/bulk_invoice.html', {'structures': structures, 'classes': classes, 'billing_period': billing_period})
-
+    return render(request, 'fees/bulk_invoice.html', {
+        'structures': structures, 'classes': classes, 'billing_period': billing_period,
+    })
 
 @login_required
 @require_role(['admin', 'headmaster'])
