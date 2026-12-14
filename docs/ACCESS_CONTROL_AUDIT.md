@@ -1,0 +1,62 @@
+# AcademiaLink Access Control Audit
+
+**Branch:** `academialink`  
+**Audit scope:** module entitlement, granular action permissions, parent/student visibility, campus-scoped student/fee data.  
+**Status:** targeted code fixes committed; automated CI still running at the time of this document. This is not a penetration test or production security certification.
+
+## Findings fixed in this pass
+
+### 1. Student autocomplete returned school-wide student suggestions
+
+The autocomplete endpoint queried all students in the active school, even though the student directory itself applied role and campus visibility rules. A teacher could therefore receive names and admission numbers for learners outside their assigned classes.
+
+**Fix:** autocomplete now starts from the shared `_students_visible_to_request` queryset and excludes archived/deleted records. This applies the same scoping to administrators, teachers, students and linked parents.
+
+**Regression tests:** teacher only sees assigned-class learners; parent only sees explicitly linked children; student only sees their own record.
+
+### 2. Student profile exposed fee information to users with no fee permission
+
+The student profile loaded and rendered invoices, payment totals and outstanding balances whenever a user could view the student profile. Teachers with student-read permission but no fee-read permission could therefore see financial information.
+
+**Fix:** the profile checks the separate `fees.read` permission before querying or rendering fee summaries and invoices.
+
+**Regression test:** a teacher can open an assigned learner's profile but cannot see fee invoice data without fee permission.
+
+### 3. Module role allow-list did not constrain parent module access
+
+The shared module access service applied the installed module's `allowed_roles` list after the parent-specific branch. A parent with a linked child could pass the parent branch even if the school had explicitly excluded the parent role from that app.
+
+**Fix:** after preserving the administrator override, the app-level role allow-list is now enforced before parent-specific linked-child checks and custom-role checks.
+
+**Regression tests:** parent denied when excluded by the app allow-list; parent permitted when explicitly included and a valid child link exists.
+
+### 4. Fee dashboard aggregated student credit across the whole school
+
+The fees dashboard correctly scoped invoices and payments to accessible students, but its student-credit total aggregated every credit record in the school. A student, parent or campus bursar could see a school-wide credit total.
+
+**Fix:** the dashboard now aggregates credit only for the same accessible-student queryset used by the rest of the fee dashboard.
+
+**Regression test:** a student sees their own credit balance, not another student's balance.
+
+## Existing controls reviewed
+
+- Granular permissions cover app access, read, create, edit, delete, approve and export.
+- Custom roles are school-scoped and inactive/cross-school custom roles are rejected by permission checks.
+- Campus assignments validate that the member and campus belong to the same school.
+- Campus-scoped student and fee query helpers exist and are used by the reviewed directory and billing paths.
+- Parent routes have a middleware allow-list and verify the requested student against an explicit parent-child link.
+- Full Accounting is restricted to school administrators and the central bursar; campus bursars use Basic Accounting.
+
+## Remaining security work — not signed off
+
+1. Audit every app route against the middleware prefix registry; verify all export, print, download, AJAX and API endpoints use the same scope and action policy.
+2. Verify campus scoping for every financial report, payment correction, credit movement, journal and reconciliation endpoint, including direct object-ID requests.
+3. Review all parent/student portal endpoints and document/media downloads for linked-record checks.
+4. Review role assignment and permission changes for audit events, maker-checker where appropriate, and session/permission cache invalidation.
+5. Review school resolution in a multi-school deployment. `get_default_school()` currently describes a single-school deployment and returns the first school record; do not treat this as safe tenant routing for a shared multi-school host without a separate, explicit tenant resolver.
+6. Run browser UAT for each built-in role and custom role across multiple campuses.
+7. Perform a security review of authentication, session settings, CSRF, upload/download handling, rate limiting and error responses.
+
+## Release boundary
+
+No changes were made to `main` or production. A green automated test run will be evidence for the covered regression suite only; it will not substitute for browser UAT, independent security testing or deployment verification.
