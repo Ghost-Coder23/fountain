@@ -435,6 +435,43 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
         with self.assertRaisesMessage(ValidationError, "expected 1 daily attendance records"):
             calculate_payroll_run(run=self.run, actor=self.user)
 
+    def test_approved_overtime_is_paid_using_configured_effective_multiplier(self):
+        self.period.standard_hours_per_day = Decimal("8.00")
+        self.period.save()
+        self._create_approved_rule("other", "OVERTIME", "BOTH", [
+            {"code": "WEEKDAY", "label": "Weekday overtime 1.5x",
+             "rule_type": "fixed", "currency": "USD",
+             "rate_percent": Decimal("150")},
+        ])
+        overtime = OvertimeRequest.objects.create(
+            employee=self.employee, work_date=date(2026, 2, 2),
+            overtime_type="weekday", hours=Decimal("2.00"),
+            reason="Approved test overtime", requested_by=self.user,
+        )
+        review_overtime_request(
+            request=overtime, reviewer=self.user, approve=True,
+            review_note="Approved test",
+        )
+        calculate_payroll_run(run=self.run, actor=self.user)
+        overtime_line = self.run.lines.get(employee=self.employee, source="overtime")
+        self.assertEqual(overtime_line.amount, Decimal("375.00"))
+        self.assertTrue(overtime_line.taxable)
+        self.assertTrue(overtime_line.pensionable)
+
+    def test_overtime_blocks_payroll_without_period_hours_or_approved_multiplier(self):
+        overtime = OvertimeRequest.objects.create(
+            employee=self.employee, work_date=date(2026, 2, 2),
+            overtime_type="weekday", hours=Decimal("2.00"),
+            reason="Missing rules test", requested_by=self.user,
+        )
+        review_overtime_request(request=overtime, reviewer=self.user, approve=True)
+        with self.assertRaisesMessage(ValidationError, "standard hours per day"):
+            calculate_payroll_run(run=self.run, actor=self.user)
+        self.period.standard_hours_per_day = Decimal("8.00")
+        self.period.save()
+        with self.assertRaisesMessage(ValidationError, "OVERTIME rule set"):
+            calculate_payroll_run(run=self.run, actor=self.user)
+
     def test_payroll_run_rejects_non_monthly_without_work_entry_proration(self):
         self.contract.pay_frequency = "weekly"
         self.contract.save()
