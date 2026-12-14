@@ -1,4 +1,7 @@
 import csv
+import io
+from datetime import date
+from decimal import Decimal
 
 from django.contrib import messages
 from django.http import HttpResponse
@@ -16,8 +19,8 @@ from core.services import user_can_access_module
 from core.utils import get_default_school
 from schools.models import CampusUserAssignment, SchoolUser
 
-from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm, PayrollAccountingMappingForm, EmployeeLoanForm)
-from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan)
+from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm, PayrollAccountingMappingForm, EmployeeLoanForm, PayrollWorkCalendarDayForm, PayrollCalendarImportForm)
+from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan, PayrollWorkCalendarDay)
 from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan
 
 
@@ -231,6 +234,83 @@ def overtime_list(request):
         "records": records, "page_heading": "Overtime requests",
         "columns": [("Employee", "employee"), ("Date", "work_date"), ("Hours", "hours"), ("Status", "get_status_display"), ("Reviewed by", "reviewed_by")],
         "empty_message": "No overtime requests have been submitted.", "create_url": "hr:overtime_create", "create_label": "Submit overtime", "action_type": "overtime",
+    })
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def payroll_calendar(request):
+    school, member, campuses = _payroll_workspace(request, "edit")
+    if request.method == "POST" and request.POST.get("action") == "create":
+        form = PayrollWorkCalendarDayForm(request.POST)
+        if form.is_valid():
+            day = form.save(commit=False)
+            day.school = school
+            day.created_by = request.user
+            try:
+                day.full_clean()
+                day.save()
+            except ValidationError as exc:
+                form.add_error(None, exc)
+            else:
+                messages.success(request, "School payroll calendar day saved.")
+                return redirect("hr:payroll_calendar")
+        import_form = PayrollCalendarImportForm()
+    elif request.method == "POST" and request.POST.get("action") == "import":
+        form = PayrollWorkCalendarDayForm()
+        import_form = PayrollCalendarImportForm(request.POST, request.FILES)
+        if import_form.is_valid():
+            upload = import_form.cleaned_data["file"]
+            if upload.size > 2 * 1024 * 1024:
+                import_form.add_error("file", "Calendar CSV must not exceed 2 MB.")
+            else:
+                try:
+                    decoded = upload.read().decode("utf-8-sig")
+                    reader = csv.DictReader(io.StringIO(decoded))
+                    required = {"date", "day_type"}
+                    if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
+                        raise ValidationError("CSV must contain date and day_type columns.")
+                    rows = list(reader)
+                    if not rows or len(rows) > 400:
+                        raise ValidationError("Upload between 1 and 400 calendar rows per file.")
+                    seen = set()
+                    with transaction.atomic():
+                        for row in rows:
+                            calendar_date = date.fromisoformat((row.get("date") or "").strip())
+                            if calendar_date in seen:
+                                raise ValidationError(f"Duplicate calendar date {calendar_date} in the uploaded file.")
+                            seen.add(calendar_date)
+                            day_type = (row.get("day_type") or "").strip().lower()
+                            standard_hours_raw = (row.get("standard_hours") or "").strip()
+                            standard_hours = Decimal(standard_hours_raw) if standard_hours_raw else None
+                            day = PayrollWorkCalendarDay.objects.filter(
+                                school=school, calendar_date=calendar_date,
+                            ).first() or PayrollWorkCalendarDay(school=school, calendar_date=calendar_date)
+                            day.day_type = day_type
+                            day.standard_hours = standard_hours
+                            day.description = (row.get("description") or "").strip()[:160]
+                            day.created_by = request.user
+                            day.full_clean()
+                            day.save()
+                except (UnicodeDecodeError, csv.Error, ValueError, ValidationError) as exc:
+                    import_form.add_error("file", str(exc))
+                else:
+                    from audittrail.services import record_event
+                    record_event(
+                        school=school, actor=request.user, action="create", module="hr-payroll",
+                        summary="Imported dated school payroll calendar",
+                        changes={"row_count": len(rows)},
+                    )
+                    messages.success(request, f"Imported {len(rows)} dated payroll calendar entries.")
+                    return redirect("hr:payroll_calendar")
+        form = PayrollWorkCalendarDayForm()
+    else:
+        form = PayrollWorkCalendarDayForm()
+        import_form = PayrollCalendarImportForm()
+    records = PayrollWorkCalendarDay.objects.filter(school=school).order_by("-calendar_date")
+    return render(request, "hr/payroll_calendar.html", {
+        "form": form, "import_form": import_form, "records": records,
+        "page_heading": "School payroll calendar",
     })
 
 
