@@ -480,6 +480,14 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
         calculate_payroll_run(run=self.run, actor=self.user)
         self.assertEqual(self.run.lines.get(employee=self.employee, component_code="BASIC").amount, Decimal("1000.00"))
 
+    def test_fortnightly_payroll_uses_the_configured_pay_cycle(self):
+        self.contract.pay_frequency = "fortnightly"
+        self.contract.save()
+        self.period.end_date = date(2026, 2, 14)
+        self.period.save()
+        calculate_payroll_run(run=self.run, actor=self.user)
+        self.assertEqual(self.run.lines.get(employee=self.employee, component_code="BASIC").amount, Decimal("1000.00"))
+
     def test_daily_payroll_uses_paid_days(self):
         self.contract.pay_frequency = "daily"
         self.contract.base_salary = Decimal("100.00")
