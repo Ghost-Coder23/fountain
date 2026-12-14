@@ -956,7 +956,7 @@ def salary_adjustment_list(request):
         "action_type": "salary_adjustment",
         "create_url": "hr:salary_adjustment_create",
         "create_label": "Request adjustment",
-        "can_decide": request.user.is_superuser or bool(member and member.role in {"admin", "headmaster", "central_bursar"}),
+        "can_decide": request.user.is_superuser or has_school_permission(request.user, "hr-payroll", "approve", school),
     })
 
 
@@ -985,8 +985,6 @@ def salary_adjustment_decide(request, pk):
         SalaryAdjustmentRequest.objects.select_related("employee"),
         pk=pk, employee__school=school,
     )
-    if not request.user.is_superuser and member and member.role not in {"admin", "headmaster", "central_bursar"}:
-        raise PermissionDenied("Only an authorised payroll approver can decide salary adjustments.")
     try:
         if request.POST.get("decision") == "cancel":
             cancel_salary_adjustment(request_id=record.pk, actor=request.user)
