@@ -562,6 +562,32 @@ def payroll_remittance_export(request, pk):
         messages.error(request, "No statutory liabilities exist in this approved payroll run.")
         return redirect("hr:payroll_run_detail", pk=run.pk)
 
+    export_rows = []
+    for bucket in grouped.values():
+        version = bucket["source_reference"].split()[-1].split(":", 1)[0]
+        rule_set = StatutoryRuleSet.objects.filter(
+            school=school, authority=bucket["authority"], code=bucket["rule_code"],
+            version=version, status="approved",
+        ).order_by("-effective_from").first()
+        if rule_set is None:
+            messages.error(
+                request,
+                f"Approved rule version {version} for {bucket['authority']} {bucket['rule_code']} was not found.",
+            )
+            return redirect("hr:payroll_run_detail", pk=run.pk)
+        due_date = statutory_remittance_due_date(
+            rule_set=rule_set, period_end=run.period.end_date,
+        )
+        employee_amount = bucket["employee_amount"].quantize(Decimal("0.01"))
+        employer_amount = bucket["employer_amount"].quantize(Decimal("0.01"))
+        export_rows.append([
+            run.run_number, bucket["authority"].upper(), bucket["rule_code"],
+            bucket["component"], bucket["currency"], f"{employee_amount:.2f}",
+            f"{employer_amount:.2f}", f"{employee_amount + employer_amount:.2f}",
+            due_date.isoformat() if due_date else "Not configured",
+            rule_set.get_remittance_frequency_display(), version,
+            rule_set.source_reference or rule_set.source_title,
+        ])
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="academialink-remittances-{run.run_number}.csv"'
     writer = csv.writer(response)
@@ -570,29 +596,7 @@ def payroll_remittance_export(request, pk):
         "Employee amount", "Employer amount", "Total remittance",
         "Due date (configured)", "Frequency", "Rule version", "Rule source",
     ])
-    for bucket in grouped.values():
-        version = bucket["source_reference"].split()[-1].split(":", 1)[0]
-        rule_set = StatutoryRuleSet.objects.filter(
-            school=school, authority=bucket["authority"], code=bucket["rule_code"],
-            version=version, status="approved",
-        ).order_by("-effective_from").first()
-        if rule_set is None:
-            raise ValidationError(
-                f"Approved rule version {version} for {bucket['authority']} {bucket['rule_code']} was not found."
-            )
-        due_date = statutory_remittance_due_date(
-            rule_set=rule_set, period_end=run.period.end_date,
-        )
-        employee_amount = bucket["employee_amount"].quantize(Decimal("0.01"))
-        employer_amount = bucket["employer_amount"].quantize(Decimal("0.01"))
-        writer.writerow([
-            run.run_number, bucket["authority"].upper(), bucket["rule_code"],
-            bucket["component"], bucket["currency"], f"{employee_amount:.2f}",
-            f"{employer_amount:.2f}", f"{employee_amount + employer_amount:.2f}",
-            due_date.isoformat() if due_date else "Not configured",
-            rule_set.get_remittance_frequency_display(), version,
-            rule_set.source_reference or rule_set.source_title,
-        ])
+    writer.writerows(export_rows)
     from audittrail.services import record_event
     record_event(
         school=school, actor=request.user, action="export", module="hr-payroll",
