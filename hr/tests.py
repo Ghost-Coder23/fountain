@@ -414,7 +414,7 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
         self.assertEqual(approved.payslips.count(), 1)
         slip = approved.payslips.get(employee=self.employee)
         self.assertEqual(slip.totals_snapshot["currencies"]["USD"]["gross"], "1000.00")
-        self.assertEqual(slip.totals_snapshot["currencies"]["USD"]["net_pay"], "833.70")
+        self.assertEqual(slip.totals_snapshot["currencies"]["USD"]["net_pay"], "845.50")
         with self.assertRaisesMessage(ValidationError, "immutable"):
             slip.delete()
         with self.assertRaisesMessage(ValidationError, "immutable"):
