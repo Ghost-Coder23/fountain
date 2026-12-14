@@ -433,7 +433,6 @@ def payroll_currency_summary(run):
 
 
 @transaction.atomic
-@transaction.atomic
 def prepare_payroll_payment_batch(*, run, currency, payment_method="bank", actor=None):
     run = PayrollRun.objects.select_for_update().get(pk=run.pk)
     if run.status not in ("approved", "posted", "paid"):
