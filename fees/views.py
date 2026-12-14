@@ -669,9 +669,14 @@ def bulk_invoice(request):
                 current_class=class_section, is_active=True
             )
         else:
-            students = _accessible_students(request, school).filter(
-                current_class__campus=billing_campus, is_active=True
-            )
+            students = _accessible_students(request, school).filter(is_active=True).filter(
+                Q(current_class__campus=billing_campus)
+                | Q(
+                    current_class__isnull=True,
+                    campus_enrollments__campus=billing_campus,
+                    campus_enrollments__is_current=True,
+                )
+            ).distinct()
             if structure.class_level_id:
                 students = students.filter(
                     current_class__class_level_id=structure.class_level_id
@@ -683,9 +688,13 @@ def bulk_invoice(request):
             # invoices when two bursars submit the same batch concurrently.
             structure = FeeStructure.objects.select_for_update().get(pk=structure.pk)
             for student in students.select_related("current_class"):
-                if student.current_class_id is None or student.current_class.campus_id != billing_campus.pk:
-                    continue
-                if structure.class_level_id and student.current_class.class_level_id != structure.class_level_id:
+                if student.current_class_id:
+                    if student.current_class.campus_id != billing_campus.pk:
+                        continue
+                    if structure.class_level_id and student.current_class.class_level_id != structure.class_level_id:
+                        continue
+                elif structure.class_level_id:
+                    # A class-level fee cannot be assigned without a current class.
                     continue
 
                 if structure.billing_cycle == 'monthly' and structure.month:
