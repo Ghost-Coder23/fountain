@@ -236,11 +236,12 @@ class ResultApprovalAccessTests(TestCase):
             student=self.student, subject=self.subject, term=self.term,
             class_section=self.class_section, status="submitted",
         )
+        north_term = Term.objects.create(
+            academic_year=north_year, term_number=1, name="North Term 1",
+            start_date=date(2026, 1, 1), end_date=date(2026, 4, 30),
+        )
         north_result = StudentResult.objects.create(
-            student=north_student, subject=self.subject, term=self.north_term if hasattr(self, "north_term") else Term.objects.create(
-                academic_year=north_year, term_number=1, name="North Term 1",
-                start_date=date(2026, 1, 1), end_date=date(2026, 4, 30),
-            ),
+            student=north_student, subject=self.subject, term=north_term,
             class_section=north_class, status="submitted",
         )
         request = RequestFactory().get("/results/pending-approvals/")
