@@ -3,7 +3,7 @@ from django import forms
 from schools.models import SchoolUser
 from finance.models import Account, Journal
 
-from .models import Department, Employee, EmploymentContract, JobPosition, SalaryStructure, LeaveRequest, LeaveType, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping
+from .models import Department, Employee, EmploymentContract, JobPosition, SalaryStructure, LeaveRequest, LeaveType, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan
 
 
 class DepartmentForm(forms.ModelForm):
@@ -238,3 +238,21 @@ class PayrollAccountingMappingForm(forms.ModelForm):
         )
         for field in self.fields.values():
             field.widget.attrs.update({"class": "form-select"})
+
+
+
+class EmployeeLoanForm(forms.ModelForm):
+    class Meta:
+        model = EmployeeLoan
+        fields = (
+            "employee", "reference", "description", "principal_amount",
+            "installment_amount", "currency", "start_date", "end_date",
+        )
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, employees, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["employee"].queryset = employees
