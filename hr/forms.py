@@ -3,7 +3,7 @@ from django import forms
 from schools.models import SchoolUser
 from finance.models import Account, Journal
 
-from .models import Department, Employee, EmploymentContract, JobPosition, SalaryStructure, LeaveRequest, LeaveType, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan
+from .models import Department, Employee, EmploymentContract, JobPosition, SalaryStructure, LeaveRequest, LeaveType, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan, PayrollWorkCalendarDay
 
 
 class DepartmentForm(forms.ModelForm):
@@ -257,3 +257,20 @@ class EmployeeLoanForm(forms.ModelForm):
     def __init__(self, *args, employees, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["employee"].queryset = employees
+
+
+
+class PayrollWorkCalendarDayForm(forms.ModelForm):
+    class Meta:
+        model = PayrollWorkCalendarDay
+        fields = ("calendar_date", "day_type", "standard_hours", "description")
+        widgets = {
+            "calendar_date": forms.DateInput(attrs={"type": "date"}),
+            "standard_hours": forms.NumberInput(attrs={"min": "0.01", "step": "0.25"}),
+        }
+
+
+class PayrollCalendarImportForm(forms.Form):
+    file = forms.FileField(
+        help_text="CSV columns: date (YYYY-MM-DD), day_type (working/weekend/holiday/closure), standard_hours (optional), description (optional).",
+    )
