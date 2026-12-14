@@ -28,6 +28,7 @@ from transport.models import StudentTransportAllocation, TransportRun, VehicleMa
 from results.models import StudentResult
 from lms.models import Submission, QuizAttempt
 from discipline.models import DisciplineCase
+from hr.models import Employee, EmploymentContract, StaffAttendance, LeaveRequest, OvertimeRequest, PayrollLine
 from schools.models import CampusUserAssignment, SchoolUser
 from .models import ReportDefinition
 
@@ -343,6 +344,81 @@ REPORTS = {
             'severity': ('Severity', lambda x: x.get_severity_display()),
             'status': ('Case Status', lambda x: x.get_status_display()),
             'guardian_notified': ('Guardian Contact Recorded', lambda x: 'Yes' if x.guardian_notified else 'No'),
+        },
+    },
+    'hr_employees': {
+        'label': 'Restricted HR Employee Register',
+        'fields': {
+            'employee_number': ('Employee No.', lambda x: x.employee_number),
+            'employee_name': ('Employee', lambda x: x.display_name),
+            'department': ('Department', lambda x: x.department.name if x.department else ''),
+            'position': ('Position', lambda x: x.position.title if x.position else ''),
+            'campus': ('Campus', lambda x: x.primary_campus.name if x.primary_campus else ''),
+            'hire_date': ('Hire Date', lambda x: x.hire_date),
+            'status': ('Employment Status', lambda x: x.get_status_display()),
+        },
+    },
+    'hr_contracts': {
+        'label': 'Restricted HR Contract Register',
+        'fields': {
+            'contract_number': ('Contract No.', lambda x: x.contract_number),
+            'employee_number': ('Employee No.', lambda x: x.employee.employee_number),
+            'employee_name': ('Employee', lambda x: x.employee.display_name),
+            'contract_type': ('Contract Type', lambda x: x.get_contract_type_display()),
+            'pay_frequency': ('Pay Frequency', lambda x: x.get_pay_frequency_display()),
+            'base_salary': ('Contractual Base Salary', lambda x: x.base_salary),
+            'currency': ('Currency', lambda x: x.currency),
+            'start_date': ('Start Date', lambda x: x.start_date),
+            'end_date': ('End Date', lambda x: x.end_date),
+            'status': ('Contract Status', lambda x: x.get_status_display()),
+        },
+    },
+    'hr_attendance': {
+        'label': 'Restricted Staff Attendance Register',
+        'fields': {
+            'employee_number': ('Employee No.', lambda x: x.employee.employee_number),
+            'employee_name': ('Employee', lambda x: x.employee.display_name),
+            'date': ('Date', lambda x: x.attendance_date),
+            'campus': ('Campus', lambda x: x.campus.name if x.campus else ''),
+            'status': ('Attendance', lambda x: x.get_status_display()),
+            'hours': ('Hours Worked', lambda x: x.hours_worked),
+        },
+    },
+    'hr_leave': {
+        'label': 'Restricted Staff Leave Register',
+        'fields': {
+            'employee_number': ('Employee No.', lambda x: x.employee.employee_number),
+            'employee_name': ('Employee', lambda x: x.employee.display_name),
+            'leave_type': ('Leave Type', lambda x: x.leave_type.name),
+            'start_date': ('Start Date', lambda x: x.start_date),
+            'end_date': ('End Date', lambda x: x.end_date),
+            'days': ('Requested Days', lambda x: x.requested_days),
+            'paid': ('Paid Leave', lambda x: 'Yes' if x.leave_type.paid else 'No'),
+            'status': ('Status', lambda x: x.get_status_display()),
+        },
+    },
+    'hr_overtime': {
+        'label': 'Restricted Staff Overtime Register',
+        'fields': {
+            'employee_number': ('Employee No.', lambda x: x.employee.employee_number),
+            'employee_name': ('Employee', lambda x: x.employee.display_name),
+            'work_date': ('Work Date', lambda x: x.work_date),
+            'overtime_type': ('Overtime Type', lambda x: x.get_overtime_type_display()),
+            'hours': ('Hours', lambda x: x.hours),
+            'status': ('Status', lambda x: x.get_status_display()),
+        },
+    },
+    'hr_payroll': {
+        'label': 'Restricted Payroll Component Register',
+        'fields': {
+            'run': ('Payroll Run', lambda x: x.run.run_number),
+            'employee_number': ('Employee No.', lambda x: x.employee.employee_number),
+            'employee_name': ('Employee', lambda x: x.employee.display_name),
+            'component': ('Component', lambda x: x.component_label),
+            'category': ('Category', lambda x: x.category.title()),
+            'currency': ('Currency', lambda x: x.currency),
+            'amount': ('Amount', lambda x: x.amount),
+            'run_status': ('Run Status', lambda x: x.run.get_status_display()),
         },
     },
 }
