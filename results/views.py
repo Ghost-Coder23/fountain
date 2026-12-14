@@ -19,7 +19,7 @@ from django.db import transaction
 import math
 
 from core.utils import SchoolRoleMixin, school_role_required, get_default_school
-from core.permissions import has_school_permission
+from core.permissions import has_school_permission, school_permission_required
 from django.core.exceptions import PermissionDenied
 from .models import Term, GradeScale, StudentResult, StudentResultComponent, TermSummary, AssessmentComponent
 from .forms import TermForm, GradeScaleForm, StudentResultForm, BulkResultEntryForm, TermApprovalForm, AssessmentComponentForm
@@ -260,6 +260,7 @@ class AssessmentComponentDeleteView(DeleteView):
 
 
 @method_decorator(login_required, name='dispatch')
+@method_decorator(school_permission_required('examinations', 'create'), name='dispatch')
 class ResultEntryView(TemplateView):
     template_name = 'results/result_entry.html'
 
@@ -495,6 +496,7 @@ class ResultEntryView(TemplateView):
 
 
 @method_decorator(login_required, name='dispatch')
+@method_decorator(school_permission_required('examinations', 'approve'), name='dispatch')
 class PendingApprovalsView(ListView):
     model = StudentResult
     template_name = 'results/pending_approvals.html'
@@ -609,16 +611,20 @@ class StudentResultsView(DetailView):
 
 @login_required
 @require_POST
-@school_role_required(['headmaster'])
+@school_permission_required('examinations', 'approve')
 def approve_all_results(request):
     if request.method == 'POST':
         term_id = request.POST.get('term_id')
         school = get_default_school()
-        school_user = request.user.school_memberships.filter(school=school).first()
+        school_user = request.user.school_memberships.filter(
+            school=school, is_active=True
+        ).first()
+        campuses = get_accessible_campuses(request.user, school)
 
         qs = StudentResult.objects.filter(
             class_section__school=school,
-            status='submitted'
+            class_section__campus__in=campuses,
+            status='submitted',
         )
         if term_id:
             qs = qs.filter(term_id=term_id)
