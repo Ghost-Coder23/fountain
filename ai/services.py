@@ -494,6 +494,9 @@ def create_report_for_chat(request, report_type, prompt):
     school = get_default_school()
     if school is None or not has_school_permission(request.user, "reports", "export", school):
         raise PermissionDenied("Your role is not allowed to export school reports.")
+    required_module = REPORT_PERMISSION_MODULES.get(report_type)
+    if required_module and not has_school_permission(request.user, required_module, "export", school):
+        raise PermissionDenied(f"Your role is not allowed to export {required_module} data.")
     filters = _prompt_filters(prompt, report_type)
     if report_type == "financial_statements":
         currency_match = re.search(r"\b(USD|ZWG|ZAR|BWP)\b", prompt.upper())
