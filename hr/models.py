@@ -497,6 +497,88 @@ class PayrollExchangeRate(models.Model):
 
 
 
+class EmployeeLoan(models.Model):
+    STATUSES = [("draft", "Draft"), ("approved", "Approved"), ("settled", "Settled"), ("cancelled", "Cancelled")]
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="loans")
+    reference = models.CharField(max_length=48)
+    description = models.CharField(max_length=180)
+    principal_amount = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    installment_amount = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    currency = models.CharField(max_length=3, choices=EmploymentContract.CURRENCIES)
+    start_date = models.DateField()
+    end_date = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=STATUSES, default="draft", db_index=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="created_hr_loans")
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="approved_hr_loans")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(fields=("employee", "reference"), name="hr_unique_employee_loan_reference"),
+            models.CheckConstraint(condition=Q(end_date__isnull=True) | Q(end_date__gte=models.F("start_date")), name="hr_loan_valid_dates"),
+        ]
+
+    @property
+    def outstanding_balance(self):
+        repaid = self.repayments.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        return max(Decimal("0.00"), self.principal_amount - repaid)
+
+    def clean(self):
+        if self.end_date and self.end_date < self.start_date:
+            raise ValidationError({"end_date": "Loan end date cannot precede its start date."})
+        if self.status == "approved" and (not self.approved_by_id or not self.approved_at):
+            raise ValidationError("Approved loans require an approver and approval timestamp.")
+        if self.status == "settled" and self.outstanding_balance > 0:
+            raise ValidationError("A loan cannot be settled while a balance remains.")
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = type(self).objects.get(pk=self.pk)
+            if previous.status in ("approved", "settled"):
+                immutable = ("employee_id", "reference", "description", "principal_amount", "installment_amount", "currency", "start_date", "end_date", "created_by_id")
+                if any(getattr(previous, field) != getattr(self, field) for field in immutable):
+                    raise ValidationError("Approved loan terms are immutable; use a separate adjustment workflow.")
+                if previous.status == "settled" and self.status != "settled":
+                    raise ValidationError("A settled loan cannot be reopened in place.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class EmployeeLoanRepayment(models.Model):
+    loan = models.ForeignKey(EmployeeLoan, on_delete=models.PROTECT, related_name="repayments")
+    payroll_run = models.ForeignKey("PayrollRun", on_delete=models.PROTECT, related_name="loan_repayments")
+    amount = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    currency = models.CharField(max_length=3, choices=EmploymentContract.CURRENCIES)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at",)
+        constraints = [
+            models.UniqueConstraint(fields=("loan", "payroll_run"), name="hr_unique_loan_payroll_repayment"),
+        ]
+
+    def clean(self):
+        if self.loan_id and self.payroll_run_id and self.loan.employee.school_id != self.payroll_run.school_id:
+            raise ValidationError("Loan and payroll run must belong to the same school.")
+        if self.loan_id and self.payroll_run_id and self.loan.employee_id not in self.payroll_run.lines.values_list("employee_id", flat=True):
+            raise ValidationError("The payroll run must contain a line for the loan employee.")
+        if self.loan_id and self.currency != self.loan.currency:
+            raise ValidationError("Loan repayment currency must match the loan currency.")
+        if self.loan_id and self.amount > self.loan.outstanding_balance:
+            raise ValidationError("Loan repayment cannot exceed the outstanding balance.")
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Loan repayment ledger entries are immutable.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Loan repayment ledger entries are immutable.")
+
+
 class EmployeePayrollProfile(models.Model):
     """Restricted payroll identifiers and payment metadata; no bank credentials are stored."""
     employee = models.OneToOneField(Employee, on_delete=models.CASCADE, related_name="payroll_profile")
