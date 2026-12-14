@@ -1,0 +1,60 @@
+{% extends "base_academialink.html" %}
+{% load crispy_forms_tags %}
+{% block title %}School payroll calendar | AcademiaLink{% endblock %}
+{% block page_title %}School payroll calendar{% endblock %}
+{% block content %}
+<div class="container-fluid py-3">
+  <div class="mb-4">
+    <h2 class="h4 mb-1">Dated working calendar</h2>
+    <p class="text-muted mb-0">Define working days, weekends, public holidays and school closures. Payroll uses a complete calendar to calculate part-period contracts and attendance proration.</p>
+  </div>
+  <div class="row g-4 mb-4">
+    <div class="col-xl-5">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body p-4">
+          <h3 class="h6 mb-3">Add a calendar day</h3>
+          <form method="post">{% csrf_token %}
+            <input type="hidden" name="action" value="create">
+            {{ form|crispy }}
+            <button class="btn btn-primary">Save calendar day</button>
+          </form>
+        </div>
+      </div>
+    </div>
+    <div class="col-xl-7">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body p-4">
+          <h3 class="h6 mb-2">Import calendar from CSV</h3>
+          <p class="small text-muted">Upload one row per calendar date. Include weekends and holidays so the system can verify complete coverage.</p>
+          <form method="post" enctype="multipart/form-data">{% csrf_token %}
+            <input type="hidden" name="action" value="import">
+            {{ import_form|crispy }}
+            <button class="btn btn-outline-primary">Import calendar</button>
+          </form>
+          <div class="mt-3 small text-muted">Required columns: <code>date,day_type</code>. Optional: <code>standard_hours,description</code>.</div>
+          <pre class="bg-light rounded p-3 small mt-2 mb-0">date,day_type,standard_hours,description
+2027-01-01,holiday,,New Year's Day
+2027-01-02,weekend,,
+2027-01-03,weekend,,
+2027-01-04,working,8,Term working day</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+      <h3 class="h6 mb-0">Calendar entries</h3><span class="small text-muted">{{ records|length }} entries</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead><tr><th>Date</th><th>Day type</th><th>Standard hours</th><th>Description</th></tr></thead>
+        <tbody>
+          {% for day in records %}
+          <tr><td>{{ day.calendar_date }}</td><td>{{ day.get_day_type_display }}</td><td>{{ day.standard_hours|default:"School default" }}</td><td>{{ day.description|default:"—" }}</td></tr>
+          {% empty %}<tr><td colspan="4" class="text-center text-muted py-5">No calendar entries yet. Import a complete date range before running payroll.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
