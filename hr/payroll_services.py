@@ -433,6 +433,7 @@ def payroll_currency_summary(run):
 
 
 @transaction.atomic
+@transaction.atomic
 def prepare_payroll_payment_batch(*, run, currency, payment_method="bank", actor=None):
     run = PayrollRun.objects.select_for_update().get(pk=run.pk)
     if run.status not in ("approved", "posted", "paid"):
@@ -465,10 +466,15 @@ def prepare_payroll_payment_batch(*, run, currency, payment_method="bank", actor
     if batch.status == "draft":
         batch.status = "ready"
         batch.save(update_fields=["status"])
+    if created:
+        _audit_hr(
+            school=run.school, actor=actor, action="create",
+            summary=f"Prepared {currency} payroll payment register for {run.run_number}",
+            obj=batch, changes={"currency": currency, "payment_method": payment_method},
+        )
     return batch
 
 
-@transaction.atomic
 @transaction.atomic
 def mark_payroll_payment_paid(*, payment, reference, paid_at=None, actor=None):
     payment = PayrollPayment.objects.select_for_update().select_related("batch", "employee").get(pk=payment.pk)
