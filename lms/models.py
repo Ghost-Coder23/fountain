@@ -1,8 +1,9 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import FileExtensionValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
+from urllib.parse import urlparse
 from academics.models import ClassSection, Student, Subject
 from schools.models import Campus, School, SchoolUser
 
@@ -34,6 +35,8 @@ class Lesson(models.Model):
     title=models.CharField(max_length=180)
     content=models.TextField(blank=True)
     resource=models.FileField(upload_to="lms/lessons/",blank=True)
+    video_file=models.FileField(upload_to="lms/videos/",blank=True,validators=[FileExtensionValidator(allowed_extensions=["mp4","webm","ogv"])])
+    video_url=models.URLField(blank=True,help_text="Optional YouTube or Vimeo link.")
     order=models.PositiveIntegerField(default=1)
     release_at=models.DateTimeField(null=True,blank=True)
     is_published=models.BooleanField(default=False)
@@ -42,7 +45,35 @@ class Lesson(models.Model):
     class Meta:
         ordering=("order","id")
         constraints=[models.UniqueConstraint(fields=("course","order"),name="unique_lms_lesson_order")]
+    def clean(self):
+        super().clean()
+        if self.video_file and self.video_file.size > 500 * 1024 * 1024:
+            raise ValidationError({"video_file":"Video files must be 500 MB or smaller."})
+        if self.video_url:
+            parsed=urlparse(self.video_url)
+            host=(parsed.hostname or "").lower()
+            allowed={"youtube.com","www.youtube.com","m.youtube.com","youtu.be","vimeo.com","www.vimeo.com","player.vimeo.com"}
+            if parsed.scheme!="https" or not any(host==domain or host.endswith("."+domain) for domain in allowed):
+                raise ValidationError({"video_url":"Use a secure YouTube or Vimeo video link."})
     def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
+    @property
+    def video_embed_url(self):
+        if not self.video_url: return ""
+        parsed=urlparse(self.video_url)
+        host=(parsed.hostname or "").lower()
+        if host=="youtu.be":
+            video_id=parsed.path.strip("/")
+            return f"https://www.youtube-nocookie.com/embed/{video_id}" if video_id else ""
+        if host.endswith("youtube.com"):
+            video_id=(parsed.path.split("/embed/")[-1].split("/")[0] if "/embed/" in parsed.path else "")
+            if not video_id:
+                from urllib.parse import parse_qs
+                video_id=parse_qs(parsed.query).get("v",[""])[0]
+            return f"https://www.youtube-nocookie.com/embed/{video_id}" if video_id else ""
+        if host.endswith("vimeo.com"):
+            video_id=parsed.path.strip("/").split("/")[-1]
+            return f"https://player.vimeo.com/video/{video_id}" if video_id.isdigit() else ""
+        return ""
     @property
     def is_available(self): return self.is_published and (not self.release_at or self.release_at<=timezone.now())
 
@@ -167,3 +198,21 @@ class QuizAnswer(models.Model):
         if self.question_id and self.question.question_type==QuizQuestion.MCQ and self.response_text: raise ValidationError("MCQ answers must use a choice.")
         if self.awarded_points is not None and (self.awarded_points<0 or self.awarded_points>self.question.points): raise ValidationError({"awarded_points":"Score must be within the question maximum."})
     def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
+
+
+class LessonProgress(models.Model):
+    """A student's completion record for an available lesson."""
+    lesson=models.ForeignKey(Lesson,on_delete=models.CASCADE,related_name="progress_records")
+    student=models.ForeignKey(Student,on_delete=models.CASCADE,related_name="lms_lesson_progress")
+    completed_at=models.DateTimeField(default=timezone.now)
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=("lesson","student"),name="unique_lms_lesson_progress")]
+        ordering=("-completed_at",)
+    def clean(self):
+        if self.lesson_id and self.student_id:
+            course=self.lesson.course
+            if self.student.school_id!=course.school_id or self.student.current_class_id!=course.class_section_id:
+                raise ValidationError("Student must be enrolled in the lesson course's class.")
+    def save(self,*args,**kwargs):
+        self.full_clean()
+        return super().save(*args,**kwargs)
