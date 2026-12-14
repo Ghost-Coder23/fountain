@@ -1,0 +1,44 @@
+{% extends "base_academialink.html" %}
+{% block title %}Payment register · {{ batch.currency }} | AcademiaLink{% endblock %}
+{% block page_title %}Payroll payment register{% endblock %}
+{% block content %}
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+      <div class="text-muted small">Payroll / {{ batch.run.period.name }}</div>
+      <h2 class="h4 mb-1">{{ batch.currency }} · {{ batch.get_payment_method_display }}</h2>
+      <div class="text-muted small">{{ batch.run.run_number }} · {{ batch.get_status_display }}</div>
+    </div>
+    <div class="d-flex gap-2">
+      <form method="post" action="{% url 'hr:payroll_payment_batch_export' batch.pk %}">{% csrf_token %}<button class="btn btn-primary" {% if batch.status == "paid" %}disabled{% endif %}>Export payment register CSV</button></form>
+      <a class="btn btn-outline-secondary" href="{% url 'hr:payroll_run_detail' batch.run_id %}">Back to payroll</a>
+    </div>
+  </div>
+  <div class="card border-0 shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead><tr><th>Employee</th><th>Currency</th><th class="text-end">Net pay</th><th>Status</th><th>Payment reference / action</th></tr></thead>
+        <tbody>
+          {% for payment in payments %}
+          <tr>
+            <td><strong>{{ payment.employee.display_name }}</strong><div class="small text-muted">{{ payment.employee.employee_number }}</div></td>
+            <td>{{ payment.currency }}</td>
+            <td class="text-end fw-semibold">{{ payment.amount|floatformat:2 }}</td>
+            <td>{{ payment.get_status_display }}</td>
+            <td>
+              {% if payment.status == "pending" %}
+              <form method="post" action="{% url 'hr:payroll_payment_mark_paid' payment.pk %}" class="d-flex gap-2">{% csrf_token %}
+                <input class="form-control form-control-sm" name="reference" required maxlength="100" placeholder="External payment reference">
+                <button class="btn btn-sm btn-success">Mark paid</button>
+              </form>
+              {% else %}<span class="small text-muted">{{ payment.payment_reference|default:"—" }}</span>{% endif %}
+            </td>
+          </tr>
+          {% empty %}<tr><td colspan="5" class="text-center text-muted py-5">No payments in this batch.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="small text-muted mt-3">The CSV is a payment instruction register containing only masked account references. It is not a direct bank upload or payment-provider instruction. Record the external transaction reference after payment is made.</p>
+</div>
+{% endblock %}
