@@ -289,6 +289,19 @@ def approve_leave_request(*, request, reviewer, review_note=""):
             note=f"Approved leave {leave.start_date} to {leave.end_date}",
             created_by=reviewer,
         )
+        conflicting_attendance = StaffAttendance.objects.filter(
+            employee=leave.employee,
+            attendance_date__range=(leave.start_date, leave.end_date),
+            status__in=("present", "late", "remote"),
+        ).exists()
+        if conflicting_attendance:
+            raise ValidationError("Approved paid leave cannot overlap attendance already marked as worked.")
+        if leave.leave_type.paid:
+            WorkEntry.objects.create(
+                employee=leave.employee, work_date=leave.start_date,
+                source="leave", paid_days=leave.requested_days,
+                approved=True, reference=f"LEAVE-{leave.pk}", created_by=reviewer,
+            )
     leave.status = "approved"
     leave.reviewed_by = reviewer
     leave.reviewed_at = timezone.now()
