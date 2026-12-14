@@ -64,6 +64,12 @@ class WorkspaceNavigationPermissionTests(TestCase):
 
         self.assertIn("fees", self.visible_module_keys())
 
+    def test_application_overview_is_not_repeated_as_a_child_link(self):
+        context = school_context(self.request)
+        fees = next(item for item in context["sidebar_modules"] if item["module"].key == "fees")
+        self.assertEqual(fees["url"], reverse("fees:home"))
+        self.assertFalse(any(child["url"] == fees["url"] for child in fees["children"]))
+
     def test_custom_role_with_export_only_permission_hides_app(self):
         role = SchoolRole.objects.create(
             school=self.school,
