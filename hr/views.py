@@ -558,6 +558,7 @@ def payroll_payment_mark_paid(request, pk):
     try:
         mark_payroll_payment_paid(
             payment=payment, reference=request.POST.get("reference", ""),
+            actor=request.user,
         )
     except ValidationError as exc:
         messages.error(request, str(exc))
