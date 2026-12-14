@@ -568,7 +568,11 @@ def request_completion(messages, access):
             headers.update({"Authorization": f"Bearer {api_key}", "HTTP-Referer": os.environ.get("ACADEMIALINK_PUBLIC_URL", "https://academialink-staging.onrender.com"), "X-Title": "AcademiaLink AI"})
         elif provider == "groq":
             url = "https://api.groq.com/openai/v1/chat/completions"
-            headers["Authorization"] = f"Bearer {api_key}"
+            headers.update({
+                "Authorization": f"Bearer {api_key}",
+                # Identify the server-side client; urllib default signatures can trigger Cloudflare 1010.
+                "User-Agent": "AcademiaLink/1.0",
+            })
         else:
             url = "https://api.openai.com/v1/chat/completions"
             headers["Authorization"] = f"Bearer {api_key}"
@@ -596,6 +600,12 @@ def request_completion(messages, access):
             data = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read(1000).decode("utf-8", errors="replace")
+        if provider == "groq" and exc.code == 403 and "1010" in detail:
+            raise RuntimeError(
+                "Groq Cloudflare blocked AcademiaLink (error 1010). The request identifies itself as AcademiaLink; "
+                "if this persists, Groq must review the blocked request or allow the server egress IP. "
+                "This is not a model or prompt error."
+            ) from exc
         raise RuntimeError(f"The {provider} provider returned HTTP {exc.code}. {detail}") from exc
     except (urllib.error.URLError, TimeoutError) as exc:
         raise RuntimeError(f"AcademiaLink could not reach {provider}. Please try again later.") from exc
