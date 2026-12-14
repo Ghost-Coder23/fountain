@@ -11,6 +11,7 @@ from results.models import Term
 from schools.models import Campus, School, SchoolUser
 from . import views
 from .models import FeeInvoice, FeePayment, FeeStructure
+from .periods import get_selected_billing_period
 
 
 class FeePaymentMethodTests(TestCase):
@@ -123,6 +124,25 @@ class CampusBulkBillingTests(TestCase):
                 "fee_structure": str(self.structure.pk),
                 "class_section": str(class_id),
             })
+
+
+    def test_billing_period_uses_the_selected_campus_calendar(self):
+        self.main_year.is_current = True
+        self.main_year.save(update_fields=["is_current", "updated_at"])
+        self.north_year.is_current = True
+        self.north_year.save(update_fields=["is_current", "updated_at"])
+        self.main_term.is_current = True
+        self.main_term.save(update_fields=["is_current", "updated_at"])
+        self.north_term.is_current = True
+        self.north_term.save(update_fields=["is_current", "updated_at"])
+
+        request = RequestFactory().get("/fees/invoices/", {"period": "term"})
+        period = get_selected_billing_period(
+            request, self.school, campus=self.north_campus
+        )
+
+        self.assertEqual(period["academic_year"], self.north_year)
+        self.assertEqual(period["term"], self.north_term)
 
     def test_whole_campus_bulk_billing_does_not_invoice_other_campuses(self):
         response = self._run_bulk_billing()
