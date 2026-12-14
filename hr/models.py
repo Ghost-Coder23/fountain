@@ -771,6 +771,14 @@ class PayrollRunQuerySet(models.QuerySet):
         return super().delete()
 
 
+class PayrollWorkCalendarDayQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError("Use the validated payroll calendar editor; bulk updates are disabled.")
+
+    def delete(self):
+        raise ValidationError("Payroll calendar entries must be retained for audit history.")
+
+
 class PayrollWorkCalendarDay(models.Model):
     DAY_TYPES = [
         ("working", "Working day"),
@@ -788,6 +796,7 @@ class PayrollWorkCalendarDay(models.Model):
     description = models.CharField(max_length=160, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
     updated_at = models.DateTimeField(auto_now=True)
+    objects = PayrollWorkCalendarDayQuerySet.as_manager()
 
     class Meta:
         ordering = ("calendar_date",)
@@ -796,10 +805,24 @@ class PayrollWorkCalendarDay(models.Model):
         ]
 
     def clean(self):
+        if self.school_id and self.calendar_date and PayrollRun.objects.filter(
+            school_id=self.school_id,
+            period__start_date__lte=self.calendar_date,
+            period__end_date__gte=self.calendar_date,
+            status__in=("approved", "posted", "paid"),
+        ).exists():
+            raise ValidationError("Calendar dates used by an approved payroll run are locked.")
         if self.day_type != "working" and self.standard_hours:
             raise ValidationError({"standard_hours": "Only working days may have scheduled hours."})
         if self.standard_hours is not None and self.standard_hours <= 0:
             raise ValidationError({"standard_hours": "Standard hours must be greater than zero."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Payroll calendar entries are retained as audit history.")
 
     def __str__(self):
         return f"{self.calendar_date} · {self.get_day_type_display()}"
