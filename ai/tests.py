@@ -111,6 +111,14 @@ class AIReportIntentTests(SimpleTestCase):
         reports = detect_report_requests("Generate the attendance, outstanding fees and academic performance reports")
         self.assertEqual(reports, ["attendance", "fee_invoices", "results"])
 
+    def test_aggregate_context_excludes_employee_and_loan_identifiers(self):
+        summary = _aggregate_context(
+            ["Employee", "Employee No.", "Contract No.", "Loan Reference", "Description", "Amount"],
+            [["Example Employee", "EMP-001", "CON-001", "ADV-001", "Medical emergency", "100.00"]],
+            {},
+        )
+        self.assertEqual(summary["field_summaries"], {"Amount": {"100.00": 1}})
+
     def test_aggregate_context_excludes_personal_identifiers(self):
         summary = _aggregate_context(
             ["Student Name", "Student", "Parent Phone", "Attendance"],
