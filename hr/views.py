@@ -16,9 +16,9 @@ from core.services import user_can_access_module
 from core.utils import get_default_school
 from schools.models import CampusUserAssignment, SchoolUser
 
-from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm)
-from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate)
-from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid
+from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm, PayrollAccountingMappingForm)
+from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping)
+from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting
 
 
 def _workspace(request, action="read"):
@@ -420,6 +420,41 @@ def payroll_run_approve(request, pk):
         messages.error(request, str(exc))
         return redirect("hr:payroll_run_detail", pk=run.pk)
     messages.success(request, "Payroll approved and immutable employee payslips generated.")
+    return redirect("hr:payroll_run_detail", pk=run.pk)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def payroll_accounting_mapping(request):
+    school, member, campuses = _payroll_workspace(request, "edit")
+    mapping = PayrollAccountingMapping.objects.filter(school=school).first() or PayrollAccountingMapping(school=school)
+    form = PayrollAccountingMappingForm(request.POST or None, instance=mapping, school=school)
+    if request.method == "POST" and form.is_valid():
+        mapping = form.save(commit=False)
+        mapping.school = school
+        try:
+            mapping.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Payroll accounting mappings saved.")
+            return redirect("hr:dashboard")
+    return render(request, "hr/form.html", {
+        "form": form, "page_heading": "Payroll accounting mapping",
+    })
+
+
+@login_required
+@require_POST
+def payroll_run_post(request, pk):
+    school, member, campuses = _payroll_workspace(request, "approve")
+    run = get_object_or_404(PayrollRun, school=school, pk=pk)
+    try:
+        entries = post_payroll_run_to_accounting(run=run, actor=request.user)
+    except ValidationError as exc:
+        messages.error(request, str(exc))
+        return redirect("hr:payroll_run_detail", pk=run.pk)
+    messages.success(request, f"Payroll posted to Accounting in {len(entries)} balanced journal entry/entries.")
     return redirect("hr:payroll_run_detail", pk=run.pk)
 
 
