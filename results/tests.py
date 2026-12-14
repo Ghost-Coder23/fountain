@@ -186,7 +186,10 @@ class ResultEntryWorkflowTests(TestCase):
         )
 
 
-class ResultApprovalAccessTests(ResultEntryWorkflowTests):
+class ResultApprovalAccessTests(TestCase):
+    def setUp(self):
+        ResultEntryWorkflowTests.setUp(self)
+
     def test_pending_approval_post_is_classified_as_approve_permission(self):
         request = RequestFactory().post("/results/pending-approvals/")
         request.resolver_match = type("Match", (), {
