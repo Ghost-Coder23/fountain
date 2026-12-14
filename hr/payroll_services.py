@@ -1,3 +1,5 @@
+import calendar
+from datetime import date
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
@@ -938,6 +940,17 @@ def calculate_contributions_from_approved_rules(
         }
     return {"authority": authority, "code": code, "results": results}
 
+
+
+def statutory_remittance_due_date(*, rule_set, period_end):
+    """Return the configured remittance due date; never invent a statutory deadline."""
+    if rule_set.remittance_frequency == "manual" or not rule_set.remittance_due_day:
+        return None
+    month_index = period_end.year * 12 + (period_end.month - 1) + int(rule_set.remittance_month_offset or 0)
+    year, month_zero = divmod(month_index, 12)
+    month = month_zero + 1
+    day = min(int(rule_set.remittance_due_day), calendar.monthrange(year, month)[1])
+    return date(year, month, day)
 
 
 def calculate_employee_statutory_components(*, contract, earning_lines, on_date):
