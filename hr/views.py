@@ -1,4 +1,7 @@
+import csv
+
 from django.contrib import messages
+from django.http import HttpResponse
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -14,8 +17,8 @@ from core.utils import get_default_school
 from schools.models import CampusUserAssignment, SchoolUser
 
 from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm)
-from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate)
-from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary
+from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate)
+from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid
 
 
 def _workspace(request, action="read"):
@@ -374,6 +377,7 @@ def payroll_run_detail(request, pk):
         "line_count": lines.count(),
         "is_final_payroll": run.status in ("approved", "posted", "paid"),
         "payslips": run.payslips.select_related("employee").all(),
+        "payment_batches": run.payment_batches.order_by("currency", "payment_method"),
     })
 
 
@@ -417,6 +421,85 @@ def payroll_run_approve(request, pk):
         return redirect("hr:payroll_run_detail", pk=run.pk)
     messages.success(request, "Payroll approved and immutable employee payslips generated.")
     return redirect("hr:payroll_run_detail", pk=run.pk)
+
+
+@login_required
+@require_POST
+def payroll_payment_batch_create(request, pk):
+    school, member, campuses = _payroll_workspace(request, "edit")
+    run = get_object_or_404(PayrollRun, school=school, pk=pk)
+    currency = request.POST.get("currency", "")
+    payment_method = request.POST.get("payment_method", "bank")
+    try:
+        batch = prepare_payroll_payment_batch(
+            run=run, currency=currency, payment_method=payment_method, actor=request.user,
+        )
+    except ValidationError as exc:
+        messages.error(request, str(exc))
+        return redirect("hr:payroll_run_detail", pk=run.pk)
+    messages.success(request, f"{currency} payment register prepared.")
+    return redirect("hr:payroll_payment_batch_detail", pk=batch.pk)
+
+
+@login_required
+def payroll_payment_batch_detail(request, pk):
+    school, member, campuses = _payroll_workspace(request)
+    batch = get_object_or_404(
+        PayrollPaymentBatch.objects.select_related("run", "run__period"),
+        pk=pk, run__school=school,
+    )
+    payments = batch.payments.select_related("employee").order_by("employee__last_name", "employee__first_name")
+    return render(request, "hr/payroll_payment_batch_detail.html", {
+        "batch": batch, "payments": payments,
+    })
+
+
+@login_required
+@require_POST
+def payroll_payment_batch_export(request, pk):
+    school, member, campuses = _payroll_workspace(request, "edit")
+    batch = get_object_or_404(PayrollPaymentBatch, pk=pk, run__school=school)
+    if batch.status not in ("ready", "exported"):
+        messages.error(request, "Only ready payment batches can be exported.")
+        return redirect("hr:payroll_payment_batch_detail", pk=batch.pk)
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="academialink-payments-{batch.run.run_number}-{batch.currency}.csv"'
+    writer = csv.writer(response)
+    writer.writerow([
+        "Employee number", "Employee name", "Currency", "Net amount",
+        "Payment method", "Bank", "Branch", "Account name", "Masked account reference",
+    ])
+    for payment in batch.payments.select_related("employee").order_by("employee__employee_number"):
+        profile = EmployeePayrollProfile.objects.filter(employee=payment.employee).first()
+        writer.writerow([
+            payment.employee.employee_number, payment.employee.display_name,
+            payment.currency, f"{payment.amount:.2f}", batch.payment_method,
+            profile.bank_name if profile else "",
+            profile.bank_branch if profile else "",
+            profile.account_name if profile else "",
+            profile.masked_account_reference if profile else "",
+        ])
+    batch.status = "exported"
+    if not batch.reference:
+        batch.reference = f"REGISTER-{batch.pk}-{timezone.now():%Y%m%d%H%M%S}"
+    batch.save(update_fields=["status", "reference"])
+    return response
+
+
+@login_required
+@require_POST
+def payroll_payment_mark_paid(request, pk):
+    school, member, campuses = _payroll_workspace(request, "edit")
+    payment = get_object_or_404(PayrollPayment, pk=pk, batch__run__school=school)
+    try:
+        mark_payroll_payment_paid(
+            payment=payment, reference=request.POST.get("reference", ""),
+        )
+    except ValidationError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Payment marked paid with the supplied external reference.")
+    return redirect("hr:payroll_payment_batch_detail", pk=payment.batch_id)
 
 
 @login_required
