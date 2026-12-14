@@ -337,6 +337,18 @@ class BatchSyncView(APIView):
                 })
                 continue
 
+            # Membership and role changes must go through the audited Access
+            # Control workflows, not an offline client payload. The generic
+            # serializer exposes role/custom_role/is_active fields and would
+            # otherwise allow a delegated editor to elevate another account.
+            if model_name == "school_user":
+                results.append({
+                    "id": client_id,
+                    "status": "error",
+                    "message": "User and role changes must be performed through Access Control.",
+                })
+                continue
+
             if model_name not in model_map:
                 results.append({
                     "id": client_id,
@@ -380,6 +392,28 @@ class BatchSyncView(APIView):
                     scoped_queryset = model_class.objects.filter(**{school_lookup: school})
                     if op_type in ["create", "update"]:
                         instance = scoped_queryset.filter(id=client_id).first() if client_id else None
+                        if model_name == "fee_payment":
+                            if op_type == "create" and data.get("status") == "reversed":
+                                results.append({
+                                    "id": client_id, "status": "error",
+                                    "message": "A reversed payment cannot be created directly. Use the payment correction workflow.",
+                                })
+                                continue
+                            if instance and instance.status == "confirmed":
+                                protected_fields = {"amount", "applied_amount", "currency", "invoice", "status"}
+                                if protected_fields.intersection(data):
+                                    results.append({
+                                        "id": client_id, "status": "error",
+                                        "message": "Confirmed payment values are locked. Use the authorised payment correction or reversal workflow.",
+                                    })
+                                    continue
+                            if instance and "status" in data and data.get("status") == "confirmed" and instance.status != "confirmed":
+                                if not has_school_permission(request.user, "fees", "approve", school):
+                                    results.append({
+                                        "id": client_id, "status": "error",
+                                        "message": "Your role does not permit confirming a pending payment.",
+                                    })
+                                    continue
                         if instance and not _instance_is_in_campus_scope(instance, campus_ids):
                             raise PermissionError("This record belongs to a campus outside your assignment.")
 
