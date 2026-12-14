@@ -280,3 +280,19 @@ class LMSVideoAndProgressTests(LMSIntegrityTests):
    response=views.lesson_complete(request,lesson.pk)
   self.assertEqual(response.status_code,302)
   self.assertTrue(LessonProgress.objects.filter(lesson=lesson,student=self.student).exists())
+
+class LMSLessonMarkdownTests(LMSIntegrityTests):
+ def test_lesson_markdown_renders_common_learning_formatting(self):
+  from lms.templatetags.lms_markdown import render_markdown
+  rendered=render_markdown("## Fractions\n\n**A half** is 1/2.\n\n- Numerator\n- Denominator")
+  self.assertIn("<h2>Fractions</h2>",rendered)
+  self.assertIn("<strong>A half</strong>",rendered)
+  self.assertIn("<li>Numerator</li>",rendered)
+
+ def test_lesson_markdown_strips_unsafe_html_and_javascript_links(self):
+  from lms.templatetags.lms_markdown import render_markdown
+  rendered=render_markdown('<img src=x onerror="alert(1)"><script>alert(2)</script> [click](javascript:alert(3))')
+  self.assertNotIn("<img",rendered)
+  self.assertNotIn("<script",rendered)
+  self.assertNotIn("onerror",rendered)
+  self.assertNotIn("javascript:",rendered)
