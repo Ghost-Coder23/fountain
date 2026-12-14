@@ -148,6 +148,13 @@ class AIReportIntentTests(SimpleTestCase):
             "library_copies": "How many books are in the library catalogue?",
             "library_reservations": "How many books are reserved?",
             "inventory_stocktakes": "Show the latest stocktake variance",
+            "hr_employees": "Show the HR employee register",
+            "hr_contracts": "Show employment contracts",
+            "hr_attendance": "Summarise staff attendance",
+            "hr_leave": "Show staff leave balances",
+            "hr_overtime": "Show overtime hours",
+            "hr_payroll": "Show payroll components",
+            "hr_loans": "Show employee loan repayments",
         }
         for expected, question in examples.items():
             with self.subTest(question=question):
