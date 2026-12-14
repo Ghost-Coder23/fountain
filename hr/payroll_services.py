@@ -1212,3 +1212,80 @@ def post_payroll_run_to_accounting(*, run, actor=None):
         obj=run, changes={"status": "posted", "journal_entries": len(entries)},
     )
     return entries
+
+@transaction.atomic
+def decide_salary_adjustment(*, request_id, actor, decision, note=""):
+    """Approve or reject a pending salary adjustment with a distinct approver."""
+    from .models import SalaryAdjustmentRequest
+
+    adjustment = SalaryAdjustmentRequest.objects.select_for_update().select_related(
+        "employee", "component"
+    ).get(pk=request_id)
+    if adjustment.status != "pending":
+        raise ValidationError("Only pending salary adjustments can be decided.")
+    if adjustment.requested_by_id == actor.pk:
+        raise ValidationError("The requester cannot approve or reject their own salary adjustment.")
+    if decision not in {"approve", "reject"}:
+        raise ValidationError("Decision must be approve or reject.")
+
+    now = timezone.now()
+    if decision == "approve":
+        pay_item = EmployeePayItem.objects.create(
+            employee=adjustment.employee,
+            component=adjustment.component,
+            amount=adjustment.amount,
+            currency=adjustment.currency,
+            start_date=adjustment.effective_from,
+            end_date=adjustment.effective_to,
+            is_recurring=adjustment.is_recurring,
+            active=True,
+            reference=f"ADJ-{adjustment.pk}",
+            notes=f"Approved adjustment request #{adjustment.pk}. {adjustment.reason}",
+            created_by=actor,
+        )
+        adjustment.status = "approved"
+        adjustment.pay_item = pay_item
+    else:
+        adjustment.status = "rejected"
+    adjustment.decided_by = actor
+    adjustment.decided_at = now
+    adjustment.decision_note = note.strip()
+    adjustment.save()
+    _audit_hr(
+        school=adjustment.employee.school, actor=actor,
+        action=f"salary_adjustment_{decision}",
+        summary=f"Salary adjustment request #{adjustment.pk} {decision}d.",
+        obj=adjustment,
+        changes={"status": adjustment.status, "amount": str(adjustment.amount),
+                 "currency": adjustment.currency, "effective_from": adjustment.effective_from.isoformat()},
+        campus=adjustment.employee.primary_campus,
+    )
+    return adjustment
+
+
+@transaction.atomic
+def cancel_salary_adjustment(*, request_id, actor):
+    """Allow only the original requester to cancel their still-pending request."""
+    from .models import SalaryAdjustmentRequest
+
+    adjustment = SalaryAdjustmentRequest.objects.select_for_update().select_related(
+        "employee"
+    ).get(pk=request_id)
+    if adjustment.status != "pending":
+        raise ValidationError("Only pending salary adjustment requests can be cancelled.")
+    if adjustment.requested_by_id != actor.pk:
+        raise ValidationError("Only the original requester can cancel this request.")
+    adjustment.status = "cancelled"
+    adjustment.decided_by = actor
+    adjustment.decided_at = timezone.now()
+    adjustment.decision_note = "Cancelled by requester."
+    adjustment.save()
+    _audit_hr(
+        school=adjustment.employee.school, actor=actor,
+        action="salary_adjustment_cancelled",
+        summary=f"Salary adjustment request #{adjustment.pk} cancelled.",
+        obj=adjustment,
+        campus=adjustment.employee.primary_campus,
+    )
+    return adjustment
+
