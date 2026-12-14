@@ -507,3 +507,28 @@ class AIStaffRosterImportTests(TestCase):
         self.assertFalse(membership.user.is_active)
         self.assertFalse(membership.user.has_usable_password())
         self.assertEqual(CampusUserAssignment.objects.get(school_user=membership).campus, self.campus)
+
+
+
+class ModuleInsightEntryPointTests(SimpleTestCase):
+    def test_ask_ai_entrypoint_opens_contextual_dialog_not_ai_navigation_link(self):
+        from types import SimpleNamespace
+        from django.test import RequestFactory
+        from django.urls.resolvers import ResolverMatch
+
+        request = RequestFactory().get("/fees/")
+        request.user = SimpleNamespace(is_superuser=False)
+        request.resolver_match = ResolverMatch(
+            lambda request: None, (), {}, url_name="home",
+            app_names=["fees"], namespaces=["fees"],
+        )
+        rendered = get_template("ai/_module_insight.html").render({
+            "request": request,
+            "school_role": "admin",
+            "ai_prompt_label": "Review fee collections",
+            "ai_prompt": "Summarise fee collections",
+        })
+        self.assertIn("<dialog", rendered)
+        self.assertIn("data-ai-launch-url=", rendered)
+        self.assertIn("module=fees", rendered)
+        self.assertNotIn('href="/ai/', rendered)
