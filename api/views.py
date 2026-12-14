@@ -44,12 +44,13 @@ from fees.models import FeeStructure, FeeInvoice, FeePayment, Expense, ExpenseCa
 
 
 def _campus_ids_for_membership(membership):
-    """Return allowed campus IDs, or None for school-wide roles."""
+    """Return the same campus scope used by the interactive school workspace."""
     if membership.role in {"admin", "headmaster", "central_bursar"}:
         return None
-    return list(CampusUserAssignment.objects.filter(
-        school_user=membership, is_active=True
-    ).values_list("campus_id", flat=True))
+    from schools.campus_services import get_accessible_campuses
+    return list(get_accessible_campuses(
+        membership.user, membership.school
+    ).values_list("id", flat=True))
 
 
 def _related_object_school_id(value):
@@ -193,17 +194,25 @@ class InitialSyncView(APIView):
         payments = FeePayment.objects.filter(invoice__school=school, invoice__student__in=student_records)
         results = StudentResult.objects.filter(student__in=student_records)
 
+        academic_years = AcademicYear.objects.filter(school=school)
+        terms = Term.objects.filter(academic_year__school=school)
+        fee_structures = FeeStructure.objects.filter(school=school)
+        if campus_ids is not None:
+            academic_years = academic_years.filter(campus_id__in=campus_ids)
+            terms = terms.filter(academic_year__campus_id__in=campus_ids)
+            fee_structures = fee_structures.filter(academic_year__campus_id__in=campus_ids)
+
         data = {
             "school": SchoolSerializer(school).data,
-            "academic_years": AcademicYearSerializer(AcademicYear.objects.filter(school=school), many=True).data,
+            "academic_years": AcademicYearSerializer(academic_years, many=True).data,
             "class_levels": ClassLevelSerializer(ClassLevel.objects.filter(school=school), many=True).data,
             "subjects": SubjectSerializer(Subject.objects.filter(school=school), many=True).data,
             "class_sections": ClassSectionSerializer(class_sections, many=True).data,
             "students": StudentSerializer(student_records, many=True).data,
-            "terms": TermSerializer(Term.objects.filter(academic_year__school=school), many=True).data,
+            "terms": TermSerializer(terms, many=True).data,
             "grade_scales": GradeScaleSerializer(GradeScale.objects.filter(school=school), many=True).data,
             "announcements": AnnouncementSerializer(Announcement.objects.filter(school=school), many=True).data,
-            "fee_structures": FeeStructureSerializer(FeeStructure.objects.filter(school=school), many=True).data,
+            "fee_structures": FeeStructureSerializer(fee_structures, many=True).data,
         }
 
         if user_directory_allowed:
