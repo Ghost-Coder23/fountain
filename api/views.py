@@ -393,6 +393,12 @@ class BatchSyncView(APIView):
                     if op_type in ["create", "update"]:
                         instance = scoped_queryset.filter(id=client_id).first() if client_id else None
                         if model_name == "fee_payment":
+                            if op_type == "update" and instance is None:
+                                results.append({
+                                    "id": client_id, "status": "error",
+                                    "message": "The payment record was not found. Use the payment recording workflow to create a new payment.",
+                                })
+                                continue
                             if op_type == "create" and data.get("status") == "reversed":
                                 results.append({
                                     "id": client_id, "status": "error",
