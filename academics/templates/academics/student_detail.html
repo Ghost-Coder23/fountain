@@ -162,6 +162,7 @@
 <a href="{% url 'academics:student_list' %}" class="btn btn-outline-secondary">Back to List</a>
 </div>
 
+{% if can_view_fee_details %}
 <!-- Student fee summary -->
 <div class="row g-3 mt-3">
     <div class="col-md-4">
@@ -223,4 +224,5 @@
     </div>
   </div>
 </div>
+{% endif %}
 {% endblock %}
