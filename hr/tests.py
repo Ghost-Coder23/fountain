@@ -101,10 +101,10 @@ from .models import (
     EmployeePayItem, PayrollExchangeRate, SalaryComponent, SalaryStructure,
     SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet,
     EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry,
-    PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollPaymentBatch,
+    PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollAccountingMapping, PayrollPaymentBatch,
     StaffAttendance, OvertimeRequest, WorkEntry,
 )
-from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules, calculate_employee_statutory_components, prepare_payroll_payment_batch, mark_payroll_payment_paid)
+from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules, calculate_employee_statutory_components, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting)
 
 
 class PayrollConfigurationTests(HRFoundationTests):
@@ -438,6 +438,44 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
                 start_date=date(2026, 2, 15), end_date=date(2026, 3, 15),
                 payment_date=date(2026, 3, 20),
             )
+
+
+class PayrollAccountingPostingTests(PayrollRunWorkflowTests):
+    def test_approved_payroll_posts_balanced_currency_journal_once(self):
+        calculate_payroll_run(run=self.run, actor=self.user)
+        reviewed = mark_payroll_run_reviewed(run=self.run, actor=self.user)
+        approver = get_user_model().objects.create_user(username="journal-approver")
+        approved = approve_payroll_run(run=reviewed, actor=approver)
+
+        from finance.services import ensure_finance_setup
+        accounts = ensure_finance_setup(self.school)
+        journal = self.school.finance_journals.get(code="GEN")
+        PayrollAccountingMapping.objects.create(
+            school=self.school, journal=journal,
+            salary_expense_account=accounts["5000"],
+            employer_contribution_expense_account=accounts["5000"],
+            payroll_payable_account=accounts["2000"],
+            statutory_payable_account=accounts["2000"],
+        )
+        entries = post_payroll_run_to_accounting(run=approved, actor=self.user)
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.status, "posted")
+        self.assertEqual(len(entries), 1)
+        entry = entries[0]
+        self.assertEqual(entry.status, "posted")
+        self.assertEqual(entry.total_debit, entry.total_credit)
+        self.assertEqual(entry.total_debit, Decimal("1061.50"))
+        again = post_payroll_run_to_accounting(run=self.run, actor=self.user)
+        self.assertEqual([item.pk for item in again], [entry.pk])
+        self.assertEqual(self.school.finance_entries.filter(source="hr_payroll").count(), 1)
+
+    def test_payroll_posting_requires_school_account_mapping(self):
+        calculate_payroll_run(run=self.run, actor=self.user)
+        reviewed = mark_payroll_run_reviewed(run=self.run, actor=self.user)
+        approver = get_user_model().objects.create_user(username="journal-approver-no-map")
+        approved = approve_payroll_run(run=reviewed, actor=approver)
+        with self.assertRaisesMessage(ValidationError, "account mapping"):
+            post_payroll_run_to_accounting(run=approved, actor=self.user)
 
 
 class HRTimeAndLeaveWorkflowTests(HRFoundationTests):
