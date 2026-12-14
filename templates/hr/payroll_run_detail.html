@@ -67,6 +67,31 @@
   </div>
   {% endif %}
 
+  {% if is_final_payroll %}
+  <h3 class="h6 mb-3">Payment batches</h3>
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        {% for currency, totals in currency_summary.items %}
+        <form method="post" action="{% url 'hr:payroll_payment_batch_create' run.pk %}" class="d-flex gap-2 align-items-center">{% csrf_token %}
+          <input type="hidden" name="currency" value="{{ currency }}">
+          <select name="payment_method" class="form-select form-select-sm" aria-label="Payment method">
+            <option value="bank">Bank transfer register</option><option value="cash">Cash</option><option value="mobile">Mobile money</option>
+          </select>
+          <button class="btn btn-sm btn-outline-primary">Prepare {{ currency }} register</button>
+        </form>
+        {% endfor %}
+      </div>
+      {% for batch in payment_batches %}
+      <a class="d-flex justify-content-between align-items-center border-top py-2 text-decoration-none" href="{% url 'hr:payroll_payment_batch_detail' batch.pk %}">
+        <span class="fw-semibold">{{ batch.currency }} · {{ batch.get_payment_method_display }}</span>
+        <span class="small text-muted">{{ batch.get_status_display }} · {{ batch.payments.count }} employees</span>
+      </a>
+      {% empty %}<div class="text-muted small">No payment batches prepared yet.</div>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
   <h3 class="h6 mb-3">Employee component lines</h3>
   <div class="card border-0 shadow-sm">
     <div class="table-responsive">
