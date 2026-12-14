@@ -1,8 +1,9 @@
 from django import forms
 
 from schools.models import SchoolUser
+from finance.models import Account, Journal
 
-from .models import Department, Employee, EmploymentContract, JobPosition, SalaryStructure, LeaveRequest, LeaveType, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate
+from .models import Department, Employee, EmploymentContract, JobPosition, SalaryStructure, LeaveRequest, LeaveType, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping
 
 
 class DepartmentForm(forms.ModelForm):
@@ -190,3 +191,32 @@ class PayrollExchangeRateForm(forms.ModelForm):
             "source", "source_url",
         )
         widgets = {"effective_date": forms.DateInput(attrs={"type": "date"})}
+
+
+
+class PayrollAccountingMappingForm(forms.ModelForm):
+    class Meta:
+        model = PayrollAccountingMapping
+        fields = (
+            "journal", "salary_expense_account",
+            "employer_contribution_expense_account",
+            "payroll_payable_account", "statutory_payable_account",
+        )
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["journal"].queryset = Journal.objects.filter(school=school, is_active=True)
+        self.fields["salary_expense_account"].queryset = Account.objects.filter(
+            school=school, is_active=True, account_type="expense",
+        )
+        self.fields["employer_contribution_expense_account"].queryset = Account.objects.filter(
+            school=school, is_active=True, account_type="expense",
+        )
+        self.fields["payroll_payable_account"].queryset = Account.objects.filter(
+            school=school, is_active=True, account_type="liability",
+        )
+        self.fields["statutory_payable_account"].queryset = Account.objects.filter(
+            school=school, is_active=True, account_type="liability",
+        )
+        for field in self.fields.values():
+            field.widget.attrs.update({"class": "form-select"})
