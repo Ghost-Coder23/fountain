@@ -1213,6 +1213,87 @@ def post_payroll_run_to_accounting(*, run, actor=None):
     )
     return entries
 
+
+@transaction.atomic
+def request_payroll_journal_reversal(*, run, journal_entry, actor, reason):
+    """Create a maker-checker request; never mutate the original journal."""
+    from finance.models import JournalEntry
+    from .models import PayrollJournalReversalRequest
+
+    locked_run = PayrollRun.objects.select_for_update().get(pk=run.pk)
+    entry = JournalEntry.objects.select_for_update().get(pk=journal_entry.pk, school=locked_run.school)
+    if locked_run.status != "posted":
+        raise ValidationError("Only a posted, unpaid payroll run can request an accrual reversal.")
+    if entry.source != "hr_payroll" or not entry.source_object_id.startswith(f"{locked_run.pk}:"):
+        raise ValidationError("Select a payroll journal belonging to this run.")
+    if entry.status != "posted" or entry.reversal_entries.exists():
+        raise ValidationError("This journal has already been reversed or is not posted.")
+    if PayrollJournalReversalRequest.objects.filter(journal_entry=entry).exists():
+        raise ValidationError("A reversal request already exists for this payroll journal.")
+    request = PayrollJournalReversalRequest(
+        payroll_run=locked_run, journal_entry=entry,
+        reason=(reason or "").strip(), requested_by=actor,
+    )
+    request.full_clean()
+    request.save()
+    _audit_hr(
+        school=locked_run.school, actor=actor, action="create",
+        summary=f"Requested reversal of payroll journal {entry.reference or entry.pk}",
+        obj=request, changes={"journal_entry_id": entry.pk, "reason": request.reason},
+    )
+    return request
+
+
+@transaction.atomic
+def decide_payroll_journal_reversal(*, request_id, actor, decision, note=""):
+    """Approve/reject a payroll accrual reversal using an independent approver."""
+    from finance.models import JournalEntry
+    from finance.services import reverse_entry
+    from .models import PayrollJournalReversalRequest
+
+    reversal_request = PayrollJournalReversalRequest.objects.select_for_update().select_related(
+        "payroll_run", "journal_entry",
+    ).get(pk=request_id)
+    if reversal_request.status != "pending":
+        raise ValidationError("This payroll journal reversal request has already been decided.")
+    if reversal_request.requested_by_id == actor.pk:
+        raise ValidationError("The requester cannot approve or reject their own reversal request.")
+    if decision not in ("approve", "reject"):
+        raise ValidationError("Choose approve or reject.")
+    reversal_request.decided_by = actor
+    reversal_request.decided_at = timezone.now()
+    reversal_request.decision_note = (note or "").strip()
+    if decision == "approve":
+        member = SchoolUser.objects.filter(
+            user=actor, school=reversal_request.payroll_run.school, is_active=True,
+        ).first()
+        if member is None and not actor.is_superuser:
+            raise ValidationError("The approver must be an active member of this school.")
+        if reversal_request.payroll_run.status != "posted":
+            raise ValidationError("Only posted, unpaid payroll accruals can be reversed.")
+        reversal = reverse_entry(
+            entry=reversal_request.journal_entry, actor=member,
+            reason=reversal_request.reason,
+            entry_date=timezone.localdate(),
+        )
+        reversal_request.status = "approved"
+        reversal_request.reversal_entry = reversal
+    else:
+        reversal_request.status = "rejected"
+    reversal_request.save()
+    _audit_hr(
+        school=reversal_request.payroll_run.school, actor=actor, action="update",
+        summary=f"{'Approved' if decision == 'approve' else 'Rejected'} payroll journal reversal request",
+        obj=reversal_request,
+        changes={
+            "status": reversal_request.status,
+            "journal_entry_id": reversal_request.journal_entry_id,
+            "reversal_entry_id": reversal_request.reversal_entry_id,
+            "decision_note": reversal_request.decision_note,
+        },
+    )
+    return reversal_request
+
 @transaction.atomic
 def decide_salary_adjustment(*, request_id, actor, decision, note=""):
     """Approve or reject a pending salary adjustment with a distinct approver."""
