@@ -281,6 +281,24 @@ class ResultApprovalAccessTests(TestCase):
         result.refresh_from_db()
         self.assertEqual(result.status, "submitted")
 
+
+    def test_student_cannot_open_staff_result_entry_or_approval_screens(self):
+        self.client.force_login(self.student_user)
+        with patch("core.utils.get_default_school", return_value=self.school), patch(
+            "core.module_access_middleware.get_default_school", return_value=self.school,
+        ), patch(
+            "core.module_access_middleware.user_can_access_module", return_value=True,
+        ):
+            entry_response = self.client.get(
+                reverse("results:result_entry"), self._selection()
+            )
+            approval_response = self.client.get(
+                reverse("results:pending_approvals")
+            )
+
+        self.assertEqual(entry_response.status_code, 403)
+        self.assertEqual(approval_response.status_code, 403)
+
     def test_student_can_only_open_their_own_results_page(self):
         other_user = get_user_model().objects.create_user(
             username="other-results-student", password="test-password",
