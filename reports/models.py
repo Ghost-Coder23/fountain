@@ -96,6 +96,12 @@ class ReportDefinition(models.Model):
         ('lms_submissions', 'LMS Assignment Submissions'),
         ('lms_quiz_attempts', 'LMS Quiz Attempts'),
         ('discipline_cases', 'Restricted Discipline Case Register'),
+        ('hr_employees', 'Restricted HR Employee Register'),
+        ('hr_contracts', 'Restricted HR Contract Register'),
+        ('hr_attendance', 'Restricted Staff Attendance Register'),
+        ('hr_leave', 'Restricted Staff Leave Register'),
+        ('hr_overtime', 'Restricted Staff Overtime Register'),
+        ('hr_payroll', 'Restricted Payroll Component Register'),
     ]
     school = models.ForeignKey('schools.School', on_delete=models.CASCADE, related_name='saved_reports')
     name = models.CharField(max_length=120)
