@@ -62,13 +62,17 @@ def permission_action_for_request(request):
     route_action = str(route_kwargs.get("action", "")).lower()
     if route_action in {"approve", "reject", "resolve", "complete", "cancel", "checkout", "issue"}:
         return "approve"
-    if any(token in route_name for token in ("approve", "verify", "authorize", "review", "finalize", "finalise", "publish", "unpublish", "reverse", "void", "proceed", "refund", "resolve", "checkout", "complete", "cancel", "post", "grade", "receive", "reconcile")):
+    # Match whole route-name tokens. Substring matching misclassified
+    # "student_autocomplete" as an approval route because it contains
+    # "complete".
+    route_tokens = set(route_name.split("_"))
+    if route_tokens.intersection({"approve", "verify", "authorize", "review", "finalize", "finalise", "publish", "unpublish", "reverse", "void", "proceed", "refund", "resolve", "checkout", "complete", "cancel", "post", "grade", "receive", "reconcile"}):
         return "approve"
-    if any(token in route_name for token in ("delete", "remove", "deactivate")):
+    if route_tokens.intersection({"delete", "remove", "deactivate"}):
         return "delete"
-    if any(token in route_name for token in ("edit", "update", "change", "toggle", "save", "config")):
+    if route_tokens.intersection({"edit", "update", "change", "toggle", "save", "config"}):
         return "edit"
-    if any(token in route_name for token in ("add", "create", "new", "record", "pay", "payment", "generate", "bulk", "import", "start", "send", "mark", "entry", "enrol", "link", "chat", "message", "prompt", "ask", "submit", "clone")):
+    if route_tokens.intersection({"add", "create", "new", "record", "pay", "payment", "generate", "bulk", "import", "start", "send", "mark", "entry", "enrol", "link", "chat", "message", "prompt", "ask", "submit", "clone"}):
         return "create"
 
     method = request.method.upper()
@@ -132,14 +136,14 @@ class ModuleAccessMiddleware:
         if membership and membership.role == "parent" and module_key in {"students", "fees", "examinations", "attendance"}:
             route_name = getattr(getattr(request, "resolver_match", None), "url_name", "")
             allowed_routes = {
-                "students": {"student_list", "student_detail"},
+                "students": {"student_list", "student_detail", "student_autocomplete"},
                 "fees": {"student_statement"},
                 "examinations": {"student_results"},
                 "attendance": {"parent_attendance"},
             }
             if request.method.upper() != "GET" or route_name not in allowed_routes[module_key]:
                 raise PermissionDenied("Parents can only view linked-child records and statements.")
-            if route_name != "student_list":
+            if route_name not in {"student_list", "student_autocomplete"}:
                 from academics.models import ParentStudentLink
                 student_id = view_kwargs.get("student_id") or view_kwargs.get("pk")
                 if not student_id or not ParentStudentLink.objects.filter(
