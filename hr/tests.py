@@ -418,7 +418,7 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
         self.assertEqual(summary["USD"]["gross_earnings"], Decimal("1100.00"))
         self.assertEqual(summary["USD"]["employee_deductions"], Decimal("166.80"))
         self.assertEqual(summary["USD"]["employer_contributions"], Decimal("64.50"))
-        self.assertEqual(self.run.calculation_version, "academialink-zimbabwe-statutory-v2")
+        self.assertEqual(self.run.calculation_version, "academialink-zimbabwe-statutory-v3")
 
     def test_payroll_run_prorates_earnings_using_attendance_work_entries(self):
         work = WorkEntry.objects.get(employee=self.employee, source="attendance")
