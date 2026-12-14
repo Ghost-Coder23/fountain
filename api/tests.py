@@ -311,5 +311,5 @@ class OfflineSyncPaymentWorkflowGuardTests(TestCase):
 
         self.payment.refresh_from_db()
         self.assertEqual(response.data["results"][0]["status"], "error")
-        self.assertIn("Confirmed payment values are locked", response.data["results"][0]["message"])
+        self.assertIn("requires the Fees approval permission", response.data["results"][0]["message"])
         self.assertEqual(self.payment.amount, Decimal("25.00"))
