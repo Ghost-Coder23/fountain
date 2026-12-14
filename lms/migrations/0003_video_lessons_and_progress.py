@@ -7,7 +7,7 @@ import django.utils.timezone
 class Migration(migrations.Migration):
     dependencies = [
         ("lms", "0002_quizzes"),
-        ("academics", "0001_initial"),
+        ("academics", "0007_admission_application"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
     operations = [
