@@ -472,12 +472,29 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
         with self.assertRaisesMessage(ValidationError, "OVERTIME rule set"):
             calculate_payroll_run(run=self.run, actor=self.user)
 
-    def test_payroll_run_rejects_non_monthly_without_work_entry_proration(self):
+    def test_weekly_payroll_uses_the_configured_pay_cycle(self):
         self.contract.pay_frequency = "weekly"
         self.contract.save()
-        with self.assertRaises(ValidationError):
-            calculate_payroll_run(run=self.run, actor=self.user)
-        self.assertEqual(self.run.lines.count(), 0)
+        self.period.end_date = date(2026, 2, 7)
+        self.period.save()
+        calculate_payroll_run(run=self.run, actor=self.user)
+        self.assertEqual(self.run.lines.get(employee=self.employee, component_code="BASIC").amount, Decimal("1000.00"))
+
+    def test_daily_payroll_uses_paid_days(self):
+        self.contract.pay_frequency = "daily"
+        self.contract.base_salary = Decimal("100.00")
+        self.contract.save()
+        calculate_payroll_run(run=self.run, actor=self.user)
+        self.assertEqual(self.run.lines.get(employee=self.employee, component_code="BASIC").amount, Decimal("100.00"))
+
+    def test_hourly_payroll_uses_approved_regular_hours(self):
+        self.contract.pay_frequency = "hourly"
+        self.contract.base_salary = Decimal("20.00")
+        self.contract.save()
+        self.period.standard_hours_per_day = Decimal("8.00")
+        self.period.save()
+        calculate_payroll_run(run=self.run, actor=self.user)
+        self.assertEqual(self.run.lines.get(employee=self.employee, component_code="BASIC").amount, Decimal("160.00"))
 
     def test_review_and_maker_checker_approval_generate_immutable_payslip(self):
         with self.assertRaises(ValidationError):
