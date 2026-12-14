@@ -4,7 +4,16 @@
 {% block page_title %}Application details{% endblock %}
 {% block extra_css %}
 <style>
-.app-detail-hero{background:linear-gradient(125deg,#172b4d,#2b527d);color:white;border-radius:22px;padding:clamp(24px,4vw,42px)}
+.app-detail-hero{background:linear-gradient(125deg,#172b4d,#2b527d);color:white;border-radius:22px;padding:clamp(22px,3vw,38px);overflow:hidden}
+.app-detail-hero .d-flex.flex-wrap{min-width:0}
+.app-detail-hero .d-flex.flex-wrap>.d-flex:first-child{flex:1 1 520px;min-width:0}
+.app-detail-hero .d-flex.flex-wrap>.d-flex:last-child{flex:0 1 220px;min-width:190px;max-width:100%}
+.app-detail-hero h1{overflow-wrap:anywhere}
+.app-detail-hero form,.app-detail-hero button{max-width:100%;white-space:normal}
+.app-detail-hero p{overflow-wrap:anywhere}
+.app-detail-information-row{gap:12px;flex-wrap:wrap}
+.app-detail-information-row strong{text-align:right;overflow-wrap:anywhere;max-width:65%}
+@media(max-width:575px){.app-detail-hero .d-flex.flex-wrap>.d-flex:last-child{flex:1 1 100%;min-width:0}.app-detail-icon{width:54px;height:54px;flex-basis:54px}.app-detail-icon svg{width:54px;height:54px}}
 .app-detail-icon{width:70px;height:70px;flex:0 0 70px;border-radius:20px;display:grid;place-items:center}.app-detail-icon svg{width:70px;height:70px;filter:drop-shadow(0 5px 10px rgba(5,15,30,.18))}
 .detail-panel{background:#fff;border:1px solid #e6ebf2;border-radius:18px;padding:22px;height:100%}
 .feature-row{display:flex;gap:12px;padding:13px 0;border-bottom:1px solid #edf1f5}.feature-row:last-child{border:0}
@@ -60,9 +69,7 @@
           <div class="feature-row"><i class="bi bi-check-circle-fill text-success mt-1"></i><div class="small">{{ feature }}</div></div>
         {% endfor %}
       {% else %}
-        <div class="feature-row"><i class="bi bi-check-circle-fill text-success mt-1"></i><div><strong class="d-block">Purpose-built workflows</strong><span class="small text-secondary">Tools and screens for {{ module.name|lower }} operations.</span></div></div>
-        <div class="feature-row"><i class="bi bi-check-circle-fill text-success mt-1"></i><div><strong class="d-block">School workspace integration</strong><span class="small text-secondary">Works within your AcademiaLink school workspace and access controls.</span></div></div>
-        <div class="feature-row"><i class="bi bi-check-circle-fill text-success mt-1"></i><div><strong class="d-block">Controlled activation</strong><span class="small text-secondary">Administrators can activate or deactivate the application without deleting its records.</span></div></div>
+        <div class="alert alert-secondary small mb-0">A detailed feature list has not yet been published for this application. Contact BC Labs for the current scope; no unverified capabilities are being advertised here.</div>
       {% endif %}
       <div class="mt-4 pt-3 border-top">
         <h3 class="h6 fw-bold">Installation and data</h3>
@@ -83,11 +90,11 @@
     </section>
     <section class="detail-panel">
       <h2 class="h6 fw-bold mb-3">Application information</h2>
-      <div class="d-flex justify-content-between py-2 border-bottom small"><span class="text-secondary">Category</span><strong>{{ module.get_category_display }}</strong></div>
+      <div class="d-flex justify-content-between py-2 border-bottom small app-detail-information-row"><span class="text-secondary">Category</span><strong>{{ module.get_category_display }}</strong></div>
       <div class="d-flex justify-content-between py-2 border-bottom small"><span class="text-secondary">Version</span><strong>{{ module.version }}</strong></div>
       <div class="d-flex justify-content-between py-2 border-bottom small"><span class="text-secondary">Availability</span><strong>{{ module.get_availability_status_display }}</strong></div>
       <div class="d-flex justify-content-between py-2 border-bottom small"><span class="text-secondary">Pricing</span><strong>{% if module.is_paid %}Paid{% else %}Included{% endif %}</strong></div>
-      <div class="d-flex justify-content-between py-2 small"><span class="text-secondary">School status</span><strong>{% if is_enabled %}Active{% elif is_installed %}Installed · inactive{% else %}Not installed{% endif %}</strong></div>
+      <div class="d-flex justify-content-between py-2 small app-detail-information-row"><span class="text-secondary">School status</span><strong>{% if is_enabled %}Active{% elif is_installed %}Installed · inactive{% else %}Not installed{% endif %}</strong></div>
       {% if module.requires_subscription %}<div class="alert alert-warning small mt-3 mb-0">An active subscription entitlement is required.</div>{% endif %}
     </section>
   </div>
