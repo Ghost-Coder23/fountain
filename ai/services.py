@@ -38,6 +38,13 @@ REPORT_KEYWORDS = {
     "lms_submissions": ("lms submissions", "assignment submissions", "assignment report", "learning management report", "course progress"),
     "lms_quiz_attempts": ("lms quiz", "quiz attempts", "quiz report"),
     "discipline_cases": ("discipline report", "discipline cases", "safeguarding report", "behaviour incidents", "behavior incidents"),
+    "hr_employees": ("employee register", "staff register", "employee list", "hr employee report"),
+    "hr_contracts": ("employment contracts", "staff contracts", "contract register"),
+    "hr_attendance": ("staff attendance report", "employee attendance report"),
+    "hr_leave": ("staff leave report", "employee leave report"),
+    "hr_overtime": ("staff overtime report", "overtime requests report"),
+    "hr_payroll": ("payroll register", "payroll report", "payroll summary"),
+    "hr_loans": ("employee loans report", "staff advances report", "loan repayment register"),
 }
 
 
@@ -76,6 +83,13 @@ DATA_QUESTION_KEYWORDS = {
     "announcements": ("school announcements", "active announcements", "announcements"),
     "audit_events": ("audit trail", "audit events", "who changed", "system activity log"),
     "staff_directory": ("staff", "employees", "workforce", "teaching staff", "teachers", "teacher headcount", "staff headcount"),
+    "hr_employees": ("employee register", "staff register", "employee records", "hr employees"),
+    "hr_contracts": ("employment contracts", "staff contracts", "contract details"),
+    "hr_attendance": ("staff attendance", "employee attendance", "staff absences"),
+    "hr_leave": ("staff leave", "employee leave", "leave balances"),
+    "hr_overtime": ("staff overtime", "overtime requests", "overtime hours"),
+    "hr_payroll": ("payroll", "payslips", "net pay", "gross pay", "salary costs"),
+    "hr_loans": ("employee loans", "staff advances", "salary advances", "loan repayments"),
 }
 
 
@@ -157,6 +171,13 @@ REPORT_PERMISSION_MODULES = {
     "announcements": "communication",
     "audit_events": "users",
     "staff_directory": "users",
+    "hr_employees": "hr-payroll",
+    "hr_contracts": "hr-payroll",
+    "hr_attendance": "hr-payroll",
+    "hr_leave": "hr-payroll",
+    "hr_overtime": "hr-payroll",
+    "hr_payroll": "hr-payroll",
+    "hr_loans": "hr-payroll",
 }
 
 
