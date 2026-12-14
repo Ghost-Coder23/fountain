@@ -119,10 +119,14 @@ def school_context(request):
             module_settings_url = reverse("configcenter:module_settings", kwargs={"module_key": module.key})
             settings_icon = "gear" if "gear" not in used_icons else next((candidate for candidate in fallback_icons if candidate not in used_icons), "circle")
             children.append({"label": "Settings", "url": module_settings_url, "icon": settings_icon})
+            # The top-level application link is already its overview/landing
+            # page. Do not repeat that same destination as the first submenu item.
+            module_home_url = children[0]["url"] if children else "/apps/"
+            child_links = [child for child in children if child["url"] != module_home_url]
             sidebar_modules.append({
                 "module": module,
-                "children": children,
-                "url": children[0]["url"] if children else "/apps/",
+                "children": child_links,
+                "url": module_home_url,
             })
 
     active_module_key = ""
