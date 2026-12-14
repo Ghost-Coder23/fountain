@@ -147,6 +147,11 @@ class PayrollRunForm(forms.ModelForm):
 
 
 class EmployeePayrollProfileForm(forms.ModelForm):
+    tax_credit_codes = forms.CharField(
+        required=False,
+        help_text="Comma-separated codes of approved tax credits the employee is eligible to claim.",
+    )
+
     class Meta:
         model = EmployeePayrollProfile
         fields = (
@@ -154,6 +159,15 @@ class EmployeePayrollProfileForm(forms.ModelForm):
             "union_member", "union_stop_order_authorised", "tax_credit_codes", "bank_name",
             "bank_branch", "account_name", "masked_account_reference",
         )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            self.initial["tax_credit_codes"] = ", ".join(self.instance.tax_credit_codes or [])
+
+    def clean_tax_credit_codes(self):
+        raw = self.cleaned_data.get("tax_credit_codes", "")
+        return sorted({code.strip() for code in raw.split(",") if code.strip()})
 
 
 class StatutoryRuleSetForm(forms.ModelForm):
