@@ -196,8 +196,10 @@ def contract_create(request):
 
 def _payroll_workspace(request, action="read"):
     school, member, campuses = _workspace(request, action)
-    if not request.user.is_superuser and (member is None or member.role not in {"admin", "headmaster", "central_bursar"}):
-        raise PermissionDenied("Payroll records are restricted to authorised school finance and HR administrators.")
+    if not request.user.is_superuser and member is None:
+        raise PermissionDenied("An active school membership is required for payroll access.")
+    # _workspace has already enforced the exact HR module action permission.
+    # This intentionally supports custom roles with explicitly granted access.
     return school, member, campuses
 
 
