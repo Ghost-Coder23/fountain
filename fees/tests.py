@@ -172,6 +172,8 @@ class CampusBulkBillingTests(TestCase):
         )
         from academics.campus_services import ensure_student_campus_enrollment
         ensure_student_campus_enrollment(student=student, campus=self.main_campus)
+        self.structure.class_level = None
+        self.structure.save(update_fields=["class_level"])
 
         response = self._run_bulk_billing()
 
