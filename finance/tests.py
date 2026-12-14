@@ -94,6 +94,28 @@ class FeeLedgerIntegrationTests(TestCase):
         self.assertEqual(payment_entry.total_debit, Decimal("40.00"))
         self.assertEqual(payment_entry.total_credit, Decimal("40.00"))
 
+    def test_reversed_fee_payment_posts_counter_entry_with_supplied_reason(self):
+        from fees.models import FeePayment
+
+        payment = FeePayment.objects.create(
+            invoice=self.invoice, amount=Decimal("15.00"), currency="USD",
+            method="cash", status="confirmed", reference="REV-REASON-001",
+        )
+        original = JournalEntry.objects.get(
+            school=self.school, source="fee_payment",
+            source_object_id=str(payment.pk), status="posted",
+        )
+        payment.status = "reversed"
+        payment.notes = "Duplicate cash receipt entered in error"
+        payment.save()
+
+        original.refresh_from_db()
+        reversal = JournalEntry.objects.get(reverse_of=original)
+        self.assertEqual(original.status, "reversed")
+        self.assertIn("Duplicate cash receipt entered in error", reversal.description)
+        self.assertEqual(reversal.total_debit, original.total_credit)
+        self.assertEqual(reversal.total_credit, original.total_debit)
+
     def test_payment_channels_post_to_the_correct_cash_or_clearing_account(self):
         from fees.models import FeePayment
         expected_accounts = {
