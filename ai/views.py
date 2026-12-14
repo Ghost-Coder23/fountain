@@ -139,7 +139,17 @@ def _owner_context(request):
     return school, access
 
 
-AI_MODULE_CONTEXT_ALIASES = {"results":"examinations","hr":"hr-payroll","basic_finance":"basic-finance","configcenter":"settings","schools":"students"}
+AI_MODULE_CONTEXT_ALIASES = {
+    "results": "examinations",
+    "hr": "hr-payroll",
+    "basic_finance": "basic-finance",
+    "finance": "accounting",
+    "analytics": "reports",
+    "messaging": "communication",
+    "audittrail": "audit",
+    "configcenter": "settings",
+    "schools": "students",
+}
 
 
 def _resolve_ai_module_context(module_key):
