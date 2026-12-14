@@ -5,7 +5,7 @@ from unittest.mock import patch
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.template.loader import get_template
-from .views import _read_import_file, _prepare_import_records
+from .views import _read_import_file, _prepare_import_records, _resolve_ai_module_context
 from .models import AIWorkspaceAccess, AIImportBatch, AIConversation
 from schools.models import School
 from academics.models import Student, StudentCampusEnrollment
@@ -15,6 +15,12 @@ from reports.report_builder_views import REPORTS
 
 
 class AIReportIntentTests(SimpleTestCase):
+    def test_contextual_assistant_resolves_module_names_and_legacy_aliases(self):
+        self.assertEqual(_resolve_ai_module_context("fees"), ("fees", "Fees"))
+        self.assertEqual(_resolve_ai_module_context("results"), ("examinations", "Examinations"))
+        self.assertEqual(_resolve_ai_module_context("hr"), ("hr-payroll", "HR & Payroll"))
+        self.assertEqual(_resolve_ai_module_context("not-a-module"), ("", ""))
+
     def test_every_report_builder_dataset_has_an_ai_data_intent(self):
         self.assertTrue(set(REPORTS).issubset(DATA_QUESTION_KEYWORDS))
 
