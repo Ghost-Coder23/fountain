@@ -164,7 +164,7 @@ The following foundations are present on the `academialink` branch:
 The payroll run now performs configured monthly attendance proration and approved-rule statutory composition, and supports independent approval, immutable payslips, payment-register exports/reconciliation and balanced currency/campus accounting journals. The following gates remain before the module can be considered production-ready:
 
 1. A true dated school working calendar, including public/school holidays, part-period contracts and frequency-specific daily, hourly, weekly and fortnightly calculations.
-2. Overtime monetisation, loan/advance deductions and additional employee benefit rules.
+2. Additional employee benefit/deduction categories and their employee-specific eligibility/consent controls beyond approved loans and advances.
 3. Statutory return schedules and jurisdiction-specific export formats.
 4. Reversal and off-cycle adjustment workflows with complete audit history.
 5. Verified current ZIMRA, NSSA and NEC rule packs and reconciliation against accountant-approved Zimbabwe worked examples.
