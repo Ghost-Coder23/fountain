@@ -139,9 +139,24 @@ def _owner_context(request):
     return school, access
 
 
+AI_MODULE_CONTEXT_ALIASES = {"results":"examinations","hr":"hr-payroll","basic_finance":"basic-finance","configcenter":"settings","schools":"students"}
+
+
+def _resolve_ai_module_context(module_key):
+    """Return a safe, catalogue-backed module key and label for contextual AI."""
+    from core.permissions import MODULES
+    key = (module_key or "").strip().lower()
+    key = AI_MODULE_CONTEXT_ALIASES.get(key, key)
+    item = next((module for module in MODULES if module["key"] == key), None)
+    return (key, item["label"]) if item else ("", "")
+
+
 @login_required
 def assistant(request):
     school, access = _owner_context(request)
+    context_module, context_module_label = _resolve_ai_module_context(
+        request.POST.get("context_module") or request.GET.get("module")
+    )
     conversations = AIConversation.objects.filter(school=school, user=request.user)[:20]
     conversation_id = request.GET.get("conversation")
     conversation = None
@@ -228,6 +243,14 @@ def assistant(request):
                 "If no school data context is supplied, say that you cannot verify the requested school-specific figure. "
                 "Explain uncertainty and recommend actions for a human to review."
             )
+            if context_module:
+                system_prompt += (
+                    f" The user opened this conversation from the {context_module_label} module. "
+                    "Keep explanations and recommendations relevant to that module where appropriate. "
+                    "The current page and its individual records are not automatically visible to you; "
+                    "never claim to have inspected a specific screen, record, or field unless that information "
+                    "is explicitly included in the authorised data context supplied with this request."
+                )
             provider_messages = [{"role": "system", "content": system_prompt}]
             if upload_context:
                 provider_messages.append({
@@ -292,7 +315,11 @@ def assistant(request):
                 "ok": True,
                 "conversation_id": conversation.pk,
                 "conversation_title": conversation.title,
-                "conversation_url": f"/ai/?conversation={conversation.pk}",
+                "conversation_url": (
+                    f"/ai/?conversation={conversation.pk}&embedded=1&module={context_module}"
+                    if request.GET.get("embedded") == "1"
+                    else f"/ai/?conversation={conversation.pk}"
+                ),
                 "created_conversation": created_conversation,
                 "messages_html": messages_html,
             })
@@ -302,7 +329,8 @@ def assistant(request):
     return render(request, "ai/assistant.html", {
         "school": school, "access": access, "conversations": conversations,
         "conversation": conversation, "chat_messages": conversation.messages.all() if conversation else [],
-        "initial_prompt": initial_prompt,
+        "initial_prompt": initial_prompt, "context_module": context_module,
+        "context_module_label": context_module_label,
     })
 
 
