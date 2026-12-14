@@ -1051,10 +1051,10 @@ class PayrollCalendarImportViewTests(HRFoundationTests):
     def test_calendar_csv_import_creates_working_weekend_and_holiday_days(self):
         upload = SimpleUploadedFile(
             "school-calendar.csv",
-            b"date,day_type,standard_hours,description\\n"
-            b"2026-02-01,holiday,,National holiday\\n"
-            b"2026-02-02,working,8,School day\\n"
-            b"2026-02-03,working,7.5,Short day\\n",
+            b"date,day_type,standard_hours,description\n"
+            b"2026-02-01,holiday,,National holiday\n"
+            b"2026-02-02,working,8,School day\n"
+            b"2026-02-03,working,7.5,Short day\n",
             content_type="text/csv",
         )
         self.client.force_login(self.user)
@@ -1070,7 +1070,7 @@ class PayrollCalendarImportViewTests(HRFoundationTests):
     def test_calendar_csv_import_rejects_duplicate_dates_atomically(self):
         upload = SimpleUploadedFile(
             "duplicate-calendar.csv",
-            b"date,day_type\\n2026-02-01,working\\n2026-02-01,holiday\\n",
+            b"date,day_type\n2026-02-01,working\n2026-02-01,holiday\n",
             content_type="text/csv",
         )
         self.client.force_login(self.user)
