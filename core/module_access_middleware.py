@@ -143,7 +143,7 @@ class ModuleAccessMiddleware:
                 from academics.models import ParentStudentLink
                 student_id = view_kwargs.get("student_id") or view_kwargs.get("pk")
                 if not student_id or not ParentStudentLink.objects.filter(
-                    school=school, parent=membership, student_id=student_id,
+                    parent=membership, student_id=student_id,
                     student__school=school, student__is_active=True,
                     student__is_deleted=False,
                 ).exists():
