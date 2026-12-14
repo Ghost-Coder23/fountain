@@ -132,7 +132,7 @@
         <div class="small text-muted">Requested by {{ reversal.requested_by }} · {{ reversal.requested_at }}</div>
         {% if reversal.decided_by %}<div class="small text-muted">Decision by {{ reversal.decided_by }} · {{ reversal.decision_note }}</div>{% endif %}
         {% if reversal.reversal_entry %}<div class="small text-success">Reversal journal: {{ reversal.reversal_entry.reference }} · {{ reversal.reversal_entry.entry_date }}</div>{% endif %}
-        {% if reversal.status == "pending" and reversal.requested_by_id != request.user.id %}
+        {% if reversal.status == "pending" and can_approve_reversal and reversal.requested_by_id != request.user.id %}
         <div class="d-flex gap-2 mt-3">
           <form method="post" action="{% url 'hr:payroll_journal_reversal_decide' reversal.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="approve"><button class="btn btn-sm btn-danger">Approve reversal</button></form>
           <form method="post" action="{% url 'hr:payroll_journal_reversal_decide' reversal.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="reject"><button class="btn btn-sm btn-outline-secondary">Reject</button></form>
