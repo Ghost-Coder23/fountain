@@ -19,6 +19,8 @@ from django.db import transaction
 import math
 
 from core.utils import SchoolRoleMixin, school_role_required, get_default_school
+from core.permissions import has_school_permission
+from django.core.exceptions import PermissionDenied
 from .models import Term, GradeScale, StudentResult, StudentResultComponent, TermSummary, AssessmentComponent
 from .forms import TermForm, GradeScaleForm, StudentResultForm, BulkResultEntryForm, TermApprovalForm, AssessmentComponentForm
 from academics.models import Student, Subject, ClassSection, AcademicYear
@@ -499,28 +501,52 @@ class PendingApprovalsView(ListView):
     context_object_name = 'pending_results'
 
     def get_queryset(self):
+        school = get_default_school()
+        campuses = get_accessible_campuses(self.request.user, school)
         return StudentResult.objects.filter(
-            class_section__school=get_default_school(),
-            status='submitted'
-        ).select_related('student__user', 'subject', 'term')
-
-    def post(self, request, *args, **kwargs):
-        action = request.POST.get('action')
-        result_ids = request.POST.getlist('result_ids')
-
-        results = StudentResult.objects.filter(
-            id__in=result_ids,
-            class_section__school=get_default_school()
+            class_section__school=school,
+            class_section__campus__in=campuses,
+            status='submitted',
+        ).select_related(
+            'student__user', 'subject', 'term', 'class_section__campus'
         )
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['can_approve_results'] = has_school_permission(
+            self.request.user, 'examinations', 'approve', get_default_school()
+        )
+        return context
+
+    def post(self, request, *args, **kwargs):
+        school = get_default_school()
+        if not has_school_permission(request.user, 'examinations', 'approve', school):
+            raise PermissionDenied("Your role cannot approve or lock examination results.")
+
+        action = request.POST.get('action')
+        if action not in {'approve', 'lock'}:
+            messages.error(request, "Choose a valid result approval action.")
+            return redirect('results:pending_approvals')
+
+        campuses = get_accessible_campuses(request.user, school)
+        results = StudentResult.objects.filter(
+            id__in=request.POST.getlist('result_ids'),
+            class_section__school=school,
+            class_section__campus__in=campuses,
+            status='submitted',
+        )
+        count = results.count()
         if action == 'approve':
-            results.update(status='approved', approved_by=request.user.school_memberships.filter(school=get_default_school()).first())
-            messages.success(request, f'{results.count()} results approved!')
-            log_activity(get_default_school(), request.user, 'approved results', 'StudentResult', '', f"Approved {results.count()} results")
-        elif action == 'lock':
+            membership = request.user.school_memberships.filter(
+                school=school, is_active=True
+            ).first()
+            results.update(status='approved', approved_by=membership)
+            messages.success(request, f'{count} results approved!')
+            log_activity(school, request.user, 'approved results', 'StudentResult', '', f"Approved {count} results")
+        else:
             results.update(status='locked')
-            messages.success(request, f'{results.count()} results locked!')
-            log_activity(get_default_school(), request.user, 'locked results', 'StudentResult', '', f"Locked {results.count()} results")
+            messages.success(request, f'{count} results locked!')
+            log_activity(school, request.user, 'locked results', 'StudentResult', '', f"Locked {count} results")
 
         return redirect('results:pending_approvals')
 
