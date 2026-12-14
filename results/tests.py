@@ -9,6 +9,8 @@ from academics.models import AcademicYear, ClassLevel, ClassSection, Student, Su
 from schools.models import Campus, School, SchoolUser
 from . import views
 from .models import AssessmentComponent, StudentResult, StudentResultComponent, Term
+from core.module_access_middleware import permission_action_for_request
+from core.permissions import has_school_permission
 
 
 class ResultApprovalMethodTests(TestCase):
@@ -182,3 +184,95 @@ class ResultEntryWorkflowTests(TestCase):
             ).score,
             70,
         )
+
+
+class ResultApprovalAccessTests(ResultEntryWorkflowTests):
+    def test_pending_approval_post_is_classified_as_approve_permission(self):
+        request = self.factory.post("/results/pending-approvals/")
+        request.resolver_match = type("Match", (), {
+            "url_name": "pending_approvals",
+            "app_names": ["results"],
+            "kwargs": {},
+        })()
+        teacher = get_user_model().objects.create_user(
+            username="result-approval-teacher", password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=teacher, school=self.school, role="teacher", is_active=True,
+        )
+
+        self.assertEqual(permission_action_for_request(request), "approve")
+        self.assertTrue(has_school_permission(teacher, "examinations", "edit", self.school))
+        self.assertFalse(has_school_permission(teacher, "examinations", "approve", self.school))
+
+    def test_pending_approval_queue_is_limited_to_accessible_campus(self):
+        north_campus = Campus.objects.create(
+            school=self.school, name="North Campus", code="NORTH",
+        )
+        north_year = AcademicYear.objects.create(
+            school=self.school, campus=north_campus, name="2026 North",
+            education_stage="primary", start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+        )
+        north_class = ClassSection.objects.create(
+            school=self.school, class_level=self.level, section_name="A",
+            academic_year=north_year, campus=north_campus,
+        )
+        north_user = get_user_model().objects.create_user(
+            username="north-campus-student", password="test-password",
+        )
+        north_membership = SchoolUser.objects.create(
+            user=north_user, school=self.school, role="student", is_active=True,
+        )
+        north_student = Student.objects.create(
+            user=north_user, school=self.school, school_user=north_membership,
+            admission_number="NORTH-RESULT-001", gender="M", address="Harare",
+            current_class=north_class,
+        )
+        main_result = StudentResult.objects.create(
+            student=self.student, subject=self.subject, term=self.term,
+            class_section=self.class_section, status="submitted",
+        )
+        north_result = StudentResult.objects.create(
+            student=north_student, subject=self.subject, term=self.north_term if hasattr(self, "north_term") else Term.objects.create(
+                academic_year=north_year, term_number=1, name="North Term 1",
+                start_date=date(2026, 1, 1), end_date=date(2026, 4, 30),
+            ),
+            class_section=north_class, status="submitted",
+        )
+        request = self.factory.get("/results/pending-approvals/")
+        request.user = self.admin
+        view = views.PendingApprovalsView()
+        view.request = request
+        with patch("results.views.get_default_school", return_value=self.school), patch(
+            "results.views.get_accessible_campuses",
+            return_value=Campus.objects.filter(pk=self.campus.pk),
+        ):
+            visible_ids = set(view.get_queryset().values_list("pk", flat=True))
+
+        self.assertIn(main_result.pk, visible_ids)
+        self.assertNotIn(north_result.pk, visible_ids)
+
+    def test_teacher_cannot_post_result_approval_even_with_result_edit_permission(self):
+        teacher = get_user_model().objects.create_user(
+            username="result-approval-blocked-teacher", password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=teacher, school=self.school, role="teacher", is_active=True,
+        )
+        result = StudentResult.objects.create(
+            student=self.student, subject=self.subject, term=self.term,
+            class_section=self.class_section, status="submitted",
+        )
+        self.client.force_login(teacher)
+        with patch("core.module_access_middleware.get_default_school", return_value=self.school), patch(
+            "core.module_access_middleware.user_can_access_module", return_value=True,
+        ):
+            response = self.client.post(
+                reverse("results:pending_approvals"),
+                {"action": "approve", "result_ids": [str(result.pk)]},
+            )
+
+        self.assertEqual(response.status_code, 403)
+        result.refresh_from_db()
+        self.assertEqual(result.status, "submitted")
