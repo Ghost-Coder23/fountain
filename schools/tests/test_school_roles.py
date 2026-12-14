@@ -243,6 +243,52 @@ class SchoolRolePermissionTests(TestCase):
         self.assertEqual(event.action, "access")
         self.assertEqual(event.changes["is_active"], {"before": True, "after": False})
 
+    def test_adding_school_user_writes_access_audit_event(self):
+        from unittest.mock import patch
+        from audittrail.models import AuditEvent
+
+        self.membership.role = "admin"
+        self.membership.save(update_fields=["role"])
+        self.client.login(username="teacher", password="test")
+        with patch("schools.views.get_default_school", return_value=self.school), patch(
+            "schools.views.send_welcome_email"
+        ):
+            response = self.client.post(reverse("add_school_user"), {
+                "first_name": "New", "last_name": "Teacher",
+                "email": "new.teacher@example.test", "role": "teacher",
+            })
+        self.assertEqual(response.status_code, 302)
+        target = SchoolUser.objects.get(school=self.school, user__email="new.teacher@example.test")
+        event = AuditEvent.objects.get(
+            school=self.school, module="access-control",
+            object_type="SchoolUser", object_id=str(target.pk),
+        )
+        self.assertEqual(event.action, "create")
+        self.assertEqual(event.actor, self.user)
+        self.assertEqual(event.changes["role"], {"before": None, "after": "teacher"})
+
+    def test_school_user_deactivation_and_reactivation_are_audited(self):
+        from unittest.mock import patch
+        from audittrail.models import AuditEvent
+
+        self.membership.role = "admin"
+        self.membership.save(update_fields=["role"])
+        target_user = User.objects.create_user(username="target-user", password="test")
+        target = SchoolUser.objects.create(user=target_user, school=self.school, role="teacher")
+        self.client.login(username="teacher", password="test")
+        with patch("schools.views.get_default_school", return_value=self.school):
+            deactivated = self.client.post(reverse("user_deactivate", args=[target.pk]))
+            reactivated = self.client.post(reverse("user_deactivate", args=[target.pk]))
+        self.assertEqual(deactivated.status_code, 302)
+        self.assertEqual(reactivated.status_code, 302)
+        events = list(AuditEvent.objects.filter(
+            school=self.school, module="access-control",
+            object_type="SchoolUser", object_id=str(target.pk),
+        ).order_by("created_at"))
+        self.assertEqual([event.action for event in events], ["deactivate", "activate"])
+        self.assertEqual(events[0].changes["is_active"], {"before": True, "after": False})
+        self.assertEqual(events[1].changes["is_active"], {"before": False, "after": True})
+
     def test_create_only_permission_does_not_require_read(self):
         module = ModuleDefinition.objects.get(key="fees")
         SchoolModule.objects.update_or_create(
