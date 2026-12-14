@@ -110,7 +110,7 @@ class FeeLedgerIntegrationTests(TestCase):
         payment.save()
 
         original.refresh_from_db()
-        reversal = JournalEntry.objects.get(reverse_of=original)
+        reversal = JournalEntry.objects.get(reversed_entry=original)
         self.assertEqual(original.status, "reversed")
         self.assertIn("Duplicate cash receipt entered in error", reversal.description)
         self.assertEqual(reversal.total_debit, original.total_credit)
