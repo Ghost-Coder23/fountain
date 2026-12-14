@@ -13,6 +13,23 @@ from .platform_views import _school_and_membership
 
 
 class ModuleLifecycleTests(TestCase):
+    def test_app_launcher_and_marketplace_grid_styles_are_emitted_in_the_head(self):
+        SchoolUser.objects.create(
+            user=self.user, school=self.school, role="admin", is_active=True
+        )
+        self.client.force_login(self.user)
+
+        for path, selector in (
+            ("/workspace/", ".workspace-app-grid{display:grid;"),
+            ("/apps/", ".al-marketplace-grid{display:grid;"),
+        ):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200)
+            html = response.content.decode()
+            self.assertIn(selector, html)
+            # The base shell owns the style element; child CSS must not nest another one.
+            self.assertEqual(html.count("<style>"), 1)
+
     def setUp(self):
         self.user = get_user_model().objects.create_user(
             username="module-admin", password="test-password"
