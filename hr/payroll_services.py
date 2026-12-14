@@ -274,7 +274,7 @@ def calculate_payroll_run(*, run, actor=None):
                 source_reference=line.get("reference", ""),
             )
             count += 1
-    run.calculation_version = "academialink-zimbabwe-statutory-v2"
+    run.calculation_version = "academialink-zimbabwe-statutory-v3"
     run.status = "calculated"
     run.calculated_at = timezone.now()
     run.calculated_by = actor
@@ -313,7 +313,7 @@ def approve_payroll_run(*, run, actor):
         raise ValidationError("A payroll run must be reviewed before approval.")
     if run.reviewed_by_id == actor.pk:
         raise ValidationError("The reviewer and approver must be different people.")
-    if run.calculation_version != "academialink-zimbabwe-statutory-v2":
+    if run.calculation_version != "academialink-zimbabwe-statutory-v3":
         raise ValidationError("This payroll run does not contain a complete statutory calculation snapshot.")
     if not run.lines.exists():
         raise ValidationError("A payroll run with no lines cannot be approved.")
