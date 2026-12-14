@@ -4,6 +4,7 @@ from datetime import date
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -715,7 +716,7 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if date_to:
             qs = qs.filter(hire_date__lte=date_to)
         if campus_ids is not None:
-            qs = qs.filter(primary_campus_id__in=campus_ids)
+            qs = qs.filter(Q(primary_campus_id__in=campus_ids) | Q(campus_assignments__campus_id__in=campus_ids, campus_assignments__is_active=True)).distinct()
         return qs.order_by("employee_number")
     if report_type == "hr_contracts":
         qs = EmploymentContract.objects.filter(employee__school=school).select_related("employee", "employee__department", "employee__primary_campus")
@@ -724,7 +725,7 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if date_to:
             qs = qs.filter(start_date__lte=date_to)
         if campus_ids is not None:
-            qs = qs.filter(employee__primary_campus_id__in=campus_ids)
+            qs = qs.filter(Q(employee__primary_campus_id__in=campus_ids) | Q(employee__campus_assignments__campus_id__in=campus_ids, employee__campus_assignments__is_active=True)).distinct()
         return qs.order_by("-start_date", "employee__employee_number")
     if report_type == "hr_attendance":
         qs = StaffAttendance.objects.filter(employee__school=school).select_related("employee", "campus")
@@ -733,7 +734,7 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if date_to:
             qs = qs.filter(attendance_date__lte=date_to)
         if campus_ids is not None:
-            qs = qs.filter(campus_id__in=campus_ids)
+            qs = qs.filter(Q(campus_id__in=campus_ids) | Q(employee__campus_assignments__campus_id__in=campus_ids, employee__campus_assignments__is_active=True)).distinct()
         return qs.order_by("-attendance_date", "employee__employee_number")
     if report_type == "hr_leave":
         qs = LeaveRequest.objects.filter(employee__school=school).select_related("employee", "leave_type")
