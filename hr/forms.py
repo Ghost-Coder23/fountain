@@ -124,11 +124,12 @@ class OvertimeRequestForm(forms.ModelForm):
 class PayrollPeriodForm(forms.ModelForm):
     class Meta:
         model = PayrollPeriod
-        fields = ("name", "start_date", "end_date", "payment_date")
+        fields = ("name", "start_date", "end_date", "payment_date", "scheduled_working_days")
         widgets = {
             "start_date": forms.DateInput(attrs={"type": "date"}),
             "end_date": forms.DateInput(attrs={"type": "date"}),
             "payment_date": forms.DateInput(attrs={"type": "date"}),
+            "scheduled_working_days": forms.NumberInput(attrs={"min": "0.01", "step": "0.25"}),
         }
 
 
