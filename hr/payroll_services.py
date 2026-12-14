@@ -95,7 +95,7 @@ def calculate_payroll_run(*, run, actor=None):
         raise ValidationError("Attendance-based proration currently requires a whole-number working-day divisor.")
     PayrollLine.objects.filter(run=run).delete()
     contracts = list(EmploymentContract.objects.filter(
-        employee__school=run.school, employee__status="active",
+        employee__school=run.school, employee__status__in=("active", "on_leave"),
         status="active", start_date__lte=period.end_date,
     ).filter(Q(end_date__isnull=True) | Q(end_date__gte=period.start_date)).select_related(
         "employee", "salary_structure"
