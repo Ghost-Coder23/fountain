@@ -543,10 +543,20 @@ class EmployeeLoan(models.Model):
                 immutable = ("employee_id", "reference", "description", "principal_amount", "installment_amount", "currency", "start_date", "end_date", "created_by_id")
                 if any(getattr(previous, field) != getattr(self, field) for field in immutable):
                     raise ValidationError("Approved loan terms are immutable; use a separate adjustment workflow.")
+                if previous.status == "approved" and self.status not in ("approved", "settled"):
+                    raise ValidationError("An approved loan cannot be cancelled or reopened in place.")
                 if previous.status == "settled" and self.status != "settled":
                     raise ValidationError("A settled loan cannot be reopened in place.")
         self.full_clean()
         return super().save(*args, **kwargs)
+
+
+class EmployeeLoanRepaymentQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError("Loan repayment ledger entries are immutable.")
+
+    def delete(self):
+        raise ValidationError("Loan repayment ledger entries are immutable.")
 
 
 class EmployeeLoanRepayment(models.Model):
@@ -555,6 +565,7 @@ class EmployeeLoanRepayment(models.Model):
     amount = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
     currency = models.CharField(max_length=3, choices=EmploymentContract.CURRENCIES)
     created_at = models.DateTimeField(auto_now_add=True)
+    objects = EmployeeLoanRepaymentQuerySet.as_manager()
 
     class Meta:
         ordering = ("created_at",)
