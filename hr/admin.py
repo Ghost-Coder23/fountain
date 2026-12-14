@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import (Department, Employee, EmployeeCampusAssignment, EmployeePayItem, EmploymentContract, JobPosition, PayrollExchangeRate, SalaryComponent, SalaryStructure, SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet, EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry, PayrollPeriod, PayrollRun, PayrollLine, PayrollPaymentBatch, PayrollPayment, StaffAttendance, OvertimeRequest, WorkEntry)
+from .models import (Department, Employee, EmployeeCampusAssignment, EmployeePayItem, EmploymentContract, JobPosition, PayrollExchangeRate, SalaryComponent, SalaryStructure, SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet, EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry, PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollPaymentBatch, PayrollPayment, StaffAttendance, OvertimeRequest, WorkEntry)
 
 
 @admin.register(Department)
@@ -178,3 +178,21 @@ class OvertimeRequestAdmin(admin.ModelAdmin):
 class WorkEntryAdmin(admin.ModelAdmin):
     list_display = ("employee", "work_date", "source", "regular_hours", "overtime_hours", "paid_days", "approved")
     list_filter = ("source", "approved", "employee__school")
+
+
+
+@admin.register(PayrollSlip)
+class PayrollSlipAdmin(admin.ModelAdmin):
+    list_display = ("employee", "run", "generated_at")
+    list_filter = ("run__school", "run__period")
+    search_fields = ("employee__employee_number", "employee__first_name", "employee__last_name")
+    readonly_fields = ("run", "employee", "lines_snapshot", "totals_snapshot", "generated_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
