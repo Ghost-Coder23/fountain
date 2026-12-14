@@ -104,7 +104,7 @@ from .models import (
     PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollPaymentBatch,
     StaffAttendance, OvertimeRequest, WorkEntry,
 )
-from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules, calculate_employee_statutory_components)
+from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules, calculate_employee_statutory_components, prepare_payroll_payment_batch, mark_payroll_payment_paid)
 
 
 class PayrollConfigurationTests(HRFoundationTests):
@@ -419,6 +419,17 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
             slip.delete()
         with self.assertRaisesMessage(ValidationError, "immutable"):
             PayrollSlip.objects.filter(pk=slip.pk).update(totals_snapshot={})
+        batch = prepare_payroll_payment_batch(
+            run=approved, currency="USD", payment_method="bank", actor=approver,
+        )
+        self.assertEqual(batch.status, "ready")
+        payment = batch.payments.get(employee=self.employee)
+        self.assertEqual(payment.amount, Decimal("845.50"))
+        mark_payroll_payment_paid(payment=payment, reference="BANK-REF-001")
+        payment.refresh_from_db()
+        batch.refresh_from_db()
+        self.assertEqual(payment.status, "paid")
+        self.assertEqual(batch.status, "paid")
 
     def test_payroll_period_rejects_overlapping_period(self):
         with self.assertRaises(ValidationError):
