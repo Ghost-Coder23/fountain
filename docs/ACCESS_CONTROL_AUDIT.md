@@ -93,8 +93,10 @@ The fee payment serializer exposes all model fields. Generic update operations p
 **Changes:**
 - Updating a missing payment ID is rejected rather than treated as an implicit create.
 - Confirming a pending payment through sync requires `fees.approve` as well as the normal edit permission.
-- Confirmed payment amount, applied amount, currency, invoice and status are locked against generic sync edits.
-- A reversed payment cannot be created directly through sync; payment corrections must use the authorised workflow.
+- A confirmed payment cannot be moved to another invoice or have its applied amount set directly.
+- Changes to confirmed payment values require the separate `fees.approve` permission; the finance signal reverses the old journal entry and posts the corrected version.
+- Reversing a confirmed payment through sync requires approval and a reason; direct creation of a reversed payment is rejected.
+- Confirmed payment edits in the normal screen also require the Fees approval permission for financial-field changes.
 
 ### Contextual AI navigation interrupted module work
 
@@ -126,4 +128,4 @@ All changes remain on `academialink`; do not merge to `main` or deploy productio
 
 ### Confirmed payment could also be changed through the normal edit screen
 
-A follow-up review found that the normal fee payment edit form still allowed a confirmed payment's amount, currency, method or payment date to be changed. The view now locks those fields for confirmed payments while allowing non-financial receipt notes/reference maintenance. The regression test exercises the actual view guard.
+A follow-up review found that the normal fee payment edit form still allowed a confirmed payment's amount, currency, method or payment date to be changed. The view now requires the Fees approval permission before changing those fields. The existing finance signal preserves the accounting trail by reversing the prior journal posting and creating a corrected posting; the regression test verifies that a role with edit but no approval cannot make the change.
