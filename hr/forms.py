@@ -215,6 +215,7 @@ class PayrollAccountingMappingForm(forms.ModelForm):
             "journal", "salary_expense_account",
             "employer_contribution_expense_account",
             "payroll_payable_account", "statutory_payable_account",
+            "other_deduction_payable_account",
         )
 
     def __init__(self, *args, school, **kwargs):
@@ -230,6 +231,9 @@ class PayrollAccountingMappingForm(forms.ModelForm):
             school=school, is_active=True, account_type="liability",
         )
         self.fields["statutory_payable_account"].queryset = Account.objects.filter(
+            school=school, is_active=True, account_type="liability",
+        )
+        self.fields["other_deduction_payable_account"].queryset = Account.objects.filter(
             school=school, is_active=True, account_type="liability",
         )
         for field in self.fields.values():
