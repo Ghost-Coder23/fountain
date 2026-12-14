@@ -193,7 +193,7 @@ class StatutoryRuleItemForm(forms.ModelForm):
             "code", "label", "rule_type", "currency", "threshold_from",
             "threshold_to", "rate_percent", "employee_rate_percent",
             "employer_rate_percent", "fixed_amount", "ceiling_amount",
-            "institution_classification", "grade", "sequence", "notes",
+            "institution_classification", "grade", "sequence", "taxable", "pensionable", "notes",
         )
         widgets = {"notes": forms.Textarea(attrs={"rows": 2})}
 
