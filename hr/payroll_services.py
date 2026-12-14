@@ -504,6 +504,8 @@ def prepare_payroll_payment_batch(*, run, currency, payment_method="bank", actor
     run = PayrollRun.objects.select_for_update().get(pk=run.pk)
     if run.status not in ("approved", "posted", "paid"):
         raise ValidationError("Payments can only be prepared from a fully approved payroll run.")
+    if run.journal_reversal_requests.filter(status__in=("pending", "approved")).exists():
+        raise ValidationError("Payment preparation is blocked while a payroll journal reversal is pending or completed.")
     if currency not in ("USD", "ZWG"):
         raise ValidationError("Choose USD or ZiG for the payment batch.")
     batch, created = PayrollPaymentBatch.objects.get_or_create(
@@ -546,6 +548,8 @@ def mark_payroll_payment_paid(*, payment, reference, paid_at=None, actor=None):
     payment = PayrollPayment.objects.select_for_update().select_related("batch", "employee").get(pk=payment.pk)
     if payment.status != "pending":
         raise ValidationError("Only pending payroll payments can be marked paid.")
+    if payment.batch.run.journal_reversal_requests.filter(status__in=("pending", "approved")).exists():
+        raise ValidationError("Payment is blocked while a payroll journal reversal is pending or completed.")
     if not reference.strip():
         raise ValidationError("A payment reference is required.")
     payment.status = "paid"
