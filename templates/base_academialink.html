@@ -410,17 +410,68 @@
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
 <script>
   (function(){
-    const body=document.body,toggle=document.getElementById("al-menu-toggle"),overlay=document.getElementById("al-sidebar-overlay");
-    const mobile=window.matchMedia("(max-width: 820px)"),storageKey="academialink.sidebar.collapsed.v2";
-    const setButtonState=(expanded,label)=>{if(!toggle)return;toggle.setAttribute("aria-expanded",String(expanded));toggle.setAttribute("aria-label",label);toggle.title=label;};
-    const syncMode=()=>{if(mobile.matches){body.classList.remove("al-sidebar-collapsed");setButtonState(body.classList.contains("al-nav-open"),"Toggle navigation");}else{body.classList.remove("al-nav-open");let collapsed=false;try{collapsed=localStorage.getItem(storageKey)==="true";}catch(error){}body.classList.toggle("al-sidebar-collapsed",collapsed);setButtonState(!collapsed,collapsed?"Expand navigation":"Collapse navigation");}};
-    if(toggle&&overlay){syncMode();toggle.addEventListener("click",()=>{if(mobile.matches){body.classList.toggle("al-nav-open");setButtonState(body.classList.contains("al-nav-open"),"Toggle navigation");}else{const collapsed=body.classList.toggle("al-sidebar-collapsed");try{localStorage.setItem(storageKey,String(collapsed));}catch(error){}setButtonState(!collapsed,collapsed?"Expand navigation":"Collapse navigation");}});overlay.addEventListener("click",()=>body.classList.remove("al-nav-open","al-app-nav-open"));if(mobile.addEventListener)mobile.addEventListener("change",syncMode);else mobile.addListener(syncMode);}
-    document.addEventListener("click",event=>{const link=event.target.closest(".al-sidebar a");if(link&&mobile.matches)body.classList.remove("al-nav-open","al-app-nav-open");});
+    const body=document.body;
+    const mobile=window.matchMedia("(max-width: 820px)");
+    const storageKey="academialink.sidebar.collapsed.v2";
+    const setButtonState=(expanded,label)=>{
+      const toggle=document.getElementById("al-menu-toggle");
+      if(!toggle)return;
+      toggle.setAttribute("aria-expanded",String(expanded));
+      toggle.setAttribute("aria-label",label);
+      toggle.title=label;
+    };
+    const syncMode=()=>{
+      if(mobile.matches){
+        body.classList.remove("al-sidebar-collapsed");
+        setButtonState(body.classList.contains("al-nav-open"),"Toggle navigation");
+      }else{
+        body.classList.remove("al-nav-open");
+        let collapsed=false;
+        try{collapsed=localStorage.getItem(storageKey)==="true";}catch(error){}
+        body.classList.toggle("al-sidebar-collapsed",collapsed);
+        setButtonState(!collapsed,collapsed?"Expand navigation":"Collapse navigation");
+      }
+    };
+    syncMode();
+    /* Delegate controls because HTMX replaces the sidebar after each navigation. */
+    document.addEventListener("click",event=>{
+      const toggle=event.target.closest("#al-menu-toggle");
+      if(toggle){
+        if(mobile.matches){
+          body.classList.toggle("al-nav-open");
+          setButtonState(body.classList.contains("al-nav-open"),"Toggle navigation");
+        }else{
+          const collapsed=body.classList.toggle("al-sidebar-collapsed");
+          try{localStorage.setItem(storageKey,String(collapsed));}catch(error){}
+          setButtonState(!collapsed,collapsed?"Expand navigation":"Collapse navigation");
+        }
+        return;
+      }
+      if(event.target.closest("#al-sidebar-overlay")){
+        body.classList.remove("al-nav-open","al-app-nav-open");
+        return;
+      }
+      const link=event.target.closest(".al-sidebar a");
+      if(link&&mobile.matches)body.classList.remove("al-nav-open","al-app-nav-open");
+    });
+    if(mobile.addEventListener)mobile.addEventListener("change",syncMode);else mobile.addListener(syncMode);
     let restoreScroll=null;
-    document.body.addEventListener("htmx:beforeRequest",event=>{const source=event.detail&&event.detail.elt;restoreScroll=source&&(source.tagName==="FORM"||(source.tagName==="A"&&source.search))?window.scrollY:null;});
-    document.body.addEventListener("htmx:afterSettle",()=>{body.classList.remove("al-nav-open","al-app-nav-open");body.classList.add("al-page-ready");if(restoreScroll!==null){window.scrollTo(0,restoreScroll);restoreScroll=null;}});
-    document.body.addEventListener("htmx:responseError",()=>{if(window.academiaLinkToast)window.academiaLinkToast("That action could not be completed. Please review the form and try again.","error");});
-    document.body.addEventListener("htmx:sendError",()=>{if(window.academiaLinkToast)window.academiaLinkToast("Connection problem. Your changes may not have been saved.","error");});
+    document.body.addEventListener("htmx:beforeRequest",event=>{
+      const source=event.detail&&event.detail.elt;
+      restoreScroll=source&&(source.tagName==="FORM"||(source.tagName==="A"&&source.search))?window.scrollY:null;
+    });
+    document.body.addEventListener("htmx:afterSettle",()=>{
+      body.classList.remove("al-nav-open","al-app-nav-open");
+      body.classList.add("al-page-ready");
+      syncMode();
+      if(restoreScroll!==null){window.scrollTo(0,restoreScroll);restoreScroll=null;}
+    });
+    document.body.addEventListener("htmx:responseError",()=>{
+      if(window.academiaLinkToast)window.academiaLinkToast("That action could not be completed. Please review the form and try again.","error");
+    });
+    document.body.addEventListener("htmx:sendError",()=>{
+      if(window.academiaLinkToast)window.academiaLinkToast("Connection problem. Your changes may not have been saved.","error");
+    });
   })();
   (function(){
     const body=document.body;
