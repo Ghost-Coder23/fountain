@@ -771,6 +771,40 @@ class PayrollRunQuerySet(models.QuerySet):
         return super().delete()
 
 
+class PayrollWorkCalendarDay(models.Model):
+    DAY_TYPES = [
+        ("working", "Working day"),
+        ("weekend", "Weekend"),
+        ("holiday", "Public holiday"),
+        ("closure", "School closure"),
+    ]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="payroll_calendar_days")
+    calendar_date = models.DateField()
+    day_type = models.CharField(max_length=12, choices=DAY_TYPES, default="working")
+    standard_hours = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    description = models.CharField(max_length=160, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("calendar_date",)
+        constraints = [
+            models.UniqueConstraint(fields=("school", "calendar_date"), name="hr_unique_school_payroll_calendar_date"),
+        ]
+
+    def clean(self):
+        if self.day_type != "working" and self.standard_hours:
+            raise ValidationError({"standard_hours": "Only working days may have scheduled hours."})
+        if self.standard_hours is not None and self.standard_hours <= 0:
+            raise ValidationError({"standard_hours": "Standard hours must be greater than zero."})
+
+    def __str__(self):
+        return f"{self.calendar_date} · {self.get_day_type_display()}"
+
+
 class PayrollRun(models.Model):
     STATUSES = [
         ("draft", "Draft"), ("calculated", "Calculated"), ("reviewed", "Reviewed"),
