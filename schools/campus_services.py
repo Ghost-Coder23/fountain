@@ -21,23 +21,33 @@ def get_accessible_campuses(user, school):
 
     if membership.role == "student":
         from academics.models import Student, StudentCampusEnrollment
-        student = Student.objects.filter(school_user=membership).first()
+        student = Student.objects.filter(
+            school=school, school_user=membership
+        ).select_related("current_class").first()
         if student is None:
             return campuses.none()
         campus_ids = StudentCampusEnrollment.objects.filter(
             student=student, is_current=True
         ).values_list("campus_id", flat=True)
+        if not campus_ids.exists() and student.current_class_id:
+            campus_ids = [student.current_class.campus_id]
         return campuses.filter(pk__in=campus_ids)
 
     if membership.role == "parent":
-        from academics.models import ParentStudentLink, StudentCampusEnrollment
-        child_ids = ParentStudentLink.objects.filter(parent=membership).values_list(
-            "student_id", flat=True
-        )
+        from django.db.models import Q
+        from academics.models import ParentStudentLink, Student, StudentCampusEnrollment
+        child_ids = ParentStudentLink.objects.filter(
+            school=school, parent=membership
+        ).values_list("student_id", flat=True)
         campus_ids = StudentCampusEnrollment.objects.filter(
             student_id__in=child_ids, is_current=True
         ).values_list("campus_id", flat=True)
-        return campuses.filter(pk__in=campus_ids).distinct()
+        legacy_campus_ids = Student.objects.filter(
+            school=school, pk__in=child_ids, current_class__isnull=False
+        ).values_list("current_class__campus_id", flat=True)
+        return campuses.filter(
+            Q(pk__in=campus_ids) | Q(pk__in=legacy_campus_ids)
+        ).distinct()
 
     return campuses.filter(
         user_assignments__school_user=membership,
