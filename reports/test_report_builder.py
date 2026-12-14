@@ -22,7 +22,7 @@ class ReportBuilderRegistryTests(SimpleTestCase):
                 'transport_maintenance', 'canteen_sales', 'lms_submissions',
                 'lms_quiz_attempts', 'discipline_cases',
                 'hr_employees', 'hr_contracts', 'hr_attendance',
-                'hr_leave', 'hr_overtime', 'hr_payroll',
+                'hr_leave', 'hr_overtime', 'hr_payroll', 'hr_loans',
             },
         )
         for report_type, spec in REPORTS.items():
