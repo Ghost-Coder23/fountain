@@ -1,11 +1,12 @@
 {
-  "name": "Fountain - Smart School Management",
-  "short_name": "Fountain",
-  "description": "Comprehensive School Management for Offline/Online usage.",
-  "start_url": "/",
+  "name": "AcademiaLink — School ERP",
+  "short_name": "AcademiaLink",
+  "description": "A connected school management workspace for academics, finance, people and school operations.",
+  "start_url": "/workspace/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#4F46E5",
+  "theme_color": "#172b4d",
   "icons": [
     {
       "src": "/static/icons/icon-192.png",
@@ -13,7 +14,7 @@
       "type": "image/png"
     },
     {
-      "src": "/static/icons/fountain.jpg",
+      "src": "/static/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
     }
