@@ -65,6 +65,10 @@ class WorkspaceNavigationPermissionTests(TestCase):
         self.assertIn("fees", self.visible_module_keys())
 
     def test_application_overview_is_not_repeated_as_a_child_link(self):
+        # Use an administrator so the app is visible independently of the
+        # teacher's intentionally restricted built-in permissions.
+        self.membership.role = "admin"
+        self.membership.save(update_fields=["role"])
         context = school_context(self.request)
         fees = next(item for item in context["sidebar_modules"] if item["module"].key == "fees")
         self.assertEqual(fees["url"], reverse("fees:home"))
