@@ -4,7 +4,9 @@ from datetime import date
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
+from django.db.models import Q, Sum, DecimalField, Value
+from django.db.models.functions import Coalesce
+from decimal import Decimal
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -432,7 +434,7 @@ REPORTS = {
             'description': ('Description', lambda x: x.description),
             'principal': ('Principal', lambda x: x.principal_amount),
             'installment': ('Installment', lambda x: x.installment_amount),
-            'outstanding': ('Outstanding Balance', lambda x: x.outstanding_balance),
+            'outstanding': ('Outstanding Balance', lambda x: x.principal_amount - x.repaid_total),
             'currency': ('Currency', lambda x: x.currency),
             'status': ('Status', lambda x: x.get_status_display()),
         },
@@ -769,7 +771,12 @@ def _queryset(report_type, school, filters, campus_ids=None):
             qs = qs.filter(employee__primary_campus_id__in=campus_ids)
         return qs.order_by("-work_date", "employee__employee_number")
     if report_type == "hr_loans":
-        qs = EmployeeLoan.objects.filter(employee__school=school).select_related("employee")
+        qs = EmployeeLoan.objects.filter(employee__school=school).select_related("employee").annotate(
+            repaid_total=Coalesce(
+                Sum("repayments__amount"), Value(Decimal("0.00")),
+                output_field=DecimalField(max_digits=16, decimal_places=2),
+            )
+        )
         if date_from:
             qs = qs.filter(start_date__gte=date_from)
         if date_to:
