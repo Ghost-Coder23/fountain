@@ -413,3 +413,46 @@ class SchoolRolePermissionTests(TestCase):
             )
             with self.subTest(route_name=route_name, method=method):
                 self.assertEqual(permission_action_for_request(request), expected)
+
+
+    def _parent_with_linked_student(self, allowed_roles):
+        from academics.models import ParentStudentLink, Student
+        module = ModuleDefinition.objects.get(key="fees")
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=module,
+            defaults={
+                "is_installed": True, "is_enabled": True,
+                "allowed_roles": allowed_roles,
+            },
+        )
+        self.membership.role = "parent"
+        self.membership.custom_role = None
+        self.membership.save(update_fields=["role", "custom_role"])
+        student_user = User.objects.create_user(
+            username="linked-child-" + str(len(allowed_roles)),
+            password="test",
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=self.school, role="student", is_active=True,
+        )
+        student = Student.objects.create(
+            user=student_user, school=self.school, school_user=student_membership,
+            admission_number="PARENT-CHILD-" + str(len(allowed_roles)),
+            gender="F", address="Harare",
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=self.membership, student=student,
+        )
+        return module
+
+    def test_parent_link_does_not_override_module_allowed_role_restriction(self):
+        self._parent_with_linked_student(["admin", "headmaster"])
+        self.assertFalse(user_can_access_module(
+            user=self.user, school=self.school, module_key="fees",
+        ))
+
+    def test_parent_with_explicit_module_allowance_can_access_linked_child_module(self):
+        self._parent_with_linked_student(["parent"])
+        self.assertTrue(user_can_access_module(
+            user=self.user, school=self.school, module_key="fees",
+        ))
