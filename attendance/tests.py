@@ -111,9 +111,24 @@ class AttendanceRegisterWorkflowTests(TestCase):
         request = self._post_register("unknown")
         with patch("attendance.views.get_default_school", return_value=self.school):
             response = views.mark_attendance(request, self.section.pk)
-        session = AttendanceSession.objects.get(
-            school=self.school, class_section=self.section, date=date.today()
-        )
         self.assertEqual(response.status_code, 302)
-        self.assertFalse(session.is_finalized)
-        self.assertFalse(AttendanceRecord.objects.filter(session=session).exists())
+        self.assertFalse(AttendanceSession.objects.filter(
+            school=self.school, class_section=self.section, date=date.today()
+        ).exists())
+        self.assertFalse(AttendanceRecord.objects.filter(
+            session__class_section=self.section, session__date=date.today()
+        ).exists())
+
+    def test_opening_register_does_not_create_an_empty_attendance_session(self):
+        from attendance import views
+        request = self.factory.get(f"/attendance/mark/{self.section.pk}/")
+        request.user = self.admin
+        request.session = SessionStore()
+        request._messages = FallbackStorage(request)
+        with patch("attendance.views.get_default_school", return_value=self.school):
+            response = views.mark_attendance(request, self.section.pk)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(AttendanceSession.objects.filter(
+            school=self.school, class_section=self.section, date=date.today()
+        ).exists())
