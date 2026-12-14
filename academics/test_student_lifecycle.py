@@ -369,3 +369,28 @@ class StudentAutocompleteAccessTests(TestCase):
             {item["id"] for item in response.json()},
             {str(self.assigned_student.pk)},
         )
+
+
+    def test_teacher_student_profile_does_not_expose_fee_data_without_fee_permission(self):
+        from fees.models import FeeInvoice
+        FeeInvoice.objects.create(
+            school=self.school, student=self.assigned_student,
+            invoice_number="PRIVATE-FEE-001", amount="125.00", currency="USD",
+        )
+        self.client.force_login(self.teacher_user)
+        with patch("academics.views.get_default_school", return_value=self.school), patch(
+            "academics.views.get_accessible_campuses",
+            return_value=Campus.objects.filter(pk=self.campus.pk),
+        ), patch(
+            "core.module_access_middleware.get_default_school",
+            return_value=self.school,
+        ), patch(
+            "core.module_access_middleware.user_can_access_module",
+            return_value=True,
+        ):
+            response = self.client.get(
+                reverse("academics:student_detail", args=[self.assigned_student.pk])
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Fee Invoices")
+        self.assertNotContains(response, "PRIVATE-FEE-001")
