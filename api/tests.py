@@ -72,7 +72,7 @@ from django.test import TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from academics.campus_services import ensure_student_campus_enrollment
-from academics.models import AcademicYear, ClassLevel, ClassSection, Student
+from academics.models import AcademicYear, ClassLevel, ClassSection, Student, Subject
 from fees.models import FeeStructure
 from results.models import Term
 from schools.models import Campus, School, SchoolUser
