@@ -31,6 +31,22 @@ class ModuleLifecycleTests(TestCase):
         )
         ModuleDependency.objects.create(module=self.library, dependency=self.students)
 
+
+    def test_app_detail_uses_compact_apps_sidebar_and_no_generic_feature_claims(self):
+        SchoolUser.objects.create(
+            user=self.user, school=self.school, role="admin", is_active=True
+        )
+        self.client.force_login(self.user)
+        response = self.client.get(f"/apps/{self.students.key}/")
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn("Apps Marketplace", html)
+        self.assertIn("Dashboard", html)
+        self.assertIn("Settings", html)
+        self.assertNotIn("Students overview", html)
+        self.assertNotIn("Purpose-built workflows", html)
+        self.assertIn("A detailed feature list has not yet been published", html)
+
     def test_module_can_be_installed_and_activated(self):
         install_module(school=self.school, module_key="test-students", actor=self.user)
         record = activate_module(
