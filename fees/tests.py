@@ -450,3 +450,27 @@ class FeePaymentReversalAndInvoiceVoidTests(TestCase):
         self.invoice.refresh_from_db()
         self.assertFalse(self.invoice.is_void)
         self.assertFalse(self.invoice.replacements.exists())
+
+
+    def test_reversed_payment_cannot_be_edited(self):
+        self.payment = FeePayment.objects.create(
+            invoice=self.invoice, amount=Decimal("25.00"), currency="USD",
+            method="cash", status="confirmed",
+        )
+        request = RequestFactory().get(f"/fees/payments/{self.payment.pk}/edit/")
+        request.user = self.admin_user
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.contrib.sessions.middleware import SessionMiddleware
+        SessionMiddleware(lambda req: None).process_request(request)
+        request.session.save()
+        request._messages = FallbackStorage(request)
+        self.payment.status = "reversed"
+        self.payment.reversal_reason = "Duplicate"
+        self.payment.reversed_by = self.admin_membership
+        self.payment.save()
+        with patch("fees.views.get_default_school", return_value=self.school):
+            response = views.edit_payment(request, payment_pk=self.payment.pk)
+        self.assertEqual(response.status_code, 302)
+        self.payment.refresh_from_db()
+        self.assertEqual(self.payment.status, "reversed")
+        self.assertEqual(self.payment.amount, Decimal("25.00"))
