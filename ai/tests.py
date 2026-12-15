@@ -424,6 +424,47 @@ class AIStudentRosterImportTests(TestCase):
         self.assertEqual(Student.objects.count(), 1)
 
 
+class AIImportConfirmationAjaxTests(TestCase):
+    def test_confirm_import_returns_updated_conversation_without_redirect(self):
+        from django.contrib.auth import get_user_model
+        from django.test import Client
+        from unittest.mock import patch
+
+        school = School.objects.create(
+            name="AI Import AJAX School", subdomain="ai-import-ajax",
+            email="ai-import-ajax@example.test",
+        )
+        user = get_user_model().objects.create_user(username="ai-import-ajax-admin", password="test")
+        conversation = AIConversation.objects.create(school=school, user=user, title="Roster import")
+        batch = AIImportBatch.objects.create(
+            school=school, conversation=conversation, created_by=user,
+            file_name="students.csv", target_module="students",
+            records=[{"admission_number": "AJ-001"}],
+        )
+        client = Client()
+        client.force_login(user)
+        with patch("ai.views._owner_context", return_value=(school, None)), patch(
+            "ai.views.create_student_roster", return_value=1
+        ):
+            response = client.post(
+                f"/ai/imports/{batch.pk}/confirm/",
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                HTTP_ACCEPT="application/json",
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        self.assertEqual(response.json()["conversation_id"], conversation.pk)
+        self.assertIn("Import finished", response.json()["messages_html"])
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, "imported")
+        self.assertEqual(batch.imported_count, 1)
+
+    def test_import_preview_uses_ajax_confirmation_form(self):
+        source = get_template("ai/_message_list.html").template.source
+        self.assertIn('data-ai-import-confirm', source)
+        self.assertNotIn('onsubmit="return confirm(', source)
+
+
 class AIStaffDirectoryAccessTests(TestCase):
     def setUp(self):
         from django.contrib.auth import get_user_model
