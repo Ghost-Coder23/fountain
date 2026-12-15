@@ -14,6 +14,48 @@ from .models import FeeInvoice, FeePayment, FeeStructure, StudentCredit
 from .periods import get_selected_billing_period
 
 
+class FeeMutationPermissionTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Fee Permission School", subdomain="fee-permission",
+            email="fee-permission@example.test", status="active",
+        )
+        self.user = get_user_model().objects.create_user(
+            username="fee-permission-student", password="test-password"
+        )
+        SchoolUser.objects.create(
+            user=self.user, school=self.school, role="student", is_active=True,
+        )
+
+    def test_student_cannot_open_invoice_creation(self):
+        from unittest.mock import patch
+        from django.test import RequestFactory
+        request = RequestFactory().get("/fees/invoices/create/")
+        request.user = self.user
+        with patch("fees.views.get_default_school", return_value=self.school):
+            response = views.create_invoice(request)
+        self.assertEqual(response.status_code, 302)
+
+    def test_student_cannot_post_a_fee_payment(self):
+        from unittest.mock import patch
+        from django.test import RequestFactory
+        request = RequestFactory().post("/fees/invoices/1/pay/", {})
+        request.user = self.user
+        with patch("fees.views.get_default_school", return_value=self.school):
+            response = views.record_payment(request, invoice_pk=1)
+        self.assertEqual(response.status_code, 302)
+
+    def test_student_cannot_edit_a_fee_payment(self):
+        from unittest.mock import patch
+        from django.test import RequestFactory
+        request = RequestFactory().get("/fees/payments/1/edit/")
+        request.user = self.user
+        with patch("fees.views.get_default_school", return_value=self.school):
+            response = views.edit_payment(request, payment_pk=1)
+        self.assertEqual(response.status_code, 302)
+
+
+
 class FeePaymentMethodTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(
