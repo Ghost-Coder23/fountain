@@ -513,3 +513,27 @@ class FeePaymentReversalAndInvoiceVoidTests(TestCase):
         self.payment.refresh_from_db()
         self.assertEqual(self.payment.amount, Decimal("25.00"))
         self.assertEqual(self.payment.status, "reversed")
+
+
+    def test_unpaid_invoice_void_creates_linked_replacement_and_preserves_original(self):
+        replacement = self.invoice.void_and_replace(
+            self.admin_membership, reason="Wrong fee amount entered",
+        )
+        self.invoice.refresh_from_db()
+        replacement.refresh_from_db()
+        self.assertTrue(self.invoice.is_void)
+        self.assertEqual(self.invoice.status, "waived")
+        self.assertEqual(self.invoice.void_reason, "Wrong fee amount entered")
+        self.assertEqual(replacement.replaced_invoice_id, self.invoice.pk)
+        self.assertEqual(replacement.student_id, self.invoice.student_id)
+        self.assertEqual(replacement.amount, self.invoice.amount)
+        self.assertFalse(replacement.is_void)
+        self.assertEqual(replacement.balance, self.invoice.amount)
+
+    def test_invoice_void_requires_a_reason(self):
+        from django.core.exceptions import ValidationError
+        with self.assertRaises(ValidationError):
+            self.invoice.void_and_replace(self.admin_membership, reason=" ")
+        self.invoice.refresh_from_db()
+        self.assertFalse(self.invoice.is_void)
+        self.assertFalse(self.invoice.replacements.exists())
