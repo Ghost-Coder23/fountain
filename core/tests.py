@@ -154,6 +154,42 @@ class ModuleLifecycleTests(TestCase):
         self.assertFalse(deactivated.json()["is_enabled"])
         self.assertEqual(SchoolModule.objects.get(school=self.school, module=self.students).is_enabled, False)
 
+    def test_ajax_role_access_update_returns_json_without_redirect(self):
+        SchoolUser.objects.create(user=self.user, school=self.school, role="admin", is_active=True)
+        self.client.force_login(self.user)
+        installation = SchoolModule.objects.create(
+            school=self.school, module=self.students, is_installed=True,
+            allowed_roles=["admin"],
+        )
+        with patch("core.platform_views.record_event"):
+            response = self.client.post(
+                f"/apps/{self.students.key}/roles/",
+                {"allowed_roles": ["teacher"]},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                HTTP_ACCEPT="application/json",
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        self.assertEqual(response.json()["allowed_roles"], ["teacher"])
+        installation.refresh_from_db()
+        self.assertEqual(installation.allowed_roles, ["teacher"])
+
+    def test_ajax_role_access_rejects_empty_selection_without_redirect(self):
+        SchoolUser.objects.create(user=self.user, school=self.school, role="admin", is_active=True)
+        self.client.force_login(self.user)
+        SchoolModule.objects.create(
+            school=self.school, module=self.students, is_installed=True,
+            allowed_roles=["admin"],
+        )
+        response = self.client.post(
+            f"/apps/{self.students.key}/roles/",
+            {},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["ok"])
+        self.assertIn("select at least one", response.json()["error"].lower())
+
     def test_ajax_activation_validation_error_is_json(self):
         SchoolUser.objects.create(user=self.user, school=self.school, role="admin", is_active=True)
         self.client.force_login(self.user)
