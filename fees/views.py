@@ -172,8 +172,6 @@ def fees_home(request):
         'recent_expenses': recent_expenses,
         'overdue_count': overdue,
         'school_user': school_user,
-        'can_manage_fee_payments': can_manage_fee_payments,
-        'can_reverse_fee_payments': can_reverse_fee_payments,
         'is_secretary': school_user and school_user.role == 'secretary',
         'billing_period': billing_period,
         'period_query': period_query_string(billing_period),
