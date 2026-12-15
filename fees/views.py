@@ -183,7 +183,7 @@ def fees_home(request):
 
 
 @login_required
-@require_role(['admin', 'headmaster', 'secretary'])
+@require_role(['admin', 'headmaster', 'secretary', 'central_bursar'])
 def expense_list(request):
     school = get_default_school()
     if not _finance_manager(request, school):
@@ -225,7 +225,7 @@ def expense_list(request):
 
 
 @login_required
-@require_role(['admin', 'headmaster', 'secretary'])
+@require_role(['admin', 'headmaster', 'secretary', 'central_bursar'])
 def quick_payment(request):
     """View to record a payment and auto-create an invoice if it doesn't exist"""
     school = get_default_school()
@@ -335,7 +335,7 @@ def quick_payment(request):
 
 
 @login_required
-@require_role(['admin', 'headmaster', 'secretary'])
+@require_role(['admin', 'headmaster', 'secretary', 'central_bursar'])
 def fee_structure_list(request):
     school = get_default_school()
     structures = _accessible_fee_structures(request, school).select_related('class_level', 'academic_year', 'term')
@@ -353,7 +353,7 @@ def fee_structure_list(request):
 
 
 @login_required
-@require_role(['admin', 'headmaster', 'secretary'])
+@require_role(['admin', 'headmaster', 'secretary', 'central_bursar'])
 def fee_structure_edit(request, pk):
     school = get_default_school()
     structure = get_object_or_404(_accessible_fee_structures(request, school), pk=pk)
@@ -434,7 +434,7 @@ def invoice_list(request):
 
 
 @login_required
-@require_role(['admin', 'headmaster', 'secretary'])
+@require_role(['admin', 'headmaster', 'secretary', 'central_bursar'])
 def create_invoice(request):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
@@ -495,7 +495,7 @@ def invoice_detail(request, pk):
 
 @login_required
 @require_POST
-@require_role(['admin', 'headmaster', 'secretary'])
+@require_role(['admin', 'headmaster', 'secretary', 'central_bursar'])
 def record_payment(request, invoice_pk):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
@@ -539,7 +539,7 @@ def record_payment(request, invoice_pk):
 
 
 @login_required
-@require_role(['admin', 'headmaster', 'secretary'])
+@require_role(['admin', 'headmaster', 'secretary', 'central_bursar'])
 def edit_payment(request, payment_pk):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
@@ -707,7 +707,7 @@ def student_fee_statement(request, student_id):
 
 
 @login_required
-@require_role(['admin', 'headmaster', 'secretary'])
+@require_role(['admin', 'headmaster', 'secretary', 'central_bursar'])
 def bulk_invoice(request):
     """Generate invoices for one campus and fee structure at a time."""
     school = get_default_school()
