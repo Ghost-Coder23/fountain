@@ -393,6 +393,8 @@ class FeePayment(models.Model):
             if self.pk:
                 old = FeePayment.objects.select_for_update().filter(pk=self.pk).first()
 
+            if invoice.is_void:
+                raise ValidationError("Payments cannot be recorded or changed against a voided invoice.")
             if self.amount is None or Decimal(self.amount) <= 0:
                 raise ValidationError("Payment amount must be greater than zero.")
             if (self.currency or "").upper() != (invoice.currency or "").upper():
