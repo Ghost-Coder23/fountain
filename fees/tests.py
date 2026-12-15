@@ -361,3 +361,92 @@ class ConfirmedPaymentEditGuardTests(TestCase):
         payment.refresh_from_db()
         self.assertEqual(response.status_code, 302)
         self.assertEqual(payment.amount, Decimal("25.00"))
+
+
+class FeePaymentReversalAndInvoiceVoidTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Payment Reversal School", subdomain="payment-reversal-school",
+            email="payment-reversal@example.test", status="active",
+        )
+        User = get_user_model()
+        self.admin_user = User.objects.create_user(
+            username="payment-reversal-admin", password="test-password",
+        )
+        self.admin_membership = SchoolUser.objects.create(
+            user=self.admin_user, school=self.school, role="admin", is_active=True,
+        )
+        self.student_user = User.objects.create_user(
+            username="payment-reversal-student", password="test-password",
+        )
+        self.student_membership = SchoolUser.objects.create(
+            user=self.student_user, school=self.school, role="student", is_active=True,
+        )
+        self.student = Student.objects.create(
+            user=self.student_user, school=self.school, school_user=self.student_membership,
+            admission_number="REV-001", gender="F", address="Harare",
+        )
+        self.invoice = FeeInvoice.objects.create(
+            school=self.school, student=self.student, invoice_number="REV-INV-001",
+            amount=Decimal("100.00"), currency="USD",
+        )
+
+    def _request(self, user, data):
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.contrib.sessions.middleware import SessionMiddleware
+        request = RequestFactory().post(
+            f"/fees/payments/{getattr(self, 'payment', None).pk if getattr(self, 'payment', None) else 1}/reverse/",
+            data,
+        )
+        request.user = user
+        SessionMiddleware(lambda req: None).process_request(request)
+        request.session.save()
+        request._messages = FallbackStorage(request)
+        return request
+
+    def test_reversal_retains_payment_and_restores_invoice_and_credit_balances(self):
+        self.payment = FeePayment.objects.create(
+            invoice=self.invoice, amount=Decimal("120.00"), currency="USD",
+            method="cash", status="confirmed",
+        )
+        credit = StudentCredit.objects.get(school=self.school, student=self.student)
+        self.assertEqual(credit.balance, Decimal("20.00"))
+        request = self._request(self.admin_user, {"reason": "Duplicate payment entry"})
+        with patch("fees.views.get_default_school", return_value=self.school):
+            response = views.reverse_payment(request, payment_pk=self.payment.pk)
+
+        self.payment.refresh_from_db()
+        self.invoice.refresh_from_db()
+        credit.refresh_from_db()
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.payment.status, "reversed")
+        self.assertEqual(self.payment.reversed_by, self.admin_membership)
+        self.assertEqual(self.payment.reversal_reason, "Duplicate payment entry")
+        self.assertIsNotNone(self.payment.reversed_at)
+        self.assertEqual(self.invoice.amount_paid, Decimal("0.00"))
+        self.assertEqual(self.invoice.balance, Decimal("100.00"))
+        self.assertEqual(credit.balance, Decimal("0.00"))
+
+    def test_student_cannot_reverse_a_payment(self):
+        self.payment = FeePayment.objects.create(
+            invoice=self.invoice, amount=Decimal("25.00"), currency="USD",
+            method="cash", status="confirmed",
+        )
+        request = self._request(self.student_user, {"reason": "Not authorised"})
+        with patch("fees.views.get_default_school", return_value=self.school):
+            response = views.reverse_payment(request, payment_pk=self.payment.pk)
+        self.payment.refresh_from_db()
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.payment.status, "confirmed")
+
+    def test_invoice_with_confirmed_payment_cannot_be_voided_or_replaced(self):
+        FeePayment.objects.create(
+            invoice=self.invoice, amount=Decimal("25.00"), currency="USD",
+            method="cash", status="confirmed",
+        )
+        from django.core.exceptions import ValidationError
+        with self.assertRaises(ValidationError):
+            self.invoice.void_and_replace(self.admin_membership, reason="Incorrect invoice")
+        self.invoice.refresh_from_db()
+        self.assertFalse(self.invoice.is_void)
+        self.assertFalse(self.invoice.replacements.exists())
