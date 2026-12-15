@@ -16,6 +16,7 @@ urlpatterns = [
     path('invoices/<int:pk>/void-replace/', views.void_and_replace_invoice, name='void_and_replace_invoice'),
     path('invoices/<int:invoice_pk>/pay/', views.record_payment, name='record_payment'),
     path('payments/<int:payment_pk>/edit/', views.edit_payment, name='edit_payment'),
+    path('payments/<int:payment_pk>/reverse/', views.reverse_payment, name='reverse_payment'),
     path('invoices/bulk/', views.bulk_invoice, name='bulk_invoice'),
     path('quick-payment/', views.quick_payment, name='quick_payment'),
     path('statement/<uuid:student_id>/', views.student_fee_statement, name='student_statement'),
