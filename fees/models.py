@@ -248,6 +248,8 @@ class FeeInvoice(models.Model):
         from django.utils import timezone as dj_tz
         # create activity record after operation
         from notifications.models import Activity
+        if len((reason or "").strip()) < 5:
+            raise ValidationError("Enter a reason of at least 5 characters before voiding an invoice.")
         with transaction.atomic():
             invoice = FeeInvoice.objects.select_for_update().get(pk=self.pk)
             if invoice.is_void:
@@ -398,6 +400,10 @@ class FeePayment(models.Model):
             self.currency = (invoice.currency or "").upper()
             if old and old.invoice_id != invoice.pk:
                 raise ValidationError("A recorded payment cannot be moved to another invoice. Reverse it and record a new payment instead.")
+            if old and old.status == "reversed":
+                raise ValidationError("Reversed fee payments are immutable and cannot be changed.")
+            if not old and self.status == "reversed":
+                raise ValidationError("A payment cannot be created directly in the reversed state. Record and then reverse it.")
 
             previous_applied = old.applied_amount or Decimal('0') if old else Decimal('0')
             previous_amount = old.amount or Decimal('0') if old else Decimal('0')
@@ -451,6 +457,8 @@ class FeePayment(models.Model):
             invoice = FeeInvoice.objects.select_for_update().get(pk=self.invoice_id)
             Student.objects.select_for_update().get(pk=invoice.student_id)
             payment = FeePayment.objects.select_for_update().get(pk=self.pk)
+            if payment.status in ("confirmed", "reversed"):
+                raise ValidationError("Confirmed or reversed fee payments cannot be deleted. Use the audited reversal workflow.")
             over = (
                 max(payment.amount - (payment.applied_amount or Decimal('0')), Decimal('0'))
                 if payment.status == 'confirmed' else Decimal('0')
