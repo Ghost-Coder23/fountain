@@ -480,8 +480,8 @@ def invoice_detail(request, pk):
 
 
 @login_required
-@require_role(['admin', 'headmaster', 'secretary'])
 @require_POST
+@require_role(['admin', 'headmaster', 'secretary'])
 def record_payment(request, invoice_pk):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
