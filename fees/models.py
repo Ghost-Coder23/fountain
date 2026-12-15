@@ -425,6 +425,14 @@ class FeePayment(models.Model):
             previous_applied = old.applied_amount or Decimal('0') if old else Decimal('0')
             previous_amount = old.amount or Decimal('0') if old else Decimal('0')
             previous_status = old.status if old else None
+            previous_ledger_state = {
+                "amount": old.amount,
+                "method": old.method,
+                "status": old.status,
+                "payment_date": old.payment_date,
+                "applied_amount": old.applied_amount,
+                "reference": old.reference,
+            } if old else None
 
             if self.status == 'confirmed':
                 others_sum = invoice.payments.filter(status='confirmed').exclude(pk=self.pk).aggregate(
@@ -460,6 +468,14 @@ class FeePayment(models.Model):
                     )
 
             super().save(*args, **kwargs)
+
+            from finance.services import sync_fee_payment_to_ledger
+            sync_fee_payment_to_ledger(
+                payment=self,
+                actor=self.reversed_by if self.status == "reversed" else self.received_by,
+                previous=previous_ledger_state,
+                reason=self.reversal_reason or self.notes,
+            )
 
             if delta_over:
                 credit.balance += delta_over
