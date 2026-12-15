@@ -8,9 +8,6 @@
   <div class="d-flex gap-2">
     <a href="{% url 'fees:invoice_pdf' invoice.pk %}" class="btn btn-sm btn-danger"><i class="bi bi-file-pdf me-1"></i>PDF</a>
     <a href="{% url 'fees:invoice_list' %}" class="btn btn-sm btn-outline-secondary">Back</a>
-    {% if not invoice.amount_paid or invoice.amount_paid == 0 %}
-      <a href="{% url 'fees:structure_edit' invoice.pk %}" class="btn btn-sm btn-outline-warning">Edit</a>
-    {% endif %}
     {% if can_reverse_fee_payments and can_void_invoice %}
       <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#voidModal">Void & Replace</button>
     {% endif %}
@@ -77,7 +74,7 @@
     </div>
   </div>
   <div class="col-md-5">
-    {% if invoice.status != 'paid' %}
+    {% if not invoice.is_void and invoice.status != 'paid' %}
     <div class="card">
       <div class="card-header"><i class="bi bi-cash-coin me-2"></i>Record Payment</div>
       <div class="card-body">
