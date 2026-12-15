@@ -1067,14 +1067,15 @@ def void_and_replace_invoice(request, pk):
     if len(reason) < 5:
         return JsonResponse({'ok': False, 'error': 'Enter a reason of at least 5 characters.'}, status=400)
     try:
-        new_inv = inv.void_and_replace(school_user, reason=reason)
-        record_event(
-            school=school, actor=request.user, action="update", module="fees",
-            summary=f"Voided invoice #{inv.invoice_number} and created replacement #{new_inv.invoice_number}",
-            obj=inv, request=request, reason=reason,
-            changes={"is_void": {"before": False, "after": True}, "replacement_invoice": new_inv.invoice_number},
-        )
-        log_activity(school, request.user, 'voided invoice', 'FeeInvoice', inv.pk, f"Voided invoice #{inv.invoice_number} and created replacement #{new_inv.invoice_number}")
+        with transaction.atomic():
+            new_inv = inv.void_and_replace(school_user, reason=reason)
+            record_event(
+                school=school, actor=request.user, action="update", module="fees",
+                summary=f"Voided invoice #{inv.invoice_number} and created replacement #{new_inv.invoice_number}",
+                obj=inv, request=request, reason=reason,
+                changes={"is_void": {"before": False, "after": True}, "replacement_invoice": new_inv.invoice_number},
+            )
+            log_activity(school, request.user, 'voided invoice', 'FeeInvoice', inv.pk, f"Voided invoice #{inv.invoice_number} and created replacement #{new_inv.invoice_number}")
         return JsonResponse({'ok': True, 'new_invoice_id': new_inv.pk, 'new_invoice_number': new_inv.invoice_number})
     except ValidationError as e:
         return JsonResponse({'ok': False, 'error': "; ".join(e.messages)}, status=400)
