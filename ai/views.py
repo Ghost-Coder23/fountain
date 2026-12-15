@@ -404,7 +404,20 @@ def confirm_import(request, batch_id):
                 metadata["import_result"] = {"created": created, "target": batch.target_module}
                 prior_message.metadata = metadata
                 prior_message.save(update_fields=["metadata"])
-    messages.success(request, f"Imported {created} records. Existing matching records were skipped.")
+    success_message = f"Imported {created} records. Existing matching records were skipped."
+    if request.headers.get("x-requested-with") == "XMLHttpRequest":
+        messages_html = render_to_string(
+            "ai/_message_list.html",
+            {"chat_messages": batch.conversation.messages.all() if batch.conversation_id else []},
+            request=request,
+        )
+        return JsonResponse({
+            "ok": True,
+            "message": success_message,
+            "conversation_id": batch.conversation_id,
+            "messages_html": messages_html,
+        })
+    messages.success(request, success_message)
     if batch.conversation_id:
         return redirect(f"/ai/?conversation={batch.conversation_id}")
     return redirect("ai:assistant")
