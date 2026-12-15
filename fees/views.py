@@ -11,7 +11,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.contrib import messages
 from django.http import HttpResponse, JsonResponse
 from django.db.models import Sum, Count, Q
@@ -475,6 +475,7 @@ def invoice_detail(request, pk):
         'payments': payments,
         'payment_form': payment_form,
         'available_credit': available_credit,
+        'can_void_invoice': not invoice.is_void and not payments.filter(status__in=("confirmed", "pending")).exists(),
         'today': date.today(),
     })
 
@@ -601,6 +602,59 @@ def edit_payment(request, payment_pk):
         'payment': payment,
         'title': 'Edit Payment',
     })
+
+
+@login_required
+@require_POST
+@require_role(['admin', 'headmaster', 'secretary'])
+def reverse_payment(request, payment_pk):
+    """Reverse a confirmed fee payment without deleting its audit history."""
+    school = get_default_school()
+    school_user = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    payment = get_object_or_404(
+        _accessible_payments(request, school).select_for_update(),
+        pk=payment_pk,
+    )
+    reason = (request.POST.get("reason") or "").strip()
+    if len(reason) < 5:
+        messages.error(request, "Enter a reversal reason of at least 5 characters.")
+        return redirect("fees:invoice_detail", pk=payment.invoice_id)
+    if payment.status != "confirmed":
+        messages.error(request, "Only confirmed payments can be reversed.")
+        return redirect("fees:invoice_detail", pk=payment.invoice_id)
+
+    with transaction.atomic():
+        payment = FeePayment.objects.select_for_update().get(pk=payment.pk)
+        if payment.status != "confirmed":
+            messages.error(request, "This payment has already been changed.")
+            return redirect("fees:invoice_detail", pk=payment.invoice_id)
+        payment.status = "reversed"
+        payment.reversed_by = school_user
+        payment.reversed_at = timezone.now()
+        payment.reversal_reason = reason
+        try:
+            payment.save()
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+            return redirect("fees:invoice_detail", pk=payment.invoice_id)
+        record_event(
+            school=school, actor=request.user, action="update", module="fees",
+            summary=f"Reversed payment for invoice #{payment.invoice.invoice_number}",
+            obj=payment, request=request, reason=reason,
+            changes={
+                "status": {"before": "confirmed", "after": "reversed"},
+                "amount": str(payment.amount),
+                "reversal_reason": reason,
+            },
+        )
+        log_activity(
+            school, request.user, "reversed payment", "FeePayment", payment.pk,
+            f"Reversed {payment.currency} {payment.amount} for invoice #{payment.invoice.invoice_number}. Reason: {reason}",
+        )
+    messages.success(request, "Payment reversed. The original payment record has been retained.")
+    return redirect("fees:invoice_detail", pk=payment.invoice_id)
 
 
 @login_required
@@ -964,18 +1018,27 @@ def run_generate_invoices(request):
 
 
 @login_required
+@require_POST
 @require_role(['admin', 'headmaster', 'secretary'])
 def void_and_replace_invoice(request, pk):
     """Void an invoice and create a replacement. Expects POST with 'reason'."""
     school = get_default_school()
     inv = get_object_or_404(_accessible_invoices(request, school), pk=pk)
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
-    if request.method != 'POST':
-        return JsonResponse({'ok': False, 'error': 'POST required'}, status=405)
     reason = request.POST.get('reason', '').strip()
+    if len(reason) < 5:
+        return JsonResponse({'ok': False, 'error': 'Enter a reason of at least 5 characters.'}, status=400)
     try:
         new_inv = inv.void_and_replace(school_user, reason=reason)
+        record_event(
+            school=school, actor=request.user, action="update", module="fees",
+            summary=f"Voided invoice #{inv.invoice_number} and created replacement #{new_inv.invoice_number}",
+            obj=inv, request=request, reason=reason,
+            changes={"is_void": {"before": False, "after": True}, "replacement_invoice": new_inv.invoice_number},
+        )
         log_activity(school, request.user, 'voided invoice', 'FeeInvoice', inv.pk, f"Voided invoice #{inv.invoice_number} and created replacement #{new_inv.invoice_number}")
         return JsonResponse({'ok': True, 'new_invoice_id': new_inv.pk, 'new_invoice_number': new_inv.invoice_number})
-    except Exception as e:
-        return JsonResponse({'ok': False, 'error': str(e)}, status=500)
+    except ValidationError as e:
+        return JsonResponse({'ok': False, 'error': "; ".join(e.messages)}, status=400)
+    except Exception:
+        return JsonResponse({'ok': False, 'error': 'The invoice could not be voided. No replacement was created.'}, status=500)
