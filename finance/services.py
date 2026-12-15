@@ -396,3 +396,124 @@ def reopen_accounting_period(*, period, actor=None, reason=""):
         pass
     return period
 
+
+
+@transaction.atomic
+def sync_fee_invoice_to_ledger(*, invoice, actor=None, reverse_only=False, replace=False, reason=""):
+    """Recognise an issued fee invoice and keep amendments/voids auditable."""
+    from .models import JournalEntry
+    from django.core.exceptions import ValidationError
+
+    if invoice.is_void and not reverse_only:
+        return None
+    existing = JournalEntry.objects.filter(
+        school=invoice.school, source="fee_invoice",
+        status="posted",
+        source_object_id__in=[str(invoice.pk)] + list(
+            JournalEntry.objects.filter(
+                school=invoice.school, source="fee_invoice",
+                source_object_id__startswith=f"{invoice.pk}:v",
+            ).values_list("source_object_id", flat=True)
+        ),
+    ).order_by("-id").first()
+    if existing:
+        reverse_entry(entry=existing, actor=actor, reason=reason or ("Invoice amended" if replace else "Invoice voided"))
+    if reverse_only:
+        return None
+    if existing and not replace:
+        return existing
+
+    accounts = ensure_finance_setup(invoice.school)
+    lines = [{"account": accounts["1100"], "debit": invoice.amount, "description": f"Receivable for invoice {invoice.invoice_number}"}]
+    net_amount = max(invoice.amount - (invoice.tax_amount or Decimal("0.00")), Decimal("0.00"))
+    if net_amount > 0:
+        lines.append({"account": accounts["4000"], "credit": net_amount, "description": "School fees income"})
+    if invoice.tax_amount and invoice.tax_amount > 0:
+        tax_account = invoice.tax_rate.output_tax_account if invoice.tax_rate_id else accounts["2200"]
+        if tax_account.school_id != invoice.school_id or tax_account.account_type != "liability":
+            raise ValidationError("The fee invoice output-tax account must be a liability account belonging to this school.")
+        lines.append({"account": tax_account, "credit": invoice.tax_amount, "description": "Output tax on school fees"})
+    journal = invoice.school.finance_journals.get(code="GEN")
+    source_id = str(invoice.pk)
+    if JournalEntry.objects.filter(school=invoice.school, source="fee_invoice", source_object_id=source_id).exists():
+        version = 2
+        while JournalEntry.objects.filter(school=invoice.school, source="fee_invoice", source_object_id=f"{invoice.pk}:v{version}").exists():
+            version += 1
+        source_id = f"{invoice.pk}:v{version}"
+    return post_entry(
+        school=invoice.school, journal=journal,
+        description=f"Fee invoice {invoice.invoice_number}: {invoice.student}",
+        currency=invoice.currency, lines=lines, actor=actor,
+        reference=invoice.invoice_number, source="fee_invoice",
+        source_object_id=source_id, entry_date=invoice.issued_date,
+    )
+
+
+@transaction.atomic
+def sync_fee_payment_to_ledger(*, payment, actor=None, previous=None, reason=""):
+    """Post confirmed receipts and reverse prior postings on amendments/reversals."""
+    from .models import JournalEntry
+    from django.core.exceptions import ValidationError
+
+    source_base = str(payment.pk)
+    active_entries = JournalEntry.objects.filter(
+        school=payment.invoice.school, source="fee_payment",
+        status="posted",
+        source_object_id__in=[source_base] + list(
+            JournalEntry.objects.filter(
+                school=payment.invoice.school, source="fee_payment",
+                source_object_id__startswith=f"{source_base}:v",
+            ).values_list("source_object_id", flat=True)
+        ),
+    ).order_by("-id")
+    existing = active_entries.first()
+    changed = previous is None or any(
+        previous.get(field) != getattr(payment, field)
+        for field in ("amount", "method", "status", "payment_date", "applied_amount", "reference")
+    )
+    if existing and (payment.status != "confirmed" or changed):
+        reverse_entry(
+            entry=existing, actor=actor,
+            reason=reason or payment.reversal_reason or payment.notes or "Fee payment amended or reversed",
+        )
+    if payment.status != "confirmed" or not changed:
+        return None
+    if existing:
+        source_id = f"{source_base}:v2"
+        version = 2
+        while JournalEntry.objects.filter(school=payment.invoice.school, source="fee_payment", source_object_id=source_id).exists():
+            version += 1
+            source_id = f"{source_base}:v{version}"
+    else:
+        source_id = source_base
+
+    accounts = ensure_finance_setup(payment.invoice.school)
+    applied = Decimal(payment.applied_amount or 0).quantize(Decimal("0.01"))
+    overpayment = max(Decimal(payment.amount) - applied, Decimal("0.00"))
+    if (payment.reference or "").strip().lower() == "applied student credit":
+        lines = [
+            {"account": accounts["2100"], "debit": Decimal(payment.amount), "description": "Apply student credit to fees"},
+            {"account": accounts["1100"], "credit": Decimal(payment.amount), "description": f"Settle invoice {payment.invoice.invoice_number}"},
+        ]
+    else:
+        cash_codes = {
+            "cash": "1000", "bank_transfer": "1010",
+            "paynow": "1020", "ecocash": "1020", "onemoney": "1020",
+            "zimswitch": "1020", "other": "1020",
+        }
+        cash_account = accounts[cash_codes.get(payment.method, "1020")]
+        lines = [{"account": cash_account, "debit": payment.amount, "description": f"{payment.get_method_display()} receipt"}]
+        if applied > 0:
+            lines.append({"account": accounts["1100"], "credit": applied, "description": f"Receipt against invoice {payment.invoice.invoice_number}"})
+        if overpayment > 0:
+            lines.append({"account": accounts["2100"], "credit": overpayment, "description": "Unallocated student credit"})
+    journal_code = "CSH" if payment.method == "cash" else "BNK" if payment.method == "bank_transfer" else "GEN"
+    journal = payment.invoice.school.finance_journals.get(code=journal_code)
+    return post_entry(
+        school=payment.invoice.school, journal=journal,
+        description=f"Fee payment for invoice {payment.invoice.invoice_number}",
+        currency=payment.currency, lines=lines, actor=actor,
+        reference=payment.reference or f"FEE-PAY-{payment.pk}",
+        source="fee_payment", source_object_id=source_id,
+        entry_date=payment.payment_date.date(),
+    )
