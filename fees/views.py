@@ -614,7 +614,7 @@ def reverse_payment(request, payment_pk):
         user=request.user, school=school, is_active=True
     ).first()
     payment = get_object_or_404(
-        _accessible_payments(request, school).select_for_update(),
+        _accessible_payments(request, school),
         pk=payment_pk,
     )
     reason = (request.POST.get("reason") or "").strip()
