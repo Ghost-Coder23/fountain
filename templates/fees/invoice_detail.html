@@ -11,7 +11,7 @@
     {% if not invoice.amount_paid or invoice.amount_paid == 0 %}
       <a href="{% url 'fees:structure_edit' invoice.pk %}" class="btn btn-sm btn-outline-warning">Edit</a>
     {% endif %}
-    {% if can_manage_fee_payments and can_void_invoice %}
+    {% if can_reverse_fee_payments and can_void_invoice %}
       <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#voidModal">Void & Replace</button>
     {% endif %}
   </div>
@@ -57,6 +57,8 @@
               <td data-label="Actions">
                 {% if p.status == 'confirmed' and can_manage_fee_payments %}
                   <a href="{% url 'fees:edit_payment' p.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:.72rem;padding:2px 7px;">Edit</a>
+                  {% endif %}
+                  {% if p.status == 'confirmed' and can_reverse_fee_payments %}
                   <form method="post" action="{% url 'fees:reverse_payment' p.pk %}" class="d-inline-flex align-items-center gap-1 mt-1">
                     {% csrf_token %}
                     <input type="text" name="reason" class="form-control form-control-sm" style="max-width:145px;font-size:.72rem;" placeholder="Reversal reason" minlength="5" required aria-label="Reason for reversing payment">
