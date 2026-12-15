@@ -193,6 +193,12 @@ class FeeInvoice(models.Model):
         self.save(update_fields=['amount_paid', 'balance', 'status'])
 
     def save(self, *args, **kwargs):
+        adding = self._state.adding
+        previous = None
+        if self.pk and not adding:
+            previous = FeeInvoice.objects.filter(pk=self.pk).values(
+                "amount", "tax_amount", "tax_rate_id", "currency", "is_void"
+            ).first()
         self.set_default_billing_period()
         self._apply_tax()
         self.balance = self.amount - self.amount_paid
@@ -206,13 +212,19 @@ class FeeInvoice(models.Model):
             self.status = 'overdue'
         else:
             self.status = 'unpaid'
-        super().save(*args, **kwargs)
-        # If this is a newly created invoice, attempt to auto-apply any available student credit
-        if getattr(self, '_auto_apply_credit', True) and getattr(self, '_state', None) and self._state.adding is False:
-            # already saved previously
-            return
-        # Note: when creating new invoices, Django will call save with _state.adding True before saving; we want to apply credit after creation
-        # To avoid recursive saves, caller should set _auto_apply_credit attribute if needed. Auto-apply is handled in create paths explicitly.
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            from finance.services import sync_fee_invoice_to_ledger
+            if adding:
+                if not self.is_void:
+                    sync_fee_invoice_to_ledger(invoice=self, actor=self.created_by)
+            elif previous and not previous["is_void"] and self.is_void:
+                sync_fee_invoice_to_ledger(invoice=self, actor=self.voided_by, reverse_only=True, reason=self.void_reason or "Invoice voided")
+            elif previous and not self.is_void and any(
+                previous[field] != getattr(self, field)
+                for field in ("amount", "tax_amount", "tax_rate_id", "currency")
+            ):
+                sync_fee_invoice_to_ledger(invoice=self, actor=self.created_by, replace=True)
 
     def apply_student_credit(self):
         """Apply available student credit to this invoice (creates fee payment entries if needed)."""
