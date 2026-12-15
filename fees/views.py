@@ -473,6 +473,7 @@ def invoice_detail(request, pk):
     return render(request, 'fees/invoice_detail.html', {
         'invoice': invoice,
         'payments': payments,
+        'school_user': school_user,
         'payment_form': payment_form,
         'available_credit': available_credit,
         'can_void_invoice': not invoice.is_void and not payments.filter(status__in=("confirmed", "pending")).exists(),
