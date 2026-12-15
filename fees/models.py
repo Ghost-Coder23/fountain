@@ -452,7 +452,7 @@ class FeePayment(models.Model):
             invoice.update_balance()
 
     def delete(self, *args, **kwargs):
-        """Delete only when any credit created by this payment remains available."""
+        """Prevent deletion of posted financial records; use reversal for confirmed payments."""
         with transaction.atomic():
             invoice = FeeInvoice.objects.select_for_update().get(pk=self.invoice_id)
             Student.objects.select_for_update().get(pk=invoice.student_id)
