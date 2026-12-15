@@ -537,3 +537,15 @@ class FeePaymentReversalAndInvoiceVoidTests(TestCase):
         self.invoice.refresh_from_db()
         self.assertFalse(self.invoice.is_void)
         self.assertFalse(self.invoice.replacements.exists())
+
+
+    def test_voided_invoice_rejects_new_payment_records(self):
+        from django.core.exceptions import ValidationError
+        self.invoice.void_and_replace(
+            self.admin_membership, reason="Wrong fee amount entered",
+        )
+        with self.assertRaises(ValidationError):
+            FeePayment.objects.create(
+                invoice=self.invoice, amount=Decimal("25.00"), currency="USD",
+                method="cash", status="confirmed",
+            )
