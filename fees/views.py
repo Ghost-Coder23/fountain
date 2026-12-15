@@ -486,6 +486,8 @@ def invoice_detail(request, pk):
         'invoice': invoice,
         'payments': payments,
         'school_user': school_user,
+        'can_manage_fee_payments': can_manage_fee_payments,
+        'can_reverse_fee_payments': can_reverse_fee_payments,
         'payment_form': payment_form,
         'available_credit': available_credit,
         'can_void_invoice': not invoice.is_void and not payments.filter(status__in=("confirmed", "pending")).exists(),
