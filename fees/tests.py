@@ -493,3 +493,23 @@ class FeePaymentReversalAndInvoiceVoidTests(TestCase):
         self.payment.refresh_from_db()
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.payment.status, "confirmed")
+
+
+    def test_reversed_payment_cannot_be_modified_or_deleted_at_model_level(self):
+        from django.core.exceptions import ValidationError
+        self.payment = FeePayment.objects.create(
+            invoice=self.invoice, amount=Decimal("25.00"), currency="USD",
+            method="cash", status="confirmed",
+        )
+        self.payment.status = "reversed"
+        self.payment.reversal_reason = "Duplicate"
+        self.payment.reversed_by = self.admin_membership
+        self.payment.save()
+        self.payment.amount = Decimal("30.00")
+        with self.assertRaises(ValidationError):
+            self.payment.save()
+        with self.assertRaises(ValidationError):
+            self.payment.delete()
+        self.payment.refresh_from_db()
+        self.assertEqual(self.payment.amount, Decimal("25.00"))
+        self.assertEqual(self.payment.status, "reversed")
