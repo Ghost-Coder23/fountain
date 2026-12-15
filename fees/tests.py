@@ -474,3 +474,22 @@ class FeePaymentReversalAndInvoiceVoidTests(TestCase):
         self.payment.refresh_from_db()
         self.assertEqual(self.payment.status, "reversed")
         self.assertEqual(self.payment.amount, Decimal("25.00"))
+
+
+    def test_secretary_without_fees_approval_cannot_reverse_payment(self):
+        secretary_user = get_user_model().objects.create_user(
+            username="payment-reversal-secretary", password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=secretary_user, school=self.school, role="secretary", is_active=True,
+        )
+        self.payment = FeePayment.objects.create(
+            invoice=self.invoice, amount=Decimal("25.00"), currency="USD",
+            method="cash", status="confirmed",
+        )
+        request = self._request(secretary_user, {"reason": "Duplicate payment entry"})
+        with patch("fees.views.get_default_school", return_value=self.school):
+            response = views.reverse_payment(request, payment_pk=self.payment.pk)
+        self.payment.refresh_from_db()
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.payment.status, "confirmed")
