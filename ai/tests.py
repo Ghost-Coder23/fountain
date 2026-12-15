@@ -431,12 +431,14 @@ class AIImportConfirmationAjaxTests(TestCase):
         from django.contrib.auth import get_user_model
         from django.test import Client
         from unittest.mock import patch
+        from schools.models import SchoolUser
 
         school = School.objects.create(
             name="AI Import AJAX School", subdomain="ai-import-ajax",
             email="ai-import-ajax@example.test",
         )
         user = get_user_model().objects.create_user(username="ai-import-ajax-admin", password="test")
+        SchoolUser.objects.create(user=user, school=school, role="admin")
         conversation = AIConversation.objects.create(school=school, user=user, title="Roster import")
         batch = AIImportBatch.objects.create(
             school=school, conversation=conversation, created_by=user,
@@ -445,9 +447,7 @@ class AIImportConfirmationAjaxTests(TestCase):
         )
         client = Client()
         client.force_login(user)
-        with patch("ai.views._owner_context", return_value=(school, None)), patch(
-            "ai.views.create_student_roster", return_value=1
-        ):
+        with patch("ai.views.create_student_roster", return_value=1):
             response = client.post(
                 f"/ai/imports/{batch.pk}/confirm/",
                 HTTP_X_REQUESTED_WITH="XMLHttpRequest",
