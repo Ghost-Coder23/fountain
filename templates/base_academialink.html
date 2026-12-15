@@ -307,8 +307,7 @@
     }
 
     /* Global page transitions: content enters calmly; controls respond immediately. */
-    .al-page{animation:al-workspace-enter .32s cubic-bezier(.2,.7,.2,1) both}
-    @keyframes al-workspace-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    /* Avoid replaying a page-entry animation after every HTMX form/action swap. */
     .al-page .card,.al-page .modal-content,.al-page .list-group-item,.al-page .table tbody tr{
       transition:background-color .18s ease,border-color .18s ease,box-shadow .2s ease,transform .2s ease;
     }
@@ -461,13 +460,22 @@
     let restoreScroll=null;
     document.body.addEventListener("htmx:beforeRequest",event=>{
       const source=event.detail&&event.detail.elt;
-      restoreScroll=source&&(source.tagName==="FORM"||(source.tagName==="A"&&source.search))?window.scrollY:null;
+      const isOrdinaryNavigation=source&&source.tagName==="A"
+        &&!source.hasAttribute("hx-post")&&!source.hasAttribute("hx-put")
+        &&!source.hasAttribute("hx-patch")&&!source.hasAttribute("hx-delete")
+        &&!source.search;
+      /* Keep the user's place after form submissions and in-place actions.
+         Ordinary page navigation may start at the destination's top. */
+      restoreScroll=isOrdinaryNavigation?null:window.scrollY;
     });
     document.body.addEventListener("htmx:afterSettle",()=>{
       body.classList.remove("al-nav-open","al-app-nav-open");
       body.classList.add("al-page-ready");
       syncMode();
-      if(restoreScroll!==null){window.scrollTo(0,restoreScroll);restoreScroll=null;}
+      if(restoreScroll!==null){
+        window.scrollTo({top:restoreScroll,left:0,behavior:"instant"});
+        restoreScroll=null;
+      }
     });
     document.body.addEventListener("htmx:responseError",()=>{
       if(window.academiaLinkToast)window.academiaLinkToast("That action could not be completed. Please review the form and try again.","error");
