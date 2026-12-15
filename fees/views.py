@@ -172,6 +172,7 @@ def fees_home(request):
         'recent_expenses': recent_expenses,
         'overdue_count': overdue,
         'school_user': school_user,
+        'can_manage_fee_payments': can_manage_fee_payments,
         'is_secretary': school_user and school_user.role == 'secretary',
         'billing_period': billing_period,
         'period_query': period_query_string(billing_period),
@@ -467,6 +468,14 @@ def invoice_detail(request, pk):
         messages.error(request, "You can only view invoices for your own children.")
         return redirect('dashboard')
     payments = invoice.payments.order_by('-payment_date')
+    can_manage_fee_payments = bool(
+        school_user and (
+            school_user.role in {"admin", "headmaster", "secretary"}
+            or CampusUserAssignment.objects.filter(
+                school_user=school_user, is_active=True, role="bursar"
+            ).exists()
+        )
+    )
     payment_form = FeePaymentForm()
     sc = StudentCredit.objects.filter(school=school, student=invoice.student).first()
     available_credit = sc.balance if sc else 0
@@ -532,6 +541,9 @@ def edit_payment(request, payment_pk):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
     payment = get_object_or_404(_accessible_payments(request, school), pk=payment_pk)
+    if payment.status == "reversed":
+        messages.error(request, "Reversed payments are locked and cannot be edited.")
+        return redirect("fees:invoice_detail", pk=payment.invoice_id)
     if request.method == 'POST':
         form = FeePaymentForm(data=request.POST, instance=payment)
         if form.is_valid():
