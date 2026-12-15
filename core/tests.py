@@ -64,6 +64,37 @@ class ModuleLifecycleTests(TestCase):
         self.assertNotIn("Purpose-built workflows", html)
         self.assertIn("A detailed feature list has not yet been published", html)
 
+    def test_catalogue_has_specific_descriptions_and_feature_lists_for_all_published_apps(self):
+        expected_keys = {
+            "students", "academics", "attendance", "examinations", "fees",
+            "reports", "timetable", "inventory", "communication",
+            "notifications", "audit", "library", "hostel", "lms",
+            "transport", "assets-maintenance", "canteen", "health",
+            "hr-payroll", "portals", "discipline", "ai", "access-control",
+            "basic-finance", "accounting",
+        }
+        modules = ModuleDefinition.objects.filter(key__in=expected_keys)
+        self.assertEqual(set(modules.values_list("key", flat=True)), expected_keys)
+        for module in modules:
+            with self.subTest(module=module.key):
+                self.assertTrue(module.description.strip())
+                self.assertTrue(module.tagline.strip())
+                self.assertIsInstance(module.features, list)
+                self.assertGreaterEqual(len(module.features), 1)
+                self.assertTrue(all(isinstance(feature, str) and feature.strip() for feature in module.features))
+
+    def test_workspace_shell_keeps_scroll_after_actions_without_replaying_page_animation(self):
+        SchoolUser.objects.create(
+            user=self.user, school=self.school, role="admin", is_active=True
+        )
+        self.client.force_login(self.user)
+        response = self.client.get("/workspace/")
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn("restoreScroll=isOrdinaryNavigation?null:window.scrollY;", html)
+        self.assertIn("window.scrollTo({top:restoreScroll,left:0,behavior:\"instant\"})", html)
+        self.assertNotIn("al-workspace-enter", html)
+
     def test_module_can_be_installed_and_activated(self):
         install_module(school=self.school, module_key="test-students", actor=self.user)
         record = activate_module(
