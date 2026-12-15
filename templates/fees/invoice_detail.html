@@ -11,7 +11,7 @@
     {% if not invoice.amount_paid or invoice.amount_paid == 0 %}
       <a href="{% url 'fees:structure_edit' invoice.pk %}" class="btn btn-sm btn-outline-warning">Edit</a>
     {% endif %}
-    {% if school_user and school_user.role in 'admin,headmaster,secretary'|split:',' and can_void_invoice %}
+    {% if can_manage_fee_payments and can_void_invoice %}
       <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#voidModal">Void & Replace</button>
     {% endif %}
   </div>
@@ -55,7 +55,7 @@
               <td data-label="Applied" class="text-muted small">Applied: {{ p.currency }} {{ p.applied_amount }}</td>
               <td data-label="Status"><span class="badge {% if p.status == 'confirmed' %}bg-success{% elif p.status == 'pending' %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ p.get_status_display }}</span></td>
               <td data-label="Actions">
-                {% if p.status == 'confirmed' and school_user and school_user.role in 'admin,headmaster,secretary'|split:',' %}
+                {% if p.status == 'confirmed' and can_manage_fee_payments %}
                   <a href="{% url 'fees:edit_payment' p.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:.72rem;padding:2px 7px;">Edit</a>
                   <form method="post" action="{% url 'fees:reverse_payment' p.pk %}" class="d-inline-flex align-items-center gap-1 mt-1">
                     {% csrf_token %}
