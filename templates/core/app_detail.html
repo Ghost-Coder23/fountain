@@ -103,7 +103,7 @@
 <section class="detail-panel mt-4">
   <h2 class="h6 fw-bold mb-1">Role access</h2>
   <p class="small text-secondary mb-3">Choose which school roles can open this application. Existing records are not affected.</p>
-  <form method="post" action="{% url 'core:update_module_roles' module.key %}">
+  <form method="post" action="{% url 'core:update_module_roles' module.key %}" data-role-access>
     {% csrf_token %}
     <div class="row g-2">
       <div class="col-12 col-md-6"><label class="d-flex align-items-center gap-2 small"><input type="checkbox" name="allow_all_roles" {% if not installation.allowed_roles %}checked{% endif %}> All active school members</label></div>
@@ -119,6 +119,36 @@
 
 
 {% block extra_js %}
+<script>
+(function(){
+ const form=document.querySelector("[data-role-access]");
+ if(!form)return;
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const button=form.querySelector('button[type="submit"]');
+  if(!button||button.disabled)return;
+  const original=button.innerHTML;
+  button.disabled=true;
+  button.innerHTML='<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Saving…';
+  try{
+   const response=await fetch(form.action,{method:"POST",body:new FormData(form),credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest","Accept":"application/json"}});
+   const data=await response.json();
+   if(!response.ok||!data.ok)throw new Error(data.error||"Role access could not be saved.");
+   if(window.academiaLinkToast)window.academiaLinkToast(data.message||"Role access saved.","success");
+  }catch(error){
+   if(window.academiaLinkToast)window.academiaLinkToast(error.message||"Please try again.","error");
+   else {
+    let notice=form.querySelector("[role=alert]");
+    if(!notice){notice=document.createElement("div");notice.className="alert alert-danger small mt-3";notice.setAttribute("role","alert");form.appendChild(notice);}
+    notice.textContent=error.message||"Please try again.";
+   }
+  }finally{
+   button.disabled=false;
+   button.innerHTML=original;
+  }
+ });
+})();
+</script>
 <script>
 (function(){
  document.addEventListener("submit",async function(event){
