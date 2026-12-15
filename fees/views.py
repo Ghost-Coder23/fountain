@@ -633,6 +633,7 @@ def student_fee_statement(request, student_id):
 
 
 @login_required
+@require_role(['admin', 'headmaster', 'secretary'])
 def bulk_invoice(request):
     """Generate invoices for one campus and fee structure at a time."""
     school = get_default_school()
