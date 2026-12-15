@@ -39,40 +39,7 @@
       <div class="small text-secondary mt-2">Nothing is written until you confirm. Matching existing records are skipped.</div>
     </div>
   {% endif %}
-  <script>
-(function(){
- const box=document.getElementById("ai-messages");
- if(!box||box.dataset.importBound==="1")return;
- box.dataset.importBound="1";
- box.addEventListener("submit",async event=>{
-  const form=event.target.closest("[data-ai-import-confirm]");
-  if(!form)return;
-  event.preventDefault();
-  if(!window.confirm("Import these records into the selected module? Existing matching records will be skipped."))return;
-  const button=form.querySelector('button[type="submit"]');
-  if(!button||button.disabled)return;
-  const original=button.innerHTML;
-  button.disabled=true;
-  button.innerHTML='<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Importing…';
-  try{
-   const response=await fetch(form.action,{method:"POST",body:new FormData(form),credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest","Accept":"application/json"}});
-   const data=await response.json();
-   if(!response.ok||!data.ok)throw new Error(data.error||"The import could not be completed.");
-   if(typeof data.messages_html!=="string")throw new Error("The import finished, but the conversation could not be refreshed.");
-   const template=document.createElement("template");
-   template.innerHTML=data.messages_html;
-   box.replaceChildren(template.content.cloneNode(true));
-   if(window.academiaLinkToast)window.academiaLinkToast(data.message||"Import completed.","success");
-   box.scrollTop=box.scrollHeight;
-  }catch(error){
-   button.disabled=false;
-   button.innerHTML=original;
-   if(window.academiaLinkToast)window.academiaLinkToast(error.message||"Please try again.","error");
-   else alert(error.message||"Please try again.");
-  }
- });
-})();
-</script>
+  
 {% if item.metadata.import_result %}
     <div class="small text-success mt-2"><i class="bi bi-check-circle me-1"></i>Import finished · {{ item.metadata.import_result.created }} new records created.</div>
   {% endif %}
