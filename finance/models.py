@@ -222,6 +222,12 @@ class BankReconciliation(models.Model):
             raise ValidationError("The reconciliation start date must be on or before the end date.")
         if self.account_id and not self.account.allow_reconciliation:
             raise ValidationError("This account is not configured for reconciliation.")
+        if self.currency:
+            self.currency = self.currency.upper()
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
     @property
     def matched_movement(self):
