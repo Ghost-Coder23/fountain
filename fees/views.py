@@ -887,7 +887,20 @@ def invoice_pdf(request, pk):
     norm_s = ParagraphStyle('N', parent=styles['Normal'], fontSize=9)
 
     story.append(Paragraph(school.name.upper(), title_s))
-    story.append(Paragraph('FEE INVOICE / RECEIPT', title_s))
+    story.append(Paragraph(
+        'VOIDED FEE INVOICE - NOT VALID FOR PAYMENT'
+        if invoice.is_void else 'FEE INVOICE / RECEIPT',
+        title_s,
+    ))
+    if invoice.is_void:
+        from xml.sax.saxutils import escape
+        story.append(Paragraph(
+            f'<b>Voided:</b> {invoice.voided_at.strftime("%d %b %Y %H:%M") if invoice.voided_at else "Date not recorded"}',
+            norm_s,
+        ))
+        if invoice.void_reason:
+            story.append(Paragraph(f'<b>Void reason:</b> {escape(invoice.void_reason)}', norm_s))
+        story.append(Spacer(1, 0.2*cm))
     story.append(HRFlowable(width='100%', thickness=1.5, color=theme))
     story.append(Spacer(1, 0.3*cm))
 
