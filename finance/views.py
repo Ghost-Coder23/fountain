@@ -606,7 +606,7 @@ def bank_reconciliation(request):
         account = data["account"]
         candidate_lines = JournalLine.objects.filter(
             account=account, entry__school=school, entry__currency=data["currency"],
-            entry__status__in=("posted", "reversed"), entry__entry_date__gte=data["period_start"],
+            entry__status="posted", entry__entry_date__gte=data["period_start"],
             entry__entry_date__lte=data["period_end"],
         ).exclude(pk__in=BankReconciliationItem.objects.values_list("journal_line_id", flat=True)).select_related(
             "entry", "entry__journal"
