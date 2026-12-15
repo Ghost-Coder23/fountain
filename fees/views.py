@@ -333,6 +333,7 @@ def quick_payment(request):
 
 
 @login_required
+@require_role(['admin', 'headmaster', 'secretary'])
 def fee_structure_list(request):
     school = get_default_school()
     structures = _accessible_fee_structures(request, school).select_related('class_level', 'academic_year', 'term')
@@ -416,7 +417,7 @@ def invoice_list(request):
 
     # Build student credit map for invoices to avoid N+1 queries in template
     student_ids = list(qs.values_list('student_id', flat=True))
-    credits_qs = StudentCredit.objects.filter(student_id__in=student_ids)
+    credits_qs = StudentCredit.objects.filter(school=school, student_id__in=student_ids)
     credit_map = {c['student_id']: c['balance'] for c in credits_qs.values('student_id', 'balance')}
 
     context = {
@@ -431,6 +432,7 @@ def invoice_list(request):
 
 
 @login_required
+@require_role(['admin', 'headmaster', 'secretary'])
 def create_invoice(request):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
@@ -478,6 +480,7 @@ def invoice_detail(request, pk):
 
 
 @login_required
+@require_role(['admin', 'headmaster', 'secretary'])
 @require_POST
 def record_payment(request, invoice_pk):
     school = get_default_school()
@@ -522,6 +525,7 @@ def record_payment(request, invoice_pk):
 
 
 @login_required
+@require_role(['admin', 'headmaster', 'secretary'])
 def edit_payment(request, payment_pk):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
