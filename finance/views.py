@@ -220,8 +220,7 @@ def basic_dashboard(request):
         assigned_campuses = CampusUserAssignment.objects.filter(
             school_user=membership, is_active=True, role="bursar"
         ).values_list("campus_id", flat=True)
-        if assigned_campuses:
-            entries = entries.filter(Q(campus_id__in=assigned_campuses) | Q(campus__isnull=True))
+        entries = entries.filter(campus_id__in=assigned_campuses)
     year_start = date(timezone.localdate().year, 1, 1)
     year_entries = entries.filter(entry_date__gte=year_start)
     lines = JournalLine.objects.filter(entry__in=year_entries)
@@ -310,6 +309,8 @@ def account_list(request):
 @login_required
 def journal_list(request):
     school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can view full accounting records.")
     ensure_finance_setup(school)
     entries = JournalEntry.objects.filter(school=school).select_related("journal", "created_by__user")
     return render(request, "finance/journals.html", {"entries": entries[:100], "school": school, "can_manage": _can_manage(membership, request.user)})
@@ -358,6 +359,8 @@ def journal_create(request):
 def trial_balance(request):
     """Show cumulative debit/credit balances as at a selected accounting date."""
     school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can view full accounting records.")
     ensure_finance_setup(school)
     currency = request.GET.get("currency", "USD").upper()
     if currency not in {"USD", "ZWG", "ZAR", "BWP"}:
@@ -418,6 +421,8 @@ def trial_balance(request):
 @login_required
 def ledger(request, account_id):
     school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can view full accounting records.")
     account = get_object_or_404(Account, pk=account_id, school=school)
     currency = request.GET.get("currency", "USD").upper()
     if currency not in {"USD", "ZWG", "ZAR", "BWP"}:
@@ -435,6 +440,8 @@ def ledger(request, account_id):
 def financial_reports(request):
     """Period P&L and cumulative statement of financial position."""
     school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can view full accounting records.")
     ensure_finance_setup(school)
     currency = request.GET.get("currency", "USD").upper()
     if currency not in {"USD", "ZWG", "ZAR", "BWP"}:
@@ -763,6 +770,8 @@ def tax_report(request):
 @login_required
 def supplier_bills(request):
     school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can view supplier bills.")
     bills = SupplierBill.objects.filter(school=school).select_related("supplier", "expense_account")
     return render(request, "finance/supplier_bills.html", {
         "school": school, "bills": bills, "can_manage": _can_manage(membership, request.user),
@@ -797,6 +806,8 @@ def supplier_bill_create(request):
 @login_required
 def supplier_bill_detail(request, bill_id):
     school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can view supplier bill details.")
     bill = get_object_or_404(
         SupplierBill.objects.select_related("supplier", "expense_account", "journal_entry"),
         pk=bill_id, school=school,
