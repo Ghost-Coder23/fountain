@@ -173,6 +173,7 @@ def fees_home(request):
         'overdue_count': overdue,
         'school_user': school_user,
         'can_manage_fee_payments': can_manage_fee_payments,
+        'can_reverse_fee_payments': can_reverse_fee_payments,
         'is_secretary': school_user and school_user.role == 'secretary',
         'billing_period': billing_period,
         'period_query': period_query_string(billing_period),
@@ -468,14 +469,16 @@ def invoice_detail(request, pk):
         messages.error(request, "You can only view invoices for your own children.")
         return redirect('dashboard')
     payments = invoice.payments.order_by('-payment_date')
+    from core.permissions import has_school_permission
     can_manage_fee_payments = bool(
         school_user and (
-            school_user.role in {"admin", "headmaster", "secretary"}
+            school_user.role in {"admin", "headmaster", "secretary", "central_bursar"}
             or CampusUserAssignment.objects.filter(
                 school_user=school_user, is_active=True, role="bursar"
             ).exists()
         )
     )
+    can_reverse_fee_payments = has_school_permission(request.user, "fees", "approve", school)
     payment_form = FeePaymentForm()
     sc = StudentCredit.objects.filter(school=school, student=invoice.student).first()
     available_credit = sc.balance if sc else 0
@@ -619,13 +622,17 @@ def edit_payment(request, payment_pk):
 
 @login_required
 @require_POST
-@require_role(['admin', 'headmaster', 'secretary'])
+@require_role(['admin', 'headmaster', 'secretary', 'central_bursar'])
 def reverse_payment(request, payment_pk):
     """Reverse a confirmed fee payment without deleting its audit history."""
     school = get_default_school()
     school_user = SchoolUser.objects.filter(
         user=request.user, school=school, is_active=True
     ).first()
+    from core.permissions import has_school_permission
+    if not has_school_permission(request.user, "fees", "approve", school):
+        messages.error(request, "You need the Fees approval permission to reverse payments.")
+        return redirect("fees:invoice_list")
     payment = get_object_or_404(
         _accessible_payments(request, school),
         pk=payment_pk,
@@ -1032,12 +1039,15 @@ def run_generate_invoices(request):
 
 @login_required
 @require_POST
-@require_role(['admin', 'headmaster', 'secretary'])
+@require_role(['admin', 'headmaster', 'secretary', 'central_bursar'])
 def void_and_replace_invoice(request, pk):
     """Void an invoice and create a replacement. Expects POST with 'reason'."""
     school = get_default_school()
     inv = get_object_or_404(_accessible_invoices(request, school), pk=pk)
-    school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
+    school_user = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
+    from core.permissions import has_school_permission
+    if not has_school_permission(request.user, "fees", "approve", school):
+        return JsonResponse({'ok': False, 'error': 'You need the Fees approval permission to void invoices.'}, status=403)
     reason = request.POST.get('reason', '').strip()
     if len(reason) < 5:
         return JsonResponse({'ok': False, 'error': 'Enter a reason of at least 5 characters.'}, status=400)
