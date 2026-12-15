@@ -60,6 +60,13 @@ class FeeMutationPermissionTests(TestCase):
             response = views.edit_payment(request, payment_pk=1)
         self.assertEqual(response.status_code, 302)
 
+    def test_student_cannot_generate_bulk_invoices(self):
+        from unittest.mock import patch
+        request = self._request("post", "/fees/invoices/bulk/", {"fee_structure": "1"})
+        with patch("fees.views.get_default_school", return_value=self.school):
+            response = views.bulk_invoice(request)
+        self.assertEqual(response.status_code, 302)
+
 
 
 class FeePaymentMethodTests(TestCase):
