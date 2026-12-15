@@ -849,13 +849,19 @@ def update_module_roles(request, module_key):
         selected_roles = request.POST.getlist("allowed_roles")
         valid_roles = {value for value, _label in SchoolUser.ROLE_CHOICES}
         if not selected_roles or any(role not in valid_roles for role in selected_roles):
-            messages.error(request, "Select at least one valid role, or choose all active school members.")
+            message = "Select at least one valid role, or choose all active school members."
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return JsonResponse({"ok": False, "error": message}, status=400)
+            messages.error(request, message)
             return redirect("core:apps")
         installation.allowed_roles = selected_roles
 
     installation.save(update_fields=("allowed_roles", "updated_at"))
     record_event(school=school, actor=request.user, action="access", module=module.key, summary=f"Updated role access for {module.name}", obj=installation, changes={"allowed_roles": {"before": previous_roles, "after": list(installation.allowed_roles)}}, request=request)
-    messages.success(request, f"Access rules for {module.name} have been updated.")
+    message = f"Access rules for {module.name} have been updated."
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return JsonResponse({"ok": True, "message": message, "allowed_roles": installation.allowed_roles, "all_roles": not bool(installation.allowed_roles)})
+    messages.success(request, message)
     if request.POST.get("return_to") == "access_control":
         return redirect("access_control")
     return redirect("core:apps")
