@@ -501,7 +501,7 @@ def invoice_detail(request, pk):
 def record_payment(request, invoice_pk):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
-    invoice = get_object_or_404(_accessible_invoices(request, school), pk=invoice_pk)
+    invoice = get_object_or_404(_accessible_invoices(request, school).filter(is_void=False), pk=invoice_pk)
     if request.method == 'POST':
         payment_date_str = request.POST.get('payment_date')
         if payment_date_str:
@@ -546,6 +546,9 @@ def edit_payment(request, payment_pk):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
     payment = get_object_or_404(_accessible_payments(request, school), pk=payment_pk)
+    if payment.invoice.is_void:
+        messages.error(request, "Payments attached to a voided invoice are locked.")
+        return redirect("fees:invoice_detail", pk=payment.invoice_id)
     if payment.status == "reversed":
         messages.error(request, "Reversed payments are locked and cannot be edited.")
         return redirect("fees:invoice_detail", pk=payment.invoice_id)
