@@ -72,6 +72,11 @@ class FeePaymentMethodTests(TestCase):
     def test_record_payment_rejects_get_requests(self):
         request = self.factory.get("/fees/invoice/00000000/payment/")
         request.user = self.user
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.contrib.sessions.middleware import SessionMiddleware
+        SessionMiddleware(lambda req: None).process_request(request)
+        request.session.save()
+        request._messages = FallbackStorage(request)
         response = views.record_payment(request, invoice_pk="00000000")
         self.assertEqual(response.status_code, 405)
 
