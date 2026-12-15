@@ -249,6 +249,14 @@ class FeeInvoice(models.Model):
         # create activity record after operation
         from notifications.models import Activity
         with transaction.atomic():
+            invoice = FeeInvoice.objects.select_for_update().get(pk=self.pk)
+            if invoice.is_void:
+                raise ValidationError("This invoice has already been voided.")
+            if invoice.payments.filter(status__in=("confirmed", "pending")).exists():
+                raise ValidationError(
+                    "This invoice has recorded or pending payments. Reverse or resolve those payments before voiding it."
+                )
+            self = invoice
             # mark original as void
             self.is_void = True
             self.void_reason = reason or ''
@@ -270,6 +278,8 @@ class FeeInvoice(models.Model):
                 billing_period_start=self.billing_period_start,
                 invoice_number=str(uuid.uuid4().int)[:8],
                 amount=self.amount,
+                tax_rate=self.tax_rate,
+                tax_amount=self.tax_amount,
                 currency=self.currency,
                 amount_paid=Decimal('0'),
                 balance=self.amount,
@@ -280,7 +290,7 @@ class FeeInvoice(models.Model):
                 created_by=user,
             )
             new_invoice.replaced_invoice = self
-            new_invoice.save()
+            new_invoice.save(update_fields=["replaced_invoice"])
             # Apply any available student credit to the replacement invoice
             try:
                 new_invoice.apply_student_credit()
@@ -355,6 +365,12 @@ class FeePayment(models.Model):
     payment_date = models.DateTimeField(default=timezone.now)
     notes = models.TextField(blank=True)
     received_by = models.ForeignKey(SchoolUser, on_delete=models.SET_NULL, null=True, related_name='received_payments')
+    reversed_by = models.ForeignKey(
+        SchoolUser, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="reversed_fee_payments",
+    )
+    reversal_reason = models.TextField(blank=True)
+    reversed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
