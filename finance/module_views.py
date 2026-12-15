@@ -151,6 +151,8 @@ def basic_transaction_detail(request, entry_id):
 def accounting_dashboard(request):
     """Professional accounting landing page with a quick view of the ledger."""
     school, membership = _school_membership(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can view the full accounting dashboard.")
     accounts = ensure_finance_setup(school)
     currency = _currency(request)
     today = timezone.localdate()
