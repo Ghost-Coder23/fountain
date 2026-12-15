@@ -574,6 +574,71 @@ class FinancialStatementPeriodTests(TestCase):
         self.assertEqual(cash_balance, Decimal("150.00"))
 
 
+class FinanceCampusIsolationTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from schools.models import SchoolUser
+        from core.services import install_module, activate_module
+        self.school = School.objects.create(
+            name="Finance Isolation School", subdomain="finance-isolation",
+            email="finance-isolation@example.test", status="active",
+        )
+        self.accounts = ensure_finance_setup(self.school)
+        self.journal = self.school.finance_journals.get(code="GEN")
+        self.user = get_user_model().objects.create_user(
+            username="finance-unassigned-staff", password="test-password"
+        )
+        SchoolUser.objects.create(user=self.user, school=self.school, role="teacher")
+        install_module(school=self.school, module_key="basic-finance")
+        activate_module(school=self.school, module_key="basic-finance")
+        install_module(school=self.school, module_key="accounting")
+        activate_module(school=self.school, module_key="accounting")
+        self.entry = post_entry(
+            school=self.school, journal=self.journal,
+            description="Confidential school-wide journal", currency="USD",
+            lines=[
+                {"account": self.accounts["1000"], "debit": "125.00"},
+                {"account": self.accounts["4100"], "credit": "125.00"},
+            ],
+        )
+        self.client.force_login(self.user)
+
+    def test_unassigned_staff_gets_no_school_wide_basic_finance_totals(self):
+        from unittest.mock import patch
+        from django.urls import reverse
+        with patch("finance.views.get_default_school", return_value=self.school), patch(
+            "core.module_access_middleware.get_default_school", return_value=self.school
+        ), patch("core.module_access_middleware.user_can_access_module", return_value=True), patch(
+            "core.module_access_middleware.has_school_permission", return_value=True
+        ):
+            response = self.client.get(reverse("finance:basic_dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(self.entry, response.context["recent_entries"])
+
+    def test_unassigned_staff_cannot_open_full_accounting_dashboard(self):
+        from unittest.mock import patch
+        from django.urls import reverse
+        with patch("finance.module_views.get_default_school", return_value=self.school), patch(
+            "core.module_access_middleware.get_default_school", return_value=self.school
+        ), patch("core.module_access_middleware.user_can_access_module", return_value=True), patch(
+            "core.module_access_middleware.has_school_permission", return_value=True
+        ):
+            response = self.client.get(reverse("finance:accounting_dashboard"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_unassigned_staff_cannot_open_full_journal_register(self):
+        from unittest.mock import patch
+        from django.urls import reverse
+        with patch("finance.views.get_default_school", return_value=self.school), patch(
+            "core.module_access_middleware.get_default_school", return_value=self.school
+        ), patch("core.module_access_middleware.user_can_access_module", return_value=True), patch(
+            "core.module_access_middleware.has_school_permission", return_value=True
+        ):
+            response = self.client.get(reverse("finance:journals"))
+        self.assertEqual(response.status_code, 403)
+
+
+
 class BasicCashbookViewTests(TestCase):
     def setUp(self):
         from django.contrib.auth import get_user_model
