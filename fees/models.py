@@ -180,7 +180,9 @@ class FeeInvoice(models.Model):
         )['t'] or Decimal('0')
         self.amount_paid = total_paid
         self.balance = max(self.amount - self.amount_paid, Decimal('0'))
-        if self.amount_paid >= self.amount:
+        if self.is_void:
+            self.status = 'waived'
+        elif self.amount_paid >= self.amount:
             self.status = 'paid'
         elif self.amount_paid > 0:
             self.status = 'partial'
@@ -194,7 +196,9 @@ class FeeInvoice(models.Model):
         self.set_default_billing_period()
         self._apply_tax()
         self.balance = self.amount - self.amount_paid
-        if self.amount_paid >= self.amount:
+        if self.is_void:
+            self.status = 'waived'
+        elif self.amount_paid >= self.amount:
             self.status = 'paid'
         elif self.amount_paid > 0:
             self.status = 'partial'
@@ -217,8 +221,7 @@ class FeeInvoice(models.Model):
             if not sc or sc.balance <= Decimal('0'):
                 return
             to_apply = min(sc.balance, self.balance)
-            if to_apply <= Decimal('0'):
-                return
+            if to_apply <= Decimal('0'):                return
             # Create a payment using credit
             with transaction.atomic():
                 pay = FeePayment.objects.create(
@@ -437,8 +440,7 @@ class FeePayment(models.Model):
                 credit, _ = StudentCredit.objects.select_for_update().get_or_create(
                     school=invoice.school,
                     student=invoice.student,
-                    defaults={'balance': Decimal('0')},
-                )
+                    defaults={'balance': Decimal('0')},                )
                 if delta_over < 0 and credit.balance < -delta_over:
                     raise ValidationError(
                         "This payment's overpayment credit has already been used. "
