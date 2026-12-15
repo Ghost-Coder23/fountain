@@ -27,29 +27,35 @@ class FeeMutationPermissionTests(TestCase):
             user=self.user, school=self.school, role="student", is_active=True,
         )
 
+    def _request(self, method, path, data=None):
+        from django.test import RequestFactory
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.contrib.sessions.middleware import SessionMiddleware
+        factory = RequestFactory()
+        request = getattr(factory, method.lower())(path, data or {})
+        request.user = self.user
+        SessionMiddleware(lambda req: None).process_request(request)
+        request.session.save()
+        request._messages = FallbackStorage(request)
+        return request
+
     def test_student_cannot_open_invoice_creation(self):
         from unittest.mock import patch
-        from django.test import RequestFactory
-        request = RequestFactory().get("/fees/invoices/create/")
-        request.user = self.user
+        request = self._request("get", "/fees/invoices/create/")
         with patch("fees.views.get_default_school", return_value=self.school):
             response = views.create_invoice(request)
         self.assertEqual(response.status_code, 302)
 
     def test_student_cannot_post_a_fee_payment(self):
         from unittest.mock import patch
-        from django.test import RequestFactory
-        request = RequestFactory().post("/fees/invoices/1/pay/", {})
-        request.user = self.user
+        request = self._request("post", "/fees/invoices/1/pay/")
         with patch("fees.views.get_default_school", return_value=self.school):
             response = views.record_payment(request, invoice_pk=1)
         self.assertEqual(response.status_code, 302)
 
     def test_student_cannot_edit_a_fee_payment(self):
         from unittest.mock import patch
-        from django.test import RequestFactory
-        request = RequestFactory().get("/fees/payments/1/edit/")
-        request.user = self.user
+        request = self._request("get", "/fees/payments/1/edit/")
         with patch("fees.views.get_default_school", return_value=self.school):
             response = views.edit_payment(request, payment_pk=1)
         self.assertEqual(response.status_code, 302)
