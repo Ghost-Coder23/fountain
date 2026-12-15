@@ -11,7 +11,7 @@
     {% if not invoice.amount_paid or invoice.amount_paid == 0 %}
       <a href="{% url 'fees:structure_edit' invoice.pk %}" class="btn btn-sm btn-outline-warning">Edit</a>
     {% endif %}
-    {% if school_user and school_user.role in 'admin,headmaster,secretary'|split:',' %}
+    {% if school_user and school_user.role in 'admin,headmaster,secretary'|split:',' and can_void_invoice %}
       <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#voidModal">Void & Replace</button>
     {% endif %}
   </div>
@@ -55,7 +55,16 @@
               <td data-label="Applied" class="text-muted small">Applied: {{ p.currency }} {{ p.applied_amount }}</td>
               <td data-label="Status"><span class="badge {% if p.status == 'confirmed' %}bg-success{% elif p.status == 'pending' %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ p.get_status_display }}</span></td>
               <td data-label="Actions">
-                <a href="{% url 'fees:edit_payment' p.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:.72rem;padding:2px 7px;">Edit</a>
+                {% if p.status == 'confirmed' and school_user and school_user.role in 'admin,headmaster,secretary'|split:',' %}
+                  <a href="{% url 'fees:edit_payment' p.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:.72rem;padding:2px 7px;">Edit</a>
+                  <form method="post" action="{% url 'fees:reverse_payment' p.pk %}" class="d-inline-flex align-items-center gap-1 mt-1">
+                    {% csrf_token %}
+                    <input type="text" name="reason" class="form-control form-control-sm" style="max-width:145px;font-size:.72rem;" placeholder="Reversal reason" minlength="5" required aria-label="Reason for reversing payment">
+                    <button type="submit" class="btn btn-xs btn-outline-danger" style="font-size:.72rem;padding:2px 7px;" onclick="return confirm('Reverse this payment? The action will be recorded in the audit trail.');">Reverse</button>
+                  </form>
+                {% elif p.status == 'reversed' %}
+                  <small class="text-muted">Reversed {{ p.reversed_at|date:"d M Y H:i" }}{% if p.reversal_reason %}<br>{{ p.reversal_reason }}{% endif %}</small>
+                {% endif %}
               </td>
             </tr>
             {% empty %}<tr><td colspan="6" class="text-center text-muted py-3">No payments recorded.</td></tr>
