@@ -251,3 +251,22 @@ class CommunicationProviderConnectionTests(TestCase):
         self.assertEqual(result, "SM" + "2" * 32)
         self.assertEqual(post.call_args.kwargs["data"]["To"], "+263772222222")
 
+    @patch("messaging.providers.requests.post")
+    def test_meta_delivery_uses_approved_template_and_returns_message_id(self, post):
+        from messaging.providers import send_provider_message
+        response = post.return_value
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"messages": [{"id": "wamid.test-123"}]}
+        config = self._config("whatsapp", "meta", {
+            "access_token": "test-token", "phone_number_id": "12345",
+            "api_version": "v23.0", "template_name": "school_notice",
+            "language_code": "en",
+        })
+        from messaging.models import MessageTemplate
+        template = MessageTemplate(school=self.school, name="Draft", channel="whatsapp", body="Not sent as free text")
+        result = send_provider_message(config, "263772222222", template)
+        self.assertEqual(result, "wamid.test-123")
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["type"], "template")
+        self.assertEqual(payload["template"]["name"], "school_notice")
+
