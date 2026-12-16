@@ -330,6 +330,20 @@ class ResultEntryView(TemplateView):
                 'component_grading': component_grading,
             })
 
+        context['ca_weight'] = float(school.ca_weight) if school.grading_system == 'custom_weights' else 30.0
+        context['exam_weight'] = float(school.exam_weight) if school.grading_system == 'custom_weights' else 70.0
+        grade_scales = GradeScale.objects.filter(
+            school=school, education_stage=class_section.class_level.education_stage
+        ).order_by('-min_score') if context.get('class_section') else GradeScale.objects.none()
+        if context.get('class_section') and not grade_scales.exists() and class_section.class_level.education_stage != "other":
+            grade_scales = GradeScale.objects.filter(
+                school=school, education_stage="other"
+            ).order_by('-min_score')
+        context['grade_scale_rules'] = [
+            {"min": float(scale.min_score), "max": float(scale.max_score), "grade": scale.grade}
+            for scale in grade_scales
+        ]
+
         context['classes'] = ClassSection.objects.filter(
             school=school, campus__in=campuses
         ).select_related('class_level', 'campus')
