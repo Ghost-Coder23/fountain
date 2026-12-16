@@ -140,6 +140,12 @@ def _user_can_access_module(request, membership, installation):
     )
 
 
+def _module_available_to_school(module, school):
+    return module.availability_status == "available" or (
+        module.key == "hr-payroll" and bool(getattr(school, "is_demo", False))
+    )
+
+
 def _can_manage_modules(request, membership):
     return request.user.is_superuser or (
         membership is not None and membership.role in {"admin", "headmaster"}
@@ -682,7 +688,10 @@ def apps_catalogue(request):
     sidebar_modules = []
     for module in ModuleDefinition.objects.filter(is_listed=True):
         installation = installations.get(module.pk)
-        if module.availability_status == "planned":
+        can_test_module = module.key == "hr-payroll" and bool(getattr(school, "is_demo", False))
+        if can_test_module and module.availability_status != "available":
+            status = "Testing · demo school only"
+        elif module.availability_status == "planned":
             status = "Planned · coming soon"
         elif module.availability_status == "in_development":
             status = "In development"
@@ -716,6 +725,7 @@ def apps_catalogue(request):
             "status": status,
             "is_active": is_active,
             "can_access": can_access,
+            "can_install": _module_available_to_school(module, school),
         })
         if can_access:
             children = []
@@ -762,7 +772,7 @@ def install_school_module(request, module_key):
     if not _can_manage_modules(request, membership):
         raise PermissionDenied("Only authorised school administrators can install applications.")
     module = get_object_or_404(ModuleDefinition, key=module_key, is_listed=True)
-    if module.availability_status != "available":
+    if not _module_available_to_school(module, school):
         message = f"{module.name} is not yet available to install."
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({"ok": False, "error": message}, status=400)
@@ -797,7 +807,7 @@ def activate_school_module(request, module_key):
         raise PermissionDenied("Only authorised school administrators can activate applications.")
 
     module = get_object_or_404(ModuleDefinition, key=module_key, is_listed=True)
-    if module.availability_status != "available":
+    if not _module_available_to_school(module, school):
         message = f"{module.name} is still on the roadmap and cannot be activated yet."
         ajax = _module_action_json(request, module, None, message, error=message)
         if ajax is not None:
@@ -906,6 +916,7 @@ def app_detail(request, module_key):
         "is_enabled": bool(installation and installation.is_installed and installation.is_enabled and installation.has_valid_entitlement),
         "is_installed": bool(installation and installation.is_installed),
         "workspace_url": workspace_url,
+        "can_test_module": module.key == "hr-payroll" and bool(getattr(school, "is_demo", False)),
         "role_choices": SchoolUser.ROLE_CHOICES,
     })
 
