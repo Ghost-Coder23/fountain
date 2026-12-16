@@ -186,6 +186,63 @@ class ResultEntryWorkflowTests(TestCase):
         )
 
 
+    def test_ajax_result_entry_returns_saved_results_without_redirect(self):
+        school_patch, campus_patch = self._workspace_patches()
+        with school_patch, campus_patch, patch(
+            "configcenter.services.get_effective_setting",
+            return_value=(True, "Test policy", False),
+        ), patch("results.views.log_activity"):
+            response = self.client.post(
+                self._entry_url(),
+                {
+                    **self._selection(),
+                    f"ca_{self.student.pk}": "80",
+                    f"exam_{self.student.pk}": "90",
+                    f"comment_{self.student.pk}": "Good progress",
+                },
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["submitted_count"], 1)
+        self.assertEqual(payload["status"], "submitted")
+        self.assertEqual(payload["results"][0]["student_id"], self.student.pk)
+        self.assertEqual(payload["results"][0]["total"], 87.0)
+
+    def test_ajax_result_entry_rejects_invalid_marks_without_writing(self):
+        school_patch, campus_patch = self._workspace_patches()
+        with school_patch, campus_patch:
+            response = self.client.post(
+                self._entry_url(),
+                {
+                    **self._selection(),
+                    f"ca_{self.student.pk}": "120",
+                    f"exam_{self.student.pk}": "80",
+                },
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+
+        self.assertEqual(response.status_code, 400)
+        payload = response.json()
+        self.assertFalse(payload["ok"])
+        self.assertIn("0 to 100", payload["message"])
+        self.assertFalse(StudentResult.objects.filter(
+            student=self.student, subject=self.subject, term=self.term
+        ).exists())
+
+    def test_result_entry_template_submits_inline_and_preserves_workspace(self):
+        school_patch, campus_patch = self._workspace_patches()
+        with school_patch, campus_patch:
+            response = self.client.get(self._entry_url(), self._selection())
+
+        self.assertContains(response, 'id="result-entry-form"')
+        self.assertContains(response, 'id="results-feedback"')
+        self.assertContains(response, "X-Requested-With")
+        self.assertContains(response, "result-entry-form")
+
+
 class ResultApprovalAccessTests(TestCase):
     def setUp(self):
         ResultEntryWorkflowTests.setUp(self)
