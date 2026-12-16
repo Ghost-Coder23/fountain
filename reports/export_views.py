@@ -42,7 +42,7 @@ def export_student_results_excel(request, student_id, term_id):
     _require_report_access(request, school, student.current_class.campus if student.current_class_id else None)
     results = StudentResult.objects.filter(
         student=student, term=term, status__in=['approved', 'locked']
-    ).select_related('subject').order_by('subject__name')
+    ).select_related('subject').prefetch_related('components__component').order_by('subject__name')
 
     workbook = Workbook()
     sheet = workbook.active
@@ -52,23 +52,36 @@ def export_student_results_excel(request, student_id, term_id):
     sheet.append(["Class", str(student.current_class or "—"), "Term", term.name])
     sheet.append(["Academic Year", term.academic_year.name])
     sheet.append([])
-    sheet.append(["Subject", "CA", "Exam", "Total", "Grade", "Position", "Teacher Comment"])
+    component_grading = school.grading_system in {'multiple_components', 'subject_specific'}
+    ca_weight = float(school.ca_weight) if school.grading_system == 'custom_weights' else 30.0
+    exam_weight = float(school.exam_weight) if school.grading_system == 'custom_weights' else 70.0
+    headers = ["Subject", "Assessment Components"] if component_grading else [
+        "Subject", f"CA ({ca_weight:g}%)", f"Exam ({exam_weight:g}%)"
+    ]
+    headers.extend(["Total", "Grade", "Position", "Teacher Comment"])
+    sheet.append(headers)
     color = (school.theme_color or "#2563EB").lstrip("#")
     for cell in sheet[6]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor=color)
         cell.alignment = Alignment(horizontal="center")
     for result in results:
-        sheet.append([
-            result.subject.name, result.continuous_assessment, result.exam_score,
-            result.total_score, result.grade, result.position, result.teacher_comment,
-        ])
+        row = [result.subject.name]
+        if component_grading:
+            row.append("; ".join(
+                f"{item.component.name}: {item.score:g} ({item.component.weight:g}%)"
+                for item in result.components.all()
+            ))
+        else:
+            row.extend([result.continuous_assessment, result.exam_score])
+        row.extend([result.total_score, result.grade, result.position, result.teacher_comment])
+        sheet.append(row)
     for column in sheet.columns:
         letter = get_column_letter(column[0].column)
         width = max(len(str(cell.value or "")) for cell in column) + 2
         sheet.column_dimensions[letter].width = min(max(width, 12), 42)
     sheet.freeze_panes = "A7"
-    sheet.auto_filter.ref = f"A6:G{sheet.max_row}"
+    sheet.auto_filter.ref = f"A6:{get_column_letter(len(headers))}{sheet.max_row}"
     output = io.BytesIO()
     workbook.save(output)
     output.seek(0)
@@ -146,7 +159,7 @@ def export_class_results_excel(request, class_id, term_id):
     results = StudentResult.objects.filter(
         class_section=class_section, term=term,
         status__in=['approved', 'locked'],
-    ).select_related('student__user', 'subject').order_by(
+    ).select_related('student__user', 'subject').prefetch_related('components__component').order_by(
         'student__user__last_name', 'subject__name'
     )
     workbook = Workbook()
@@ -156,24 +169,37 @@ def export_class_results_excel(request, class_id, term_id):
     sheet.append(["Class", str(class_section), "Term", term.name])
     sheet.append(["Academic Year", term.academic_year.name])
     sheet.append([])
-    sheet.append(["Admission No", "Student", "Subject", "CA", "Exam", "Total", "Grade", "Position", "Comment"])
+    component_grading = school.grading_system in {'multiple_components', 'subject_specific'}
+    ca_weight = float(school.ca_weight) if school.grading_system == 'custom_weights' else 30.0
+    exam_weight = float(school.exam_weight) if school.grading_system == 'custom_weights' else 70.0
+    headers = ["Admission No", "Student", "Subject"]
+    headers.extend(["Assessment Components"] if component_grading else [
+        f"CA ({ca_weight:g}%)", f"Exam ({exam_weight:g}%)"
+    ])
+    headers.extend(["Total", "Grade", "Position", "Comment"])
+    sheet.append(headers)
     color = (school.theme_color or "#2563EB").lstrip("#")
     for cell in sheet[5]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor=color)
         cell.alignment = Alignment(horizontal="center")
     for item in results:
-        sheet.append([
-            item.student.admission_number, item.student.user.get_full_name(),
-            item.subject.name, item.continuous_assessment, item.exam_score,
-            item.total_score, item.grade, item.position, item.teacher_comment,
-        ])
+        row = [item.student.admission_number, item.student.user.get_full_name(), item.subject.name]
+        if component_grading:
+            row.append("; ".join(
+                f"{score.component.name}: {score.score:g} ({score.component.weight:g}%)"
+                for score in item.components.all()
+            ))
+        else:
+            row.extend([item.continuous_assessment, item.exam_score])
+        row.extend([item.total_score, item.grade, item.position, item.teacher_comment])
+        sheet.append(row)
     for column in sheet.columns:
         letter = get_column_letter(column[0].column)
         width = max(len(str(cell.value or "")) for cell in column) + 2
         sheet.column_dimensions[letter].width = min(max(width, 12), 42)
     sheet.freeze_panes = "A6"
-    sheet.auto_filter.ref = f"A5:I{sheet.max_row}"
+    sheet.auto_filter.ref = f"A5:{get_column_letter(len(headers))}{sheet.max_row}"
     output = io.BytesIO()
     workbook.save(output)
     output.seek(0)
