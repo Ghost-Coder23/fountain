@@ -320,6 +320,7 @@ def workspace_dashboard(request):
                 "attendance_url": None,
                 "fee_url": None,
                 "results_url": None,
+                "timetable_url": None,
             }
             if "attendance" in active_keys:
                 child_item["attendance_url"] = reverse("attendance:parent_attendance", args=[child.pk])
@@ -331,6 +332,11 @@ def workspace_dashboard(request):
             if "examinations" in active_keys:
                 try:
                     child_item["results_url"] = reverse("results:student_results", args=[child.pk])
+                except NoReverseMatch:
+                    pass
+            if "timetable" in active_keys:
+                try:
+                    child_item["timetable_url"] = reverse("timetable:parent_timetable", args=[child.pk])
                 except NoReverseMatch:
                     pass
             parent_children.append(child_item)
@@ -347,7 +353,15 @@ def workspace_dashboard(request):
                 "results_url": reverse("results:student_results", args=[student_record.pk]) if "examinations" in active_keys else None,
                 "fee_url": reverse("fees:student_statement", args=[student_record.pk]) if "fees" in active_keys else None,
                 "lms_url": reverse("lms:dashboard") if "lms" in active_keys else None,
+                "timetable_url": reverse("timetable:student_timetable") if "timetable" in active_keys else None,
             }
+
+    teacher_timetable_url = None
+    if role == "teacher" and "timetable" in active_keys:
+        try:
+            teacher_timetable_url = reverse("timetable:my_timetable")
+        except NoReverseMatch:
+            pass
 
     role_titles = {
         "admin": ("School administration", "Manage your school's daily operations from one place."),
@@ -411,6 +425,7 @@ def workspace_dashboard(request):
         "dashboard_quick_actions": dashboard_quick_actions,
         "parent_children": parent_children,
         "student_portal": student_portal,
+        "teacher_timetable_url": teacher_timetable_url,
         "sidebar_modules": sidebar_modules,
         "active_modules": active_modules,
         "active_module_keys": sorted(active_keys),
