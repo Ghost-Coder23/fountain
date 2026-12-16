@@ -6,6 +6,7 @@ app_name = "hr"
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
+    path("payroll/demo-data/load/", views.seed_payroll_demo_data, name="seed_payroll_demo_data"),
     path("employees/", views.employee_list, name="employee_list"),
     path("employees/add/", views.employee_create, name="employee_create"),
     path("employees/<int:pk>/edit/", views.employee_edit, name="employee_edit"),
