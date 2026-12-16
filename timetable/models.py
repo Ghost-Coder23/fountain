@@ -9,6 +9,10 @@ from schools.models import School, Campus
 
 class Subject(SyncBaseModel):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name='timetable_subjects')
+    academic_subject = models.OneToOneField(
+        'academics.Subject', null=True, blank=True, on_delete=models.PROTECT,
+        related_name='timetable_subject',
+    )
     name = models.CharField(max_length=100)
     code = models.CharField(max_length=20)
     periods_per_week = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)])
@@ -23,6 +27,8 @@ class Subject(SyncBaseModel):
 
     def clean(self):
         super().clean()
+        if self.academic_subject_id and self.academic_subject.school_id != self.school_id:
+            raise ValidationError({'academic_subject': 'The subject must belong to this school.'})
         if self.periods_per_week < 1:
             raise ValidationError({'periods_per_week': 'At least one period per week is required.'})
 
