@@ -44,7 +44,7 @@
 {% endif %}
 {% endblock %}
 {% block content %}
-{% if not access.provider_is_configured %}
+{% if False %}
 <section class="ai-gate">
   <div class="ai-brand-icon mx-auto mb-3"><i class="bi bi-stars"></i></div>
   <h1 class="h4 fw-bold">Connect AcademiaLink AI</h1>
@@ -64,18 +64,19 @@
   <section class="ai-chat">
     <header class="ai-chat-head">
       <div class="ai-chat-title"><span class="ai-status-dot"></span><div><strong>Ask AcademiaLink AI</strong><div class="small text-secondary">{% if context_module_label %}{{ context_module_label }} · {% endif %}School insights · Human decisions remain in control</div></div></div>
-      <div class="ai-actions d-flex align-items-center gap-2"><a class="btn btn-sm btn-outline-secondary" href="{% url 'ai:usage' %}"><i class="bi bi-graph-up me-1"></i>Usage</a><a class="btn btn-sm btn-outline-secondary" href="{% url 'ai:settings' %}"><i class="bi bi-gear me-1"></i>Settings</a><span class="badge text-bg-success">Connected</span></div>
+      <div class="ai-actions d-flex align-items-center gap-2"><a class="btn btn-sm btn-outline-secondary" href="{% url 'ai:usage' %}"><i class="bi bi-graph-up me-1"></i>Usage</a><a class="btn btn-sm btn-outline-secondary" href="{% url 'ai:settings' %}"><i class="bi bi-gear me-1"></i>Provider settings</a><span class="badge {% if provider_is_configured %}text-bg-success{% else %}text-bg-secondary{% endif %}">{% if provider_is_configured %}Connected{% else %}Not connected{% endif %}</span></div>
     </header>
     <div class="ai-scroll" id="ai-scroll">
+      {% if not provider_is_configured %}<div class="alert alert-secondary mx-auto mt-4" style="max-width:650px"><strong>AI is not connected yet.</strong><p class="mb-0 small">The school administrator must add a provider in the separate AI Provider Settings tab. This chat remains available and no setup form is shown here.</p></div>{% endif %}
       {% include "ai/_message_list.html" with chat_messages=chat_messages %}
     </div>
     <form class="ai-compose" id="ai-compose" method="post" enctype="multipart/form-data">
       {% csrf_token %}
       <input type="hidden" name="context_module" value="{{ context_module }}">
       <div class="ai-compose-box">
-        <textarea id="ai-prompt" name="message" maxlength="4000" rows="2" placeholder="Message AcademiaLink AI…">{{ initial_prompt|default:""|escape }}</textarea>
+        <textarea id="ai-prompt" name="message" maxlength="4000" rows="2" {% if not provider_is_configured %}disabled{% endif %} placeholder="{% if provider_is_configured %}Message AcademiaLink AI…{% else %}AI provider setup is required by your administrator{% endif %}">{{ initial_prompt|default:""|escape }}</textarea>
         <div class="d-flex flex-wrap align-items-center gap-2 px-3 pt-2"><label class="btn btn-sm btn-light border mb-0" for="ai-data-file"><i class="bi bi-paperclip me-1"></i>Attach CSV / Excel</label><input id="ai-data-file" name="data_file" type="file" accept=".csv,.xlsx" class="form-control form-control-sm" style="max-width:260px"><span class="small text-secondary">Up to 5 MB · 500 rows · Subjects, class levels and student rosters · Student names and personal details are never sent to the AI provider</span></div>
-        <div class="ai-compose-foot"><span><i class="bi bi-shield-check me-1"></i>Recommendations only · Your records stay under human control</span><button class="btn btn-primary btn-sm ai-send" id="ai-send" type="submit"><i class="bi bi-send me-1"></i>Send</button></div>
+        <div class="ai-compose-foot"><span><i class="bi bi-shield-check me-1"></i>Recommendations only · Your records stay under human control</span><button class="btn btn-primary btn-sm ai-send" id="ai-send" type="submit" {% if not provider_is_configured %}disabled{% endif %}><i class="bi bi-send me-1"></i>Send</button></div>
       </div>
       <div class="small text-secondary text-center mt-2">Enter to send · Shift + Enter for a new line</div>
     </form>
