@@ -233,6 +233,28 @@ class ResultEntryWorkflowTests(TestCase):
         ).exists())
 
 
+    def test_promotion_rejects_students_outside_the_selected_source_class(self):
+        other_level = ClassLevel.objects.create(
+            school=self.school, name="Grade 6", education_stage="primary",
+        )
+        other_class = ClassSection.objects.create(
+            school=self.school, class_level=other_level, section_name="A",
+            academic_year=self.academic_year, campus=self.campus,
+        )
+        self.student.current_class = other_class
+        self.student.save(update_fields=["current_class", "updated_at"])
+        school_patch, campus_patch = self._workspace_patches()
+        with school_patch, campus_patch:
+            response = self.client.post(reverse("results:student_proceed"), {
+                "source_class": str(self.class_section.pk),
+                "target_class": str(other_class.pk),
+                "student_ids": [str(self.student.pk)],
+                "action": "proceed",
+            })
+        self.assertEqual(response.status_code, 302)
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.current_class, other_class)
+
     def test_equal_scores_share_class_position_and_next_rank_is_skipped(self):
         second_user = get_user_model().objects.create_user(
             username="result-entry-student-2", password="test-password",
