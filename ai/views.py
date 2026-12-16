@@ -341,7 +341,7 @@ def assistant(request):
 
     initial_prompt = request.GET.get("prompt", "")
     return render(request, "ai/assistant.html", {
-        "school": school, "access": access, "conversations": conversations,
+        "school": school, "access": access, "provider_is_configured": access.provider_is_configured or access.provider_credentials.filter(is_active=True).exists(), "conversations": conversations,
         "conversation": conversation, "chat_messages": conversation.messages.all() if conversation else [],
         "initial_prompt": initial_prompt, "context_module": context_module,
         "context_module_label": context_module_label,
