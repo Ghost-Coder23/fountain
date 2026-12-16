@@ -58,12 +58,14 @@ def conversation_list(request):
     channels = {item.channel: item for item in ChannelConfiguration.objects.filter(school=school)}
     templates = MessageTemplate.objects.filter(school=school)
     campaigns = MessageCampaign.objects.filter(school=school).select_related("template", "created_by")[:20]
+    consents = CommunicationConsent.objects.filter(school=school)[:100]
     membership = _active_school_membership(request.user, school)
     return render(request, "messaging/list.html", {
         "conversations": visible_conversations,
         "channels": channels,
         "templates": templates,
         "campaigns": campaigns,
+        "consents": consents,
         "can_manage_communication": request.user.is_superuser or membership.role in {"admin", "headmaster"},
         "external_channels": [("whatsapp", "WhatsApp", "bi-whatsapp"), ("sms", "SMS", "bi-chat-square-text"), ("email", "Email", "bi-envelope")],
         "channel_settings": [("whatsapp", "WhatsApp Business", "e.g. Meta WhatsApp Cloud API"), ("sms", "SMS gateway", "e.g. configured SMS provider"), ("email", "Email provider", "e.g. SMTP provider")],
