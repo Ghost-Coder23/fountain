@@ -346,6 +346,7 @@ def workspace_dashboard(request):
                 "attendance_url": reverse("attendance:student_attendance", args=[student_record.pk]) if "attendance" in active_keys else None,
                 "results_url": reverse("results:student_results", args=[student_record.pk]) if "examinations" in active_keys else None,
                 "fee_url": reverse("fees:student_statement", args=[student_record.pk]) if "fees" in active_keys else None,
+                "lms_url": reverse("lms:dashboard") if "lms" in active_keys else None,
             }
 
     role_titles = {
