@@ -351,7 +351,7 @@ def reservation_cancel(request,pk):
 def reservation_fulfill(request,pk):
     school,campuses=_staff_scope(request)
     with transaction.atomic():
-        reservation=get_object_or_404(LibraryReservation.objects.select_for_update().select_related("copy","student"),pk=pk,school=school,campus__in=campuses,status="ready")
+        reservation=get_object_or_404(LibraryReservation.objects.select_for_update(of=("self",)).select_related("copy","student"),pk=pk,school=school,campus__in=campuses,status="ready")
         if reservation.expires_at and reservation.expires_at<timezone.now():
             reservation.status="expired"
             reservation.save()

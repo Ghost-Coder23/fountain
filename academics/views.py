@@ -526,7 +526,8 @@ def enrol_admission_application(request, pk):
 
     campuses = get_accessible_campuses(request.user, school)
     application = get_object_or_404(
-        AdmissionApplication.objects.select_for_update().select_related(
+        # PostgreSQL cannot lock optional joined rows such as the class level.
+        AdmissionApplication.objects.select_for_update(of=("self",)).select_related(
             "campus", "academic_year", "class_level"
         ),
         pk=pk, school=school, campus__in=campuses, is_deleted=False,
