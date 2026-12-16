@@ -256,6 +256,49 @@ def teacher_schedule(request, pk):
     ]})
 
 
+
+@login_required
+def my_timetable(request):
+    """Read-only published timetable for the signed-in teacher's own assignments."""
+    school = _school_for_request(request)
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True, role="teacher"
+    ).first()
+    if membership is None:
+        raise PermissionDenied("This timetable view is available to teacher accounts only.")
+
+    email = (request.user.email or f"{request.user.username}@academialink.invalid").strip().lower()
+    teacher = Teacher.objects.filter(school=school, email=email).first()
+    if teacher is None:
+        return render(request, "timetable/my_timetable.html", {
+            "teacher": None, "entries_by_day": [], "no_assignment": True,
+        })
+
+    entries = TimetableEntry.objects.filter(
+        school=school, teacher=teacher, timetable__school=school,
+        timetable__published=True,
+    ).select_related(
+        "period", "subject", "classroom", "timetable",
+        "timetable__school_class", "timetable__school_class__campus",
+    ).order_by("day_of_week", "period__order", "period__start_time")
+
+    campuses = _campuses_for_request(request, school)
+    if campuses is not None:
+        entries = entries.filter(timetable__school_class__campus__in=campuses)
+
+    day_names = dict(TimetableEntry.DAY_CHOICES)
+    entries_by_day = []
+    for day_number, day_name in TimetableEntry.DAY_CHOICES:
+        day_entries = list(entries.filter(day_of_week=day_number))
+        if day_entries:
+            entries_by_day.append({"day_number": day_number, "day_name": day_name, "entries": day_entries})
+
+    return render(request, "timetable/my_timetable.html", {
+        "teacher": teacher,
+        "entries_by_day": entries_by_day,
+        "no_assignment": not entries.exists(),
+    })
+
 # ─── Classrooms ────────────────────────────────────────────────────────────
 
 @login_required
