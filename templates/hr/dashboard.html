@@ -4,33 +4,92 @@
 {% block content %}
 <div class="container-fluid py-3">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-    <div><h2 class="h4 mb-1">People operations</h2><p class="text-muted mb-0">Manage employees, organisational structure and employment records.</p></div>
-    <a class="btn btn-primary" href="{% url 'hr:employee_create' %}"><i class="bi bi-person-plus me-1"></i> Add employee</a>
+    <div>
+      <h2 class="h4 mb-1">People operations</h2>
+      <p class="text-muted mb-0">Manage employees, organisational structure, staff records and payroll.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      {% if can_seed_payroll_demo %}
+      <form method="post" action="{% url 'hr:seed_payroll_demo_data' %}" id="payroll-demo-seed-form">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-warning" id="payroll-demo-seed-button">
+          <i class="bi bi-database-add me-1"></i> Load sample payroll data
+        </button>
+      </form>
+      {% endif %}
+      <a class="btn btn-primary" href="{% url 'hr:employee_create' %}"><i class="bi bi-person-plus me-1"></i> Add employee</a>
+    </div>
   </div>
+
+  <div id="payroll-demo-feedback" class="mb-3" role="status" aria-live="polite"></div>
+  <div class="alert alert-warning">
+    <strong>Testing environment:</strong> Sample records use invented payroll percentages for workflow testing only. They are not statutory rates and must not be used for real employee payments, tax returns or accounting.
+  </div>
+
   <div class="row g-3 mb-4">
     <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Active employees</div><div class="fs-3 fw-semibold">{{ employee_count }}</div></div></div></div>
     <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Departments</div><div class="fs-3 fw-semibold">{{ department_count }}</div></div></div></div>
     <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Job positions</div><div class="fs-3 fw-semibold">{{ position_count }}</div></div></div></div>
     <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Active contracts</div><div class="fs-3 fw-semibold">{{ contract_count }}</div></div></div></div>
   </div>
+
   <div class="row g-3">
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:employee_list' %}"><div class="card-body"><i class="bi bi-people fs-3 text-primary"></i><h3 class="h6 mt-3">Employee directory</h3><p class="text-muted small mb-0">Staff profiles and campus assignments.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:department_list' %}"><div class="card-body"><i class="bi bi-diagram-3 fs-3 text-primary"></i><h3 class="h6 mt-3">Departments</h3><p class="text-muted small mb-0">Organise the school's structure.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:position_list' %}"><div class="card-body"><i class="bi bi-person-workspace fs-3 text-primary"></i><h3 class="h6 mt-3">Job positions</h3><p class="text-muted small mb-0">Titles, grades and approved headcount.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:contract_list' %}"><div class="card-body"><i class="bi bi-file-earmark-text fs-3 text-primary"></i><h3 class="h6 mt-3">Contracts</h3><p class="text-muted small mb-0">Employment terms and salary basis.</p></div></a></div>
-  </div>
-  <div class="row g-3 mt-1">
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:leave_list' %}"><div class="card-body"><i class="bi bi-calendar2-check fs-3 text-primary"></i><h3 class="h6 mt-3">Leave management</h3><p class="text-muted small mb-0">Requests, reviews and leave ledger.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:staff_attendance_list' %}"><div class="card-body"><i class="bi bi-clock-history fs-3 text-primary"></i><h3 class="h6 mt-3">Staff attendance</h3><p class="text-muted small mb-0">Daily attendance and work records.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:overtime_list' %}"><div class="card-body"><i class="bi bi-hourglass-split fs-3 text-primary"></i><h3 class="h6 mt-3">Overtime</h3><p class="text-muted small mb-0">Requests and approvals.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:loan_list' %}"><div class="card-body"><i class="bi bi-wallet2 fs-3 text-primary"></i><h3 class="h6 mt-3">Loans &amp; advances</h3><p class="text-muted small mb-0">Approved staff advances and payroll repayments.</p></div></a></div>
-    <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0"     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:salary_adjustment_list' %}"><div class="card-body"><i class="bi bi-cash-coin fs-3 text-primary"></i><h3 class="h6 mt-3">Salary adjustments</h3><p class="text-muted small mb-0">Request, review and approve allowances, bonuses and deductions.</p></div></a></div>
-href="{% url 'hr:payroll_run_list' %}"><div class="card-body"><i class="bi bi-cash-stack fs-3 text-primary"></i><h3 class="h6 mt-3">Payroll runs</h3><p class="text-muted small mb-0">Periods, calculations and review.</p></div></a></div>
+    <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:salary_adjustment_list' %}"><div class="card-body"><i class="bi bi-cash-coin fs-3 text-primary"></i><h3 class="h6 mt-3">Salary adjustments</h3><p class="text-muted small mb-0">Request, review and approve allowances, bonuses and deductions.</p></div></a></div>
+    <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:payroll_run_list' %}"><div class="card-body"><i class="bi bi-cash-stack fs-3 text-primary"></i><h3 class="h6 mt-3">Payroll runs</h3><p class="text-muted small mb-0">Periods, calculations, reviews and approvals.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:statutory_rule_list' %}"><div class="card-body"><i class="bi bi-bank fs-3 text-primary"></i><h3 class="h6 mt-3">Statutory rules</h3><p class="text-muted small mb-0">Versioned ZIMRA, NSSA, NEC and APWCS schedules.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:exchange_rate_list' %}"><div class="card-body"><i class="bi bi-currency-exchange fs-3 text-primary"></i><h3 class="h6 mt-3">Exchange rates</h3><p class="text-muted small mb-0">Approved effective-dated USD and ZiG rates.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:payroll_accounting_mapping' %}"><div class="card-body"><i class="bi bi-journal-check fs-3 text-primary"></i><h3 class="h6 mt-3">Accounting mapping</h3><p class="text-muted small mb-0">Map payroll expense and statutory payable accounts.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:payroll_calendar' %}"><div class="card-body"><i class="bi bi-calendar3 fs-3 text-primary"></i><h3 class="h6 mt-3">School calendar</h3><p class="text-muted small mb-0">Working days, weekends, holidays and closures.</p></div></a></div>
   </div>
-  <div class="alert alert-info mt-4 mb-0"><strong>Payroll control:</strong> each period requires a complete dated school calendar (or a configured working-day divisor), a complete daily attendance register, approved effective-dated statutory schedules and an approved exchange rate for mixed-currency PAYE. Final approval generates immutable payslips; Accounting posting also requires a school account mapping.</div>
+  <div class="alert alert-info mt-4 mb-0"><strong>Payroll controls:</strong> each period needs a complete dated school calendar, complete attendance, approved effective-dated statutory schedules and approved exchange rates for mixed-currency PAYE. Final approval generates immutable payslips. Accounting posting requires a school account mapping.</div>
 </div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  const form = document.getElementById("payroll-demo-seed-form");
+  if (!form || form.dataset.bound === "1") return;
+  form.dataset.bound = "1";
+  form.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    if (!window.confirm("Add two synthetic sample employees and a sample USD/ZWG payroll run to this test school's records? This does not send payments.")) return;
+    const button = document.getElementById("payroll-demo-seed-button");
+    const feedback = document.getElementById("payroll-demo-feedback");
+    const original = button.innerHTML;
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Preparing sample data…';
+    feedback.textContent = "";
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        body: new FormData(form),
+        headers: {"X-Requested-With": "XMLHttpRequest"}
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.message || "Could not prepare sample payroll data.");
+      feedback.className = "alert alert-success mb-3";
+      feedback.textContent = data.message;
+      const link = document.createElement("a");
+      link.href = data.detail_url;
+      link.className = "btn btn-sm btn-success ms-2";
+      link.textContent = "Open demo payroll run";
+      feedback.appendChild(link);
+    } catch (error) {
+      feedback.className = "alert alert-danger mb-3";
+      feedback.textContent = error.message || "Could not prepare sample payroll data.";
+    } finally {
+      button.disabled = false;
+      button.innerHTML = original;
+    }
+  });
+})();
+</script>
 {% endblock %}
