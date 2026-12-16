@@ -738,9 +738,15 @@ def payroll_run_post(request, pk):
     try:
         entries = post_payroll_run_to_accounting(run=run, actor=request.user)
     except ValidationError as exc:
-        messages.error(request, str(exc))
+        message = " ".join(exc.messages)
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"ok": False, "message": message}, status=400)
+        messages.error(request, message)
         return redirect("hr:payroll_run_detail", pk=run.pk)
-    messages.success(request, f"Payroll posted to Accounting in {len(entries)} balanced journal entry/entries.")
+    message = f"Payroll posted to Accounting in {len(entries)} balanced journal entry/entries."
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return JsonResponse({"ok": True, "message": message, "detail_url": reverse("hr:payroll_run_detail", args=[run.pk])})
+    messages.success(request, message)
     return redirect("hr:payroll_run_detail", pk=run.pk)
 
 
