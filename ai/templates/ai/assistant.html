@@ -44,14 +44,7 @@
 {% endif %}
 {% endblock %}
 {% block content %}
-{% if False %}
-<section class="ai-gate">
-  <div class="ai-brand-icon mx-auto mb-3"><i class="bi bi-stars"></i></div>
-  <h1 class="h4 fw-bold">Connect AcademiaLink AI</h1>
-  <p class="text-secondary">Connect your school's AI provider to enable chat, school insights and report assistance. No access request or manual approval is required.</p>
-  <a class="btn btn-primary" href="{% url 'ai:settings' %}"><i class="bi bi-key me-1"></i>Configure AI provider</a>
-</section>
-{% else %}
+
 <div class="ai-shell">
   <aside class="ai-panel">
     <div class="ai-brand"><span class="ai-brand-icon"><i class="bi bi-stars"></i></span><div><strong>AcademiaLink AI</strong><div class="small text-secondary">School intelligence</div></div></div>
@@ -82,7 +75,6 @@
     </form>
   </section>
 </div>
-{% endif %}
 {% endblock %}
 {% block extra_js %}
 <script>
