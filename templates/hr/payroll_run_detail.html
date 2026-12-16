@@ -1,8 +1,50 @@
 {% extends "base_academialink.html" %}
-{% block title %}Payroll run {{ run.run_number }} | AcademiaLink{% endblock %}
+{% block title %}Payroll run {{ run.run_number }} | AcademiaLink
+{% endblock %}
+{% block extra_js %}
+<script>
+(function(){
+  document.addEventListener("submit", async function(event){
+    const form = event.target.closest("form[data-payroll-action]");
+    if(!form)return;
+    event.preventDefault();
+    const button=form.querySelector('button[type="submit"]');
+    if(!button||button.disabled)return;
+    const original=button.innerHTML;
+    button.disabled=true;
+    button.innerHTML='<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Working…';
+    try{
+      const response=await fetch(form.action,{
+        method:"POST",body:new FormData(form),credentials:"same-origin",
+        headers:{"X-Requested-With":"XMLHttpRequest","Accept":"application/json"}
+      });
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw new Error(data.message||"Payroll action could not be completed.");
+      const current=document.getElementById("payroll-run-content");
+      const detailUrl=data.detail_url||current?.dataset.detailUrl;
+      if(!current||!detailUrl)throw new Error("Payroll was saved, but the page could not be refreshed in place.");
+      const pageResponse=await fetch(detailUrl,{credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest"}});
+      if(!pageResponse.ok)throw new Error("Payroll was saved, but updated details could not be loaded.");
+      const html=await pageResponse.text();
+      const parsed=new DOMParser().parseFromString(html,"text/html");
+      const replacement=parsed.getElementById("payroll-run-content");
+      if(!replacement)throw new Error("Updated payroll details were not found.");
+      current.replaceWith(replacement);
+      if(window.academiaLinkToast)window.academiaLinkToast(data.message||"Payroll updated.","success");
+    }catch(error){
+      button.disabled=false;
+      button.innerHTML=original;
+      if(window.academiaLinkToast)window.academiaLinkToast(error.message||"Please try again.","error");
+      else alert(error.message||"Please try again.");
+    }
+  });
+})();
+</script>
+{% endblock %}
+
 {% block page_title %}Payroll run breakdown{% endblock %}
 {% block content %}
-<div class="container-fluid py-3">
+<div class="container-fluid py-3" id="payroll-run-content" data-detail-url="{% url 'hr:payroll_run_detail' run.pk %}">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div>
       <div class="text-muted small">Payroll / {{ run.period.name }}</div>
@@ -11,9 +53,9 @@
       {% if run.journal_reference %}<div class="small text-muted">Accounting reference: {{ run.journal_reference }}</div>{% endif %}
     </div>
     <div class="d-flex flex-wrap gap-2">
-      {% if can_edit_payroll and run.status == "draft" or can_edit_payroll and run.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_calculate' run.pk %}">{% csrf_token %}<button class="btn btn-primary"><i class="bi bi-calculator me-1"></i>{% if run.status == "calculated" %}Recalculate{% else %}Calculate payroll{% endif %}</button></form>{% endif %}
-      {% if can_approve_payroll and run.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_review' run.pk %}">{% csrf_token %}<button class="btn btn-outline-primary">Mark reviewed</button></form>{% endif %}
-      {% if can_approve_payroll and run.status == "reviewed" %}<form method="post" action="{% url 'hr:payroll_run_approve' run.pk %}">{% csrf_token %}<button class="btn btn-success">Approve & generate payslips</button></form>{% endif %}
+      {% if can_edit_payroll and run.status == "draft" or can_edit_payroll and run.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_calculate' run.pk %}" data-payroll-action>{% csrf_token %}<button class="btn btn-primary"><i class="bi bi-calculator me-1"></i>{% if run.status == "calculated" %}Recalculate{% else %}Calculate payroll{% endif %}</button></form>{% endif %}
+      {% if can_approve_payroll and run.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_review' run.pk %}" data-payroll-action>{% csrf_token %}<button class="btn btn-outline-primary">Mark reviewed</button></form>{% endif %}
+      {% if can_approve_payroll and run.status == "reviewed" %}<form method="post" action="{% url 'hr:payroll_run_approve' run.pk %}" data-payroll-action>{% csrf_token %}<button class="btn btn-success">Approve & generate payslips</button></form>{% endif %}
       {% if run.status == "approved" %}<form method="post" action="{% url 'hr:payroll_run_post' run.pk %}">{% csrf_token %}<button class="btn btn-success">Post to Accounting</button></form>{% endif %}
       {% if is_final_payroll %}<form method="post" action="{% url 'hr:payroll_statutory_export' run.pk %}">{% csrf_token %}<button class="btn btn-outline-primary">Export statutory register</button></form>{% endif %}{% if is_final_payroll %}<form method="post" action="{% url 'hr:payroll_remittance_export' run.pk %}">{% csrf_token %}<button class="btn btn-outline-primary">Export remittance schedule</button></form>{% endif %}
       <a class="btn btn-outline-secondary" href="{% url 'hr:payroll_run_list' %}">Back to payroll runs</a>
