@@ -585,7 +585,10 @@ def _request_completion_single(messages, access):
         headers.update({"x-api-key": api_key, "anthropic-version": "2023-06-01"})
         system_parts = [item.get("content", "") for item in messages if item.get("role") == "system"]
         chat_messages = [{"role": item.get("role"), "content": item.get("content", "")} for item in messages if item.get("role") in {"user", "assistant"}]
-        payload = {"model": model, "system": "\n\n".join(system_parts), "messages": chat_messages, "temperature": 0.2, "max_tokens": get_max_response_tokens()}
+        payload = {"model": model, "system": "\n\n".join(system_parts), "messages": chat_messages,
+            # Current Claude models reject a custom temperature, and the time
+            # they spend thinking counts towards the limit on the answer.
+            "max_tokens": get_max_response_tokens() + 3000}
     elif provider == "gemini":
         from urllib.parse import quote
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='')}:generateContent"
@@ -613,6 +616,8 @@ def _request_completion_single(messages, access):
     except (urllib.error.URLError, TimeoutError) as exc:
         raise RuntimeError(f"AcademiaLink could not reach {provider}. Please try again later.") from exc
     if provider == "anthropic":
+        if data.get("stop_reason") == "refusal":
+            raise RuntimeError("Claude declined to answer this question. Try asking it in a different way.")
         answer = "\n".join(item.get("text", "") for item in data.get("content", []) if item.get("type") == "text").strip()
         raw = data.get("usage") or {}
         usage = {"prompt_tokens": raw.get("input_tokens", 0), "completion_tokens": raw.get("output_tokens", 0), "total_tokens": (raw.get("input_tokens", 0) or 0) + (raw.get("output_tokens", 0) or 0)}

@@ -3,7 +3,7 @@ import time
 import logging
 import traceback
 from django.core.cache import cache
-from django.http import HttpResponseForbidden, JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.conf import settings
 from django.shortcuts import render
 
@@ -26,16 +26,20 @@ logger = logging.getLogger(__name__)
 class RateLimitMiddleware:
     """
     Middleware to enforce rate limiting at multiple levels:
-    - Per IP address
+    - Per IP address, for visitors who are not signed in
     - Per User (if logged in)
     - Per School (tenant wide)
+
+    A school's staff and students normally share one internet connection, and
+    so one IP address. Signed-in people are therefore counted individually and
+    cannot lock each other out.
     """
     def __init__(self, get_response):
         self.get_response = get_response
         # Thresholds (requests per minute)
         self.IP_LIMIT = 100
-        self.USER_LIMIT = 200
-        self.SCHOOL_LIMIT = 1000
+        self.USER_LIMIT = 300
+        self.SCHOOL_LIMIT = 10000
 
     def __call__(self, request):
         # Django's test client shares a synthetic host and IP across hundreds
@@ -44,24 +48,27 @@ class RateLimitMiddleware:
         if settings.DEBUG or request.get_host() == "testserver":
             return self.get_response(request)
 
-        # 1. IP Based Limit
-        ip = self.get_client_ip(request)
-        if not self.is_allowed(f"ratelimit_ip_{ip}", self.IP_LIMIT):
-            return HttpResponseForbidden("IP rate limit exceeded. Please try again in a minute.")
-
-        # 2. User Based Limit
         if request.user.is_authenticated:
-            user_id = request.user.id
-            if not self.is_allowed(f"ratelimit_user_{user_id}", self.USER_LIMIT):
-                return HttpResponseForbidden("User rate limit exceeded. Please try again in a minute.")
+            # 1. User Based Limit
+            if not self.is_allowed(f"ratelimit_user_{request.user.id}", self.USER_LIMIT):
+                return self.too_many("You are going a little fast. Please try again in a minute.")
+        else:
+            # 2. IP Based Limit
+            ip = self.get_client_ip(request)
+            if not self.is_allowed(f"ratelimit_ip_{ip}", self.IP_LIMIT):
+                return self.too_many("Too many requests from this connection. Please try again in a minute.")
 
         # 3. School Based Limit
         school = getattr(request, 'school', None)
         if school:
             if not self.is_allowed(f"ratelimit_school_{school.id}", self.SCHOOL_LIMIT):
-                return HttpResponseForbidden("School workspace is under heavy load. Please try again in a minute.")
+                return self.too_many("Your school workspace is very busy. Please try again in a minute.")
 
         return self.get_response(request)
+
+    @staticmethod
+    def too_many(message):
+        return HttpResponse(message, status=429, headers={"Retry-After": "60"})
 
     def get_client_ip(self, request):
         x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')

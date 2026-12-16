@@ -2,6 +2,9 @@ from core.utils import get_default_school
 """
 Reports views - PDF report card generation
 """
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.utils.text import get_valid_filename
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, FileResponse
@@ -304,20 +307,19 @@ def generate_report_card(request, student_id, term_id):
     doc.build(story)
     buffer.seek(0)
 
-    # Save to disk
-    filename = f"report_{student.admission_number}_{term.id}.pdf"
-    reports_dir = os.path.join('media', 'reports')
-    os.makedirs(reports_dir, exist_ok=True)
-    filepath = os.path.join(reports_dir, filename)
-    with open(filepath, 'wb') as f:
-        f.write(buffer.getvalue())
+    # Keep one copy per learner and term. Admission numbers can contain
+    # characters such as "/", which are not allowed in a file name.
+    file_name = f"reports/{get_valid_filename(f'report_{student.admission_number}_{term.id}.pdf')}"
+    if default_storage.exists(file_name):
+        default_storage.delete(file_name)
+    file_name = default_storage.save(file_name, ContentFile(buffer.getvalue()))
 
     # Track in DB
     GeneratedReport.objects.update_or_create(
         term_summary=summary,
         report_type='term',
         defaults={
-            'pdf_file': f'reports/{filename}',
+            'pdf_file': file_name,
             'generated_by': school_user,
         }
     ) if summary else None

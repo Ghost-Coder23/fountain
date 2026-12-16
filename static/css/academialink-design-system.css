@@ -50,19 +50,6 @@ body { color:var(--al-ink); background-color:var(--al-page-bg); }
 .al-page :focus-visible,.al-sidebar :focus-visible,.al-topbar :focus-visible {
   outline:3px solid rgba(50,109,168,.28); outline-offset:2px;
 }
-.al-app-tile-icon {
-  display:grid; place-items:center; width:42px; height:42px; flex:0 0 42px;
-  border-radius:12px; background:linear-gradient(145deg,#eaf1f9,#dce8f5);
-  color:#285f94; font-size:1.18rem; box-shadow:inset 0 0 0 1px rgba(38,86,135,.07);
-}
-.al-app-category-academic .al-app-tile-icon { background:linear-gradient(145deg,#eeeaff,#ddd7ff); color:#6653bd; }
-.al-app-category-finance .al-app-tile-icon { background:linear-gradient(145deg,#ddf7ef,#c7eee2); color:#087b62; }
-.al-app-category-administration .al-app-tile-icon { background:linear-gradient(145deg,#e3efff,#d2e4ff); color:#326da8; }
-.al-app-category-engagement .al-app-tile-icon { background:linear-gradient(145deg,#fff0df,#ffe1c2); color:#bd6a25; }
-.al-app-category-operations .al-app-tile-icon { background:linear-gradient(145deg,#ddf5f7,#c7ebef); color:#147b8c; }
-.al-app-category-platform .al-app-tile-icon { background:linear-gradient(145deg,#edf0f4,#dfe5ed); color:#5d6b7d; }
-.al-app-tile { border-color:var(--al-line); border-radius:var(--al-radius-md); box-shadow:var(--al-shadow-sm); }
-.al-app-tile:hover { border-color:#c9d8e8; box-shadow:var(--al-shadow-md); }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
 }
@@ -76,7 +63,7 @@ body { color:var(--al-ink); background-color:var(--al-page-bg); }
   --al-ease-standard: cubic-bezier(.2,.7,.2,1);
 }
 .al-app-view .al-page {
-  animation: al-workspace-enter var(--al-motion-enter) var(--al-ease-standard) both;
+  animation: al-workspace-enter var(--al-motion-enter) var(--al-ease-standard) backwards;
 }
 .al-app-view .al-page .card,
 .al-app-view .al-page .list-group-item,
@@ -117,7 +104,7 @@ body { color:var(--al-ink); background-color:var(--al-page-bg); }
 }
 @keyframes al-workspace-enter {
   from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: none; }
 }
 @keyframes al-pop-in {
   from { opacity: 0; transform: translateY(-4px) scale(.985); }
@@ -184,3 +171,6 @@ body.al-apps-catalogue .al-sidebar .al-nav-app-home { margin-top:3px; }
   .al-page .al-form-actions { justify-content:stretch; }
   .al-page .al-form-actions .btn { flex:1 1 auto; }
 }
+
+/* Centres the initials and icons that pages place inside a .d-grid circle. */
+.place-items-center { place-items:center; }

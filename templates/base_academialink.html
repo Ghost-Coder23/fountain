@@ -1,4 +1,4 @@
-{% load static %}
+{% load static app_icons %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -8,7 +8,6 @@
   <title>{% block title %}AcademiaLink{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'bootstrap/css/bootstrap.min.css' %}">
   <link rel="stylesheet" href="{% static 'bootstrap-icons/bootstrap-icons-1.11.0/font/bootstrap-icons.css' %}">
-  <link rel="stylesheet" href="{% static 'css/academialink-app-tiles.css' %}">
   <style>
     :root{--al-navy:#172b4d;--al-navy-2:#203b60;--al-accent:#3978c5;--al-bg:#f4f7fb;--al-border:#e5eaf1;--al-text:#172033;--al-muted:#718096;--al-sidebar:264px}
     *{box-sizing:border-box}body{margin:0;background:var(--al-bg);color:var(--al-text);font-family:Inter,"Segoe UI",system-ui,sans-serif}
@@ -160,8 +159,8 @@
     .al-page .modal.fade .modal-dialog{transition:transform .22s cubic-bezier(.2,.7,.2,1)}
     .al-page .offcanvas{transition:transform .25s cubic-bezier(.2,.7,.2,1)}
     /* AcademiaLink interaction language: quiet motion, clear feedback, never distracting. */
-    .al-page-ready .al-page{animation:al-page-enter .28s cubic-bezier(.2,.7,.2,1) both}
-    @keyframes al-page-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+    .al-page-ready .al-page{animation:al-page-enter .28s cubic-bezier(.2,.7,.2,1) backwards}
+    @keyframes al-page-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
     [data-al-reveal]{opacity:0;transform:translateY(10px);transition:opacity .42s ease,transform .42s cubic-bezier(.2,.7,.2,1)}
     [data-al-reveal].al-visible{opacity:1;transform:translateY(0)}
     .al-page a,.al-page button,.al-page summary{ -webkit-tap-highlight-color:transparent }
@@ -218,7 +217,7 @@
       .al-home-button{padding:8px;width:35px;height:35px;justify-content:center;gap:0}
       .al-home-button span{display:none}
       .al-topbar>.d-flex{gap:10px!important}
-      .al-topbar>.d-flex a{font-size:1.05rem!important}
+      .al-topbar>.d-flex a:not(.al-apps-button):not(.dropdown-item){font-size:1.05rem!important}
       .al-user{height:32px;width:32px;font-size:.82rem}
       .al-page{padding:13px 12px 22px}
       .al-page-heading{margin-bottom:15px}
@@ -307,7 +306,6 @@
     }
 
     /* Global page transitions: content enters calmly; controls respond immediately. */
-    /* Avoid replaying a page-entry animation after every HTMX form/action swap. */
     .al-page .card,.al-page .modal-content,.al-page .list-group-item,.al-page .table tbody tr{
       transition:background-color .18s ease,border-color .18s ease,box-shadow .2s ease,transform .2s ease;
     }
@@ -318,13 +316,17 @@
     .al-page .btn:active{transform:scale(.975)}
     .al-sidebar-overlay{transition:opacity .24s ease,visibility .24s ease}
     @media(prefers-reduced-motion:reduce){.al-page{animation:none!important}.al-page *{transition:none!important}}
-
-    {% block extra_css %}{% endblock %}
   </style>
   <link rel="stylesheet" href="{% static 'css/academialink-design-system.css' %}">
+  <link rel="stylesheet" href="{% static 'css/academialink-app-tiles.css' %}">
+  <link rel="stylesheet" href="{% static 'css/academialink-shell.css' %}">
+  {# Everything between these markers belongs to the page and is swapped by academialink-shell.js. #}
+  <meta name="al-page-styles-start">
+  {% block extra_css %}{% endblock %}
+  <meta name="al-page-styles-end">
 </head>
-<body class="{% if request.resolver_match.namespace and request.resolver_match.namespace != 'core' %}al-app-view{% endif %}{% if request.path == '/apps/' %} al-apps-catalogue{% endif %}{% if request.GET.embedded == '1' %} al-ai-embedded{% endif %}" hx-boost="true" hx-target="#al-page-content" hx-select="#al-page-content" hx-swap="outerHTML" hx-encoding="multipart/form-data">
-<aside class="al-sidebar" id="al-sidebar" hx-swap-oob="outerHTML">
+<body class="{% if request.resolver_match.namespace and request.resolver_match.namespace != 'core' %}al-app-view{% endif %}{% if request.path == '/apps/' %} al-apps-catalogue{% endif %}{% if request.GET.embedded == '1' %} al-ai-embedded{% endif %}">
+<aside class="al-sidebar" id="al-sidebar">
   <a class="al-brand" href="/workspace/">
     <span class="al-mark">AL</span>
     <span><strong>AcademiaLink</strong><small>School ERP · BC Labs</small></span>
@@ -362,7 +364,7 @@
     {% for sidebar_item in sidebar_modules %}
       <div class="al-nav-label al-nav-app-label">{{ sidebar_item.module.name }}</div>
       <a class="al-nav-app-home{% if request.path == sidebar_item.url %} active{% endif %}" href="{{ sidebar_item.url }}">
-        <i class="bi bi-{{ sidebar_item.module.icon|default:'grid' }}"></i><span>{{ sidebar_item.module.name }} overview</span>
+        {% app_glyph sidebar_item.module %}<span>{{ sidebar_item.module.name }} overview</span>
       </a>
       {% for child in sidebar_item.children %}
         <a class="al-nav-child{% if request.path == child.url %} active{% endif %}" href="{{ child.url }}" {% if request.path == child.url %}aria-current="page"{% endif %}>
@@ -388,15 +390,23 @@
     <div class="al-topbar-leading">
       <button class="al-menu-toggle" id="al-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="true" title="Collapse navigation"><i class="bi bi-layout-sidebar-inset fs-5"></i></button>
       <a class="al-home-button" id="al-home-button" href="/workspace/" aria-label="Go to school dashboard"><i class="bi bi-house-door-fill"></i><span>Home</span></a>
-      <div id="al-topbar-heading" hx-swap-oob="outerHTML"><div class="al-topbar-title">{% if active_sidebar_module %}<i class="bi bi-{{ active_sidebar_module.module.icon }} me-2 text-primary"></i>{% endif %}{% block page_title %}Workspace{% endblock %}</div><div class="al-topbar-meta">{{ school.name|default:"School workspace" }}</div></div>
+      <div id="al-topbar-heading"><div class="al-topbar-title">{% if active_sidebar_module %}{% app_icon active_sidebar_module.module "al-icon-xs" %}{% endif %}{% block page_title %}Workspace{% endblock %}</div><div class="al-topbar-meta">{{ school.name|default:"School workspace" }}</div></div>
     </div>
     <div class="d-flex align-items-center gap-3">
       <a href="/apps/" class="al-apps-button" id="al-apps-button" aria-label="Open installed apps and app catalogue"><i class="bi bi-grid-3x3-gap-fill"></i><span>Apps</span></a>
       <a href="/notifications/" class="text-secondary fs-5" aria-label="Notifications"><i class="bi bi-bell"></i></a>
-      <div class="al-user" title="{{ request.user.get_full_name|default:request.user.username }}">{{ request.user.username|slice:":1"|upper }}</div>
+      <div class="dropdown" id="al-user-menu">
+        <button type="button" class="al-user" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu for {{ request.user.get_full_name|default:request.user.username }}">{{ request.user.first_name|default:request.user.username|slice:":1"|upper }}</button>
+        <div class="dropdown-menu dropdown-menu-end al-user-dropdown">
+          <div class="al-user-summary"><strong>{{ request.user.get_full_name|default:request.user.username }}</strong><span>{{ school_role_label|default:"School workspace" }}</span></div>
+          <a class="dropdown-item" href="{% url 'configcenter:dashboard' %}?scope=user"><i class="bi bi-person-gear" aria-hidden="true"></i>My preferences</a>
+          <a class="dropdown-item" href="{% url 'accounts:change_password' %}"><i class="bi bi-key" aria-hidden="true"></i>Change password</a>
+          <form method="post" action="{% url 'accounts:logout' %}" data-al-native>{% csrf_token %}<button type="submit" class="dropdown-item al-signout"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sign out</button></form>
+        </div>
+      </div>
     </div>
   </header>
-  <section class="al-page" id="al-page-content">
+  <section class="al-page" id="al-page-content" tabindex="-1">
     {% if messages %}
       {% for message in messages %}
         <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
@@ -408,111 +418,9 @@
   </section>
 </main>
 <script src="{% static 'bootstrap/js/bootstrap.bundle.min.js' %}"></script>
-<script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
-<script>
-  (function(){
-    const body=document.body;
-    const mobile=window.matchMedia("(max-width: 820px)");
-    const storageKey="academialink.sidebar.collapsed.v2";
-    const setButtonState=(expanded,label)=>{
-      const toggle=document.getElementById("al-menu-toggle");
-      if(!toggle)return;
-      toggle.setAttribute("aria-expanded",String(expanded));
-      toggle.setAttribute("aria-label",label);
-      toggle.title=label;
-    };
-    const syncMode=()=>{
-      if(mobile.matches){
-        body.classList.remove("al-sidebar-collapsed");
-        setButtonState(body.classList.contains("al-nav-open"),"Toggle navigation");
-      }else{
-        body.classList.remove("al-nav-open");
-        let collapsed=false;
-        try{collapsed=localStorage.getItem(storageKey)==="true";}catch(error){}
-        body.classList.toggle("al-sidebar-collapsed",collapsed);
-        setButtonState(!collapsed,collapsed?"Expand navigation":"Collapse navigation");
-      }
-    };
-    syncMode();
-    /* Delegate controls because HTMX replaces the sidebar after each navigation. */
-    document.addEventListener("click",event=>{
-      const toggle=event.target.closest("#al-menu-toggle");
-      if(toggle){
-        if(mobile.matches){
-          body.classList.toggle("al-nav-open");
-          setButtonState(body.classList.contains("al-nav-open"),"Toggle navigation");
-        }else{
-          const collapsed=body.classList.toggle("al-sidebar-collapsed");
-          try{localStorage.setItem(storageKey,String(collapsed));}catch(error){}
-          setButtonState(!collapsed,collapsed?"Expand navigation":"Collapse navigation");
-        }
-        return;
-      }
-      if(event.target.closest("#al-sidebar-overlay")){
-        body.classList.remove("al-nav-open","al-app-nav-open");
-        return;
-      }
-      const link=event.target.closest(".al-sidebar a");
-      if(link&&mobile.matches)body.classList.remove("al-nav-open","al-app-nav-open");
-    });
-    if(mobile.addEventListener)mobile.addEventListener("change",syncMode);else mobile.addListener(syncMode);
-    let restoreScroll=null;
-    document.body.addEventListener("htmx:beforeRequest",event=>{
-      const source=event.detail&&event.detail.elt;
-      const isOrdinaryNavigation=source&&source.tagName==="A"
-        &&!source.hasAttribute("hx-post")&&!source.hasAttribute("hx-put")
-        &&!source.hasAttribute("hx-patch")&&!source.hasAttribute("hx-delete")
-        &&!source.search;
-      /* Keep the user's place after form submissions and in-place actions.
-         Ordinary page navigation may start at the destination's top. */
-      restoreScroll=isOrdinaryNavigation?null:window.scrollY;
-    });
-    document.body.addEventListener("htmx:afterSettle",()=>{
-      body.classList.remove("al-nav-open","al-app-nav-open");
-      body.classList.add("al-page-ready");
-      syncMode();
-      if(restoreScroll!==null){
-        window.scrollTo({top:restoreScroll,left:0,behavior:"instant"});
-        restoreScroll=null;
-      }
-    });
-    document.body.addEventListener("htmx:responseError",()=>{
-      if(window.academiaLinkToast)window.academiaLinkToast("That action could not be completed. Please review the form and try again.","error");
-    });
-    document.body.addEventListener("htmx:sendError",()=>{
-      if(window.academiaLinkToast)window.academiaLinkToast("Connection problem. Your changes may not have been saved.","error");
-    });
-  })();
-  (function(){
-    const body=document.body;
-    const reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    body.classList.add("al-page-ready");
-    const reveal=document.querySelectorAll("[data-al-reveal]");
-    if(reduced||!("IntersectionObserver" in window)){reveal.forEach(el=>el.classList.add("al-visible"));return;}
-    const observer=new IntersectionObserver(entries=>{
-      entries.forEach(entry=>{
-        if(entry.isIntersecting){entry.target.classList.add("al-visible");observer.unobserve(entry.target);}
-      });
-    },{threshold:.08,rootMargin:"0px 0px -20px 0px"});
-    reveal.forEach((el,index)=>{el.style.transitionDelay=Math.min(index%6,5)*55+"ms";observer.observe(el);});
-  })();
-  (function(){
-    const toast=document.getElementById("al-feedback");
-    const message=document.getElementById("al-feedback-message");
-    if(!toast||!message)return;
-    let hideTimer;
-    window.academiaLinkToast=function(text,kind){
-      message.textContent=text;
-      toast.dataset.kind=kind||"success";
-      const icon=toast.querySelector(".al-feedback-icon");
-      if(icon)icon.className="bi "+(kind==="error"?"bi-exclamation-circle":"bi-check-circle")+" al-feedback-icon";
-      toast.classList.add("is-visible");
-      window.clearTimeout(hideTimer);
-      hideTimer=window.setTimeout(()=>toast.classList.remove("is-visible"),3200);
-    };
-  })();
-</script>
+<script src="{% static 'js/academialink-shell.js' %}"></script>
+<div id="al-page-scripts" hidden>
 {% block extra_js %}{% endblock %}
+</div>
 </body>
 </html>

@@ -226,7 +226,7 @@ def assistant(request):
                 except Exception as exc:
                     failures.append(f"{report_type}: {exc}")
             if generated_reports:
-                answer = "I generated " + str(len(generated_reports)) + " report(s) using the Report Builder and your permitted campus scope."
+                answer = "Your report is ready." if len(generated_reports) == 1 else f"Your {len(generated_reports)} reports are ready."
                 details = []
                 for item in generated_reports:
                     if item.get("summary"):
@@ -432,7 +432,7 @@ def save_ai_settings(request):
         'openrouter': 'openai/gpt-4o-mini',
         'openai': 'gpt-4o-mini',
         'groq': 'openai/gpt-oss-20b',
-        'anthropic': 'claude-3-5-haiku-latest',
+        'anthropic': 'claude-haiku-5-5',
         'gemini': 'gemini-2.0-flash',
     }
     if provider not in provider_models:
@@ -510,7 +510,7 @@ def save_ai_settings(request):
 @login_required
 def ai_settings(request):
     school, access = _owner_context(request)
-    defaults = {'openrouter': 'openai/gpt-4o-mini', 'openai': 'gpt-4o-mini', 'groq': 'openai/gpt-oss-20b', 'anthropic': 'claude-3-5-haiku-latest', 'gemini': 'gemini-2.0-flash'}
+    defaults = {'openrouter': 'openai/gpt-4o-mini', 'openai': 'gpt-4o-mini', 'groq': 'openai/gpt-oss-20b', 'anthropic': 'claude-haiku-5-5', 'gemini': 'gemini-2.0-flash'}
     return render(request, 'ai/settings.html', {
         'school': school, 'access': access,
         'provider_model': access.provider_model or defaults.get(access.provider_name, defaults['openrouter']),
@@ -525,7 +525,7 @@ def add_provider_credential(request):
     school, access = _owner_context(request)
     defaults = {
         "openrouter": "openai/gpt-4o-mini", "openai": "gpt-4o-mini",
-        "groq": "openai/gpt-oss-20b", "anthropic": "claude-3-5-haiku-latest",
+        "groq": "openai/gpt-oss-20b", "anthropic": "claude-haiku-5-5",
         "gemini": "gemini-2.0-flash", "deepseek": "deepseek-chat",
     }
     provider = (request.POST.get("provider") or "").strip().lower()

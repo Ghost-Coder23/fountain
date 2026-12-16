@@ -12,7 +12,7 @@
  *  7. api-cache: kept separate but eviction is now handled (old api- caches cleaned on activate)
  */
 
-const CACHE_NAME = 'academialink-static-v30';
+const CACHE_NAME = 'academialink-static-v31';
 
 const ALLOWED_CDN_HOSTS = [
     'cdn.jsdelivr.net',
@@ -32,7 +32,11 @@ const CORE_ROUTES = [
 
 const STATIC_ASSETS = [
     ...CORE_ROUTES,
-    '/static/css/style.css',
+    '/static/css/academialink-design-system.css',
+    '/static/css/academialink-app-tiles.css',
+    '/static/css/academialink-shell.css',
+    '/static/js/academialink-shell.js',
+    '/static/icons/academialink-apps.svg',
     '/static/js/db.js',
     '/static/js/sync.js',
     '/static/bootstrap/css/bootstrap.min.css',
@@ -41,8 +45,7 @@ const STATIC_ASSETS = [
     '/static/bootstrap-icons/bootstrap-icons-1.11.0/font/fonts/bootstrap-icons.woff',
     '/static/bootstrap-icons/bootstrap-icons-1.11.0/font/fonts/bootstrap-icons.woff2',
     'https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.bootstrap5.css',
-    'https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js',
-    'https://unpkg.com/htmx.org@1.9.10'
+    'https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js'
 ];
 
 // ---------------------------------------------------------------------------
@@ -191,10 +194,17 @@ async function handleHtmlRequest(event, url) {
     }
 }
 
+// Fonts and versioned CDN files never change, so the cached copy is enough.
+function isImmutable(url) {
+    return url.origin !== self.location.origin || /\/fonts\/|\.woff2?$/.test(url.pathname);
+}
+
 async function handleAssetRequest(event, url) {
     const cachedResponse = await caches.match(event.request);
-    if (cachedResponse) return cachedResponse;
+    if (cachedResponse && isImmutable(url)) return cachedResponse;
 
+    // Styles, scripts and API data come from the network first. Serving them
+    // from the cache kept people on old versions after every update.
     try {
         const response = await fetch(event.request);
         if (response.ok && event.request.method === 'GET') {
@@ -203,13 +213,9 @@ async function handleAssetRequest(event, url) {
             caches.open(targetCache).then(cache => cache.put(event.request, copy));
         }
         return response;
-    } catch {
-        if (url.pathname.endsWith('.js')) {
-            return new Response('console.log("[SW] Offline")', {
-                headers: { 'Content-Type': 'application/javascript' }
-            });
-        }
-        return new Response('', { status: 200 });
+    } catch (error) {
+        if (cachedResponse) return cachedResponse;
+        throw error;
     }
 }
 

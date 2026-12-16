@@ -13,22 +13,19 @@ from .platform_views import _school_and_membership
 
 
 class ModuleLifecycleTests(TestCase):
-    def test_app_launcher_and_marketplace_grid_styles_are_emitted_in_the_head(self):
+    def test_app_launcher_and_marketplace_use_the_shared_grid_styles(self):
         SchoolUser.objects.create(
             user=self.user, school=self.school, role="admin", is_active=True
         )
         self.client.force_login(self.user)
 
-        for path, selector in (
-            ("/workspace/", ".workspace-app-grid{display:grid!important;"),
-            ("/apps/", ".al-marketplace-grid{display:grid!important;"),
-        ):
+        for path in ("/workspace/", "/apps/"):
             response = self.client.get(path)
             self.assertEqual(response.status_code, 200)
-            html = response.content.decode()
-            self.assertIn(selector, html)
-            # The base shell owns the style element; child CSS must not nest another one.
-            self.assertEqual(html.count("<style>"), 1)
+            head = response.content.decode().split("</head>")[0]
+            self.assertIn("css/academialink-app-tiles", head)
+            self.assertIn("css/academialink-shell", head)
+            self.assertEqual(head.count("<style"), head.count("</style>"))
 
     def setUp(self):
         self.user = get_user_model().objects.create_user(
@@ -83,17 +80,19 @@ class ModuleLifecycleTests(TestCase):
                 self.assertGreaterEqual(len(module.features), 1)
                 self.assertTrue(all(isinstance(feature, str) and feature.strip() for feature in module.features))
 
-    def test_workspace_shell_keeps_scroll_after_actions_without_replaying_page_animation(self):
+    def test_workspace_shell_changes_pages_without_a_browser_refresh(self):
         SchoolUser.objects.create(
             user=self.user, school=self.school, role="admin", is_active=True
         )
         self.client.force_login(self.user)
-        response = self.client.get("/workspace/")
-        self.assertEqual(response.status_code, 200)
-        html = response.content.decode()
-        self.assertIn("restoreScroll=isOrdinaryNavigation?null:window.scrollY;", html)
-        self.assertIn("window.scrollTo({top:restoreScroll,left:0,behavior:\"instant\"})", html)
-        self.assertNotIn("al-workspace-enter", html)
+        html = self.client.get("/workspace/").content.decode()
+        self.assertIn("js/academialink-shell", html)
+        for hook in (
+            'name="al-page-styles-start"', 'name="al-page-styles-end"',
+            'id="al-sidebar"', 'id="al-page-content"', 'id="al-page-scripts"',
+        ):
+            self.assertEqual(html.count(hook), 1, hook)
+        self.assertNotIn("htmx", html)
 
     def test_module_can_be_installed_and_activated(self):
         install_module(school=self.school, module_key="test-students", actor=self.user)

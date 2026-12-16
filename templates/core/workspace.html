@@ -1,8 +1,9 @@
 {% extends "base_academialink.html" %}
-{% load static %}
+{% load static app_icons %}
 {% block title %}Apps | AcademiaLink{% endblock %}
 {% block page_title %}Apps{% endblock %}
 {% block extra_css %}
+<style>
 
 /* Odoo-inspired home: one clear app launcher, not a stack of competing dashboard widgets. */
 .al-home{max-width:1320px;margin:0 auto;display:grid;gap:24px}
@@ -16,21 +17,12 @@
 .al-home-section{display:grid;gap:14px}
 .al-home-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid #e8edf2}
 .al-home-section-head h2{margin:0;color:#40536b;font-size:.9rem;font-weight:750}
+.al-home-more{margin:4px 0 0;font-size:.82rem;font-weight:650}.al-home-more a{color:#326da8;text-decoration:none}
 .al-home-count{color:#98a3b1;font-size:.74rem}
-.workspace-app-grid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))!important;gap:14px;align-items:stretch;width:100%}
-.workspace-app-grid>[data-app-search-item]{display:block;min-width:0;width:100%}.workspace-app-grid .al-app-tile-wrap{display:block;min-width:0;width:100%}
-.workspace-app-grid .al-app-tile{height:100%;min-height:154px;padding:18px 16px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:14px;border:1px solid #e6ebf1;border-radius:13px;background:#fff;box-shadow:0 2px 8px rgba(24,43,69,.025);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
-.workspace-app-grid .al-app-tile:hover{transform:translateY(-4px);border-color:#c9d9e9;box-shadow:0 12px 25px rgba(24,43,69,.08)}
-.workspace-app-grid .al-app-tile-icon{width:52px;height:52px;flex:0 0 52px;display:grid;place-items:center;border-radius:13px;font-size:1.55rem;filter:none}
-.workspace-app-grid .al-app-tile-copy{width:100%;gap:3px}
-.workspace-app-grid .al-app-tile-name{font-size:.83rem;color:#34465d;font-weight:750;white-space:normal;line-height:1.3}
-.workspace-app-grid .al-app-tile-meta{font-size:.69rem;color:#94a0ae}
-.workspace-app-grid .al-app-tile-trailing{position:absolute;right:14px;top:14px;font-size:.72rem;opacity:0;transition:opacity .18s}
-.workspace-app-grid .al-app-tile:hover .al-app-tile-trailing{opacity:1}
 .al-app-empty{padding:34px 18px;text-align:center;border:1px dashed #d9e2ec;border-radius:13px;background:#fff;color:#758397}
 .al-app-empty i{display:block;margin-bottom:9px;font-size:1.8rem;color:#91a9c4}
 .al-app-empty a{color:#326da8;font-weight:700;text-decoration:none}
-.al-home .parent-child-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:14px}
+.al-home .parent-child-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:14px}
 .al-home .parent-child-card{padding:17px;border:1px solid #e5eaf1;border-radius:13px;background:#fff;transition:transform .18s,border-color .18s,box-shadow .18s}
 .al-home .parent-child-card:hover{transform:translateY(-2px);border-color:#cfdae7;box-shadow:0 8px 20px rgba(24,43,69,.06)}
 .al-home .parent-child-top{display:flex;justify-content:space-between;align-items:center}
@@ -41,14 +33,13 @@
 .al-home .parent-child-meta{display:grid;gap:8px;margin:13px 0;padding:12px 0;border-block:1px solid #edf1f5}
 .al-home .parent-child-meta span{font-size:.75rem;color:#66768a}
 .al-home .parent-child-meta i{margin-right:7px;color:#3978c5}
-.al-home .parent-child-actions{display:flex;flex-wrap:wrap;gap:7px}
-.al-home .dash-btn{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;border:1px solid #dce5ef;border-radius:8px;color:#315779;text-decoration:none;font-size:.72rem;font-weight:700}
-.al-home .dash-btn.primary{background:#326da8;border-color:#326da8;color:#fff}
+.al-home .parent-child-card .al-app-grid{margin-top:4px}
+.al-home-actions{display:flex;flex-wrap:wrap;gap:8px}
+.al-home-action{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border:1px solid #dce5ef;border-radius:999px;background:#fff;color:#315779;font-size:.78rem;font-weight:700;text-decoration:none}
+.al-home-action:hover{border-color:#9fbcd9;background:#f3f8fd;color:#1f4a75}
 .al-home [hidden]{display:none!important}
-@media(max-width:700px){.al-home{gap:19px}.al-home-heading{align-items:stretch;flex-direction:column}.al-home-tools{min-width:0;width:100%}.workspace-app-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}.workspace-app-grid .al-app-tile{min-height:132px;padding:14px}.workspace-app-grid .al-app-tile-icon{width:44px;height:44px;flex-basis:44px;font-size:1.3rem}}
-@media(max-width:360px){.workspace-app-grid{grid-template-columns:1fr!important}}
-@media(prefers-reduced-motion:reduce){.workspace-app-grid .al-app-tile,.al-home .parent-child-card{transition:none!important}.workspace-app-grid .al-app-tile:hover,.al-home .parent-child-card:hover{transform:none}}
-
+@media(max-width:700px){.al-home{gap:19px}.al-home-heading{align-items:stretch;flex-direction:column}.al-home-tools{min-width:0;width:100%}}
+</style>
 {% endblock %}
 {% block content %}
 <div class="al-home">
@@ -65,28 +56,17 @@
         <div class="parent-child-top"><span class="parent-child-avatar">{{ item.student.user.first_name|first|upper }}{{ item.student.user.last_name|first|upper }}</span><span class="parent-child-status"><i class="bi bi-check-circle-fill"></i> Enrolled</span></div>
         <h3>{{ item.student.user.get_full_name }}</h3><p class="parent-child-admission">Admission {{ item.student.admission_number }}</p>
         <div class="parent-child-meta"><span><i class="bi bi-mortarboard"></i>{{ item.student.current_class|default:"Class not assigned" }}</span><span><i class="bi bi-building"></i>{% if item.student.current_class and item.student.current_class.campus %}{{ item.student.current_class.campus.name }}{% else %}Campus not assigned{% endif %}</span></div>
-        <div class="parent-child-actions">{% if item.attendance_url %}<a class="dash-btn primary" href="{{ item.attendance_url }}"><i class="bi bi-calendar-check"></i>Attendance</a>{% endif %}{% if item.fee_url %}<a class="dash-btn" href="{{ item.fee_url }}"><i class="bi bi-receipt"></i>Fees</a>{% endif %}{% if item.results_url %}<a class="dash-btn" href="{{ item.results_url }}"><i class="bi bi-award"></i>Results</a>{% endif %}{% if item.timetable_url %}<a class="dash-btn" href="{{ item.timetable_url }}"><i class="bi bi-calendar-week"></i>Timetable</a>{% endif %}</div>
+        <div class="al-app-grid al-app-grid-compact">
+          {% if item.results_url %}{% include "core/_app_tile.html" with module="examinations" title="Results" href=item.results_url %}{% endif %}
+          {% if item.attendance_url %}{% include "core/_app_tile.html" with module="attendance" title="Attendance" href=item.attendance_url %}{% endif %}
+          {% if item.fee_url %}{% include "core/_app_tile.html" with module="fees" title="Fees" href=item.fee_url %}{% endif %}
+          {% if item.timetable_url %}{% include "core/_app_tile.html" with module="timetable" title="Timetable" href=item.timetable_url %}{% endif %}
+        </div>
       </article>
       {% endfor %}
     </div>
     {% else %}<div class="al-app-empty"><i class="bi bi-person-plus"></i>No students are linked to your parent account yet. Please contact the school office.</div>{% endif %}
   </section>
-  {% elif school_role == "teacher" %}
-  <section class="al-home-heading">
-    <div><div class="al-home-eyebrow">{{ school.name }}</div><h1 class="al-home-title">Welcome, {{ request.user.first_name|default:request.user.username }}</h1><p class="al-home-subtitle">Your teaching workspace and assigned lessons.</p></div>
-  </section>
-  {% if teacher_timetable_url %}
-  <section class="al-home-section">
-    <div class="parent-child-card">
-      <div class="parent-child-top"><span class="parent-child-avatar"><i class="bi bi-calendar-week"></i></span><span class="parent-child-status">Published schedule</span></div>
-      <h3>My teaching timetable</h3>
-      <p class="parent-child-admission">View your assigned subjects, classes, periods and classrooms.</p>
-      <div class="parent-child-actions"><a class="dash-btn primary" href="{{ teacher_timetable_url }}"><i class="bi bi-calendar-week"></i>Open my timetable</a></div>
-    </div>
-  </section>
-  {% else %}
-  <div class="al-app-empty"><i class="bi bi-calendar-x"></i>Your school has not enabled the Timetable application for your account.</div>
-  {% endif %}
   {% elif school_role == "student" %}
   <section class="al-home-heading">
     <div><div class="al-home-eyebrow">{{ school.name }}</div><h1 class="al-home-title">Welcome, {{ request.user.first_name|default:request.user.username }}</h1><p class="al-home-subtitle">Your personal learning portal and school information.</p></div>
@@ -102,11 +82,12 @@
         <span><i class="bi bi-mortarboard"></i>{{ student_portal.student.current_class|default:"Class not assigned" }}</span>
         <span><i class="bi bi-building"></i>{% if student_portal.student.current_class and student_portal.student.current_class.campus %}{{ student_portal.student.current_class.campus.name }}{% else %}Campus not assigned{% endif %}</span>
       </div>
-      <div class="parent-child-actions">
-        {% if student_portal.attendance_url %}<a class="dash-btn primary" href="{{ student_portal.attendance_url }}"><i class="bi bi-calendar-check"></i>My attendance</a>{% endif %}
-        {% if student_portal.results_url %}<a class="dash-btn" href="{{ student_portal.results_url }}"><i class="bi bi-award"></i>My results</a>{% endif %}
-        {% if student_portal.fee_url %}<a class="dash-btn" href="{{ student_portal.fee_url }}"><i class="bi bi-receipt"></i>My fee statement</a>{% endif %}
-        {% if student_portal.lms_url %}<a class="dash-btn" href="{{ student_portal.lms_url }}"><i class="bi bi-journal-bookmark"></i>My learning</a>{% endif %}{% if student_portal.timetable_url %}<a class="dash-btn" href="{{ student_portal.timetable_url }}"><i class="bi bi-calendar-week"></i>My timetable</a>{% endif %}
+      <div class="al-app-grid">
+        {% if student_portal.results_url %}{% include "core/_app_tile.html" with module="examinations" title="My results" href=student_portal.results_url %}{% endif %}
+        {% if student_portal.attendance_url %}{% include "core/_app_tile.html" with module="attendance" title="My attendance" href=student_portal.attendance_url %}{% endif %}
+        {% if student_portal.timetable_url %}{% include "core/_app_tile.html" with module="timetable" title="My timetable" href=student_portal.timetable_url %}{% endif %}
+        {% if student_portal.fee_url %}{% include "core/_app_tile.html" with module="fees" title="My fee statement" href=student_portal.fee_url %}{% endif %}
+        {% for item in active_modules %}{% include "core/_app_tile.html" with module=item.module title=item.portal_title href=item.url %}{% endfor %}
       </div>
     </article>
   </section>
@@ -118,19 +99,26 @@
     <div><div class="al-home-eyebrow">{{ school.name }} · {{ today|date:"l, j F Y" }}</div><h1 class="al-home-title">Hello, {{ request.user.first_name|default:request.user.username }}</h1><p class="al-home-subtitle">Choose an application to get work done.</p></div>
     <div class="al-home-tools"><input id="al-app-search" class="al-app-search" type="search" placeholder="Search applications…" autocomplete="off" aria-label="Search applications"></div>
   </section>
+  {% if teacher_timetable_url or dashboard_quick_actions %}
+  <nav class="al-home-actions" aria-label="Common tasks">
+    {% if teacher_timetable_url %}<a class="al-home-action" href="{{ teacher_timetable_url }}"><i class="bi bi-calendar-week" aria-hidden="true"></i>My teaching timetable</a>{% endif %}
+    {% for action in dashboard_quick_actions %}<a class="al-home-action" href="{{ action.url }}"><i class="bi bi-{{ action.icon }}" aria-hidden="true"></i>{{ action.label }}</a>{% endfor %}
+  </nav>
+  {% endif %}
   <section class="al-home-section" aria-label="Installed applications">
     <div class="al-home-section-head"><h2>Applications</h2><span class="al-home-count" id="al-app-count">{{ active_modules|length }} available</span></div>
     {% if active_modules %}
-    <div class="workspace-app-grid" id="al-app-grid">
+    <div class="al-app-grid" id="al-app-grid">
       {% for item in active_modules %}
       <div data-app-search-item data-app-name="{{ item.module.name|lower }} {{ item.module.get_category_display|lower }}">
-        {% include "core/_app_tile.html" with module=item.module item=item href=item.url subtitle=item.module.get_category_display show_drag=False show_controls=False %}
+        {% include "core/_app_tile.html" with module=item.module item=item href=item.url %}
       </div>
       {% endfor %}
     </div>
     <div class="al-app-empty mt-3" id="al-app-no-results" hidden><i class="bi bi-search"></i>No applications match that search.</div>
+    {% if can_manage_modules %}<p class="al-home-more"><a href="{% url 'core:apps' %}"><i class="bi bi-plus-circle" aria-hidden="true"></i> Add more applications</a></p>{% endif %}
     {% else %}
-    <div class="al-app-empty"><i class="bi bi-grid-3x3-gap"></i>No active applications yet. <a href="{% url 'core:apps' %}">Open Apps Marketplace</a> to install the tools your school needs.</div>
+    <div class="al-app-empty"><i class="bi bi-grid-3x3-gap"></i>{% if can_manage_modules %}No active applications yet. <a href="{% url 'core:apps' %}">Open Apps Marketplace</a> to install the tools your school needs.{% else %}No applications have been assigned to you yet. Ask your school administrator for access.{% endif %}</div>
     {% endif %}
   </section>
   {% endif %}

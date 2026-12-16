@@ -8,6 +8,11 @@ from .models import UserProfile
 class CustomAuthenticationForm(AuthenticationForm):
     """Authenticate using the account email address."""
 
+    error_messages = {
+        **AuthenticationForm.error_messages,
+        "invalid_login": "That email and password don't match an account. Check both and try again.",
+    }
+
     username = forms.EmailField(
         label="Email address",
         widget=forms.EmailInput(attrs={

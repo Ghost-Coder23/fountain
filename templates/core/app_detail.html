@@ -1,5 +1,5 @@
 {% extends "base_academialink.html" %}
-{% load static %}
+{% load static app_icons %}
 {% block title %}{{ module.name }} | AcademiaLink Apps{% endblock %}
 {% block page_title %}Application details{% endblock %}
 {% block extra_css %}
@@ -13,10 +13,10 @@
 .app-detail-hero p{overflow-wrap:anywhere}
 .app-detail-information-row{gap:12px;flex-wrap:wrap}
 .app-detail-information-row strong{text-align:right;overflow-wrap:anywhere;max-width:65%}
-@media(max-width:575px){.app-detail-hero .d-flex.flex-wrap>.d-flex:last-child{flex:1 1 100%;min-width:0}.app-detail-icon{width:54px;height:54px;flex-basis:54px}.app-detail-icon svg{width:54px;height:54px}}
-.app-detail-icon{width:70px;height:70px;flex:0 0 70px;border-radius:20px;display:grid;place-items:center}.app-detail-icon svg{width:70px;height:70px;filter:drop-shadow(0 5px 10px rgba(5,15,30,.18))}
-.detail-panel{background:#fff;border:1px solid #e6ebf2;border-radius:18px;padding:22px;height:100%}
-.feature-row{display:flex;gap:12px;padding:13px 0;border-bottom:1px solid #edf1f5}.feature-row:last-child{border:0}
+@media(max-width:575px){.app-detail-hero .d-flex.flex-wrap>.d-flex:last-child{flex:1 1 100%;min-width:0}}
+.detail-panel{background:#fff;border:1px solid #e6ebf2;border-radius:18px;padding:22px}
+.col-lg-8>.detail-panel{height:100%}
+.feature-row{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid #edf1f5}.feature-row:last-child{border:0}
 .publisher-mark{width:42px;height:42px;border-radius:13px;background:#edf3fb;color:#23466f;display:grid;place-items:center;font-weight:850}
 </style>
 {% endblock %}
@@ -25,7 +25,7 @@
 <section class="app-detail-hero mb-4">
   <div class="d-flex flex-wrap align-items-start justify-content-between gap-4">
     <div class="d-flex gap-3 align-items-start">
-      <div class="app-detail-icon"><svg viewBox="0 0 64 64" role="img" aria-label="{{ module.name }} icon"><use href="{% static 'icons/academialink-app-icons.svg' %}#{{ module.category }}"></use></svg></div>
+      {% app_icon module "al-icon-lg" %}
       <div>
         <div class="small text-white-50 text-uppercase fw-bold mb-2">{{ module.get_category_display }} application · Version {{ module.version }}</div>
         <h1 class="display-6 fw-bold mb-2">{{ module.name }}</h1>
@@ -67,10 +67,10 @@
         <div class="alert alert-info small mb-0">This application is part of the AcademiaLink roadmap. Its full workflows are not implemented yet, so it is shown for roadmap visibility only and cannot be installed.</div>
       {% elif can_test_module %}
         <div class="alert alert-warning small mb-3">Demo testing access only. Use the synthetic payroll seeder and test percentages documented in HR & Payroll testing. Do not use these calculations for real salaries, statutory returns or accounting close.</div>
-        {% for feature in module.features %}<div class="feature-row"><i class="bi bi-check-circle-fill text-success mt-1"></i><div class="small">{{ feature }}</div></div>{% endfor %}
+        {% for feature in module.features %}<div class="feature-row"><i class="bi bi-check-circle-fill text-success"></i><div class="small">{{ feature }}</div></div>{% endfor %}
       {% elif module.features %}
         {% for feature in module.features %}
-          <div class="feature-row"><i class="bi bi-check-circle-fill text-success mt-1"></i><div class="small">{{ feature }}</div></div>
+          <div class="feature-row"><i class="bi bi-check-circle-fill text-success"></i><div class="small">{{ feature }}</div></div>
         {% endfor %}
       {% else %}
         <div class="alert alert-secondary small mb-0">A detailed feature list has not yet been published for this application. Contact BC Labs for the current scope; no unverified capabilities are being advertised here.</div>

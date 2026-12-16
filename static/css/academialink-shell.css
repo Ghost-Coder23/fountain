@@ -1,0 +1,43 @@
+/* Loading feedback and account menu for the AcademiaLink shell (academialink-shell.js). */
+.al-progress{position:fixed;inset:0 0 auto 0;z-index:1300;height:3px;background:linear-gradient(90deg,#3978c5,#5fb3f0);transform:scaleX(0);transform-origin:left;opacity:0;pointer-events:none;transition:transform .25s ease-out,opacity .25s ease .1s}
+.al-progress.is-active{opacity:1;transition:transform .25s ease-out,opacity .05s}
+
+.al-page#al-page-content{outline:none;transition:opacity .18s ease .12s}
+html[data-al-loading] #al-page-content{opacity:.6}
+#al-page-content[hidden]{display:none}
+
+.al-sk{position:relative;overflow:hidden;border-radius:12px;background:#e8edf3}
+.al-sk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent);transform:translateX(-100%);animation:al-shimmer 1.25s ease-in-out infinite}
+.al-sk-title{width:min(280px,60%);height:28px}
+.al-sk-line{width:min(420px,80%);height:14px;margin:12px 0 26px}
+.al-sk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px;margin-bottom:18px}
+.al-sk-card{height:108px}
+.al-sk-panel{height:260px}
+@keyframes al-shimmer{to{transform:translateX(100%)}}
+
+/* A pressed button keeps its width and shows that work is in progress. */
+.btn.al-busy,button.al-busy{position:relative;color:transparent!important;pointer-events:none}
+.al-busy>*{visibility:hidden}
+.al-busy::after{content:"";position:absolute;inset:0;width:1.1em;height:1.1em;margin:auto;border:2px solid #8fa3ba;border-right-color:transparent;border-radius:50%;animation:al-spin .6s linear infinite}
+.btn-primary.al-busy::after,.btn-success.al-busy::after,.btn-danger.al-busy::after{border-color:#fff;border-right-color:transparent}
+@keyframes al-spin{to{transform:rotate(360deg)}}
+
+.al-problem{max-width:460px;margin:9vh auto;text-align:center}
+.al-problem>i{font-size:2.4rem;color:#7f93ab}
+.al-problem h1{margin:14px 0 6px;font-size:1.3rem;font-weight:750}
+.al-problem p{margin-bottom:20px;color:#5f6f84}
+
+button.al-user{border:0;padding:0;cursor:pointer}
+button.al-user:hover{background:#dbe6f3}
+.al-user-dropdown{min-width:236px;padding:7px;border:1px solid #e1e8f0;border-radius:13px;box-shadow:0 16px 40px rgba(20,40,68,.16)}
+.al-user-dropdown .dropdown-item{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;font-size:.86rem}
+.al-user-dropdown form{margin:0}
+.al-user-summary{display:flex;flex-direction:column;padding:8px 11px 11px;margin-bottom:6px;border-bottom:1px solid #edf1f5}
+.al-user-summary strong{font-size:.9rem;overflow-wrap:anywhere}
+.al-user-summary span{font-size:.76rem;color:#66758a}
+.al-signout{color:#b23b3b}
+
+/* The closed drawer must not cast its shadow over the page. */
+@media(max-width:820px){body:not(.al-nav-open) .al-sidebar{box-shadow:none;visibility:hidden;transition:transform .26s cubic-bezier(.2,.7,.2,1),visibility 0s .26s}}
+
+@media(prefers-reduced-motion:reduce){.al-sk::after,.al-busy::after{animation-duration:1.6s!important;animation-iteration-count:infinite!important}}

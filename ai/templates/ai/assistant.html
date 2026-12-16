@@ -1,36 +1,68 @@
 {% extends "base_academialink.html" %}
+{% load app_icons %}
 {% block title %}AI Assistant | AcademiaLink{% endblock %}
 {% block page_title %}AI Assistant{% endblock %}
 {% block extra_css %}
 <style>
-.ai-shell{max-width:1360px;margin:0 auto;display:grid;grid-template-columns:250px minmax(0,1fr);gap:18px;min-height:0;align-items:stretch}
-.ai-panel,.ai-chat{background:#fff;border:1px solid #e5eaf1;border-radius:18px;box-shadow:0 8px 28px rgba(20,40,68,.045)}
-.ai-panel{padding:17px;height:max-content;position:sticky;top:18px}.ai-chat{display:flex;flex-direction:column;height:clamp(520px,calc(100dvh - 190px),920px);min-height:0;overflow:hidden;position:relative}
-.ai-brand{display:flex;align-items:center;gap:11px;margin-bottom:18px}.ai-brand-icon{height:42px;width:42px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,#eaf2fc,#dceaff);color:#28639f;font-size:1.25rem}
-.ai-thread{display:block;padding:10px 11px;border-radius:9px;color:#52647a;text-decoration:none;font-size:.8rem;margin:4px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background .18s ease,color .18s ease}.ai-thread.active,.ai-thread:hover{background:#f1f6fc;color:#24588e}
-.ai-chat-head{padding:17px 21px;border-bottom:1px solid #edf1f5;display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,255,255,.96)}
-.ai-chat-title{display:flex;align-items:center;gap:12px}.ai-status-dot{width:8px;height:8px;border-radius:50%;background:#22a06b;box-shadow:0 0 0 4px #e7f7ef}
-.ai-scroll{padding:28px clamp(16px,3vw,38px);flex:1 1 0%;min-height:0;height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:18px;scroll-behavior:auto;overscroll-behavior:contain;overflow-anchor:none;scrollbar-gutter:stable;background:radial-gradient(ellipse at 50% 0%,#f5f9fe 0%,#fff 55%)}
-.ai-message{max-width:min(84%,820px);padding:15px 18px;border:1px solid transparent;border-radius:17px;font-size:.91rem;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;animation:ai-message-in .2s ease-out;box-shadow:0 2px 8px rgba(20,40,68,.025)}
-.ai-message.user{align-self:flex-end;background:#eaf2fc;border-color:#dce9f8;color:#25496f;border-bottom-right-radius:5px}
-.ai-message.assistant{align-self:flex-start;background:#fff;border-color:#e8edf3;color:#34445a;border-bottom-left-radius:5px}
-.ai-message-label{display:block;font-size:.69rem;font-weight:700;letter-spacing:.02em;color:#71839a;margin-bottom:5px}
-.ai-report-card{max-width:min(88%,780px);margin-left:4px;padding:15px;border:1px solid #e5eaf1;border-radius:13px;background:#fff;box-shadow:0 3px 12px rgba(20,40,68,.035)}
-.ai-compose{flex:0 0 auto;padding:14px clamp(12px,2vw,24px) 10px;border-top:1px solid #e9eef4;background:rgba(255,255,255,.98);box-shadow:0 -8px 24px rgba(20,40,68,.025)}
-.ai-compose-box{border:1px solid #dce4ee;border-radius:16px;padding:12px 14px 10px;transition:border-color .18s ease,box-shadow .18s ease}
-.ai-compose-box:focus-within{border-color:#8db2d8;box-shadow:0 0 0 4px rgba(57,120,197,.09)}
-.ai-compose textarea{display:block;width:100%;min-height:54px;max-height:170px;resize:none;overflow-y:auto;border:0;padding:4px 2px;background:transparent;font:inherit;font-size:.9rem;line-height:1.55;outline:none}
-.ai-compose-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#8996a6;font-size:.72rem}
-.ai-send{min-width:96px;border-radius:10px;padding:.55rem 1rem;font-weight:650}.ai-send:disabled{opacity:.72;cursor:wait}.ai-error{align-self:flex-start;max-width:90%;padding:10px 13px;border:1px solid #f2c7c7;border-radius:11px;background:#fff5f5;color:#9b3434;font-size:.8rem;line-height:1.5;animation:ai-message-in .2s ease-out}.ai-compose textarea:disabled{opacity:.7;cursor:wait}.ai-chat{min-height:0}.ai-scroll{overscroll-behavior:contain}
-.ai-suggestions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:17px}.ai-suggestion{border:1px solid #e0e7ef;border-radius:10px;padding:9px 11px;background:#fff;color:#53657a;font-size:.76rem;cursor:pointer;transition:all .18s ease}.ai-suggestion:hover{border-color:#b9cde2;background:#f7faff;transform:translateY(-1px)}
-.ai-welcome{margin:auto;text-align:center;max-width:680px;padding:35px 10px}.ai-welcome-orb{height:62px;width:62px;margin:0 auto 16px;border-radius:20px;display:grid;place-items:center;font-size:1.7rem;color:#28639f;background:linear-gradient(145deg,#eaf2fc,#dceaff);box-shadow:0 8px 24px rgba(40,99,159,.12)}
-.ai-eyebrow{font-size:.66rem;font-weight:800;letter-spacing:.12em;color:#7e91a8}.ai-welcome h2{font-size:1.45rem;font-weight:750;color:#24364b;margin:9px 0}.ai-welcome p{font-size:.88rem;color:#7b899a;max-width:480px;margin:0 auto}
-.ai-typing{align-self:flex-start;display:flex;align-items:center;gap:9px;padding:13px 16px;border-radius:14px;background:#f3f6fa;color:#71839a;font-size:.78rem}
-.ai-typing-dots{display:flex;gap:4px}.ai-typing-dots span{height:5px;width:5px;border-radius:50%;background:#7893b1;animation:ai-dot 1s infinite ease-in-out}.ai-typing-dots span:nth-child(2){animation-delay:.15s}.ai-typing-dots span:nth-child(3){animation-delay:.3s}
-.ai-gate{max-width:760px;margin:60px auto;padding:28px;background:#fff;border:1px solid #e5eaf1;border-radius:16px;text-align:center}
-@keyframes ai-message-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
-@keyframes ai-dot{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-4px);opacity:1}}
-@media(max-width:800px){.ai-shell{grid-template-columns:1fr;min-height:0}.ai-panel{display:none}.ai-chat{height:calc(100dvh - 165px);min-height:460px;border-radius:13px}.ai-chat-head{padding:13px 14px;align-items:flex-start}.ai-chat-head .ai-actions{gap:5px!important}.ai-chat-head .ai-actions .btn{font-size:.72rem;padding:.32rem .48rem}.ai-scroll{padding:16px 13px}.ai-message,.ai-report-card{max-width:96%}.ai-compose{padding:11px}.ai-welcome{padding:22px 4px}.ai-suggestion{font-size:.72rem}}
+.ai-shell{--ai-line:#e4eaf1;display:grid;grid-template-columns:256px minmax(0,1fr);height:calc(100dvh - 130px);min-height:480px;overflow:hidden;border:1px solid var(--ai-line);border-radius:18px;background:#fff;box-shadow:0 10px 34px rgba(20,40,68,.06)}
+.ai-panel{display:flex;flex-direction:column;min-height:0;padding:16px 12px;border-right:1px solid var(--ai-line);background:#f7f9fc}
+.ai-new{display:flex;align-items:center;gap:9px;padding:10px 13px;border:1px solid #d5dfea;border-radius:11px;background:#fff;color:#22496f;font-size:.86rem;font-weight:650;text-decoration:none}
+.ai-new:hover{border-color:#a9c2db;background:#fbfdff;color:#173d68}
+.ai-panel h2{margin:20px 12px 7px;color:#66758a;font-size:.78rem;font-weight:650;letter-spacing:0}
+#ai-thread-list{flex:1;min-height:0;overflow-y:auto}
+.ai-thread{display:block;margin:1px 0;padding:9px 12px;border-radius:9px;color:#3c4d63;font-size:.84rem;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-thread:hover{background:#ecf1f7;color:#22344b}.ai-thread.active{background:#e2ebf5;color:#173d68;font-weight:650}
+.ai-none{margin:0 12px;color:#66758a;font-size:.82rem;line-height:1.5}
+.ai-chat{display:flex;flex-direction:column;min-width:0;min-height:0}
+.ai-chat-head{display:flex;align-items:center;gap:10px;min-height:56px;padding:9px 14px 9px 22px}
+.ai-chat-head h1{flex:1;min-width:0;margin:0;overflow:hidden;color:#22344b;font-size:.95rem;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.ai-status{display:inline-flex;align-items:center;gap:7px;color:#5f6f84;font-size:.78rem}
+.ai-status::before{content:"";width:8px;height:8px;border-radius:50%;background:#b3bfcc}.ai-status.is-on::before{background:#1fa67a}
+.ai-tool{width:38px;height:38px;flex:0 0 38px;display:inline-grid;place-items:center;border:0;border-radius:10px;background:transparent;color:#4b5d75;font-size:1.05rem;cursor:pointer;text-decoration:none}
+.ai-tool:hover{background:#eef3f8;color:#22496f}
+.ai-panel-toggle{display:none}
+.ai-scroll{flex:1 1 0;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;scrollbar-gutter:stable;padding:14px 22px 26px}
+.ai-scroll>*{max-width:760px;margin-inline:auto}
+.ai-message{margin-bottom:22px;color:#26374c;font-size:.95rem;line-height:1.65;overflow-wrap:anywhere;animation:ai-in .24s cubic-bezier(.2,.7,.2,1)}
+.ai-message.user{width:fit-content;max-width:min(80%,600px);margin-right:max(0px,calc((100% - 760px)/2));margin-left:auto;padding:10px 16px;border-radius:18px 18px 5px 18px;background:#e8f0f9;color:#1d3f63}
+.ai-message.assistant{display:flex;gap:13px}
+.ai-avatar.al-icon{--al-icon-size:30px;box-shadow:none;margin-top:1px}
+.ai-answer{flex:1;min-width:0}.ai-answer>:first-child{margin-top:0}.ai-answer>:last-child{margin-bottom:0}
+.ai-answer p,.ai-answer ul,.ai-answer ol,.ai-answer .table-responsive{margin:0 0 12px}.ai-answer ul,.ai-answer ol{padding-left:22px}.ai-answer li{margin:3px 0}
+.ai-answer h3{margin:18px 0 7px;color:#22344b;font-size:1rem;font-weight:700;letter-spacing:-.01em}
+.ai-answer code{padding:1px 5px;border-radius:5px;background:#eff3f8;color:#2b3f58;font-size:.87em}
+.ai-report-card{margin-bottom:22px;padding:15px 16px;border:1px solid var(--ai-line);border-radius:14px;background:#fff}
+.ai-compose{padding:0 22px 14px}
+.ai-compose-box{max-width:760px;margin:auto;padding:10px 10px 8px 16px;border:1px solid #ccd8e5;border-radius:20px;background:#fff;box-shadow:0 5px 20px rgba(20,40,68,.06);transition:border-color .16s ease,box-shadow .16s ease}
+.ai-compose-box:focus-within{border-color:#7fa5cb;box-shadow:0 0 0 4px rgba(50,109,168,.11)}
+.ai-compose textarea{display:block;width:100%;min-height:30px;max-height:180px;padding:4px 0;border:0;outline:0!important;background:transparent;color:#22344b;font:inherit;font-size:.95rem;line-height:1.5;resize:none}
+.ai-compose textarea::placeholder{color:#6d7b8e}
+.ai-compose-foot{display:flex;align-items:center;gap:6px;margin-left:-8px}
+.ai-file{display:inline-flex;align-items:center;gap:7px;max-width:260px;padding:4px 5px 4px 11px;border-radius:9px;background:#e8f4ee;color:#17634a;font-size:.8rem;font-weight:600}
+.ai-file span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ai-file button{border:0;background:none;color:inherit;line-height:1;padding:4px}.ai-file[hidden]{display:none}
+.ai-send{width:40px;height:40px;flex:0 0 40px;margin-left:auto;display:grid;place-items:center;border:0;border-radius:13px;background:#2f69a5;color:#fff;font-size:1.1rem;transition:background-color .16s ease,transform .12s ease}
+.ai-send:hover:not(:disabled){background:#26588d}.ai-send:active:not(:disabled){transform:scale(.94)}.ai-send:disabled{background:#c5d0dc}
+.ai-note{max-width:760px;margin:9px auto 0;color:#66758a;font-size:.76rem;line-height:1.45;text-align:center}
+.ai-error{margin-bottom:22px;padding:11px 14px;border:1px solid #efc4c4;border-radius:12px;background:#fff6f6;color:#8f2e2e;font-size:.87rem;animation:ai-in .2s ease-out}
+.ai-welcome{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px 0;text-align:center}
+.ai-welcome h2{margin:20px 0 7px;color:#1d2f46;font-size:1.5rem;font-weight:750;letter-spacing:-.03em}
+.ai-welcome p{max-width:46ch;margin:0;color:#5f6f84;line-height:1.6}
+.ai-suggestions{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px;margin-top:26px}
+.ai-suggestion{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--ai-line);border-radius:14px;background:#fff;color:#5f6f84;font-size:.8rem;text-align:left;transition:border-color .16s ease,background-color .16s ease,transform .16s ease}
+.ai-suggestion:hover{border-color:#b4c9de;background:#f8fbfe;transform:translateY(-1px)}
+.ai-suggestion strong{display:block;color:#22344b;font-size:.88rem}.ai-suggestion .al-icon{--al-icon-size:38px;box-shadow:none}
+.ai-typing{display:flex;align-items:center;gap:13px;margin-bottom:22px;color:#5f6f84;font-size:.88rem;animation:ai-in .2s ease-out}
+.ai-typing .ai-avatar{animation:ai-think 1.1s ease-in-out infinite alternate}
+@keyframes ai-think{from{transform:scale(1)}to{transform:scale(.88);opacity:.7}}
+@keyframes ai-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media(max-width:800px){
+  .ai-shell{grid-template-columns:1fr;height:calc(100dvh - 98px);min-height:420px;position:relative}
+  .ai-panel{position:absolute;inset:0 auto 0 0;z-index:5;width:min(290px,86%);transform:translateX(-102%);visibility:hidden;transition:transform .24s cubic-bezier(.2,.7,.2,1),visibility 0s .24s}
+  .ai-shell.is-panel-open .ai-panel{transform:none;visibility:visible;box-shadow:14px 0 34px rgba(16,36,61,.2);transition:transform .24s cubic-bezier(.2,.7,.2,1)}
+  .ai-panel-toggle{display:inline-grid}.ai-chat-head{padding:7px 8px}.ai-scroll{padding:10px 14px 20px}.ai-compose{padding:0 10px 10px}
+  .ai-message.user{max-width:88%}.ai-suggestions{grid-template-columns:1fr;margin-top:20px}.ai-welcome{justify-content:flex-start}.ai-welcome h2{font-size:1.25rem}.ai-status{display:none}
+}
+@media(prefers-reduced-motion:reduce){.ai-message,.ai-typing,.ai-error,.ai-typing .ai-avatar{animation:none}.ai-panel{transition:none}}
 </style>
 {% if request.GET.embedded == "1" %}
 <style>
@@ -39,42 +71,49 @@
   body.al-ai-embedded .al-page{padding:0!important;max-width:none}
   body.al-ai-embedded .ai-shell{display:block;min-height:0}
   body.al-ai-embedded .ai-panel{display:none!important}
-  body.al-ai-embedded .ai-chat{height:calc(100dvh - 2px);min-height:440px;border:0;border-radius:0;box-shadow:none}
+  body.al-ai-embedded .ai-shell{height:calc(100dvh - 2px);border:0;border-radius:0;box-shadow:none}
+  body.al-ai-embedded .ai-chat{height:100%}
 </style>
 {% endif %}
 {% endblock %}
 {% block content %}
 
-<div class="ai-shell">
-  <aside class="ai-panel">
-    <div class="ai-brand"><span class="ai-brand-icon"><i class="bi bi-stars"></i></span><div><strong>AcademiaLink AI</strong><div class="small text-secondary">School intelligence</div></div></div>
-    <a class="btn btn-sm btn-primary w-100 mb-3" href="{% url 'ai:assistant' %}?new=1"><i class="bi bi-plus-lg me-1"></i>New conversation</a>
-    <div class="small text-uppercase fw-bold text-secondary mb-2">Recent conversations</div>
+<div class="ai-shell" id="ai-shell">
+  <aside class="ai-panel" id="ai-panel" aria-label="Conversations">
+    <a class="ai-new" href="{% url 'ai:assistant' %}?new=1"><i class="bi bi-pencil-square" aria-hidden="true"></i>New conversation</a>
+    <h2>Recent</h2>
     <div id="ai-thread-list">
-      {% for item in conversations %}<a class="ai-thread{% if conversation and item.pk == conversation.pk %} active{% endif %}" href="?conversation={{ item.pk }}" data-conversation-id="{{ item.pk }}">{{ item.title|truncatechars:34 }}</a>{% empty %}<p class="small text-secondary">Your conversations will appear here.</p>{% endfor %}
+      {% for item in conversations %}<a class="ai-thread{% if conversation and item.pk == conversation.pk %} active{% endif %}" href="?conversation={{ item.pk }}" data-conversation-id="{{ item.pk }}" title="{{ item.title }}">{{ item.title }}</a>{% empty %}<p class="ai-none">Conversations you start are kept here.</p>{% endfor %}
     </div>
   </aside>
-  <section class="ai-chat">
+  <section class="ai-chat" aria-label="AI Assistant">
     <header class="ai-chat-head">
-      <div class="ai-chat-title"><span class="ai-status-dot"></span><div><strong>Ask AcademiaLink AI</strong><div class="small text-secondary">{% if context_module_label %}{{ context_module_label }} · {% endif %}School insights · Human decisions remain in control</div></div></div>
-      <div class="ai-actions d-flex align-items-center gap-2"><a class="btn btn-sm btn-outline-secondary" href="{% url 'ai:usage' %}"><i class="bi bi-graph-up me-1"></i>Usage</a><a class="btn btn-sm btn-outline-secondary" href="{% url 'ai:settings' %}"><i class="bi bi-gear me-1"></i>Provider settings</a><span class="badge {% if provider_is_configured %}text-bg-success{% else %}text-bg-secondary{% endif %}">{% if provider_is_configured %}Connected{% else %}Not connected{% endif %}</span></div>
+      <button type="button" class="ai-tool ai-panel-toggle" id="ai-panel-toggle" aria-controls="ai-panel" aria-expanded="false" aria-label="Show conversations"><i class="bi bi-list" aria-hidden="true"></i></button>
+      <h1 id="ai-title">{{ conversation.title|default:"New conversation" }}{% if context_module_label %} in {{ context_module_label }}{% endif %}</h1>
+      <span class="ai-status{% if provider_is_configured %} is-on{% endif %}">{% if provider_is_configured %}Connected{% else %}Not connected{% endif %}</span>
+      <a class="ai-tool" href="{% url 'ai:usage' %}" aria-label="AI usage" title="AI usage"><i class="bi bi-graph-up" aria-hidden="true"></i></a>
+      <a class="ai-tool" href="{% url 'ai:settings' %}" aria-label="AI provider settings" title="AI provider settings"><i class="bi bi-gear" aria-hidden="true"></i></a>
     </header>
-    <div class="ai-scroll" id="ai-scroll">
-      {% if not provider_is_configured %}<div class="alert alert-secondary mx-auto mt-4" style="max-width:650px"><strong>AI is not connected yet.</strong><p class="mb-0 small">The school administrator must add a provider in the separate AI Provider Settings tab. This chat remains available and no setup form is shown here.</p></div>{% endif %}
+    <div class="ai-scroll" id="ai-scroll" aria-live="polite">
       {% include "ai/_message_list.html" with chat_messages=chat_messages %}
     </div>
     <form class="ai-compose" id="ai-compose" method="post" enctype="multipart/form-data">
       {% csrf_token %}
       <input type="hidden" name="context_module" value="{{ context_module }}">
       <div class="ai-compose-box">
-        <textarea id="ai-prompt" name="message" maxlength="4000" rows="2" {% if not provider_is_configured %}disabled{% endif %} placeholder="{% if provider_is_configured %}Message AcademiaLink AI…{% else %}AI provider setup is required by your administrator{% endif %}">{{ initial_prompt|default:""|escape }}</textarea>
-        <div class="d-flex flex-wrap align-items-center gap-2 px-3 pt-2"><label class="btn btn-sm btn-light border mb-0" for="ai-data-file"><i class="bi bi-paperclip me-1"></i>Attach CSV / Excel</label><input id="ai-data-file" name="data_file" type="file" accept=".csv,.xlsx" class="form-control form-control-sm" style="max-width:260px"><span class="small text-secondary">Up to 5 MB · 500 rows · Subjects, class levels and student rosters · Student names and personal details are never sent to the AI provider</span></div>
-        <div class="ai-compose-foot"><span><i class="bi bi-shield-check me-1"></i>Recommendations only · Your records stay under human control</span><button class="btn btn-primary btn-sm ai-send" id="ai-send" type="submit" {% if not provider_is_configured %}disabled{% endif %}><i class="bi bi-send me-1"></i>Send</button></div>
+        <textarea id="ai-prompt" name="message" maxlength="4000" rows="1" aria-label="Message" {% if not provider_is_configured %}disabled{% endif %} placeholder="{% if provider_is_configured %}Ask about your school{% else %}Available once an AI provider is connected{% endif %}">{{ initial_prompt|default:""|escape }}</textarea>
+        <div class="ai-compose-foot">
+          <input id="ai-data-file" name="data_file" type="file" accept=".csv,.xlsx" class="visually-hidden" tabindex="-1" aria-hidden="true">
+          <button type="button" class="ai-tool" id="ai-attach" aria-label="Attach a CSV or Excel file" title="Attach a CSV or Excel file (up to 5 MB, 500 rows)" {% if not provider_is_configured %}disabled{% endif %}><i class="bi bi-paperclip" aria-hidden="true"></i></button>
+          <span class="ai-file" id="ai-file" hidden><span id="ai-file-name"></span><button type="button" id="ai-file-remove" aria-label="Remove file"><i class="bi bi-x-lg" aria-hidden="true"></i></button></span>
+          <button class="ai-send" id="ai-send" type="submit" aria-label="Send" {% if not provider_is_configured %}disabled{% endif %}><i class="bi bi-arrow-up" aria-hidden="true"></i></button>
+        </div>
       </div>
-      <div class="small text-secondary text-center mt-2">Enter to send · Shift + Enter for a new line</div>
+      <p class="ai-note">Answers can be wrong, so check them before acting. Names and personal details in files you attach are never sent to the AI provider.</p>
     </form>
   </section>
 </div>
+<template id="ai-typing-template"><div class="ai-typing" role="status">{% app_icon "ai" "ai-avatar" %}Thinking…</div></template>
 {% endblock %}
 {% block extra_js %}
 <script>
@@ -101,12 +140,26 @@
    button.dataset.bound="1";
    button.addEventListener("click",()=>{input.value=button.dataset.prompt||"";input.focus();input.dispatchEvent(new Event("input"));});
  });
+ const attach=document.getElementById("ai-attach");
+ const fileChip=document.getElementById("ai-file");
+ const showFile=()=>{
+   const file=fileInput.files[0];
+   fileChip.hidden=!file;
+   document.getElementById("ai-file-name").textContent=file?file.name:"";
+ };
+ attach.addEventListener("click",()=>fileInput.click());
+ fileInput.addEventListener("change",showFile);
+ document.getElementById("ai-file-remove").addEventListener("click",()=>{fileInput.value="";showFile();input.focus();});
+ const shell=document.getElementById("ai-shell");
+ const panelToggle=document.getElementById("ai-panel-toggle");
+ const setPanel=open=>{shell.classList.toggle("is-panel-open",open);panelToggle.setAttribute("aria-expanded",String(open));};
+ panelToggle.addEventListener("click",event=>{event.stopPropagation();setPanel(!shell.classList.contains("is-panel-open"));});
+ shell.querySelector(".ai-chat").addEventListener("click",()=>setPanel(false));
+ shell.addEventListener("keydown",event=>{if(event.key==="Escape")setPanel(false);});
  const setBusy=busy=>{
    send.disabled=busy;
    input.disabled=busy;
-   send.innerHTML=busy
-     ? '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Thinking…'
-     : '<i class="bi bi-send me-1"></i>Send';
+   attach.disabled=busy;
    form.setAttribute("aria-busy",String(busy));
  };
  const showError=message=>{
@@ -119,6 +172,8 @@
  };
  const updateThread=data=>{
    if(!threadList||!data.conversation_id)return;
+   if(data.conversation_title)document.getElementById("ai-title").textContent=data.conversation_title;
+   threadList.querySelector(".ai-none")?.remove();
    let link=threadList.querySelector('[data-conversation-id="'+String(data.conversation_id)+'"]');
    if(!link){
      link=document.createElement("a");
@@ -132,7 +187,7 @@
      item.classList.toggle("active",item.dataset.conversationId===String(data.conversation_id));
    });
  };
- const fitInput=()=>{input.style.height="auto";input.style.height=Math.min(input.scrollHeight,170)+"px";};
+ const fitInput=()=>{input.style.height="auto";input.style.height=Math.min(input.scrollHeight,180)+"px";};
  input.addEventListener("input",fitInput);
  input.addEventListener("keydown",event=>{
    if(event.key==="Enter"&&!event.shiftKey&&!event.isComposing){
@@ -141,7 +196,7 @@
    }
  });
  bindSuggestions();
- scrollBottom();
+ if(box.querySelector(".ai-message"))scrollBottom();
  fitInput();
 
  form.addEventListener("submit",async event=>{
@@ -158,10 +213,8 @@
    userBubble.className="ai-message user";
    userBubble.textContent=displayPrompt;
    box.appendChild(userBubble);
-   const typing=document.createElement("div");
-   typing.className="ai-typing";
-   typing.setAttribute("role","status");
-   typing.innerHTML='<span>AcademiaLink AI is thinking</span><span class="ai-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>';
+   const typing=document.getElementById("ai-typing-template").content.firstElementChild.cloneNode(true);
+   box.querySelector(".ai-welcome")?.remove();
    box.appendChild(typing);
    input.value="";
    fitInput();
@@ -192,9 +245,10 @@
      template.innerHTML=data.messages_html;
      box.replaceChildren(template.content.cloneNode(true));
      updateThread(data);
-     if(data.conversation_url)history.replaceState({}, "", data.conversation_url);
+     if(data.conversation_url)history.replaceState(history.state, "", data.conversation_url);
      bindSuggestions();
-     if(fileInput)fileInput.value="";
+     fileInput.value="";
+     showFile();
      scrollBottom();
    }catch(error){
      typing.remove();

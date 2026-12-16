@@ -11,6 +11,7 @@ from django.views.decorators.http import require_POST
 from django.views.decorators.csrf import ensure_csrf_cookie
 
 from schools.models import School, SchoolUser, CampusUserAssignment
+from core.app_navigation import APP_NAVIGATION, app_links, can_open_route
 from core.utils import get_default_school
 from core.permissions import has_school_permission
 from .models import ExtensionSubmission, ModuleDefinition, SchoolModule, SchoolAppPreference
@@ -87,30 +88,10 @@ def _school_and_membership(request):
     return school, membership
 
 
+# (label, route) pairs, kept for callers that only need the destinations.
 MODULE_NAVIGATION = {
-    "students": [("Student directory", "academics:student_list"), ("Admissions", "academics:admission_list"), ("Enrol student", "academics:student_add")],
-    "portals": [("Parent & Student Portal", "workspace")],
-    "academics": [("Academic management", "academics:management_dashboard"), ("Academic years", "academics:academic_year_list"), ("Terms", "results:term_list"), ("Classes & streams", "academics:class_section_list"), ("Class levels", "academics:class_level_list"), ("Subjects", "academics:subject_list"), ("Subject offerings", "academics:class_subject_offerings"), ("Subject combinations", "academics:subject_combinations"), ("School calendar", "academics:academic_calendar"), ("Student progression", "academics:student_progression"), ("Teachers", "academics:teacher_list"), ("Teacher assignments", "academics:teacher_assignment_list")],
-    "attendance": [("Attendance overview", "attendance:home"), ("Attendance reports", "attendance:report")],
-    "examinations": [("Enter results", "results:result_entry"), ("Pending approvals", "results:pending_approvals"), ("Terms", "results:term_list"), ("Grade scales", "results:grade_scale_list"), ("Report Builder", "reports:builder"), ("Report layouts", "reports:layouts")],
-    "fees": [("Fees overview", "fees:home"), ("Invoices", "fees:invoice_list"), ("Fee structures", "fees:structure_list"), ("Transport fees", "transport:fee_schedules"), ("Expenses", "fees:expense_list")],
-    "basic-finance": [("Finance overview", "finance:basic_dashboard"), ("Cashbook", "finance:basic_transactions"), ("Record transaction", "finance:simple_transaction")],
-    "accounting": [("Accounting overview", "finance:accounting_dashboard"), ("Chart of accounts", "finance:accounts"), ("Journal entries", "finance:journals"), ("Trial balance", "finance:trial_balance"), ("Financial statements", "finance:financial_reports"), ("Bank reconciliation", "finance:bank_reconciliation"), ("Suppliers", "finance:suppliers"), ("Supplier bills", "finance:supplier_bills")],
-    "timetable": [("Timetable overview", "timetable:dashboard"), ("Subjects", "timetable:subjects"), ("Teachers", "timetable:teachers"), ("Classes", "timetable:classes"), ("Timetables", "timetable:timetables")],
-    "inventory": [("Inventory overview", "inventory:dashboard"), ("Stocktakes", "inventory:stocktakes"), ("Add stock item", "inventory:add_item")],
-    "library": [("Library overview", "library:dashboard"), ("Book catalogue", "library:books"), ("Loans", "library:loans"), ("Reservations", "library:reservations"), ("Suppliers", "library:suppliers"), ("Acquisitions", "library:purchase_orders"), ("Library policy", "library:policy")],
-    "lms": [("Learning overview", "lms:dashboard")],
-    "canteen": [("Canteen overview", "canteen:dashboard"), ("Menu", "canteen:menu"), ("Sales", "canteen:sales"), ("Meal accounts", "canteen:meal_accounts")],
-    "discipline": [("Discipline overview", "discipline:dashboard"), ("Record a case", "discipline:case_add")],
-    "transport": [("Transport overview", "transport:dashboard"), ("Routes & stops", "transport:routes"), ("Vehicles", "transport:vehicles"), ("Drivers", "transport:drivers"), ("Student allocations", "transport:allocations"), ("Daily runs", "transport:runs"), ("Transport fees", "transport:fee_schedules"), ("Maintenance", "transport:maintenance"), ("Incidents", "transport:incidents")],
-    "hostel": [("Hostel overview", "hostel:dashboard"), ("Boarding houses", "hostel:buildings"), ("Rooms & beds", "hostel:rooms"), ("Resident register", "hostel:allocations"), ("Roll calls", "hostel:roll_calls"), ("Leave passes", "hostel:leave_passes"), ("Visitors", "hostel:visitors"), ("Inspections", "hostel:inspections"), ("Welfare incidents", "hostel:incidents")],
-    "audit": [("Audit Trail", "audittrail:dashboard")],
-    "communication": [("Communication Centre", "messaging:list")],
-    "notifications": [("Notifications", "notifications:list"), ("Announcements", "notifications:announcements")],
-    "reports": [("Reports overview", "reports:dashboard"), ("Report Builder", "reports:builder"), ("Report layouts", "reports:layouts"), ("Attendance reports", "attendance:report"), ("Financial statements", "finance:financial_reports")],
-    "ai": [("AI Assistant", "ai:assistant")],
-    "access-control": [("Access Control", "access_control")],
-    "hr-payroll": [("HR overview", "hr:dashboard"), ("Employees", "hr:employee_list"), ("Departments", "hr:department_list"), ("Positions", "hr:position_list"), ("Employment contracts", "hr:contract_list"), ("Leave management", "hr:leave_list"), ("Staff attendance", "hr:staff_attendance_list"), ("Overtime requests", "hr:overtime_list"), ("Loans & advances", "hr:loan_list"), ("Payroll periods", "hr:payroll_period_list"), ("Payroll runs", "hr:payroll_run_list"), ("Statutory rules", "hr:statutory_rule_list"), ("Exchange rates", "hr:exchange_rate_list"), ("Accounting mapping", "hr:payroll_accounting_mapping"), ("School calendar", "hr:payroll_calendar")],
+    key: [(label, route_name) for label, route_name, _icon in links]
+    for key, links in APP_NAVIGATION.items()
 }
 
 
@@ -186,16 +167,19 @@ def workspace_dashboard(request):
         if not _user_can_access_module(request, membership, installation):
             continue
         active_keys.add(module.key)
-        children = []
-        for label, route_name in MODULE_NAVIGATION.get(module.key, []):
-            try:
-                children.append({"label": label, "url": reverse(route_name)})
-            except NoReverseMatch:
-                continue
-        url = children[0]["url"] if children else "/apps/"
-        if module.key not in {"audit", "notifications", "portals"}:
+        children = app_links(request, school, membership, module.key)
+        # An application with nothing this person can open is not offered.
+        if not children or module.key == "portals":
+            continue
+        url = children[0]["url"]
+        if module.key not in {"audit", "notifications"}:
             sidebar_modules.append({"module": module, "children": children, "url": url})
-        active_modules.append({"module": module, "url": url, "description": module.description})
+        active_modules.append({
+            "module": module, "url": url, "description": module.description,
+            "portal_title": {"lms": "My learning", "communication": "Messages"}.get(
+                module.key, module.name
+            ),
+        })
 
     preferences = {
         p.module_id: p.sort_order
@@ -384,42 +368,41 @@ def workspace_dashboard(request):
     )
     action_catalogue = {
         "admin": [
-            ("Register a student", "academics:student_add", "students"),
-            ("Review admissions", "academics:admission_list", "students"),
-            ("Take attendance", "attendance:home", "attendance"),
-            ("Manage fee invoices", "fees:invoice_list", "fees"),
-            ("Enter examination results", "results:result_entry", "examinations"),
+            ("Register a student", "academics:student_add", "students", "person-plus"),
+            ("Review admissions", "academics:admission_list", "students", "inboxes"),
+            ("Take attendance", "attendance:home", "attendance", "calendar-check"),
+            ("Manage fee invoices", "fees:invoice_list", "fees", "receipt"),
+            ("Enter examination results", "results:result_entry", "examinations", "pencil-square"),
         ],
         "headmaster": [
-            ("Review attendance", "attendance:home", "attendance"),
-            ("Review examination results", "results:pending_approvals", "examinations"),
-            ("View academic management", "academics:management_dashboard", "academics"),
-            ("View fee invoices", "fees:invoice_list", "fees"),
+            ("Review attendance", "attendance:home", "attendance", "calendar-check"),
+            ("Review examination results", "results:pending_approvals", "examinations", "patch-check"),
+            ("View academic management", "academics:management_dashboard", "academics", "mortarboard"),
+            ("View fee invoices", "fees:invoice_list", "fees", "receipt"),
         ],
         "teacher": [
-            ("Take attendance", "attendance:home", "attendance"),
-            ("Enter examination results", "results:result_entry", "examinations"),
-            ("View academic management", "academics:management_dashboard", "academics"),
-            ("Open timetable", "timetable:dashboard", "timetable"),
+            ("Take attendance", "attendance:home", "attendance", "calendar-check"),
+            ("Enter examination results", "results:result_entry", "examinations", "pencil-square"),
         ],
         "secretary": [
-            ("Review admissions", "academics:admission_list", "students"),
-            ("Register a student", "academics:student_add", "students"),
-            ("Open student directory", "academics:student_list", "students"),
-            ("Review attendance", "attendance:home", "attendance"),
+            ("Review admissions", "academics:admission_list", "students", "inboxes"),
+            ("Register a student", "academics:student_add", "students", "person-plus"),
+            ("Open student directory", "academics:student_list", "students", "people"),
+            ("Review attendance", "attendance:home", "attendance", "calendar-check"),
         ],
         "central_bursar": [
-            ("Open finance overview", "finance:basic_dashboard", "basic-finance"),
-            ("Manage fee invoices", "fees:invoice_list", "fees"),
-            ("Open accounting", "finance:accounting_dashboard", "accounting"),
+            ("Open finance overview", "finance:basic_dashboard", "basic-finance", "cash-coin"),
+            ("Manage fee invoices", "fees:invoice_list", "fees", "receipt"),
+            ("Open accounting", "finance:accounting_dashboard", "accounting", "bank"),
         ],
     }
     dashboard_quick_actions = []
-    for label, route_name, module_key in action_catalogue.get(role, []):
+    for label, route_name, module_key, icon in action_catalogue.get(role, []):
         if module_key not in active_keys:
             continue
         try:
-            dashboard_quick_actions.append({"label": label, "url": reverse(route_name)})
+            if can_open_route(request, school, membership, route_name):
+                dashboard_quick_actions.append({"label": label, "url": reverse(route_name), "icon": icon})
         except NoReverseMatch:
             continue
 
@@ -740,28 +723,45 @@ def apps_catalogue(request):
         )
         if is_active and not can_access:
             status = "Not assigned to your role"
-        if not _can_manage_modules(request, membership) and not can_access:
+        links = app_links(request, school, membership, module.key) if can_access else []
+        if not _can_manage_modules(request, membership) and not links:
             continue
+        can_install = _module_available_to_school(module, school)
+        if not can_install:
+            state = "planned"
+        elif is_active:
+            state = "active"
+        elif installation and installation.is_installed:
+            state = "installed"
+        else:
+            state = "available"
         modules.append({
             "module": module,
+            "state": state,
+            "url": links[0]["url"] if links else "",
+            "needs_subscription": bool(
+                module.requires_subscription
+                and not (installation and installation.has_valid_entitlement)
+            ),
             "installation": installation,
             "status": status,
             "is_active": is_active,
             "can_access": can_access,
-            "can_install": _module_available_to_school(module, school),
+            "can_install": can_install,
+            "can_toggle": bool(
+                _can_manage_modules(request, membership)
+                and state in {"active", "installed"}
+                and not module.is_core
+                and installation.has_valid_entitlement
+            ),
         })
         if can_access:
-            children = []
-            for label, route_name in MODULE_NAVIGATION.get(module.key, []):
-                try:
-                    children.append({"label": label, "url": reverse(route_name)})
-                except NoReverseMatch:
-                    continue
-            if module.key not in {"audit", "notifications"}:
+            children = app_links(request, school, membership, module.key)
+            if children and module.key not in {"audit", "notifications"}:
                 sidebar_modules.append({
                     "module": module,
                     "children": children,
-                    "url": children[0]["url"] if children else "/apps/",
+                    "url": children[0]["url"],
                 })
 
     preferences = {p.module_id: p.sort_order for p in SchoolAppPreference.objects.filter(school=school, user=request.user)}
@@ -928,11 +928,9 @@ def app_detail(request, module_key):
     if not can_manage and not can_access:
         raise PermissionDenied("You do not have permission to view this application.")
     workspace_url = "/apps/"
-    if MODULE_NAVIGATION.get(module.key):
-        try:
-            workspace_url = reverse(MODULE_NAVIGATION[module.key][0][1])
-        except NoReverseMatch:
-            pass
+    links = app_links(request, school, membership, module.key)
+    if links:
+        workspace_url = links[0]["url"]
     return render(request, "core/app_detail.html", {
         "school": school, "module": module, "installation": installation,
         "can_manage_modules": can_manage, "is_active": can_access,

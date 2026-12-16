@@ -1,7 +1,9 @@
 {% extends "base_academialink.html" %}
+{% load app_icons %}
 {% block title %}Apps Marketplace | AcademiaLink{% endblock %}
 {% block page_title %}Apps Marketplace{% endblock %}
 {% block extra_css %}
+<style>
 
 /* Marketplace deliberately follows the main Apps launcher visual system. */
 .al-marketplace{max-width:1320px;margin:0 auto;display:grid;gap:24px}
@@ -15,25 +17,11 @@
 .al-marketplace-filter{height:42px;width:100%;min-width:0;padding:0 13px;border:1px solid #e0e6ed;border-radius:10px;background:#fff;color:#40536b;font-size:.82rem;outline:none;transition:border-color .18s,box-shadow .18s}
 .al-marketplace-filter:focus{border-color:#8db2d8;box-shadow:0 0 0 3px rgba(57,120,197,.1)}
 .al-marketplace-count{margin:-12px 0 -8px;color:#98a3b1;font-size:.73rem}
-.al-marketplace-grid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))!important;gap:14px;align-items:stretch;width:100%}
-.al-marketplace-card{min-width:0;height:100%}
-.al-marketplace-card .al-app-tile-wrap{height:100%}
-.al-marketplace-card .al-app-tile{position:relative;height:100%;min-height:154px;padding:18px 16px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:14px;border:1px solid #e6ebf1;border-radius:13px;background:#fff;box-shadow:0 2px 8px rgba(24,43,69,.025);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
-.al-marketplace-card .al-app-tile:hover{transform:translateY(-4px);border-color:#c9d9e9;box-shadow:0 12px 25px rgba(24,43,69,.08)}
-.al-marketplace-card .al-app-tile-icon{width:52px;height:52px;flex:0 0 52px;display:grid;place-items:center;border-radius:13px;font-size:1.55rem}
-.al-marketplace-card .al-app-tile-copy{width:100%;display:flex;flex-direction:column;gap:3px}
-.al-marketplace-card .al-app-tile-name{font-size:.83rem;color:#34465d;font-weight:750;white-space:normal;line-height:1.3}
-.al-marketplace-card .al-app-tile-meta{font-size:.69rem;color:#94a0ae}
-.al-marketplace-card .al-app-tile-trailing{position:absolute;right:14px;top:14px;font-size:.72rem;opacity:0;transition:opacity .18s}
-.al-marketplace-card .al-app-tile:hover .al-app-tile-trailing{opacity:1}
-.al-marketplace-card[hidden]{display:none!important}
 .al-marketplace-empty{padding:34px 18px;text-align:center;border:1px dashed #d9e2ec;border-radius:13px;background:#fff;color:#758397}
 .al-marketplace-empty i{display:block;margin-bottom:9px;font-size:1.8rem;color:#91a9c4}
 .al-marketplace-empty a{color:#326da8;font-weight:700;text-decoration:none}
-@media(max-width:700px){.al-marketplace-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}.al-marketplace{gap:19px}.al-marketplace-heading{align-items:stretch;flex-direction:column}.al-marketplace-toolbar{grid-template-columns:1fr 1fr}.al-marketplace-search{grid-column:1/-1}.al-marketplace-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.al-marketplace-card .al-app-tile{min-height:132px;padding:14px}.al-marketplace-card .al-app-tile-icon{width:44px;height:44px;flex-basis:44px;font-size:1.3rem}}
-@media(max-width:360px){.al-marketplace-grid{grid-template-columns:1fr!important}}
-@media(prefers-reduced-motion:reduce){.al-marketplace-card .al-app-tile{transition:none!important}.al-marketplace-card .al-app-tile:hover{transform:none}}
-
+@media(max-width:700px){.al-marketplace{gap:19px}.al-marketplace-heading{align-items:stretch;flex-direction:column}.al-marketplace-toolbar{grid-template-columns:1fr 1fr}.al-marketplace-search{grid-column:1/-1}}
+</style>
 {% endblock %}
 {% block content %}
 <div class="al-marketplace">
@@ -62,11 +50,30 @@
   </div>
   <p class="al-marketplace-count" id="app-filter-count" aria-live="polite"></p>
 
-  <section class="al-marketplace-grid" id="app-grid" aria-label="Available applications">
+  <section class="al-market-grid" id="app-grid" aria-label="Available applications">
     {% for item in modules %}
-      <article class="al-marketplace-card" data-category="{{ item.module.category }}" data-state="{% if not item.can_install %}planned{% elif item.can_access %}active{% elif item.installation and item.installation.is_installed %}installed{% else %}available{% endif %}" data-search="{{ item.module.name|lower }} {{ item.module.description|lower }} {{ item.module.get_category_display|lower }} {{ item.module.tagline|lower }}">
-        {% url 'core:app_detail' item.module.key as app_detail_url %}
-        {% include "core/_app_tile.html" with module=item.module item=item href=app_detail_url subtitle=item.status show_drag=False show_controls=True %}
+      <article class="al-market-card" data-category="{{ item.module.category }}" data-state="{{ item.state }}" data-search="{{ item.module.name|lower }} {{ item.module.get_category_display|lower }} {{ item.module.tagline|lower }}">
+        <div class="al-market-head">
+          {% app_icon item.module %}
+          <div class="min-w-0">
+            <a class="al-market-name" href="{% url 'core:app_detail' item.module.key %}">{{ item.module.name }}</a>
+            <span class="al-market-category">{{ item.module.get_category_display }}</span>
+          </div>
+        </div>
+        <p class="al-market-about">{{ item.module.tagline|default:item.module.description }}</p>
+        <div class="al-market-foot">
+          <span class="al-market-status" data-state="{{ item.state }}">{{ item.status }}</span>
+          {% if item.can_toggle %}
+            <form class="ms-auto" method="post" action="{% if item.is_active %}{% url 'core:deactivate_module' item.module.key %}{% else %}{% url 'core:activate_module' item.module.key %}{% endif %}">{% csrf_token %}<button class="al-switch" type="submit" role="switch" aria-checked="{{ item.is_active|yesno:'true,false' }}" aria-label="{{ item.module.name }}" title="{% if item.is_active %}Turn app off{% else %}Turn app on{% endif %}"></button></form>
+          {% endif %}
+          {% if item.can_access and item.url %}
+            <a class="btn btn-sm btn-outline-primary" href="{{ item.url }}">Open</a>
+          {% elif can_manage_modules and item.needs_subscription and item.state != "planned" %}
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'core:app_detail' item.module.key %}">View details</a>
+          {% elif can_manage_modules and item.state == "available" %}
+            <form method="post" action="{% url 'core:install_module' item.module.key %}">{% csrf_token %}<button class="btn btn-sm btn-primary" type="submit" aria-label="Install {{ item.module.name }}">Install</button></form>
+          {% endif %}
+        </div>
       </article>
     {% empty %}
       <div class="al-marketplace-empty"><i class="bi bi-grid-3x3-gap"></i>No applications are currently available. Contact BC Labs if you think an application should be listed.</div>
@@ -80,7 +87,7 @@
 (function(){
   const grid=document.getElementById("app-grid");
   if(!grid)return;
-  const cards=Array.from(grid.querySelectorAll(".al-marketplace-card"));
+  const cards=Array.from(grid.querySelectorAll(".al-market-card"));
   const search=document.getElementById("app-search");
   const category=document.getElementById("app-category");
   const state=document.getElementById("app-state");

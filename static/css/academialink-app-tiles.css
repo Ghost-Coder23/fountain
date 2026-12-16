@@ -1,13 +1,63 @@
-/* Shared application tiles used by the school dashboard and Marketplace. */
-.al-app-tile-wrap{position:relative;min-width:0}
-.al-app-tile{display:flex;align-items:center;gap:11px;min-width:0;min-height:62px;height:100%;padding:12px;border:1px solid #eceaf4;border-radius:12px;background:#fff;text-decoration:none;transition:transform .18s,border-color .18s,box-shadow .18s}
-.al-app-tile:hover{transform:translateY(-2px);border-color:#d7d1f6;box-shadow:0 7px 17px rgba(31,28,72,.055)}
-.al-app-tile:focus-visible{outline:3px solid rgba(96,69,232,.2);outline-offset:2px}
-.al-app-tile-icon{width:36px;height:36px;flex:0 0 36px;display:block;border-radius:10px;filter:drop-shadow(0 2px 3px rgba(25,35,60,.12))}
-.al-app-tile-copy{display:flex;flex-direction:column;min-width:0;flex:1}
-.al-app-tile-name{font-size:.77rem;font-weight:750;color:#2b2857;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.al-app-tile-meta{font-size:.66rem;color:#9295a7;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.al-app-tile-trailing{font-size:.75rem;color:#a2a5b4;margin-left:auto;flex:0 0 auto}
-.al-app-tile[hidden]{display:none}
-@media(max-width:575.98px){.al-app-tile{min-height:60px;padding:10px}.al-app-tile-icon{width:34px;height:34px;flex-basis:34px}}
-@media(prefers-reduced-motion:reduce){.al-app-tile{transition:none!important}}
+/* Application icons and the app grid, shared by Home, the marketplace and the shell. */
+.al-icon{--al-icon-size:64px;display:inline-grid;place-items:center;flex:0 0 auto;width:var(--al-icon-size);height:var(--al-icon-size);border-radius:calc(var(--al-icon-size)*.27);color:#fff;background:linear-gradient(145deg,var(--al-icon-a),var(--al-icon-b));box-shadow:0 6px 14px color-mix(in srgb,var(--al-icon-b) 26%,transparent),inset 0 1px 0 rgba(255,255,255,.28)}
+.al-icon svg{display:block;width:64%;height:64%}
+.al-icon-xs{--al-icon-size:26px;margin-right:9px;box-shadow:none;vertical-align:middle}
+.al-icon-lg{--al-icon-size:76px}
+.al-glyph{display:block;flex:0 0 20px;width:20px;height:20px}
+
+.al-app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;width:100%}
+.al-app-grid>*{min-width:0}
+.al-app-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:11px;height:100%;padding:18px 8px 15px;border-radius:16px;color:#2b3a4f;text-align:center;text-decoration:none;transition:background-color .18s ease,transform .18s cubic-bezier(.2,.7,.2,1),box-shadow .18s ease}
+.al-app-tile:hover{background:#fff;color:#172b4d;transform:translateY(-3px);box-shadow:0 10px 26px rgba(24,43,69,.09)}
+.al-app-tile:active{transform:scale(.97)}
+.al-app-tile:focus-visible{outline:3px solid rgba(50,109,168,.35);outline-offset:2px}
+.al-app-tile .al-icon{transition:transform .22s cubic-bezier(.2,.7,.2,1)}
+.al-app-tile:hover .al-icon{transform:scale(1.05)}
+.al-app-tile-name{max-width:100%;font-size:.84rem;font-weight:650;line-height:1.3;overflow-wrap:break-word}
+.al-app-tile-meta{font-size:.72rem;color:#6d7b8e}
+.al-app-grid-compact{grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:4px}
+.al-app-grid-compact .al-icon{--al-icon-size:50px}
+.al-app-grid-compact .al-app-tile{padding:12px 4px 10px;gap:8px}
+.al-app-grid-compact .al-app-tile:hover{background:#f5f8fc;box-shadow:none}
+
+/* The tapped application answers straight away while its page loads. */
+.al-app-tile.is-opening .al-icon{animation:al-icon-open .7s ease-in-out infinite alternate}
+@keyframes al-icon-open{from{transform:scale(1)}to{transform:scale(.9);opacity:.72}}
+
+/* Tiles settle in one after another, quickly enough to never hold anyone up. */
+.al-page-ready .al-app-grid>*{animation:al-tile-in .32s cubic-bezier(.2,.7,.2,1) backwards}
+.al-app-grid>:nth-child(2){animation-delay:.02s}.al-app-grid>:nth-child(3){animation-delay:.04s}.al-app-grid>:nth-child(4){animation-delay:.06s}.al-app-grid>:nth-child(5){animation-delay:.08s}.al-app-grid>:nth-child(6){animation-delay:.1s}.al-app-grid>:nth-child(7){animation-delay:.12s}.al-app-grid>:nth-child(8){animation-delay:.14s}.al-app-grid>:nth-child(n+9){animation-delay:.16s}
+@keyframes al-tile-in{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+
+@media(max-width:575.98px){
+  .al-app-grid:not(.al-app-grid-compact){grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .al-app-grid .al-icon{--al-icon-size:56px}
+  .al-app-grid-compact .al-icon{--al-icon-size:48px}
+  .al-app-tile{padding:13px 4px 11px;gap:9px}
+  .al-app-tile-name{font-size:.76rem}
+}
+@media(prefers-reduced-motion:reduce){.al-page-ready .al-app-grid>*,.al-app-tile.is-opening .al-icon{animation:none}.al-app-tile,.al-app-tile .al-icon{transition:none}}
+
+/* Marketplace cards */
+.al-market-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,268px),1fr));gap:14px}
+.al-market-card{position:relative;display:flex;flex-direction:column;gap:12px;padding:17px;border:1px solid #e4eaf1;border-radius:16px;background:#fff;transition:border-color .18s ease,box-shadow .18s ease,transform .18s cubic-bezier(.2,.7,.2,1)}
+.al-market-card:hover{border-color:#c6d6e7;box-shadow:0 12px 26px rgba(24,43,69,.08);transform:translateY(-2px)}
+.al-market-card[hidden]{display:none}
+.al-market-head{display:flex;align-items:center;gap:13px;min-width:0}
+.al-market-head .al-icon{--al-icon-size:54px}
+.al-market-name{display:block;color:#22344b;font-size:.95rem;font-weight:700;line-height:1.25;text-decoration:none}
+.al-market-name::after{content:"";position:absolute;inset:0;border-radius:16px}
+.al-market-name:focus-visible{outline:0}.al-market-card:focus-within:has(.al-market-name:focus-visible){outline:3px solid rgba(50,109,168,.35)}
+.al-market-category{font-size:.75rem;color:#6d7b8e}
+.al-market-about{flex:1;margin:0;color:#55657a;font-size:.82rem;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.al-market-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px}
+.al-market-foot form,.al-market-foot .btn{position:relative;z-index:1;margin:0}
+.al-switch{position:relative;width:40px;height:24px;padding:0;border:0;border-radius:12px;background:#b6c2d0;cursor:pointer;transition:background-color .18s ease}
+.al-switch::before{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(16,36,61,.3);transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+.al-switch[aria-checked=true]{background:#1a8f69}.al-switch[aria-checked=true]::before{transform:translateX(16px)}
+.al-switch:focus-visible{outline:3px solid rgba(47,105,165,.4);outline-offset:2px}
+.al-switch.al-busy{opacity:.6}.al-switch.al-busy::after{display:none}
+.al-market-status{display:inline-flex;align-items:center;gap:6px;color:#66758a;font-size:.77rem;font-weight:650}
+.al-market-status::before{content:"";width:8px;height:8px;border-radius:50%;background:#a9b5c4}
+.al-market-status[data-state=active]{color:#13795b}.al-market-status[data-state=active]::before{background:#1fa67a}
+.al-market-status[data-state=installed]::before{background:#e0a02e}

@@ -1,87 +1,139 @@
-{% load static %}
+{% load static app_icons %}
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#14243b">
-  <title>Sign in | AcademiaLink</title>
+  <meta name="theme-color" content="#142b49">
+  <title>Sign in | {{ school.name|default:"AcademiaLink" }}</title>
   <link rel="stylesheet" href="{% static 'bootstrap/css/bootstrap.min.css' %}">
   <link rel="stylesheet" href="{% static 'bootstrap-icons/bootstrap-icons-1.11.0/font/bootstrap-icons.css' %}">
+  <link rel="stylesheet" href="{% static 'css/academialink-app-tiles.css' %}">
+  <link rel="stylesheet" href="{% static 'css/academialink-shell.css' %}">
   <style>
-    :root{--navy:#14243b;--blue:#3269a8;--muted:#718096;--line:#e5eaf1}
-    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#f3f6fa;color:#172033;font-family:Inter,"Segoe UI",system-ui,sans-serif}
-    .portal{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(390px,.95fr)}
-    .identity{background:linear-gradient(145deg,#14243b,#203e63);color:#fff;padding:clamp(36px,7vw,100px);display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
-    .identity:before,.identity:after{content:"";position:absolute;border:1px solid rgba(255,255,255,.1);border-radius:50%;width:460px;height:460px;right:-180px;top:-180px}
-    .identity:after{width:320px;height:320px;right:-90px;top:-90px}
-    .brand,.identity-copy,.identity-foot{position:relative;z-index:1}
-    .brand{display:flex;align-items:center;gap:13px;font-weight:800;font-size:1.25rem;letter-spacing:-.03em}
-    .brand-mark{width:46px;height:46px;border-radius:14px;background:#fff;color:var(--navy);display:grid;place-items:center;font-weight:900}
-    .eyebrow{text-transform:uppercase;letter-spacing:.16em;font-size:.72rem;font-weight:800;color:#a9c2df}
-    .identity h1{font-size:clamp(2.3rem,4vw,4rem);line-height:1.05;letter-spacing:-.055em;font-weight:800;max-width:620px;margin:18px 0}
-    .identity-copy p{color:#c7d5e5;font-size:1.05rem;line-height:1.8;max-width:520px}
-    .identity-foot{color:#9eb2ca;font-size:.8rem}
-    .login-area{display:grid;place-items:center;padding:40px 24px}
-    .login-card{width:min(100%,430px);background:#fff;border:1px solid var(--line);border-radius:22px;padding:clamp(28px,4vw,48px);box-shadow:0 20px 60px rgba(20,36,59,.08)}
-    .login-card h2{font-size:1.8rem;font-weight:800;letter-spacing:-.04em;margin:0 0 8px;color:var(--navy)}
-    .sub{color:var(--muted);font-size:.92rem;margin-bottom:30px}
-    .form-label{font-size:.82rem;font-weight:700;color:#34445a;margin-bottom:8px}
-    .form-control{height:52px;border:1px solid var(--line);border-radius:11px;padding:12px 14px}
-    .form-control:focus{border-color:var(--blue);box-shadow:0 0 0 4px rgba(50,105,168,.1)}
-    .field{margin-bottom:20px}.password-wrap{position:relative}.password-wrap button{position:absolute;right:12px;top:50%;transform:translateY(-50%);border:0;background:none;color:#718096}
-    .submit{height:52px;width:100%;border:0;border-radius:11px;background:var(--blue);color:#fff;font-weight:750;margin-top:8px}
-    .submit:hover{background:#28588f}.help{display:flex;justify-content:space-between;align-items:center;margin:4px 0 18px;font-size:.82rem}
-    a{color:var(--blue);text-decoration:none;font-weight:650}a:hover{text-decoration:underline}
-    .security-note{display:flex;gap:9px;align-items:center;color:#7b8798;font-size:.78rem;margin-top:26px;padding-top:20px;border-top:1px solid var(--line)}
-    @media(max-width:800px){.portal{grid-template-columns:1fr}.identity{min-height:230px;padding:28px 26px}.identity h1{font-size:2.1rem}.identity-copy p{font-size:.9rem;margin-bottom:0}.identity-foot{display:none}.login-area{padding:28px 16px}.login-card{box-shadow:none}}
+    :root{--navy:#142b49;--ink:#182538;--blue:#2f69a5;--muted:#5f6f84;--line:#d8e1eb}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;min-height:100dvh;background:#fff;color:var(--ink);font-family:Inter,"Segoe UI",system-ui,sans-serif;letter-spacing:-.006em}
+    .portal{min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(420px,.9fr)}
+
+    .showcase{position:relative;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:32px;overflow:hidden;padding:clamp(28px,4vw,56px);background:linear-gradient(160deg,#1c3c63 0%,#142b49 55%,#0f2139 100%);color:#fff}
+    .brand{position:relative;z-index:1;display:flex;align-items:center;gap:12px;font-size:1.12rem;font-weight:750;letter-spacing:-.02em}
+    .brand-mark{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:#fff;color:var(--navy);font-weight:900}
+    .showcase-copy{position:relative;z-index:1;max-width:30ch}
+    .showcase-copy h1{margin:0 0 12px;font-size:clamp(1.9rem,3vw,2.9rem);font-weight:780;line-height:1.1;letter-spacing:-.04em}
+    .showcase-copy p{margin:0;max-width:42ch;color:#c3d3e6;font-size:1rem;line-height:1.65}
+
+    /* The school's applications, set out the way they appear after signing in. */
+    .wall{position:relative;flex:1;min-height:300px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;-webkit-mask-image:linear-gradient(90deg,#000 72%,transparent);mask-image:linear-gradient(90deg,#000 72%,transparent)}
+    .wall-row{display:flex;gap:22px;margin:11px 0}
+    .wall-row:nth-child(even){margin-left:49px}
+    .wall .al-icon{--al-icon-size:76px;animation:settle .6s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--n)*38ms)}
+    @keyframes settle{from{opacity:0;transform:translateY(22px) scale(.86)}to{opacity:1;transform:none}}
+
+    .entry{display:grid;place-items:center;padding:40px 28px}
+    .entry-inner{width:min(100%,384px);animation:settle .5s cubic-bezier(.2,.8,.2,1) backwards}
+    .school{display:flex;align-items:center;gap:12px;margin-bottom:34px;color:#34465d;font-weight:700;line-height:1.3}
+    .school img,.school-mark{width:46px;height:46px;flex:0 0 46px;border-radius:13px;object-fit:contain}
+    .school-mark{display:grid;place-items:center;background:#e9f0f8;color:#28588f;font-weight:800;font-size:1.1rem}
+    h2{margin:0 0 6px;font-size:1.75rem;font-weight:770;letter-spacing:-.035em}
+    .sub{margin:0 0 28px;color:var(--muted)}
+    .field{margin-bottom:18px}
+    .form-label{margin-bottom:7px;color:#34445a;font-size:.86rem;font-weight:650}
+    .form-control{height:50px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;font-size:1rem;transition:border-color .16s ease,box-shadow .16s ease}
+    .form-control:focus{border-color:var(--blue);box-shadow:0 0 0 4px rgba(47,105,165,.14)}
+    .password-wrap{position:relative}.password-wrap .form-control{padding-right:52px}
+    .password-wrap button{position:absolute;inset:3px 3px 3px auto;width:44px;border:0;border-radius:10px;background:none;color:#5f6f84}
+    .password-wrap button:hover{background:#f1f5f9}
+    .options{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 22px;font-size:.88rem}
+    .options label{display:inline-flex;align-items:center;gap:8px;color:#43546a;cursor:pointer}
+    .options input{width:17px;height:17px;accent-color:var(--blue)}
+    a{color:var(--blue);font-weight:650;text-decoration:none}a:hover{text-decoration:underline}
+    .submit{width:100%;height:50px;border:0;border-radius:12px;background:var(--blue);color:#fff;font-size:1rem;font-weight:700;transition:background-color .16s ease,transform .12s ease}
+    .submit:hover{background:#26588d}.submit:active{transform:scale(.985)}
+    .submit.al-busy::after{border-color:#fff;border-right-color:transparent}
+    :focus-visible{outline:3px solid rgba(47,105,165,.4);outline-offset:2px}.form-control:focus-visible{outline:0}
+    .help-note{margin:26px 0 0;color:var(--muted);font-size:.86rem;line-height:1.55}
+
+    @media(max-width:900px){
+      .portal{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+      .showcase{gap:18px;padding:22px 22px 24px}
+      .wall{min-height:0;flex:none}.wall-row{gap:12px;margin:0}.wall-row:not(:first-child){display:none}.wall .al-icon{--al-icon-size:46px}
+      .showcase-copy{display:none}
+      .entry{place-items:start center;padding:32px 22px 40px}.school{margin-bottom:26px}
+    }
+    @media(prefers-reduced-motion:reduce){.wall .al-icon,.entry-inner{animation:none}}
   </style>
 </head>
 <body>
 <div class="portal">
-  <section class="identity">
-    <div class="brand"><span class="brand-mark">AL</span><span>AcademiaLink</span></div>
-    <div class="identity-copy">
-      <div class="eyebrow">School management workspace</div>
-      <h1>Your school.<br>One connected workspace.</h1>
-      <p>Access the tools your school uses every day — academics, students, finance, communication and more — in one secure portal.</p>
+  <section class="showcase" aria-label="AcademiaLink">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">AL</span>AcademiaLink</div>
+    <div class="wall" aria-hidden="true">
+      <div class="wall-row">{% for key in wall_one %}<span style="--n:{{ forloop.counter }}">{% app_icon key %}</span>{% endfor %}</div>
+      <div class="wall-row">{% for key in wall_two %}<span style="--n:{{ forloop.counter|add:3 }}">{% app_icon key %}</span>{% endfor %}</div>
+      <div class="wall-row">{% for key in wall_three %}<span style="--n:{{ forloop.counter|add:6 }}">{% app_icon key %}</span>{% endfor %}</div>
     </div>
-    <div class="identity-foot">A school operations platform by BC Labs</div>
+    <div class="showcase-copy">
+      <h1>Run the whole school from one place.</h1>
+      <p>Admissions, attendance, marks, fees, payroll and more. Turn on the applications your school needs.</p>
+    </div>
   </section>
-  <main class="login-area">
-    <div class="login-card">
-      <h2>Sign in to your portal</h2>
-      <p class="sub">Enter your account details to continue to your school workspace.</p>
-      <form method="post" novalidate>
+  <main class="entry">
+    <div class="entry-inner">
+      {% if school %}
+      <div class="school">
+        {% if school.logo %}<img src="{{ school.logo.url }}" alt="">{% else %}<span class="school-mark" aria-hidden="true">{{ school.name|slice:":1"|upper }}</span>{% endif %}
+        <span>{{ school.name }}</span>
+      </div>
+      {% endif %}
+      <h2>Sign in</h2>
+      <p class="sub">Use your school account to continue.</p>
+      {% if form.errors %}
+        <div class="alert alert-danger rounded-3 small" role="alert">{% if form.non_field_errors %}{{ form.non_field_errors.0 }}{% else %}Enter your email address and password.{% endif %}</div>
+      {% endif %}
+      {% for message in messages %}
+        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} rounded-3 small" role="status">{{ message }}</div>
+      {% endfor %}
+      <form method="post" id="signin">
         {% csrf_token %}
-        {% if form.errors or form.non_field_errors %}
-          <div class="alert alert-danger rounded-3 small">{% if form.non_field_errors %}{{ form.non_field_errors.0 }}{% else %}Invalid email or password. Please try again.{% endif %}</div>
-        {% endif %}
-        {% if messages %}{% for message in messages %}
-          <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} rounded-3 small">{{ message }}</div>
-        {% endfor %}{% endif %}
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
         <div class="field">
           <label class="form-label" for="id_username">Email address</label>
-          <input class="form-control" type="text" name="username" id="id_username" autocomplete="username" placeholder="Enter your email address" value="{{ form.username.value|default:'' }}" required autofocus>
+          <input class="form-control" type="text" inputmode="email" name="username" id="id_username" autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ form.username.value|default:'' }}" required autofocus>
         </div>
         <div class="field">
           <label class="form-label" for="id_password">Password</label>
           <div class="password-wrap">
-            <input class="form-control" type="password" name="password" id="id_password" autocomplete="current-password" placeholder="Enter your password" required>
-            <button type="button" id="togglePassword" aria-label="Show password"><i class="bi bi-eye"></i></button>
+            <input class="form-control" type="password" name="password" id="id_password" autocomplete="current-password" required>
+            <button type="button" id="togglePassword" aria-label="Show password" aria-pressed="false"><i class="bi bi-eye" aria-hidden="true"></i></button>
           </div>
         </div>
-        <div class="help"><label class="d-flex align-items-center gap-2 text-secondary"><input type="checkbox" name="remember"> Remember me</label><a href="{% url 'accounts:password_reset' %}">Forgot password?</a></div>
-        <button class="submit" type="submit">Continue to workspace <i class="bi bi-arrow-right ms-1"></i></button>
+        <div class="options"><label><input type="checkbox" name="remember"> Keep me signed in</label><a href="{% url 'accounts:password_reset' %}">Forgot password?</a></div>
+        <button class="submit" type="submit">Sign in</button>
       </form>
-      <div class="security-note"><i class="bi bi-shield-lock"></i><span>Your session is protected. Access is based on your school account and permissions.</span></div>
+      <p class="help-note">No account yet? Your school office creates accounts for staff, parents and students.</p>
     </div>
   </main>
 </div>
 <script>
-  const toggle=document.getElementById("togglePassword");
-  const password=document.getElementById("id_password");
-  toggle.addEventListener("click",()=>{const show=password.type==="password";password.type=show?"text":"password";toggle.innerHTML=show?'<i class="bi bi-eye-slash"></i>':'<i class="bi bi-eye"></i>';toggle.setAttribute("aria-label",show?"Hide password":"Show password");});
+(function(){
+  const toggle=document.getElementById("togglePassword"),password=document.getElementById("id_password");
+  toggle.addEventListener("click",function(){
+    const show=password.type==="password";
+    password.type=show?"text":"password";
+    toggle.firstElementChild.className="bi "+(show?"bi-eye-slash":"bi-eye");
+    toggle.setAttribute("aria-pressed",String(show));
+    toggle.setAttribute("aria-label",show?"Hide password":"Show password");
+  });
+  const form=document.getElementById("signin"),button=form.querySelector(".submit");
+  const reset=function(){button.classList.remove("al-busy");button.removeAttribute("aria-busy");};
+  form.addEventListener("submit",function(event){
+    if(button.classList.contains("al-busy")){event.preventDefault();return;}
+    button.classList.add("al-busy");button.setAttribute("aria-busy","true");
+  });
+  // Coming back with the Back button must not leave the button spinning.
+  window.addEventListener("pageshow",reset);
+})();
 </script>
 </body>
 </html>

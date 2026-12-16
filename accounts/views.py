@@ -31,11 +31,19 @@ class CustomLoginView(LoginView):
             context['login_title'] = f'Login to {school.name}'
         else:
             context['login_title'] = 'Login to AcademiaLink'
+        context.update({
+            'wall_one': ['students', 'attendance', 'fees', 'timetable', 'examinations', 'transport', 'ai'],
+            'wall_two': ['communication', 'academics', 'library', 'accounting', 'canteen', 'lms', 'health', 'hostel'],
+            'wall_three': ['reports', 'hr-payroll', 'inventory', 'discipline', 'basic-finance', 'notifications', 'portals'],
+        })
         return context
 
     def form_valid(self, form):
         """Check if user has access to the school context"""
         response = super().form_valid(form)
+        # School computers are shared, so the session ends with the browser
+        # unless the person asks to stay signed in.
+        self.request.session.set_expiry(None if self.request.POST.get('remember') else 0)
         school = getattr(self.request, 'school', None)
 
         if school:

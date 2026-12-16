@@ -1,8 +1,12 @@
-{% for item in chat_messages %}
-  <article class="ai-message {{ item.role }}">
-    {% if item.role == "assistant" %}<span class="ai-message-label"><i class="bi bi-stars me-1"></i>AcademiaLink AI</span>{% endif %}
-    {{ item.content|linebreaksbr }}
+{% load app_icons ai_text %}{% for item in chat_messages %}
+  {% if item.role == "assistant" %}
+  <article class="ai-message assistant">
+    {% app_icon "ai" "ai-avatar" %}
+    <div class="ai-answer"><span class="visually-hidden">AcademiaLink AI said:</span>{{ item.content|ai_text }}</div>
   </article>
+  {% else %}
+  <article class="ai-message {{ item.role }}"><span class="visually-hidden">You said:</span>{{ item.content|linebreaksbr }}</article>
+  {% endif %}
   {% for report in item.metadata.reports %}
     <div class="ai-report-card">
       <div class="fw-semibold small mb-1">{{ report.label }}{% if report.row_count != None %} · {{ report.row_count }} records{% endif %}</div>
@@ -52,16 +56,21 @@
   {% endif %}
 {% empty %}
   <div class="ai-welcome">
-    <div class="ai-welcome-orb"><i class="bi bi-stars"></i></div>
-    <span class="ai-eyebrow">YOUR SCHOOL INTELLIGENCE PARTNER</span>
-    <h2>What would you like to understand?</h2>
-    <p>Ask a question or generate a school report using information you are authorised to access.</p>
+    {% app_icon "ai" "al-icon-lg" %}
+    {% if provider_is_configured %}
+    <h2>What would you like to know, {{ request.user.first_name|default:request.user.username }}?</h2>
+    <p>Ask about your school, or start with a report. You only see information your role allows.</p>
     <div class="ai-suggestions">
-      <button type="button" class="ai-suggestion" data-prompt="Generate the student register report"><i class="bi bi-people me-1"></i>Student register</button>
-      <button type="button" class="ai-suggestion" data-prompt="Generate the attendance report"><i class="bi bi-calendar-check me-1"></i>Attendance report</button>
-      <button type="button" class="ai-suggestion" data-prompt="Generate the outstanding fees report"><i class="bi bi-wallet2 me-1"></i>Outstanding fees</button>
-      <button type="button" class="ai-suggestion" data-prompt="Generate the academic performance report"><i class="bi bi-mortarboard me-1"></i>Academic performance</button>
-      <button type="button" class="ai-suggestion" data-prompt="Generate the library loans report"><i class="bi bi-book me-1"></i>Library loans</button>
+      <button type="button" class="ai-suggestion" data-prompt="Generate the student register report">{% app_icon "students" %}<span><strong>Student register</strong>Everyone enrolled, by class</span></button>
+      <button type="button" class="ai-suggestion" data-prompt="Generate the attendance report">{% app_icon "attendance" %}<span><strong>Attendance</strong>Who has been present and absent</span></button>
+      <button type="button" class="ai-suggestion" data-prompt="Generate the outstanding fees report">{% app_icon "fees" %}<span><strong>Outstanding fees</strong>Balances still to be paid</span></button>
+      <button type="button" class="ai-suggestion" data-prompt="Generate the academic performance report">{% app_icon "examinations" %}<span><strong>Academic performance</strong>Results across subjects</span></button>
+      <button type="button" class="ai-suggestion" data-prompt="Generate the library loans report">{% app_icon "library" %}<span><strong>Library loans</strong>Books out and overdue</span></button>
     </div>
+    {% else %}
+    <h2>Connect an AI provider to start</h2>
+    <p>Add a key from OpenAI, Anthropic, Google or another provider. Your staff can then ask questions and create reports here.</p>
+    <a class="btn btn-primary mt-3" href="{% url 'ai:settings' %}">Connect a provider</a>
+    {% endif %}
   </div>
 {% endfor %}

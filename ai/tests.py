@@ -19,7 +19,7 @@ class AIReportIntentTests(SimpleTestCase):
         from pathlib import Path
         template_path = Path(__file__).parent / "templates" / "ai" / "assistant.html"
         source = template_path.read_text()
-        self.assertIn("flex:1 1 0%;min-height:0;height:0;overflow-y:auto", source)
+        self.assertIn(".ai-scroll{flex:1 1 0;min-height:0;overflow-x:hidden;overflow-y:auto", source)
         self.assertIn("overflow-anchor:none", source)
         self.assertIn("box.scrollTop=box.scrollHeight", source)
         self.assertIn("window.scrollTo({top:pageScrollY,left:0,behavior:\"instant\"})", source)
@@ -275,14 +275,15 @@ class AIProviderAdapterTests(SimpleTestCase):
     @patch("ai.services.urllib.request.urlopen")
     def test_anthropic_maps_system_prompt_and_usage(self, mocked):
         mocked.return_value = self._mock_response({"content": [{"type": "text", "text": "Claude reply"}], "usage": {"input_tokens": 8, "output_tokens": 3}})
-        answer, usage, model = request_completion([{"role": "system", "content": "Be concise"}, {"role": "user", "content": "Hi"}], self._access("anthropic", "claude-3-5-haiku-latest"))
+        answer, usage, model = request_completion([{"role": "system", "content": "Be concise"}, {"role": "user", "content": "Hi"}], self._access("anthropic", "claude-haiku-5-5"))
         request = mocked.call_args.args[0]
         body = json.loads(request.data.decode("utf-8"))
         self.assertEqual(request.full_url, "https://api.anthropic.com/v1/messages")
         self.assertEqual(request.get_header("X-api-key"), "test-provider-key-123456789012345")
         self.assertEqual(body["system"], "Be concise")
+        self.assertNotIn("temperature", body)
         self.assertEqual(body["messages"][0]["role"], "user")
-        self.assertEqual((answer, usage["total_tokens"], model), ("Claude reply", 11, "claude-3-5-haiku-latest"))
+        self.assertEqual((answer, usage["total_tokens"], model), ("Claude reply", 11, "claude-haiku-5-5"))
 
     @patch("ai.services.urllib.request.urlopen")
     def test_gemini_maps_messages_and_usage(self, mocked):

@@ -43,7 +43,7 @@
 <script>
 (function(){
  const provider=document.getElementById("provider"),model=document.getElementById("model");
- const defaults={openrouter:"openai/gpt-4o-mini",openai:"gpt-4o-mini",deepseek:"deepseek-chat",groq:"openai/gpt-oss-20b",anthropic:"claude-3-5-haiku-latest",gemini:"gemini-2.0-flash"};
+ const defaults={openrouter:"openai/gpt-4o-mini",openai:"gpt-4o-mini",deepseek:"deepseek-chat",groq:"openai/gpt-oss-20b",anthropic:"claude-haiku-5-5",gemini:"gemini-2.0-flash"};
  let previous=provider.value;
  provider.addEventListener("change",function(){if(model.value===defaults[previous]||!model.value)model.value=defaults[provider.value];previous=provider.value;});
 })();
