@@ -618,6 +618,10 @@ class StudentResultsView(DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         student = self.object
+        school = get_default_school()
+        context['component_grading'] = school.grading_system in {'multiple_components', 'subject_specific'}
+        context['ca_weight'] = float(school.ca_weight) if school.grading_system == 'custom_weights' else 30.0
+        context['exam_weight'] = float(school.exam_weight) if school.grading_system == 'custom_weights' else 70.0
         context['term_summaries'] = TermSummary.objects.filter(
             student=student
         ).select_related('term', 'term__academic_year').order_by(
@@ -640,7 +644,7 @@ class StudentResultsView(DetailView):
                 student=student,
                 term=current_term,
                 status__in=['approved', 'locked']
-            ).select_related('subject')
+            ).select_related('subject').prefetch_related('components__component')
             context['current_term'] = current_term
 
         return context
