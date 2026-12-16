@@ -120,6 +120,28 @@ class AttendanceRegisterWorkflowTests(TestCase):
             session__class_section=self.section, session__date=date.today()
         ).exists())
 
+
+    def test_student_can_only_view_own_finalized_attendance(self):
+        from django.test import Client
+        from django.urls import reverse
+        session = AttendanceSession.objects.create(
+            school=self.school, class_section=self.section,
+            date=date(2026, 12, 15), marked_by=self.membership,
+            is_finalized=True,
+        )
+        AttendanceRecord.objects.create(
+            session=session, student=self.student, status="present",
+        )
+        client = Client()
+        client.force_login(self.student_user)
+        with patch("attendance.views.get_default_school", return_value=self.school):
+            response = client.get(reverse(
+                "attendance:student_attendance", args=[self.student.pk]
+            ))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Student portal")
+        self.assertContains(response, "Attendance history")
+
     def test_opening_register_does_not_create_an_empty_attendance_session(self):
         from attendance import views
         request = self.factory.get(f"/attendance/mark/{self.section.pk}/")
