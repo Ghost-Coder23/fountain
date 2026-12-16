@@ -166,8 +166,9 @@ class AttendanceRegisterWorkflowTests(TestCase):
         AttendanceRecord.objects.create(
             session=session, student=self.student, status="present",
         )
-        from core.services import install_module, activate_module
+        from core.services import ensure_core_modules, install_module, activate_module
         from core.models import SchoolModule
+        ensure_core_modules(self.school)
         install_module(school=self.school, module_key="attendance", actor=self.admin)
         activate_module(school=self.school, module_key="attendance", actor=self.admin)
         SchoolModule.objects.filter(
