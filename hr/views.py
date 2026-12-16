@@ -7,6 +7,8 @@ from django.contrib import messages
 from django.http import HttpResponse, JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -68,7 +70,37 @@ def dashboard(request):
         "position_count": JobPosition.objects.filter(school=school, is_active=True).count(),
         "contract_count": EmploymentContract.objects.filter(employee__in=employees, status="active").count(),
         "active_campus_count": campuses.count(),
+        "can_seed_payroll_demo": request.user.is_superuser or bool(member and member.role in {"admin", "headmaster"}),
     })
+
+
+@login_required
+@require_POST
+def seed_payroll_demo_data(request):
+    school, member, campuses = _payroll_workspace(request, "create")
+    if not request.user.is_superuser and (member is None or member.role not in {"admin", "headmaster"}):
+        raise PermissionDenied("Only a school administrator can load synthetic payroll test data.")
+    try:
+        output = io.StringIO()
+        call_command(
+            "seed_hr_payroll_demo",
+            school_subdomain=school.subdomain,
+            allow_test_school=True,
+            stdout=output,
+        )
+    except (CommandError, ValidationError) as exc:
+        message = str(exc)
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"ok": False, "message": message}, status=400)
+        messages.error(request, message)
+        return redirect("hr:dashboard")
+    message = output.getvalue().strip() or "Synthetic HR and payroll test records are ready."
+    run = PayrollRun.objects.filter(school=school, run_number__startswith="DEMO-PAY-").order_by("-id").first()
+    detail_url = reverse("hr:payroll_run_detail", args=[run.pk]) if run else reverse("hr:payroll_run_list")
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return JsonResponse({"ok": True, "message": message, "detail_url": detail_url})
+    messages.success(request, message)
+    return redirect(detail_url)
 
 
 @login_required
