@@ -472,3 +472,31 @@ class WorkspaceModuleVisibilityTests(TestCase):
         self.assertFalse(
             _user_can_access_module(self.request, self.membership, self.installation)
         )
+
+
+
+class HRPayrollDemoAvailabilityTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="hr-demo-admin")
+        self.school = School.objects.create(
+            name="Ordinary School", subdomain="hr-demo-gate",
+            email="hr-demo-gate@example.test", status="active",
+        )
+        self.module = ModuleDefinition.objects.create(
+            key="hr-payroll", name="HR & Payroll", app_label="hr",
+            category="operations", availability_status="in_development",
+        )
+
+    def test_hr_payroll_cannot_be_installed_in_a_live_school(self):
+        with self.assertRaises(ValidationError):
+            install_module(school=self.school, module_key="hr-payroll", actor=self.user)
+
+    def test_hr_payroll_can_be_installed_only_in_a_demo_school(self):
+        self.school.is_demo = True
+        self.school.save(update_fields=["is_demo"])
+        install_module(school=self.school, module_key="hr-payroll", actor=self.user)
+        record = activate_module(
+            school=self.school, module_key="hr-payroll", actor=self.user,
+        )
+        self.assertTrue(record.is_installed)
+        self.assertTrue(record.is_enabled)
