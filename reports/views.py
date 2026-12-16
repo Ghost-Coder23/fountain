@@ -8,6 +8,7 @@ from django.http import HttpResponse, FileResponse
 from django.contrib import messages
 import os
 import io
+from xml.sax.saxutils import escape
 from datetime import datetime
 
 from reportlab.lib.pagesizes import A4, LETTER, legal, landscape, portrait
@@ -65,7 +66,7 @@ def generate_report_card(request, student_id, term_id):
         student=student,
         term=term,
         status__in=['approved', 'locked']
-    ).select_related('subject').order_by('subject__name')
+    ).select_related('subject').prefetch_related('components__component').order_by('subject__name')
 
     try:
         summary = TermSummary.objects.get(student=student, term=term)
@@ -148,12 +149,18 @@ def generate_report_card(request, student_id, term_id):
     # Results table
     story.append(Paragraph('ACADEMIC PERFORMANCE', heading_style))
 
-    result_header = [
-        Paragraph('<b>Subject</b>', normal_style),
-        Paragraph('<b>CA</b>', center_style),
-        Paragraph('<b>Exam</b>', center_style),
-        Paragraph('<b>Total</b>', center_style),
-    ]
+    component_grading = school.grading_system in {'multiple_components', 'subject_specific'}
+    ca_weight = float(school.ca_weight) if school.grading_system == 'custom_weights' else 30.0
+    exam_weight = float(school.exam_weight) if school.grading_system == 'custom_weights' else 70.0
+    result_header = [Paragraph('<b>Subject</b>', normal_style)]
+    if component_grading:
+        result_header.append(Paragraph('<b>Assessment Components</b>', center_style))
+    else:
+        result_header.extend([
+            Paragraph(f'<b>CA ({ca_weight:g}%)</b>', center_style),
+            Paragraph(f'<b>Exam ({exam_weight:g}%)</b>', center_style),
+        ])
+    result_header.append(Paragraph('<b>Total</b>', center_style))
     if not template or template.show_grade:
         result_header.append(Paragraph('<b>Grade</b>', center_style))
     if not template or template.show_subject_position:
@@ -163,12 +170,19 @@ def generate_report_card(request, student_id, term_id):
 
     result_rows = [result_header]
     for r in results:
-        row = [
-            Paragraph(r.subject.name, normal_style),
-            Paragraph(f'{r.continuous_assessment:.1f}', center_style),
-            Paragraph(f'{r.exam_score:.1f}', center_style),
-            Paragraph(f'{r.total_score:.1f}', center_style),
-        ]
+        row = [Paragraph(escape(r.subject.name), normal_style)]
+        if component_grading:
+            component_lines = [
+                f"{escape(item.component.name)}: {item.score:.1f} ({item.component.weight:g}%)"
+                for item in r.components.all()
+            ]
+            row.append(Paragraph('<br/>'.join(component_lines) if component_lines else '-', normal_style))
+        else:
+            row.extend([
+                Paragraph(f'{r.continuous_assessment:.1f}', center_style),
+                Paragraph(f'{r.exam_score:.1f}', center_style),
+            ])
+        row.append(Paragraph(f'{r.total_score:.1f}', center_style))
         if not template or template.show_grade:
             row.append(Paragraph(r.grade or '-', center_style))
         if not template or template.show_subject_position:
