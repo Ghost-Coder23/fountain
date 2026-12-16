@@ -287,3 +287,78 @@ class CommunicationProviderConnectionTests(TestCase):
         self.assertEqual(email.to, ["parent@example.test"])
         self.assertEqual(email.from_email, "notices@example.test")
 
+
+class CommunicationConsentTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Consent School", subdomain="consent-school",
+            email="consent@example.test", status="active",
+        )
+        self.admin = get_user_model().objects.create_user(
+            username="consent-admin", password="test-password"
+        )
+        SchoolUser.objects.create(
+            user=self.admin, school=self.school, role="admin", is_active=True
+        )
+        from messaging.models import MessageTemplate
+        self.template = MessageTemplate.objects.create(
+            school=self.school, name="Parent notice", channel="email",
+            subject="School update", body="A school update.",
+            created_by=self.admin,
+        )
+        self.client.force_login(self.admin)
+
+    @patch("audittrail.services.record_event")
+    @patch("messaging.views.get_default_school")
+    def test_campaign_remains_blocked_and_records_missing_consent(self, get_school, record_event):
+        from messaging.models import MessageCampaign, MessageDelivery
+        get_school.return_value = self.school
+        response = self.client.post("/messages/campaigns/create/", {
+            "title": "Term update", "template": self.template.pk,
+            "recipients": "parent@example.test",
+        })
+        self.assertEqual(response.status_code, 302)
+        campaign = MessageCampaign.objects.get(school=self.school, title="Term update")
+        self.assertEqual(campaign.status, "blocked")
+        self.assertEqual(MessageDelivery.objects.filter(campaign=campaign).count(), 0)
+        self.assertEqual(record_event.call_args.kwargs["changes"]["missing_consent_count"], 1)
+
+    @patch("audittrail.services.record_event")
+    @patch("messaging.views.get_default_school")
+    def test_campaign_with_consent_is_still_blocked_until_dispatch_approval(self, get_school, record_event):
+        from messaging.models import CommunicationConsent, MessageCampaign, MessageDelivery
+        get_school.return_value = self.school
+        CommunicationConsent.objects.create(
+            school=self.school, channel="email", recipient="parent@example.test",
+            is_granted=True, consent_source="Signed parent form",
+            recorded_by=self.admin,
+        )
+        response = self.client.post("/messages/campaigns/create/", {
+            "title": "Consented term update", "template": self.template.pk,
+            "recipients": "parent@example.test",
+        })
+        self.assertEqual(response.status_code, 302)
+        campaign = MessageCampaign.objects.get(school=self.school, title="Consented term update")
+        self.assertEqual(campaign.status, "blocked")
+        self.assertEqual(MessageDelivery.objects.filter(campaign=campaign).count(), 0)
+        self.assertEqual(record_event.call_args.kwargs["changes"]["missing_consent_count"], 0)
+
+    @patch("audittrail.services.record_event")
+    @patch("messaging.views.get_default_school")
+    def test_administrator_can_revoke_recorded_consent(self, get_school, record_event):
+        from messaging.models import CommunicationConsent
+        get_school.return_value = self.school
+        CommunicationConsent.objects.create(
+            school=self.school, channel="email", recipient="parent@example.test",
+            is_granted=True, consent_source="Portal opt-in", recorded_by=self.admin,
+        )
+        response = self.client.post("/messages/consent/save/", {
+            "channel": "email", "recipient": "parent@example.test",
+            "consent_source": "Parent withdrew permission",
+        })
+        self.assertEqual(response.status_code, 302)
+        consent = CommunicationConsent.objects.get(
+            school=self.school, channel="email", recipient="parent@example.test"
+        )
+        self.assertFalse(consent.is_granted)
+
