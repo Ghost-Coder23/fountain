@@ -65,7 +65,7 @@
         <div class="parent-child-top"><span class="parent-child-avatar">{{ item.student.user.first_name|first|upper }}{{ item.student.user.last_name|first|upper }}</span><span class="parent-child-status"><i class="bi bi-check-circle-fill"></i> Enrolled</span></div>
         <h3>{{ item.student.user.get_full_name }}</h3><p class="parent-child-admission">Admission {{ item.student.admission_number }}</p>
         <div class="parent-child-meta"><span><i class="bi bi-mortarboard"></i>{{ item.student.current_class|default:"Class not assigned" }}</span><span><i class="bi bi-building"></i>{% if item.student.current_class and item.student.current_class.campus %}{{ item.student.current_class.campus.name }}{% else %}Campus not assigned{% endif %}</span></div>
-        <div class="parent-child-actions">{% if item.attendance_url %}<a class="dash-btn primary" href="{{ item.attendance_url }}"><i class="bi bi-calendar-check"></i>Attendance</a>{% endif %}{% if item.fee_url %}<a class="dash-btn" href="{{ item.fee_url }}"><i class="bi bi-receipt"></i>Fees</a>{% endif %}{% if item.results_url %}<a class="dash-btn" href="{{ item.results_url }}"><i class="bi bi-award"></i>Results</a>{% endif %}</div>
+        <div class="parent-child-actions">{% if item.attendance_url %}<a class="dash-btn primary" href="{{ item.attendance_url }}"><i class="bi bi-calendar-check"></i>Attendance</a>{% endif %}{% if item.fee_url %}<a class="dash-btn" href="{{ item.fee_url }}"><i class="bi bi-receipt"></i>Fees</a>{% endif %}{% if item.results_url %}<a class="dash-btn" href="{{ item.results_url }}"><i class="bi bi-award"></i>Results</a>{% endif %}{% if item.timetable_url %}<a class="dash-btn" href="{{ item.timetable_url }}"><i class="bi bi-calendar-week"></i>Timetable</a>{% endif %}</div>
       </article>
       {% endfor %}
     </div>
@@ -106,7 +106,7 @@
         {% if student_portal.attendance_url %}<a class="dash-btn primary" href="{{ student_portal.attendance_url }}"><i class="bi bi-calendar-check"></i>My attendance</a>{% endif %}
         {% if student_portal.results_url %}<a class="dash-btn" href="{{ student_portal.results_url }}"><i class="bi bi-award"></i>My results</a>{% endif %}
         {% if student_portal.fee_url %}<a class="dash-btn" href="{{ student_portal.fee_url }}"><i class="bi bi-receipt"></i>My fee statement</a>{% endif %}
-        {% if student_portal.lms_url %}<a class="dash-btn" href="{{ student_portal.lms_url }}"><i class="bi bi-journal-bookmark"></i>My learning</a>{% endif %}
+        {% if student_portal.lms_url %}<a class="dash-btn" href="{{ student_portal.lms_url }}"><i class="bi bi-journal-bookmark"></i>My learning</a>{% endif %}{% if student_portal.timetable_url %}<a class="dash-btn" href="{{ student_portal.timetable_url }}"><i class="bi bi-calendar-week"></i>My timetable</a>{% endif %}
       </div>
     </article>
   </section>
