@@ -488,9 +488,16 @@ class ResultEntryView(TemplateView):
                 class_section=class_section, subject=subject, term=term,
                 status__in=['submitted', 'approved', 'locked'],
             ).order_by('-total_score', 'student__admission_number')
-            for position, result in enumerate(sub_results, 1):
-                result.position = position
+            previous_score = None
+            competition_position = None
+            for index, result in enumerate(sub_results, 1):
+                # Competition ranking: equal scores share a position and the
+                # next distinct score skips the occupied rank (1, 1, 3).
+                if previous_score is None or result.total_score != previous_score:
+                    competition_position = index
+                result.position = competition_position
                 result.save(update_fields=['position'])
+                previous_score = result.total_score
 
         success_message = (
             "Results submitted for headmaster approval." if require_approval
