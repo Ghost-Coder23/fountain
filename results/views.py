@@ -553,6 +553,7 @@ class PendingApprovalsView(ListView):
             status='submitted',
         )
         count = results.count()
+        result_ids = list(results.values_list("id", flat=True))
         if action == 'approve':
             membership = request.user.school_memberships.filter(
                 school=school, is_active=True
@@ -568,7 +569,7 @@ class PendingApprovalsView(ListView):
         if request.headers.get("x-requested-with") == "XMLHttpRequest":
             return JsonResponse({
                 "ok": True, "message": message, "count": count,
-                "result_ids": list(results.values_list("id", flat=True)),
+                "result_ids": result_ids,
                 "action": action,
             })
         messages.success(request, message)
