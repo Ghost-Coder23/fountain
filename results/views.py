@@ -539,7 +539,10 @@ class PendingApprovalsView(ListView):
 
         action = request.POST.get('action')
         if action not in {'approve', 'lock'}:
-            messages.error(request, "Choose a valid result approval action.")
+            error = "Choose a valid result approval action."
+            if request.headers.get("x-requested-with") == "XMLHttpRequest":
+                return JsonResponse({"ok": False, "message": error}, status=400)
+            messages.error(request, error)
             return redirect('results:pending_approvals')
 
         campuses = get_accessible_campuses(request.user, school)
@@ -555,13 +558,20 @@ class PendingApprovalsView(ListView):
                 school=school, is_active=True
             ).first()
             results.update(status='approved', approved_by=membership)
-            messages.success(request, f'{count} results approved!')
+            message = f'{count} results approved!'
             log_activity(school, request.user, 'approved results', 'StudentResult', '', f"Approved {count} results")
         else:
             results.update(status='locked')
-            messages.success(request, f'{count} results locked!')
+            message = f'{count} results locked!'
             log_activity(school, request.user, 'locked results', 'StudentResult', '', f"Locked {count} results")
 
+        if request.headers.get("x-requested-with") == "XMLHttpRequest":
+            return JsonResponse({
+                "ok": True, "message": message, "count": count,
+                "result_ids": list(results.values_list("id", flat=True)),
+                "action": action,
+            })
+        messages.success(request, message)
         return redirect('results:pending_approvals')
 
 
@@ -641,9 +651,15 @@ def approve_all_results(request):
         if term_id:
             qs = qs.filter(term_id=term_id)
 
+        result_ids = list(qs.values_list("id", flat=True))
         count = qs.update(status='approved', approved_by=school_user)
-        messages.success(request, f'{count} results approved successfully!')
+        message = f'{count} results approved successfully!'
         log_activity(school, request.user, 'approved all results', 'StudentResult', '', f"Approved all {count} pending results")
+        if request.headers.get("x-requested-with") == "XMLHttpRequest":
+            return JsonResponse({
+                "ok": True, "message": message, "count": count,
+                "result_ids": result_ids, "action": "approve",
+            })
 
     return redirect('results:pending_approvals')
 
