@@ -232,6 +232,56 @@ class ResultEntryWorkflowTests(TestCase):
             student=self.student, subject=self.subject, term=self.term
         ).exists())
 
+
+    def test_equal_scores_share_class_position_and_next_rank_is_skipped(self):
+        second_user = get_user_model().objects.create_user(
+            username="result-entry-student-2", password="test-password",
+            first_name="Tawanda", last_name="Ncube",
+        )
+        second_membership = SchoolUser.objects.create(
+            user=second_user, school=self.school, role="student", is_active=True,
+        )
+        second_student = Student.objects.create(
+            user=second_user, school=self.school, school_user=second_membership,
+            admission_number="RE-002", gender="M", address="Harare",
+            current_class=self.class_section,
+        )
+        third_user = get_user_model().objects.create_user(
+            username="result-entry-student-3", password="test-password",
+            first_name="Rudo", last_name="Dube",
+        )
+        third_membership = SchoolUser.objects.create(
+            user=third_user, school=self.school, role="student", is_active=True,
+        )
+        third_student = Student.objects.create(
+            user=third_user, school=self.school, school_user=third_membership,
+            admission_number="RE-003", gender="F", address="Harare",
+            current_class=self.class_section,
+        )
+        school_patch, campus_patch = self._workspace_patches()
+        payload = {
+            **self._selection(),
+            f"ca_{self.student.pk}": "80", f"exam_{self.student.pk}": "90",
+            f"ca_{second_student.pk}": "80", f"exam_{second_student.pk}": "90",
+            f"ca_{third_student.pk}": "70", f"exam_{third_student.pk}": "80",
+        }
+        with school_patch, campus_patch, patch(
+            "configcenter.services.get_effective_setting",
+            return_value=(True, "Test policy", False),
+        ), patch("results.views.log_activity"):
+            response = self.client.post(self._entry_url(), payload)
+
+        self.assertEqual(response.status_code, 302)
+        results = {
+            result.student_id: result.position
+            for result in StudentResult.objects.filter(
+                subject=self.subject, term=self.term
+            )
+        }
+        self.assertEqual(results[self.student.pk], 1)
+        self.assertEqual(results[second_student.pk], 1)
+        self.assertEqual(results[third_student.pk], 3)
+
     def test_component_based_report_card_generates_a_pdf(self):
         from reports import views as report_views
 
