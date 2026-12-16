@@ -372,6 +372,38 @@ def export_attendance(request, format="excel"):
 
 
 @login_required
+def student_attendance(request, student_id):
+    """Read-only attendance history for the authenticated learner's own record."""
+    school = get_default_school()
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True, role="student"
+    ).first()
+    if membership is None:
+        raise PermissionDenied("This attendance view is available to student accounts only.")
+    student = get_object_or_404(
+        Student.objects.select_related("user", "current_class"),
+        pk=student_id, school=school, school_user=membership,
+        is_active=True, is_deleted=False,
+    )
+    records = list(AttendanceRecord.objects.filter(
+        student=student, session__school=school, session__is_finalized=True,
+    ).select_related(
+        "session", "session__class_section", "session__class_section__campus"
+    ).order_by("-session__date")[:60])
+    counts = {status: 0 for status, _label in AttendanceRecord.STATUS_CHOICES}
+    for record in records:
+        counts[record.status] = counts.get(record.status, 0) + 1
+    marked = len(records)
+    attended = counts.get("present", 0) + counts.get("late", 0)
+    percentage = round(attended / marked * 100, 1) if marked else None
+    return render(request, "attendance/parent_attendance.html", {
+        "student": student, "attendance_records": records,
+        "attendance_counts": counts, "attendance_total": marked,
+        "attendance_percentage": percentage, "portal_role": "Student",
+    })
+
+
+@login_required
 def parent_attendance(request, student_id):
     """Read-only attendance history for a learner explicitly linked to this parent."""
     from academics.models import ParentStudentLink
