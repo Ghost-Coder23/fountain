@@ -300,7 +300,6 @@ def workspace_dashboard(request):
         stats["fees_progress"] = round((total_collected / denominator) * 100) if denominator and len(currency_totals) == 1 else None
 
     role = membership.role if membership else "admin"
-    from core.models import SchoolModule
     portal_timetable_installation = SchoolModule.objects.filter(
         school=school, module__key="timetable", is_installed=True, is_enabled=True
     ).select_related("module").first()

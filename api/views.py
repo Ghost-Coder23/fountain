@@ -349,6 +349,17 @@ class BatchSyncView(APIView):
                 })
                 continue
 
+            # Marks must go through the result entry page, which enforces teaching
+            # assignments, approval, grading and ranking. This generic endpoint
+            # would let a client set scores, grades or an approved status directly.
+            if model_name == "student_result":
+                results.append({
+                    "id": client_id,
+                    "status": "error",
+                    "message": "Marks must be submitted through the result entry page.",
+                })
+                continue
+
             if model_name not in model_map:
                 results.append({
                     "id": client_id,

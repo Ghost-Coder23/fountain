@@ -94,6 +94,33 @@ class ModuleAccessMiddleware:
     def __call__(self, request):
         return self.get_response(request)
 
+    @staticmethod
+    def _is_linked_report_card(request, school, route_name, view_kwargs):
+        """Allow one learner's report card for the people linked to that learner.
+
+        Parents, students and teachers have no general access to the Reports
+        exports. A report card is part of the learner's results, so it follows
+        the Examinations app plus the family, student or teaching link.
+        """
+        from reports.access import REPORT_CARD_ROUTES, has_learner_report_access
+        if school is None or request.method.upper() != "GET" or route_name not in REPORT_CARD_ROUTES:
+            return False
+        from academics.models import Student
+        from schools.models import SchoolUser
+        membership = SchoolUser.objects.filter(
+            user=request.user, school=school, is_active=True
+        ).first()
+        student = Student.objects.filter(
+            pk=view_kwargs.get("student_id"), school=school
+        ).first()
+        return bool(
+            student
+            and has_learner_report_access(membership, student)
+            and user_can_access_module(
+                user=request.user, school=school, module_key="examinations"
+            )
+        )
+
     def process_view(self, request, view_func, view_args, view_kwargs):
         if not request.user.is_authenticated or request.user.is_superuser:
             return None
@@ -117,6 +144,8 @@ class ModuleAccessMiddleware:
             return None
 
         school = get_default_school()
+        if module_key == "reports" and self._is_linked_report_card(request, school, route_name, view_kwargs):
+            return None
         if school is None or not user_can_access_module(
             user=request.user, school=school, module_key=module_key
         ):

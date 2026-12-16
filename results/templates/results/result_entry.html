@@ -140,7 +140,7 @@
                             <td data-label="{{ score_row.component.name }}">
                                 <input type="number"
                                     name="component_{{ row.student.id }}_{{ score_row.component.id }}"
-                                    value="{{ score_row.score }}"
+                                    value="{{ score_row.score }}" placeholder="–"
                                     class="form-control form-control-sm"
                                     min="0" max="100" step="0.5"
                                     {% if row.result.status == 'locked' %}readonly{% endif %}>
@@ -149,20 +149,20 @@
                         {% else %}
                             <td data-label="CA Score">
                                 <input type="number" name="ca_{{ row.student.id }}"
-                                    value="{{ row.result.continuous_assessment|default:0 }}"
+                                    value="{% if row.result %}{{ row.result.continuous_assessment }}{% endif %}" placeholder="–"
                                     class="form-control form-control-sm ca-input"
                                     data-id="{{ row.student.id }}" min="0" max="100" step="0.5"
                                     {% if row.result.status == 'locked' %}readonly{% endif %}>
                             </td>
                             <td data-label="Exam Score">
                                 <input type="number" name="exam_{{ row.student.id }}"
-                                    value="{{ row.result.exam_score|default:0 }}"
+                                    value="{% if row.result %}{{ row.result.exam_score }}{% endif %}" placeholder="–"
                                     class="form-control form-control-sm exam-input"
                                     data-id="{{ row.student.id }}" min="0" max="100" step="0.5"
                                     {% if row.result.status == 'locked' %}readonly{% endif %}>
                             </td>
                         {% endif %}
-                        <td data-label="Total"><span class="fw-bold total-{{ row.student.id }}">{{ row.result.total_score|default:0|floatformat:1 }}</span></td>
+                        <td data-label="Total"><span class="fw-bold total-{{ row.student.id }}">{% if row.result %}{{ row.result.total_score|floatformat:1 }}{% else %}–{% endif %}</span></td>
                         <td data-label="Grade"><span class="badge bg-primary grade-{{ row.student.id }}">{{ row.result.grade|default:'-' }}</span></td>
                         {% if not component_grading %}
                         <td data-label="Comment">
@@ -188,6 +188,7 @@
         <div class="card-footer d-flex justify-content-between align-items-center results-footer">
             <small class="text-muted">
                 {% if component_grading %}Scores are calculated using the configured assessment component weights.{% else %}Results use the school's configured CA and examination weighting.{% endif %}
+                Leave a student blank if they were not assessed; a blank mark is not saved as zero.
             </small>
             <button type="submit" class="btn btn-primary"><i class="bi bi-send me-1"></i>Submit Results</button>
         </div>
@@ -201,7 +202,7 @@
 {% else %}
 <div class="card"><div class="card-body text-center py-5 text-muted">
     <i class="bi bi-arrow-up-circle fs-1 d-block mb-2"></i>
-    Select a class, subject, and term above to load students.
+    {% if selection_error %}{{ selection_error }}{% elif no_teaching_assignments %}You have no teaching assignments yet. Ask an administrator to assign your classes and subjects.{% else %}Select a class, subject, and term above to load students.{% endif %}
 </div></div>
 {% endif %}
 
@@ -258,8 +259,18 @@ document.getElementById('result-entry-form')?.addEventListener('submit', async (
 
 // Live total calculation
 function calcTotal(id) {
-    const ca = parseFloat(document.querySelector(`.ca-input[data-id="${id}"]`)?.value || 0);
-    const exam = parseFloat(document.querySelector(`.exam-input[data-id="${id}"]`)?.value || 0);
+    const caValue = document.querySelector(`.ca-input[data-id="${id}"]`)?.value ?? '';
+    const examValue = document.querySelector(`.exam-input[data-id="${id}"]`)?.value ?? '';
+    if (caValue === '' || examValue === '') {
+        // Incomplete marks have no total or grade yet.
+        const pendingTotal = document.querySelector(`.total-${id}`);
+        const pendingGrade = document.querySelector(`.grade-${id}`);
+        if (pendingTotal) pendingTotal.textContent = '–';
+        if (pendingGrade) pendingGrade.textContent = '-';
+        return;
+    }
+    const ca = parseFloat(caValue);
+    const exam = parseFloat(examValue);
     const form = document.getElementById('result-entry-form');
     const caWeight = Number(form?.dataset.caWeight || 30) / 100;
     const examWeight = Number(form?.dataset.examWeight || 70) / 100;

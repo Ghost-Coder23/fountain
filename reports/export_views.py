@@ -14,6 +14,7 @@ from core.utils import get_default_school
 from schools.models import SchoolUser, CampusUserAssignment
 from academics.models import Student
 from results.models import StudentResult, Term
+from .access import require_learner_report_access
 from .forms import ReportCardTemplateForm
 from .models import ReportCardTemplate
 
@@ -39,7 +40,7 @@ def export_student_results_excel(request, student_id, term_id):
     school = get_default_school()
     student = get_object_or_404(Student, pk=student_id, school=school)
     term = get_object_or_404(Term, pk=term_id, academic_year__school=school)
-    _require_report_access(request, school, student.current_class.campus if student.current_class_id else None)
+    require_learner_report_access(request, school, student, _require_report_access)
     results = StudentResult.objects.filter(
         student=student, term=term, status__in=['approved', 'locked']
     ).select_related('subject').prefetch_related('components__component').order_by('subject__name')

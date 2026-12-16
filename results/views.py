@@ -21,12 +21,20 @@ import math
 
 from core.utils import SchoolRoleMixin, school_role_required, get_default_school
 from core.permissions import has_school_permission, school_permission_required
+from core.services import user_can_access_module
 from django.core.exceptions import PermissionDenied
 from .models import Term, GradeScale, StudentResult, StudentResultComponent, TermSummary, AssessmentComponent
+from .access import can_enter_marks, get_marks_assignments
 from .forms import TermForm, GradeScaleForm, StudentResultForm, BulkResultEntryForm, TermApprovalForm, AssessmentComponentForm
 from academics.models import Student, Subject, ClassSection, AcademicYear
 from schools.campus_services import get_accessible_campuses
 from notifications.utils import log_activity
+from reports.access import has_learner_report_access
+
+MARKS_ASSIGNMENT_ERROR = (
+    "You can only enter marks for classes and subjects assigned to you. "
+    "Ask an administrator to update your teaching assignments."
+)
 
 
 @method_decorator(login_required, name='dispatch')
@@ -278,7 +286,12 @@ class ResultEntryView(TemplateView):
             'assessment_components': [], 'component_grading': False,
         })
         campuses = get_accessible_campuses(self.request.user, school)
-        if class_section_id and subject_id and term_id:
+        assignments = get_marks_assignments(self.request.user, school)
+        selection_complete = bool(class_section_id and subject_id and term_id)
+        if selection_complete and not can_enter_marks(assignments, class_section_id, subject_id):
+            context['selection_error'] = MARKS_ASSIGNMENT_ERROR
+            selection_complete = False
+        if selection_complete:
             class_section = get_object_or_404(
                 ClassSection, id=class_section_id, school=school, campus__in=campuses
             )
@@ -317,7 +330,7 @@ class ResultEntryView(TemplateView):
                     'student': student,
                     'result': result,
                     'component_scores': [
-                        {'component': component, 'score': component_scores.get(component.pk, 0)}
+                        {'component': component, 'score': component_scores.get(component.pk, '')}
                         for component in components
                     ],
                 })
@@ -344,17 +357,25 @@ class ResultEntryView(TemplateView):
             for scale in grade_scales
         ]
 
-        context['classes'] = ClassSection.objects.filter(
+        classes = ClassSection.objects.filter(
             school=school, campus__in=campuses
         ).select_related('class_level', 'campus')
-        context['subjects'] = Subject.objects.filter(school=school)
+        subjects = Subject.objects.filter(school=school)
+        if assignments is not None:
+            classes = classes.filter(pk__in=assignments.values('class_section'))
+            subjects = subjects.filter(pk__in=assignments.values('subject'))
+            context['no_teaching_assignments'] = not assignments.exists()
+        context['classes'] = classes
+        context['subjects'] = subjects
         context['terms'] = Term.objects.filter(
             academic_year__school=school, academic_year__campus__in=campuses
         ).select_related('academic_year', 'academic_year__campus')
         return context
 
     def post(self, request, *args, **kwargs):
-        is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
+        # Offline marks are replayed by sync.js, which treats a redirect as success.
+        # It must receive a real error status or rejected marks would be lost.
+        wants_json = request.headers.get("x-requested-with") in {"XMLHttpRequest", "OfflineSync"}
         school = get_default_school()
         school_user = request.user.school_memberships.filter(
             school=school, is_active=True
@@ -364,7 +385,7 @@ class ResultEntryView(TemplateView):
         term_id = request.POST.get('term')
         result_url = f"{request.path}?class={class_id}&subject={subject_id}&term={term_id}"
         def submission_error(message, status=400):
-            if is_ajax:
+            if wants_json:
                 return JsonResponse({"ok": False, "message": message}, status=status)
             messages.error(request, message)
             return redirect(result_url if all((class_id, subject_id, term_id)) else 'results:result_entry')
@@ -377,6 +398,12 @@ class ResultEntryView(TemplateView):
             ClassSection, id=class_id, school=school, campus__in=campuses
         )
         subject = get_object_or_404(Subject, id=subject_id, school=school)
+        if not can_enter_marks(
+            get_marks_assignments(request.user, school), class_section, subject
+        ):
+            if wants_json:
+                return submission_error(MARKS_ASSIGNMENT_ERROR, status=403)
+            raise PermissionDenied(MARKS_ASSIGNMENT_ERROR)
         term = get_object_or_404(
             Term, id=term_id, academic_year__school=school,
             academic_year__campus=class_section.campus,
@@ -406,12 +433,37 @@ class ResultEntryView(TemplateView):
                 return submission_error("Configure assessment components whose weights total 100% before entering results.")
 
         validated_rows = []
+        unmarked_count = 0
         for student in students:
             current = existing.get(student.pk)
             if current and current.status == 'locked':
                 continue
             if current and current.class_section_id != class_section.pk:
                 return submission_error(f"{student.user.get_full_name()} already has a result recorded against another class for this term.")
+            # A blank mark means "not assessed", never zero. Students with no marks
+            # at all are left out; a half-completed row must be finished first.
+            if component_grading:
+                score_fields = [f"component_{student.pk}_{component.pk}" for component in components]
+            else:
+                score_fields = [f"ca_{student.pk}", f"exam_{student.pk}"]
+            blank_fields = [
+                name for name in score_fields
+                if name in request.POST and not request.POST[name].strip()
+            ]
+            if blank_fields:
+                name = student.user.get_full_name()
+                if len(blank_fields) < len(score_fields):
+                    return submission_error(
+                        f"Enter every mark for {name}, or leave them all blank if the student "
+                        "was not assessed. Type 0 only for an actual score of zero."
+                    )
+                if current:
+                    return submission_error(
+                        f"{name} already has saved marks, which cannot be cleared here. "
+                        "Enter the correct marks instead."
+                    )
+                unmarked_count += 1
+                continue
             try:
                 if component_grading:
                     scores = {}
@@ -419,8 +471,7 @@ class ResultEntryView(TemplateView):
                         field_name = f"component_{student.pk}_{component.pk}"
                         if field_name not in request.POST:
                             raise ValueError
-                        raw = request.POST.get(field_name, "")
-                        score = float(raw or 0)
+                        score = float(request.POST[field_name])
                         if not math.isfinite(score) or not 0 <= score <= 100:
                             raise ValueError
                         scores[component.pk] = score
@@ -430,8 +481,8 @@ class ResultEntryView(TemplateView):
                     exam_key = f"exam_{student.pk}"
                     if ca_key not in request.POST or exam_key not in request.POST:
                         raise ValueError
-                    ca = float(request.POST.get(ca_key, "") or 0)
-                    exam = float(request.POST.get(exam_key, "") or 0)
+                    ca = float(request.POST[ca_key])
+                    exam = float(request.POST[exam_key])
                     if not math.isfinite(ca) or not math.isfinite(exam) or not 0 <= ca <= 100 or not 0 <= exam <= 100:
                         raise ValueError
                     comment = request.POST.get(f"comment_{student.pk}", "").strip()[:2000]
@@ -440,7 +491,10 @@ class ResultEntryView(TemplateView):
                 return submission_error(f"Enter valid scores from 0 to 100 for {student.user.get_full_name()}.")
 
         if not validated_rows:
-            return submission_error("There are no editable student results to submit.", status=400)
+            return submission_error(
+                "Enter marks for at least one student before submitting." if unmarked_count
+                else "There are no editable student results to submit."
+            )
 
         from configcenter.services import get_effective_setting
         require_approval = bool(get_effective_setting(
@@ -503,11 +557,16 @@ class ResultEntryView(TemplateView):
             "Results submitted for headmaster approval." if require_approval
             else "Results submitted and approved automatically under the school policy."
         )
+        if unmarked_count:
+            success_message += (
+                f" {unmarked_count} student{'s' if unmarked_count != 1 else ''} without marks "
+                "left as not entered."
+            )
         log_activity(
             school, request.user, 'submitted results', 'StudentResult', '',
             f"Submitted results for {subject.name} - {class_section}"
         )
-        if is_ajax:
+        if wants_json:
             saved_results = StudentResult.objects.filter(
                 student__in=students, subject=subject, term=term
             ).select_related("student__user").order_by("student__user__last_name", "student__user__first_name")
@@ -641,19 +700,53 @@ class StudentResultsView(DetailView):
                 .values_list('campus_id', flat=True).first()
         )
         current_term = Term.objects.filter(
-            academic_year__school=get_default_school(),
+            academic_year__school=school,
             academic_year__campus_id=campus_id,
             is_current=True,
         ).select_related('academic_year', 'academic_year__campus').first() if campus_id else None
 
-        if current_term:
-            context['current_results'] = StudentResult.objects.filter(
-                student=student,
-                term=current_term,
-                status__in=['approved', 'locked']
-            ).select_related('subject').prefetch_related('components__component')
-            context['current_term'] = current_term
+        # Published marks stay visible after the term ends, newest term first.
+        published_results = StudentResult.objects.filter(
+            student=student,
+            term__academic_year__school=school,
+            status__in=['approved', 'locked'],
+        ).select_related(
+            'subject', 'term__academic_year', 'class_section__class_level'
+        ).prefetch_related('components__component').order_by(
+            '-term__start_date', 'term_id', 'subject__name'
+        )
+        result_terms = []
+        for result in published_results:
+            if not result_terms or result_terms[-1]['term'].pk != result.term_id:
+                result_terms.append({
+                    'term': result.term,
+                    'class_section': result.class_section,
+                    'is_current': bool(current_term and result.term_id == current_term.pk),
+                    'results': [],
+                })
+            result_terms[-1]['results'].append(result)
+        context['current_term'] = current_term
+        context['result_terms'] = result_terms
+        context['current_term_pending'] = bool(
+            current_term and result_terms and not any(item['is_current'] for item in result_terms)
+        )
 
+        membership = self.request.user.school_memberships.filter(
+            school=school, is_active=True
+        ).first()
+        context['is_portal_user'] = bool(membership and membership.role in {'parent', 'student'})
+        # Only offer downloads the user is able to open. People linked to the
+        # learner always can; other staff need the Reports app and permission.
+        linked_to_learner = has_learner_report_access(membership, student)
+        staff_reports = user_can_access_module(
+            user=self.request.user, school=school, module_key='reports'
+        )
+        context['can_download_pdf'] = linked_to_learner or (
+            staff_reports and has_school_permission(self.request.user, 'reports', 'create', school)
+        )
+        context['can_download_excel'] = linked_to_learner or (
+            staff_reports and has_school_permission(self.request.user, 'reports', 'export', school)
+        )
         return context
 
 

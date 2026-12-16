@@ -103,6 +103,8 @@
  {% for campaign in campaigns %}<tr><td class="fw-semibold">{{ campaign.title }}</td><td>{{ campaign.get_channel_display }}</td><td>{{ campaign.recipients|length }}</td><td><span class="badge text-bg-warning">Blocked · not sent</span></td><td class="small text-muted">{{ campaign.created_at|date:"d M Y H:i" }}</td></tr>{% endfor %}
  </tbody></table></div>{% else %}<p class="comm-muted mb-0">No campaigns prepared yet.</p>{% endif %}
 </div>
+{% else %}
+<div class="alert alert-info small">You can view internal conversations. Channel settings, templates and campaigns are available to school administrators.</div>
 {% endif %}
 
 <div id="conversations" class="comm-section p-3 p-lg-4">
@@ -113,9 +115,6 @@
   {% if conv.has_unread %}<span class="badge text-bg-primary">New</span>{% endif %}<i class="bi bi-chevron-right text-muted"></i>
  </div></div>{% endfor %}{% else %}<div class="text-center py-4"><i class="bi bi-chat-dots display-6 text-muted opacity-50"></i><h6 class="fw-bold mt-2">No conversations yet</h6><p class="comm-muted mb-0">Start a conversation from a student, parent or staff profile where messaging is available.</p></div>{% endif %}
 </div>
-{% else %}
-<div class="alert alert-info small">You can view internal conversations. Channel settings, templates and campaigns are available to school administrators.</div>
-{% endif %}
 {% endblock %}
 
 {% block extra_js %}

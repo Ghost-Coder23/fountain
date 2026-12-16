@@ -20,6 +20,7 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 
 from academics.models import Student, ClassSection
 from results.models import Term, StudentResult, TermSummary
+from .access import require_learner_report_access
 from .models import ReportCardTemplate, GeneratedReport
 from schools.models import SchoolUser, School, CampusUserAssignment
 
@@ -59,8 +60,7 @@ def generate_report_card(request, student_id, term_id):
     school = get_default_school()
     student = get_object_or_404(Student, id=student_id, school=school)
     term = get_object_or_404(Term, id=term_id, academic_year__school=school)
-    campus = student.current_class.campus if student.current_class_id else None
-    school_user = _require_report_access(request, school, campus)
+    school_user = require_learner_report_access(request, school, student, _require_report_access)
 
     results = StudentResult.objects.filter(
         student=student,
