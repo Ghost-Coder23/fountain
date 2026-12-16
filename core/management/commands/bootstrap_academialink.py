@@ -10,14 +10,25 @@ class Command(BaseCommand):
     help = "Create an isolated AcademiaLink demo school and administrator from environment variables."
 
     def handle(self, *args, **options):
+        staging_bootstrap = os.environ.get(
+            "ACADEMIALINK_STAGING_BOOTSTRAP_ADMIN", ""
+        ).strip().lower() in {"1", "true", "yes"}
         password = os.environ.get("DJANGO_BOOTSTRAP_ADMIN_PASSWORD")
+        if not password and staging_bootstrap:
+            password = os.environ.get("ACADEMIALINK_TEST_ADMIN_PASSWORD")
         if not password:
-            self.stdout.write("Bootstrap skipped: no admin password configured.")
+            self.stdout.write("Bootstrap skipped: no staging/demo admin password configured.")
             return
 
         User = get_user_model()
-        username = os.environ.get("DJANGO_BOOTSTRAP_ADMIN_USERNAME", "academialink-admin")
-        email = os.environ.get("DJANGO_BOOTSTRAP_ADMIN_EMAIL", "admin@academialink.demo")
+        username = os.environ.get(
+            "DJANGO_BOOTSTRAP_ADMIN_USERNAME",
+            "academialink-staging-admin" if staging_bootstrap else "academialink-admin",
+        )
+        email = os.environ.get(
+            "DJANGO_BOOTSTRAP_ADMIN_EMAIL",
+            os.environ.get("ACADEMIALINK_TEST_ADMIN_EMAIL", "admin@academialink.demo"),
+        )
         school_name = os.environ.get("DJANGO_BOOTSTRAP_SCHOOL_NAME", "BC Labs Demo School")
         subdomain = os.environ.get("DJANGO_BOOTSTRAP_SCHOOL_SUBDOMAIN", "academialink-demo")
 
@@ -30,6 +41,10 @@ class Command(BaseCommand):
                 "is_demo": True,
             },
         )
+        if not school.is_demo:
+            raise CommandError(
+                "Refusing to bootstrap an administrator into a school not marked as a demo school."
+            )
 
         user = User.objects.filter(username=username).first()
         if user is None:
@@ -44,9 +59,13 @@ class Command(BaseCommand):
         else:
             self.stdout.write("Staging administrator already exists; password was not changed.")
 
-        SchoolUser.objects.get_or_create(
+        membership, _ = SchoolUser.objects.get_or_create(
             user=user,
             school=school,
             defaults={"role": "admin", "is_active": True},
         )
+        if membership.role != "admin" or not membership.is_active:
+            membership.role = "admin"
+            membership.is_active = True
+            membership.save(update_fields=["role", "is_active"])
         self.stdout.write(self.style.SUCCESS("AcademiaLink demo workspace is ready."))
