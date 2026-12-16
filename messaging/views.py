@@ -284,8 +284,7 @@ def create_campaign(request):
     if not title or not recipients or len(recipients) > 500:
         messages.error(request, "Enter a title and between 1 and 500 recipient addresses.")
         return redirect("messaging:list")
-    if any(len(item) > 254 or "\r" in item or "
-" in item for item in recipients):
+    if any(len(item) > 254 or any(ord(ch) < 32 for ch in item) for item in recipients):
         messages.error(request, "One or more recipient addresses are invalid or too long.")
         return redirect("messaging:list")
     consented = set(CommunicationConsent.objects.filter(
