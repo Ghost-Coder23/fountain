@@ -104,7 +104,7 @@ MODULE_NAVIGATION = {
     "transport": [("Transport overview", "transport:dashboard"), ("Routes & stops", "transport:routes"), ("Vehicles", "transport:vehicles"), ("Drivers", "transport:drivers"), ("Student allocations", "transport:allocations"), ("Daily runs", "transport:runs"), ("Transport fees", "transport:fee_schedules"), ("Maintenance", "transport:maintenance"), ("Incidents", "transport:incidents")],
     "hostel": [("Hostel overview", "hostel:dashboard"), ("Boarding houses", "hostel:buildings"), ("Rooms & beds", "hostel:rooms"), ("Resident register", "hostel:allocations"), ("Roll calls", "hostel:roll_calls"), ("Leave passes", "hostel:leave_passes"), ("Visitors", "hostel:visitors"), ("Inspections", "hostel:inspections"), ("Welfare incidents", "hostel:incidents")],
     "audit": [("Audit Trail", "audittrail:dashboard")],
-    "communication": [("Messages", "messaging:list")],
+    "communication": [("Communication Centre", "messaging:list")],
     "notifications": [("Notifications", "notifications:list"), ("Announcements", "notifications:announcements")],
     "reports": [("Reports overview", "reports:dashboard"), ("Report Builder", "reports:builder"), ("Report layouts", "reports:layouts"), ("Attendance reports", "attendance:report"), ("Financial statements", "finance:financial_reports")],
     "ai": [("AI Assistant", "ai:assistant")],
