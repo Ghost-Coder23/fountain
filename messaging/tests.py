@@ -211,11 +211,11 @@ class CommunicationProviderConnectionTests(TestCase):
         response = get.return_value
         response.raise_for_status.return_value = None
         config = self._config("sms", "twilio", {
-            "account_sid": "AC123", "auth_token": "secret-token",
+            "account_sid": "AC" + "1" * 32, "auth_token": "secret-token",
         })
         result = test_provider_connection(config)
         self.assertIn("No SMS was sent", result)
-        self.assertEqual(get.call_args.kwargs["auth"], ("AC123", "secret-token"))
+        self.assertEqual(get.call_args.kwargs["auth"], ("AC" + "1" * 32, "secret-token"))
 
     def test_connection_test_endpoint_is_admin_only_and_does_not_send(self):
         from messaging.models import ChannelConfiguration
