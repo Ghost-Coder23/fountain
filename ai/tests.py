@@ -721,3 +721,39 @@ class AIProviderSettingsWorkflowTests(TestCase):
         self.assertFalse(access.provider_is_configured)
         self.assertEqual(access.provider_name, "openrouter")
         completion.assert_called_once()
+
+
+class AIProviderFallbackPoolTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="AI Fallback School", subdomain="ai-fallback-school",
+            email="ai-fallback@example.test",
+        )
+        self.access = AIWorkspaceAccess.objects.create(school=self.school)
+
+    def test_multiple_encrypted_provider_keys_are_tried_in_priority_order(self):
+        from .models import AIProviderCredential
+        from .services import request_completion
+        first = AIProviderCredential(
+            workspace=self.access, provider="openai", model="gpt-4o-mini", priority=10,
+        )
+        first.set_api_key("sk-first-fallback-key-123456789")
+        first.save()
+        second = AIProviderCredential(
+            workspace=self.access, provider="deepseek", model="deepseek-chat", priority=20,
+        )
+        second.set_api_key("sk-deepseek-fallback-key-123456789")
+        second.save()
+
+        with patch("ai.services._request_completion_single", side_effect=[
+            RuntimeError("HTTP 429 rate limit"),
+            ("Recovered using fallback", {"total_tokens": 5}, "deepseek-chat"),
+        ]) as provider_call:
+            result = request_completion([{"role": "user", "content": "Hello"}], self.access)
+
+        self.assertEqual(result[0], "Recovered using fallback")
+        self.assertEqual(provider_call.call_count, 2)
+        self.assertEqual(provider_call.call_args_list[0].args[1].provider_name, "openai")
+        self.assertEqual(provider_call.call_args_list[1].args[1].provider_name, "deepseek")
+        self.assertEqual(first.get_api_key(), "sk-first-fallback-key-123456789")
+        self.assertNotIn("sk-first-fallback-key", str(first.api_key_encrypted))
