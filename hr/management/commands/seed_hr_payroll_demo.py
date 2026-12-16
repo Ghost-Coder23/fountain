@@ -23,6 +23,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--school-subdomain", required=False)
+        parser.add_argument("--allow-test-school", action="store_true")
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -36,9 +37,10 @@ class Command(BaseCommand):
             school = demo_schools.first()
         if school is None:
             raise CommandError("School not found.")
-        if not getattr(school, "is_demo", False):
+        if not getattr(school, "is_demo", False) and not options.get("allow_test_school"):
             raise CommandError(
-                "Refusing to seed payroll test data: the selected school is not marked as a demo school."
+                "Refusing to seed payroll test data: the selected school is not marked as a demo school. "
+                "Use --allow-test-school only in an isolated test environment."
             )
         admin_membership = SchoolUser.objects.filter(
             school=school, is_active=True, role__in=("admin", "headmaster"),
