@@ -15,6 +15,7 @@ class CustomAuthenticationForm(AuthenticationForm):
 
     username = forms.EmailField(
         label="Email address",
+        error_messages={"invalid": "Enter your full email address, such as name@school.com."},
         widget=forms.EmailInput(attrs={
             "class": "form-control",
             "placeholder": "Email address",

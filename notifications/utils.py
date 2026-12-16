@@ -112,6 +112,23 @@ def notify_results_published(school, term):
             send_sms(school, student.parent_phone, student.parent_name, msg)
 
 
+def active_announcements(school, role=None):
+    """Current announcements, limited to the ones addressed to a role.
+
+    Leave the role out for people who manage announcements for everyone.
+    """
+    from django.db.models import Q
+    from django.utils import timezone
+    from .models import Announcement
+    active = Announcement.objects.filter(school=school, is_active=True).filter(
+        Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
+    )
+    if role is None:
+        return active
+    audience = {"teacher": "teachers", "parent": "parents", "student": "students"}.get(role)
+    return active.filter(audience__in=["all", audience] if audience else ["all"])
+
+
 def create_announcement_notifications(announcement):
     """Create in-app notifications for all relevant users and return how many"""
     from schools.models import SchoolUser

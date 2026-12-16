@@ -89,7 +89,7 @@
       <h2>Sign in</h2>
       <p class="sub">Use your school account to continue.</p>
       {% if form.errors %}
-        <div class="alert alert-danger rounded-3 small" role="alert">{% if form.non_field_errors %}{{ form.non_field_errors.0 }}{% else %}Enter your email address and password.{% endif %}</div>
+        <div class="alert alert-danger rounded-3 small" role="alert">{% if form.non_field_errors %}{{ form.non_field_errors.0 }}{% else %}{% if form.username.value and form.username.errors %}{{ form.username.errors.0 }}{% else %}Enter your email address and password.{% endif %}{% endif %}</div>
       {% endif %}
       {% for message in messages %}
         <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} rounded-3 small" role="status">{{ message }}</div>

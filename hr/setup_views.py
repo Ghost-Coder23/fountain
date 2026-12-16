@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
-from core.services import user_can_access_module
+from core.services import module_is_active
 from core.utils import get_default_school
 
 from .forms import (
@@ -304,7 +304,7 @@ def salary_structure_line_edit(request, pk):
 def _own_employee(request):
     """The signed-in person's own employee record; no HR permission is needed."""
     school = get_default_school()
-    if not school or not user_can_access_module(user=request.user, school=school, module_key="hr-payroll"):
+    if not school or not module_is_active(school=school, module_key="hr-payroll"):
         raise PermissionDenied("HR & Payroll is not active for this school.")
     employee = Employee.objects.filter(
         school=school, school_user__user=request.user, school_user__is_active=True,

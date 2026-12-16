@@ -45,3 +45,9 @@ class AccountFlowTests(TestCase):
         SchoolUser.objects.filter(user=self.user).update(is_active=False)
         self.assertRedirects(self.login("person@example.test", "Old-Pass-123"), reverse("accounts:login"))
         self.assertNotIn("_auth_user_id", self.client.session)
+
+
+class SignInMessageTests(TestCase):
+    def test_a_username_is_answered_with_what_to_type(self):
+        response = self.client.post(reverse("accounts:login"), {"username": "head", "password": "x"})
+        self.assertContains(response, "Enter your full email address, such as name@school.com.")

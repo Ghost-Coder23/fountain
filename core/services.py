@@ -141,6 +141,14 @@ def deactivate_module(*, school, module_key):
     return record
 
 
+def module_is_active(*, school, module_key):
+    """Return whether the school has an application switched on and paid for."""
+    installation = SchoolModule.objects.select_related("module").filter(
+        school=school, module__key=module_key, is_installed=True, is_enabled=True,
+    ).first()
+    return bool(installation and installation.has_valid_entitlement)
+
+
 def user_can_access_module(*, user, school, module_key):
     """Shared entitlement and role check for web and API module boundaries."""
     if user.is_superuser:

@@ -1,6 +1,7 @@
 """Context processors for the AcademiaLink workspace shell."""
 from django.urls import reverse
 
+from hr.models import Employee
 from schools.models import CampusUserAssignment, SchoolUser, School
 from core.app_navigation import app_links
 from core.models import ModuleDefinition, SchoolModule
@@ -14,6 +15,7 @@ def school_context(request):
     membership = None
     school_role = ""
     sidebar_modules = []
+    has_own_employment = False
 
     if school and request.user.is_authenticated:
         membership = SchoolUser.objects.filter(
@@ -28,6 +30,14 @@ def school_context(request):
                 school=school, is_installed=True, is_enabled=True
             ).select_related("module")
         }
+        has_own_employment = bool(
+            membership
+            and any(
+                item.module.key == "hr-payroll" and item.has_valid_entitlement
+                for item in installations.values()
+            )
+            and Employee.objects.filter(school=school, school_user=membership).exists()
+        )
         can_manage = request.user.is_superuser or school_role in {"admin", "headmaster"}
         for module in ModuleDefinition.objects.filter(is_listed=True):
             installation = installations.get(module.pk)
@@ -121,6 +131,7 @@ def school_context(request):
         "current_school": school,
         "school_role": school_role,
         "school_role_label": membership.get_role_display() if membership else "",
+        "has_own_employment": has_own_employment,
         "sidebar_modules": sidebar_modules,
         "active_sidebar_module": active_sidebar_module,
         "active_sidebar_module_key": active_module_key,

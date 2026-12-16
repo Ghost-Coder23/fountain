@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from academics.models import AcademicYear, AdmissionApplication, ClassLevel, ClassSection, Student, StudentCampusEnrollment, ParentStudentLink
-from schools.models import Campus, School, SchoolUser
+from schools.models import Campus, CampusUserAssignment, School, SchoolUser
 from core.models import ModuleDefinition, SchoolModule
 
 
@@ -696,6 +696,19 @@ class AdmissionsWorkflowTests(TestCase):
             response = self.client.post(
                 reverse("academics:admission_review", args=[self.application.pk]),
                 {"status": "accepted", "review_notes": ""},
+            )
+        self.assertEqual(response.status_code, 403)
+
+    def test_secretary_receives_applications_but_does_not_decide_them(self):
+        secretary = get_user_model().objects.create_user(username="admissions-secretary")
+        membership = SchoolUser.objects.create(user=secretary, school=self.school, role="secretary")
+        CampusUserAssignment.objects.create(school_user=membership, campus=self.campus, role="secretary")
+        self.client.force_login(secretary)
+        scope = self._school_scope()
+        with scope[0], scope[1]:
+            self.assertEqual(self.client.get(reverse("academics:admission_add")).status_code, 200)
+            response = self.client.post(
+                reverse("academics:admission_review", args=[self.application.pk]), {"status": "accepted"},
             )
         self.assertEqual(response.status_code, 403)
 

@@ -400,6 +400,7 @@
         <div class="dropdown-menu dropdown-menu-end al-user-dropdown">
           <div class="al-user-summary"><strong>{{ request.user.get_full_name|default:request.user.username }}</strong><span>{{ school_role_label|default:"School workspace" }}</span></div>
           <a class="dropdown-item" href="{% url 'configcenter:dashboard' %}?scope=user"><i class="bi bi-person-gear" aria-hidden="true"></i>My preferences</a>
+          {% if has_own_employment %}<a class="dropdown-item" href="{% url 'hr:my_employment' %}"><i class="bi bi-person-badge" aria-hidden="true"></i>My leave &amp; payslips</a>{% endif %}
           <a class="dropdown-item" href="{% url 'accounts:change_password' %}"><i class="bi bi-key" aria-hidden="true"></i>Change password</a>
           <form method="post" action="{% url 'accounts:logout' %}" data-al-native>{% csrf_token %}<button type="submit" class="dropdown-item al-signout"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sign out</button></form>
         </div>

@@ -1,4 +1,5 @@
 {% extends 'base_academialink.html' %}
+{% load app_icons %}
 {% block title %}Students — {{ current_school.name }}{% endblock %}
 {% block page_title %}Students{% endblock %}
 {% block content %}
@@ -59,7 +60,7 @@
                             <a href="{% url 'academics:student_detail' student.pk %}" class="btn btn-xs btn-sm btn-outline-primary">View</a>
                             {% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}<a href="{% url 'academics:student_edit' student.pk %}" class="btn btn-xs btn-sm btn-outline-warning">Edit</a>{% endif %}
                             {% if student.is_active and school_role == 'admin' or student.is_active and school_role == 'headmaster' %}<a href="{% url 'academics:student_delete' student.pk %}" class="btn btn-xs btn-sm btn-outline-danger">Archive</a>{% elif not student.is_active and school_role == 'admin' or not student.is_active and school_role == 'headmaster' %}<form method="post" action="{% url 'academics:student_restore' student.pk %}" class="d-inline">{% csrf_token %}<button type="submit" class="btn btn-xs btn-sm btn-outline-success">Restore</button></form>{% endif %}
-                            <a href="{% url 'results:student_results' student.pk %}" class="btn btn-xs btn-sm btn-outline-secondary">Results</a>
+                            {% can_use_app "examinations" as can_view_results %}{% if can_view_results %}<a href="{% url 'results:student_results' student.pk %}" class="btn btn-xs btn-sm btn-outline-secondary">Results</a>{% endif %}
                         </div>
                     </td>
                 </tr>

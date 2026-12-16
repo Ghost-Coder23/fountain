@@ -10,6 +10,7 @@ from core.permissions import has_school_permission, permission_module_for
 # Specific prefixes must appear before broader parent prefixes.
 MODULE_ROUTE_PREFIXES = (
     ("/academics/students/", "students"),
+    ("/academics/admissions/", "students"),
     ("/academics/", "academics"),
     ("/attendance/", "attendance"),
     # Terms belong to the academic calendar: a school needs them before it
@@ -38,6 +39,9 @@ MODULE_ROUTE_PREFIXES = (
     ("/transport/", "transport"),
     ("/canteen/", "canteen"),
     ("/discipline/", "discipline"),
+    # Everyone may open their own leave and payslips; the pages check that the
+    # HR application is active and only use the signed-in person's own record.
+    ("/hr/me/", None),
     ("/hr/", "hr-payroll"),
 )
 

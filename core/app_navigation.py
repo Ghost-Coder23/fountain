@@ -37,6 +37,7 @@ APP_NAVIGATION = {
     "examinations": [
         ("Enter results", "results:result_entry", "pencil-square"),
         ("Pending approvals", "results:pending_approvals", "hourglass-split"),
+        ("Class results", "results:class_results", "list-ol"),
         ("Terms", "results:term_list", "calendar-range"),
         ("Grade scales", "results:grade_scale_list", "award"),
         ("Assessment components", "results:assessment_component_list", "sliders2"),

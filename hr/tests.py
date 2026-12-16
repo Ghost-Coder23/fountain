@@ -13,13 +13,6 @@ from schools.models import Campus, School, SchoolUser
 from .models import Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition
 
 
-# /hr/me/ is staff self-service: the module gate must let it through, and each
-# view limits the person to their own record.
-SELF_SERVICE_ROUTE = patch(
-    "core.module_access_middleware.MODULE_ROUTE_PREFIXES", (("/hr/me/", None), ("/hr/", "hr-payroll")),
-)
-
-
 class HRFoundationTests(TestCase):
     def setUp(self):
         self.school = School.objects.create(name="HR Test School", subdomain="hr-test-school", email="hr@example.test", status="active")
@@ -1302,16 +1295,15 @@ class PayrollRunDetailViewTests(HRFoundationTests):
             self.client.get(reverse("hr:payroll_slip_detail", kwargs={"pk": slip.pk})).status_code, 403,
         )
         url = reverse("hr:my_payslip", kwargs={"pk": slip.pk})
-        with SELF_SERVICE_ROUTE:
-            self.assertContains(self.client.get(url), "Basic salary")
-            colleague = get_user_model().objects.create_user(username="slip-colleague")
-            colleague_member = SchoolUser.objects.create(user=colleague, school=self.school, role="teacher")
-            Employee.objects.create(
-                school=self.school, school_user=colleague_member, employee_number="EMP-COLLEAGUE",
-                first_name="Other", last_name="Colleague", hire_date=date(2024, 1, 8),
-            )
-            self.client.force_login(colleague)
-            self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertContains(self.client.get(url), "Basic salary")
+        colleague = get_user_model().objects.create_user(username="slip-colleague")
+        colleague_member = SchoolUser.objects.create(user=colleague, school=self.school, role="teacher")
+        Employee.objects.create(
+            school=self.school, school_user=colleague_member, employee_number="EMP-COLLEAGUE",
+            first_name="Other", last_name="Colleague", hire_date=date(2024, 1, 8),
+        )
+        self.client.force_login(colleague)
+        self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_reviewed_payroll_run_and_lines_cannot_be_changed_or_deleted(self):
         line = self.run.lines.get()
@@ -2005,16 +1997,15 @@ class HRRecordScreenTests(HRFoundationTests):
             school=self.school, employee_number="EMP-OTHER", first_name="Other", last_name="Person", hire_date=date(2024, 1, 8),
         )
         theirs = self._leave(employee=other)
-        with SELF_SERVICE_ROUTE:
-            self.client.post(reverse("hr:my_leave_request"), {
-                "leave_type": theirs.leave_type_id, "start_date": "2026-06-01", "end_date": "2026-06-02",
-                "requested_days": "2", "employee": other.pk,
-            })
-            mine = LeaveRequest.objects.exclude(pk=theirs.pk).get()
-            self.assertEqual(mine.employee, self.employee)
-            self.assertEqual(self.client.post(reverse("hr:my_leave_cancel", args=[theirs.pk])).status_code, 404)
-            self.assertEqual(self.client.post(reverse("hr:my_leave_cancel", args=[mine.pk])).status_code, 302)
-            self.assertEqual(self.client.get(reverse("hr:employee_list")).status_code, 403)
+        self.client.post(reverse("hr:my_leave_request"), {
+            "leave_type": theirs.leave_type_id, "start_date": "2026-06-01", "end_date": "2026-06-02",
+            "requested_days": "2", "employee": other.pk,
+        })
+        mine = LeaveRequest.objects.exclude(pk=theirs.pk).get()
+        self.assertEqual(mine.employee, self.employee)
+        self.assertEqual(self.client.post(reverse("hr:my_leave_cancel", args=[theirs.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("hr:my_leave_cancel", args=[mine.pk])).status_code, 302)
+        self.assertEqual(self.client.get(reverse("hr:employee_list")).status_code, 403)
         mine.refresh_from_db()
         self.assertEqual(mine.status, "cancelled")
 

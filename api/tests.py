@@ -361,3 +361,42 @@ class OfflineSyncPaymentWorkflowGuardTests(TestCase):
         self.assertEqual(response.data["results"][0]["status"], "error")
         self.assertIn("requires the Fees approval permission", response.data["results"][0]["message"])
         self.assertEqual(self.payment.status, "confirmed")
+
+
+class AnnouncementAndAttendanceSyncTests(ResultsAccessTestCase):
+    """The sync API follows the same audience and register rules as the pages."""
+
+    def _sync(self, user, operation):
+        self.client.force_login(user)
+        response = self.client.post(
+            reverse("api:batch_sync"), {"operations": [operation]}, content_type="application/json"
+        )
+        return response.json()["results"][0]
+
+    def test_announcements_reach_only_their_audience(self):
+        from notifications.models import Announcement
+        for audience in ("all", "teachers", "parents"):
+            Announcement.objects.create(school=self.school, title=audience, content="x", audience=audience)
+        Announcement.objects.create(school=self.school, title="withdrawn", content="x", is_active=False)
+
+        def titles(user):
+            self.client.force_login(user)
+            data = self.client.get(reverse("api:initial_sync")).json()
+            return {item["title"] for item in data["announcements"]}
+
+        self.assertEqual(titles(self.parent), {"all", "parents"})
+        self.assertEqual(titles(self.student_a_user), {"all"})
+        self.assertEqual(titles(self.admin), {"all", "teachers", "parents"})
+
+    def test_parent_cannot_publish_an_announcement(self):
+        from notifications.models import Announcement
+        result = self._sync(self.parent, {
+            "model": "announcement", "type": "create",
+            "data": {"title": "Closed", "content": "No school", "audience": "all"},
+        })
+        self.assertEqual(result["status"], "error")
+        self.assertFalse(Announcement.objects.exists())
+
+    def test_attendance_cannot_bypass_the_register(self):
+        result = self._sync(self.admin, {"model": "attendance_session", "type": "create", "data": {}})
+        self.assertEqual(result["message"], "Attendance must be submitted through the register page.")

@@ -25,15 +25,16 @@ from django.middleware.csrf import get_token
 
 from schools.models import School, SchoolUser
 from academics.models import AcademicYear, ClassLevel, Subject, ClassSection, Student
-from attendance.models import AttendanceSession, AttendanceRecord
+from attendance.models import AttendanceSession
 from results.models import Term, GradeScale, StudentResult
 from results.services import PUBLISHED_STATUSES
 from notifications.models import Announcement
+from notifications.utils import active_announcements
 
 from .serializers import (
     SchoolSerializer, AcademicYearSerializer, ClassLevelSerializer,
     SubjectSerializer, ClassSectionSerializer, StudentSerializer,
-    AttendanceSessionSerializer, AttendanceRecordSerializer,
+    AttendanceSessionSerializer,
     TermSerializer, GradeScaleSerializer, StudentResultSerializer,
     AnnouncementSerializer, SchoolUserSerializer,
     FeeStructureSerializer, FeeInvoiceSerializer, FeePaymentSerializer,
@@ -190,6 +191,11 @@ class InitialSyncView(APIView):
             class_sections = class_sections.filter(campus_id__in=campus_ids)
             attendance_sessions = attendance_sessions.filter(class_section__campus_id__in=campus_ids)
 
+        if membership and membership.role in {"parent", "student"}:
+            attendance_sessions = attendance_sessions.filter(
+                records__student__in=student_records
+            ).distinct()
+
         user_directory_allowed = has_school_permission(request.user, "users", "read", school)
         invoices = FeeInvoice.objects.filter(school=school, student__in=student_records)
         payments = FeePayment.objects.filter(invoice__school=school, invoice__student__in=student_records)
@@ -215,7 +221,10 @@ class InitialSyncView(APIView):
             "students": StudentSerializer(student_records, many=True).data,
             "terms": TermSerializer(terms, many=True).data,
             "grade_scales": GradeScaleSerializer(GradeScale.objects.filter(school=school), many=True).data,
-            "announcements": AnnouncementSerializer(Announcement.objects.filter(school=school), many=True).data,
+            "announcements": AnnouncementSerializer(active_announcements(
+                school,
+                membership.role if membership and membership.role not in {"admin", "headmaster"} else None,
+            ), many=True).data,
             "fee_structures": FeeStructureSerializer(fee_structures, many=True).data,
         }
 
@@ -256,7 +265,7 @@ class InitialSyncView(APIView):
             "fees": ("fee_structures", "fee_invoices", "fee_payments"),
             "basic-finance": ("expense_categories", "expenses"),
             "accounting": ("expense_categories", "expenses"),
-            "communication": ("announcements",),
+            "notifications": ("announcements",),
         }
         for module_key, payload_keys in module_payloads.items():
             if not access[module_key]:
@@ -304,15 +313,13 @@ class BatchSyncView(APIView):
 
         model_map = {
             'student': (Student, StudentSerializer, "students", "school"),
-            'attendance_session': (AttendanceSession, AttendanceSessionSerializer, "attendance", "school"),
-            'attendance_record': (AttendanceRecord, AttendanceRecordSerializer, "attendance", "session__school"),
             'student_result': (StudentResult, StudentResultSerializer, "examinations", "student__school"),
             'fee_invoice': (FeeInvoice, FeeInvoiceSerializer, "fees", "school"),
             'fee_payment': (FeePayment, FeePaymentSerializer, "fees", "invoice__school"),
             'fee_structure': (FeeStructure, FeeStructureSerializer, "fees", "school"),
             'expense_category': (ExpenseCategory, ExpenseCategorySerializer, "basic-finance", "school"),
             'expense': (Expense, ExpenseSerializer, "basic-finance", "school"),
-            'announcement': (Announcement, AnnouncementSerializer, "communication", "school"),
+            'announcement': (Announcement, AnnouncementSerializer, "notifications", "school"),
             'school_user': (SchoolUser, SchoolUserSerializer, "users", "school"),
         }
 
@@ -361,6 +368,16 @@ class BatchSyncView(APIView):
                     "id": client_id,
                     "status": "error",
                     "message": "Marks must be submitted through the result entry page.",
+                })
+                continue
+
+            # The register page checks the class, the date and whether the day is
+            # locked. This generic endpoint would skip all of that.
+            if model_name in {"attendance_session", "attendance_record"}:
+                results.append({
+                    "id": client_id,
+                    "status": "error",
+                    "message": "Attendance must be submitted through the register page.",
                 })
                 continue
 

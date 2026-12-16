@@ -62,3 +62,20 @@ def app_glyph(module, cut="#172b4d"):
         '<use href="{}#{}"></use></svg>',
         cut, static("icons/academialink-apps.svg"), _symbol(key),
     )
+
+
+@register.simple_tag(takes_context=True)
+def can_use_app(context, module_key):
+    """Whether the signed-in person may read an application's pages."""
+    from core.permissions import has_school_permission
+    from core.services import user_can_access_module
+    request = context["request"]
+    cache = request.__dict__.setdefault("_app_access", {})
+    if module_key not in cache:
+        school = context.get("current_school")
+        cache[module_key] = bool(
+            school
+            and user_can_access_module(user=request.user, school=school, module_key=module_key)
+            and has_school_permission(request.user, module_key, "read", school)
+        )
+    return cache[module_key]

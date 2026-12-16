@@ -7,10 +7,9 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Q
 from fees.models import FeeInvoice
 from .models import Notification, Announcement, Activity
-from .utils import create_announcement_notifications, log_activity
+from .utils import active_announcements, create_announcement_notifications, log_activity
 from schools.models import SchoolUser
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -72,14 +71,9 @@ def announcements(request):
     school = get_default_school()
     school_user = _active_member(request, school)
     can_manage = _can_manage_announcements(request, school_user)
-    active = Announcement.objects.filter(school=school, is_active=True).filter(
-        Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
+    active = active_announcements(
+        school, None if can_manage else school_user.role
     ).select_related('created_by__user')
-    if not can_manage:
-        own_audience = {
-            'teacher': 'teachers', 'parent': 'parents', 'student': 'students',
-        }.get(school_user.role)
-        active = active.filter(audience__in=['all', own_audience] if own_audience else ['all'])
     return render(request, 'notifications/announcements.html', {
         'announcements': active,
         'school_user': school_user,
