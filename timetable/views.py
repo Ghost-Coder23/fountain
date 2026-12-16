@@ -93,10 +93,39 @@ def dashboard(request):
 
 # ─── Subjects ──────────────────────────────────────────────────────────────
 
+def _sync_academic_subjects(school):
+    """Keep timetable scheduling records mapped to the school's canonical subject catalogue."""
+    from academics.models import Subject as AcademicSubject
+
+    for source in AcademicSubject.objects.filter(school=school).order_by('pk'):
+        target = Subject.objects.filter(school=school, academic_subject=source).first()
+        if target is None:
+            target = Subject.objects.filter(
+                school=school, academic_subject__isnull=True, code=(source.code or f'A{source.pk}')[:20]
+            ).first()
+        if target is None:
+            target = Subject.objects.filter(
+                school=school, academic_subject__isnull=True, name__iexact=source.name
+            ).first()
+        code = (source.code or f'A{source.pk}')[:20]
+        if target is None:
+            Subject.objects.create(
+                school=school, academic_subject=source, name=source.name,
+                code=code, periods_per_week=1, color='#6366f1',
+            )
+            continue
+        target.academic_subject = source
+        target.name = source.name
+        if not Subject.objects.filter(school=school, code=code).exclude(pk=target.pk).exists():
+            target.code = code
+        target.save()
+
+
 @login_required
 def subject_list(request):
     school = _school_for_request(request)
-    subjects = Subject.objects.filter(school=school)
+    _sync_academic_subjects(school)
+    subjects = Subject.objects.filter(school=school, academic_subject__isnull=False).select_related('academic_subject')
     return render(request, 'timetable/subjects.html', {'subjects': subjects})
 
 
@@ -105,39 +134,29 @@ def subject_list(request):
 def subject_create(request):
     school = _school_for_request(request)
     data = json.loads(request.body)
-    subject = Subject.objects.create(
-        school=school,
-        name=data['name'],
-        code=data['code'],
-        periods_per_week=int(data.get('periods_per_week', 1)),
-        color=data.get('color', '#6366f1'),
-    )
-    return JsonResponse({'id': str(subject.id), 'name': subject.name, 'code': subject.code,
-                         'periods_per_week': subject.periods_per_week, 'color': subject.color})
+    return JsonResponse({
+        'error': 'Subjects are managed in Academics. Add the subject there, then it will appear here automatically.'
+    }, status=400)
 
 
 @login_required
 @require_http_methods(["PUT"])
 def subject_update(request, pk):
     school = _school_for_request(request)
-    subject = _school_object(Subject, request, pk=pk)
-    data = json.loads(request.body)
-    subject.name = data.get('name', subject.name)
-    subject.code = data.get('code', subject.code)
-    subject.periods_per_week = int(data.get('periods_per_week', subject.periods_per_week))
-    subject.color = data.get('color', subject.color)
-    subject.save()
-    return JsonResponse({'id': str(subject.id), 'name': subject.name, 'code': subject.code,
-                         'periods_per_week': subject.periods_per_week, 'color': subject.color})
+    _school_object(Subject, request, pk=pk)
+    return JsonResponse({
+        'error': 'Subject details are managed in the Academics module.'
+    }, status=400)
 
 
 @login_required
 @require_http_methods(["DELETE"])
 def subject_delete(request, pk):
     school = _school_for_request(request)
-    subject = _school_object(Subject, request, pk=pk)
-    subject.delete()
-    return JsonResponse({'success': True})
+    _school_object(Subject, request, pk=pk)
+    return JsonResponse({
+        'error': 'Remove or archive the subject in Academics. Timetable records cannot delete school subjects.'
+    }, status=400)
 
 
 # ─── Teachers ──────────────────────────────────────────────────────────────
@@ -755,7 +774,10 @@ def entry_delete(request, pk):
 @login_required
 def api_subjects(request):
     school = _school_for_request(request)
-    subjects = list(Subject.objects.filter(school=_school_for_request(request)).values('id', 'name', 'code', 'periods_per_week', 'color'))
+    _sync_academic_subjects(school)
+    subjects = list(Subject.objects.filter(
+        school=school, academic_subject__isnull=False
+    ).values('id', 'name', 'code', 'periods_per_week', 'color'))
     # Convert UUID to string
     for s in subjects:
         s['id'] = str(s['id'])
@@ -832,20 +854,25 @@ def import_from_academics(request):
     with transaction.atomic():
         for source in AcademicSubject.objects.filter(school=school).order_by('pk'):
             code = (source.code or f'A{source.pk}').strip()[:20]
-            target = Subject.objects.filter(school=school, code=code).first()
+            target = Subject.objects.filter(school=school, academic_subject=source).first()
             if target is None:
-                target = Subject.objects.filter(school=school, name__iexact=source.name).first()
+                target = Subject.objects.filter(
+                    school=school, academic_subject__isnull=True, code=code
+                ).first()
+            if target is None:
+                target = Subject.objects.filter(
+                    school=school, academic_subject__isnull=True, name__iexact=source.name
+                ).first()
             if target is None:
                 target = Subject.objects.create(
-                    school=school, code=code, name=source.name,
-                    periods_per_week=5, color='#6366f1',
+                    school=school, academic_subject=source, code=code, name=source.name,
+                    periods_per_week=1, color='#6366f1',
                 )
                 counts['subjects_created'] += 1
             else:
-                changed = False
-                if target.name != source.name:
-                    target.name = source.name
-                    changed = True
+                changed = target.academic_subject_id != source.pk or target.name != source.name
+                target.academic_subject = source
+                target.name = source.name
                 if target.code != code and not Subject.objects.filter(school=school, code=code).exclude(pk=target.pk).exists():
                     target.code = code
                     changed = True
