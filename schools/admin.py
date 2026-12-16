@@ -5,6 +5,11 @@ from .models import School, SchoolUser, GalleryItem, Campus, CampusUserAssignmen
 
 @admin.register(School)
 class SchoolAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        # This installation serves one school and opens the newest record, so a
+        # second school would silently replace the first one for every user.
+        return super().has_add_permission(request) and not School.objects.exists()
+
     list_display = ['name', 'subdomain', 'status', 'subscription_active', 'created_at']
     list_filter = ['status', 'subscription_active', 'created_at']
     search_fields = ['name', 'subdomain', 'email']

@@ -4,7 +4,7 @@ from django.urls import reverse
 from schools.models import CampusUserAssignment, SchoolUser, School
 from core.app_navigation import app_links
 from core.models import ModuleDefinition, SchoolModule
-from core.permissions import has_school_permission
+from core.permissions import has_school_permission, permission_module_for
 from core.services import user_can_access_module
 
 
@@ -33,24 +33,17 @@ def school_context(request):
             installation = installations.get(module.pk)
             if not installation or not installation.has_valid_entitlement:
                 continue
-            allowed_roles = installation.allowed_roles
             if can_manage:
                 can_access = True
             elif membership is None:
                 can_access = False
             else:
-                permission_module = {
-                    "timetable": "academics",
-                    "notifications": "communication",
-                    "audit": "users",
-                }.get(module.key, module.key)
                 can_access = (
-                    (not allowed_roles or school_role in allowed_roles)
-                    and user_can_access_module(
+                    user_can_access_module(
                         user=request.user, school=school, module_key=module.key
                     )
                     and has_school_permission(
-                        request.user, permission_module, "read", school
+                        request.user, permission_module_for(membership, module.key), "read", school
                     )
                 )
             if not can_access:

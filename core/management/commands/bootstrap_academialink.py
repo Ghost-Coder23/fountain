@@ -32,6 +32,13 @@ class Command(BaseCommand):
         school_name = os.environ.get("DJANGO_BOOTSTRAP_SCHOOL_NAME", "BC Labs Demo School")
         subdomain = os.environ.get("DJANGO_BOOTSTRAP_SCHOOL_SUBDOMAIN", "academialink-demo")
 
+        # This installation opens the newest school record, so adding a demo
+        # school next to a real one would hide the real school from everyone.
+        if School.objects.exists() and not School.objects.filter(subdomain=subdomain).exists():
+            raise CommandError(
+                "Refusing to create a demo school because this installation already has a school."
+            )
+
         school, _ = School.objects.get_or_create(
             subdomain=subdomain,
             defaults={

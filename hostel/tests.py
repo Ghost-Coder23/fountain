@@ -253,3 +253,82 @@ class HostelPostOnlyActionTests(TestCase):
         request.user = self.user
         response = views.incident_resolve(request, 1)
         self.assertEqual(response.status_code, 405)
+
+
+class HostelScreenWorkflowTests(HostelIntegrityTests):
+    """Drive the screens an administrator uses, not only the models."""
+
+    def setUp(self):
+        super().setUp()
+        from core.services import activate_module, ensure_core_modules, install_module
+        ensure_core_modules(self.school)
+        install_module(school=self.school, module_key="hostel")
+        activate_module(school=self.school, module_key="hostel")
+        self.admin = get_user_model().objects.create_user(username="hostel-admin")
+        SchoolUser.objects.create(user=self.admin, school=self.school, role="admin", is_active=True)
+        from academics.models import AcademicYear, ClassLevel, ClassSection
+        year = AcademicYear.objects.create(school=self.school, campus=self.campus, name="2026", start_date="2026-01-01", end_date="2026-12-01")
+        level = ClassLevel.objects.create(school=self.school, name="Form 1", order=1)
+        self.section = ClassSection.objects.create(school=self.school, campus=self.campus, academic_year=year, class_level=level, section_name="A")
+        Student.objects.filter(pk=self.student.pk).update(current_class=self.section)
+        self.client.force_login(self.admin)
+
+    def allocate(self, **changes):
+        data = {"campus": self.campus.pk, "student": self.student.pk, "bed": self.bed.pk, "start_date": "2026-01-01"}
+        data.update(changes)
+        return self.client.post("/hostel/allocations/add/", data)
+
+    def test_student_is_given_a_bed_and_vacates_it(self):
+        self.assertEqual(self.allocate().status_code, 302)
+        stay = BoardingAllocation.objects.get()
+        self.assertEqual((stay.student, stay.bed, stay.school), (self.student, self.bed, self.school))
+        self.client.post(f"/hostel/allocations/{stay.pk}/end/")
+        stay.refresh_from_db()
+        self.assertFalse(stay.is_active)
+        self.assertEqual(self.allocate().status_code, 302)
+
+    def test_occupied_bed_is_explained(self):
+        self.allocate()
+        user = get_user_model().objects.create_user(username="boarder-two")
+        member = SchoolUser.objects.create(user=user, school=self.school, role="student")
+        second = Student.objects.create(user=user, school=self.school, school_user=member, admission_number="BR-002", gender="M", address="", current_class=self.section)
+        response = self.allocate(student=second.pk)
+        self.assertContains(response, "This bed is already occupied.")
+        self.assertEqual(BoardingAllocation.objects.count(), 1)
+
+    def test_incomplete_allocation_shows_errors_instead_of_failing(self):
+        response = self.allocate(student="")
+        self.assertContains(response, "This field is required.")
+
+    def test_leave_pass_goes_out_once_at_a_time_and_returns(self):
+        from .models import HostelLeavePass
+        self.allocate()
+        stay = BoardingAllocation.objects.get()
+        for _ in range(2):
+            response = self.client.post("/hostel/leave-passes/add/", {
+                "allocation": stay.pk, "destination": "Home", "reason": "Family",
+                "expected_return_at": (timezone.now() + timezone.timedelta(days=2)).strftime("%Y-%m-%dT%H:%M"),
+            })
+            self.assertEqual(response.status_code, 302)
+        first, second = HostelLeavePass.objects.order_by("pk")
+        for leave_pass in (first, second):
+            self.client.post(f"/hostel/leave-passes/{leave_pass.pk}/approve/")
+            self.client.post(f"/hostel/leave-passes/{leave_pass.pk}/checkout/")
+        first.refresh_from_db(); second.refresh_from_db()
+        self.assertEqual((first.status, second.status), ("out", "approved"))
+        self.client.post(f"/hostel/leave-passes/{first.pk}/return/")
+        first.refresh_from_db()
+        self.assertEqual(first.status, "returned")
+
+    def test_visitor_inspection_and_incident_can_be_recorded(self):
+        self.allocate()
+        stay = BoardingAllocation.objects.get()
+        now = timezone.localtime().strftime("%Y-%m-%dT%H:%M")
+        for path, data in (
+            ("visitors", {"visitor_name": "Aunt", "purpose": "Visit", "visiting_student": self.student.pk}),
+            ("inspections", {"building": self.building.pk, "room": self.room.pk, "inspection_date": date.today(), "overall_status": "good", "cleanliness": "good", "safety": "good", "maintenance": "good"}),
+            ("incidents", {"allocation": stay.pk, "category": "medical", "severity": "low", "occurred_at": now, "description": "Headache"}),
+        ):
+            with self.subTest(path=path):
+                response = self.client.post(f"/hostel/{path}/add/", {"campus": self.campus.pk, **data})
+                self.assertEqual(response.status_code, 302)

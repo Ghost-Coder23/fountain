@@ -3,8 +3,8 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h5 class="mb-0">{{ school.name }}</h5>
   <div class="d-flex gap-2">
-    {% if school.status == 'pending' %}<a href="{% url 'superadmin:approve_school' school.id %}" class="btn btn-sm btn-success" onclick="return confirm('Approve?')">Approve</a>{% endif %}
-    {% if school.status == 'active' %}<a href="{% url 'superadmin:suspend_school' school.id %}" class="btn btn-sm btn-danger" onclick="return confirm('Suspend?')">Suspend</a>{% endif %}
+    {% if school.status != 'active' %}<form method="post" action="{% url 'superadmin:approve_school' school.id %}" onsubmit="return confirm('Approve?')">{% csrf_token %}<button type="submit" class="btn btn-sm btn-success">{% if school.status == 'suspended' %}Reactivate{% else %}Approve{% endif %}</button></form>{% endif %}
+    {% if school.status == 'active' %}<form method="post" action="{% url 'superadmin:suspend_school' school.id %}" onsubmit="return confirm('Suspend?')">{% csrf_token %}<button type="submit" class="btn btn-sm btn-danger">Suspend</button></form>{% endif %}
     <a href="{% url 'superadmin:school_list' %}" class="btn btn-sm btn-outline-secondary">Back</a>
   </div>
 </div>

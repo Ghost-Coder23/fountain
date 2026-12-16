@@ -13,7 +13,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from schools.models import School, SchoolUser, CampusUserAssignment
 from core.app_navigation import APP_NAVIGATION, app_links, can_open_route
 from core.utils import get_default_school
-from core.permissions import has_school_permission
+from core.permissions import ALL_MODULES, default_role_permissions, has_school_permission, permission_module_for
 from .models import ExtensionSubmission, ModuleDefinition, SchoolModule, SchoolAppPreference
 from audittrail.services import record_event
 from configcenter.services import get_effective_setting
@@ -103,20 +103,16 @@ def _user_can_access_module(request, membership, installation):
         return True
     if membership is None:
         return False
-    if installation.allowed_roles and membership.role not in installation.allowed_roles:
-        return False
     module_key = installation.module.key
-    permission_module = {
-        "timetable": "academics",
-        "notifications": "communication",
-        "audit": "users",
-    }.get(module_key, module_key)
+    # user_can_access_module already applies the role allow-list, including the
+    # campus bursar exception for the two bursar applications.
     return (
         user_can_access_module(
             user=request.user, school=installation.school, module_key=module_key
         )
         and has_school_permission(
-            request.user, permission_module, "read", installation.school
+            request.user, permission_module_for(membership, module_key),
+            "read", installation.school,
         )
     )
 
@@ -144,7 +140,13 @@ def workspace_dashboard(request):
     from attendance.models import AttendanceRecord
     from fees.models import FeeInvoice
 
-    school, membership = _school_and_membership(request)
+    try:
+        school, membership = _school_and_membership(request)
+    except PermissionDenied:
+        if request.user.is_superuser and get_default_school() is None:
+            # A new installation: the platform owner creates the school first.
+            return redirect("superadmin:school_setup")
+        raise
     ensure_core_modules(school)
     today = timezone.localdate()
     show_ai_insights = get_effective_setting(
@@ -878,6 +880,25 @@ def deactivate_school_module(request, module_key):
     return ajax if ajax is not None else redirect("core:apps")
 
 
+def _role_access_summary(module, allowed_roles):
+    """Say who can open the app now, and who still lacks permission inside it."""
+    labels = dict(SchoolUser.ROLE_CHOICES)
+    if not allowed_roles:
+        return "It is open to every role that has permission to use it."
+    summary = "Open to: " + ", ".join(str(labels[role]) for role in allowed_roles) + "."
+    without_permission = [
+        str(labels[role]) for role in allowed_roles
+        if module.key in ALL_MODULES
+        and not default_role_permissions(role)[permission_module_for(None, module.key)]["read"]
+    ]
+    if without_permission:
+        summary += (
+            f" {', '.join(without_permission)}: this role has no built-in permission in {module.name}. "
+            "Give the person a custom role that can open it under Roles & permissions."
+        )
+    return summary
+
+
 @login_required
 @require_POST
 def update_module_roles(request, module_key):
@@ -892,10 +913,14 @@ def update_module_roles(request, module_key):
     )
 
     previous_roles = list(installation.allowed_roles)
-    if request.POST.get("allow_all_roles") == "on":
+    selected_roles = request.POST.getlist("allowed_roles")
+    all_roles = request.POST.get("allow_all_roles") == "on"
+    # The form can submit "all roles" together with individual roles. The newly
+    # ticked choice is the one intended: an app that was open to everybody is
+    # being restricted, and a restricted app is being opened.
+    if all_roles and not (selected_roles and not previous_roles):
         installation.allowed_roles = []
     else:
-        selected_roles = request.POST.getlist("allowed_roles")
         valid_roles = {value for value, _label in SchoolUser.ROLE_CHOICES}
         if not selected_roles or any(role not in valid_roles for role in selected_roles):
             message = "Select at least one valid role, or choose all active school members."
@@ -907,7 +932,9 @@ def update_module_roles(request, module_key):
 
     installation.save(update_fields=("allowed_roles", "updated_at"))
     record_event(school=school, actor=request.user, action="access", module=module.key, summary=f"Updated role access for {module.name}", obj=installation, changes={"allowed_roles": {"before": previous_roles, "after": list(installation.allowed_roles)}}, request=request)
-    message = f"Access rules for {module.name} have been updated."
+    message = f"Access rules for {module.name} have been updated. " + _role_access_summary(
+        module, installation.allowed_roles
+    )
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return JsonResponse({"ok": True, "message": message, "allowed_roles": installation.allowed_roles, "all_roles": not bool(installation.allowed_roles)})
     messages.success(request, message)

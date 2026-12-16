@@ -56,7 +56,7 @@ def dashboard(request):
     school = _school(request)
     campuses = _campuses(request, school)
     buildings = HostelBuilding.objects.filter(school=school, campus__in=campuses).select_related("campus").annotate(
-        room_count=Count("rooms", filter=Q(rooms__is_active=True)),
+        room_count=Count("rooms", filter=Q(rooms__is_active=True), distinct=True),
         bed_count=Count("rooms__beds", filter=Q(rooms__beds__is_active=True), distinct=True),
         occupied_count=Count("rooms__beds__allocations", filter=Q(rooms__beds__allocations__is_active=True), distinct=True),
     )
@@ -349,6 +349,12 @@ def leave_pass_action(request, pk, action):
         leave_pass.status = "approved" if action == "approve" else "rejected"
         leave_pass.approved_by = request.user
     elif action == "checkout" and leave_pass.status == "approved":
+        if not leave_pass.allocation.is_active:
+            messages.error(request, "This student's boarding stay has ended, so the pass can no longer be used.")
+            return redirect("hostel:leave_passes")
+        if HostelLeavePass.objects.filter(allocation=leave_pass.allocation, status="out").exists():
+            messages.error(request, "This student is already checked out on another pass. Record that return first.")
+            return redirect("hostel:leave_passes")
         leave_pass.status = "out"
         leave_pass.processed_by = request.user
     elif action == "return" and leave_pass.status == "out":
@@ -360,7 +366,7 @@ def leave_pass_action(request, pk, action):
     try:
         leave_pass.save()
     except ValidationError as exc:
-        messages.error(request, str(exc))
+        messages.error(request, " ".join(exc.messages))
     else:
         messages.success(request, f"Leave pass updated: {leave_pass.get_status_display()}.")
     return redirect("hostel:leave_passes")
@@ -490,7 +496,7 @@ def incident_resolve(request, pk):
     try:
         incident.save()
     except ValidationError as exc:
-        messages.error(request, str(exc))
+        messages.error(request, " ".join(exc.messages))
     else:
         messages.success(request, "Incident marked as resolved.")
     return redirect("hostel:incidents")

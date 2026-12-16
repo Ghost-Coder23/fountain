@@ -3,12 +3,9 @@
 Links are only offered when the signed-in person can open them, so nobody is
 shown a menu item that ends in an access-denied page.
 """
-from types import SimpleNamespace
+from django.urls import NoReverseMatch, reverse
 
-from django.urls import NoReverseMatch, resolve, reverse
-
-from core.permissions import has_school_permission
-from core.services import user_can_access_module
+from core.navigation import NavigationGate
 
 # (label, route name, icon)
 APP_NAVIGATION = {
@@ -160,24 +157,6 @@ APP_NAVIGATION = {
     ],
 }
 
-# Pages whose views are reserved for the school's administrators, whatever
-# module permission the person's role carries.
-ADMINISTRATOR_ROUTES = frozenset({
-    "academics:management_dashboard", "academics:academic_year_list",
-    "academics:class_level_list", "academics:class_subject_offerings",
-    "academics:subject_combinations", "academics:academic_calendar",
-    "academics:student_progression", "results:term_list",
-    "results:pending_approvals", "results:grade_scale_list",
-    "results:assessment_component_list", "reports:layouts", "access_control",
-    "academics:student_add", "academics:parent_list",
-})
-# Office pages that the school secretary shares with administrators.
-OFFICE_ROUTES = frozenset({"academics:admission_list"})
-STAFF_ROUTES = frozenset({
-    "attendance:home", "attendance:report", "results:result_entry",
-    "fees:home", "fees:invoice_list", "fees:structure_list", "fees:expense_list",
-    "reports:dashboard", "reports:builder", "timetable:dashboard",
-})
 PORTAL_ROLES = frozenset({"parent", "student"})
 # Learners and parents reach these through their own records, not staff pages.
 PORTAL_HIDDEN_APPS = frozenset({
@@ -186,50 +165,41 @@ PORTAL_HIDDEN_APPS = frozenset({
 })
 
 
-def is_administrator(request, membership):
-    return request.user.is_superuser or (
-        membership is not None and membership.role in {"admin", "headmaster"}
-    )
+def _gate(request, school, membership):
+    """Reuse one gate, and the answers it has already worked out, per request."""
+    gate = getattr(request, "_navigation_gate", None)
+    if gate is None or gate.school != school or gate.user != request.user:
+        gate = NavigationGate(user=request.user, school=school, membership=membership)
+        request._navigation_gate = gate
+    return gate
 
 
 def can_open_route(request, school, membership, route_name):
     """Return whether this person can open a menu destination."""
-    if is_administrator(request, membership):
-        return True
-    if membership is None or route_name in ADMINISTRATOR_ROUTES:
-        return False
-    if route_name in OFFICE_ROUTES and membership.role != "secretary":
-        return False
-    if membership.role in PORTAL_ROLES and route_name in STAFF_ROUTES:
-        return False
-    # Apply the same module and action rules as ModuleAccessMiddleware.
-    from core.module_access_middleware import MODULE_ROUTE_PREFIXES, permission_action_for_request
-    path = reverse(route_name)
-    module_key = next(
-        (key for prefix, key in MODULE_ROUTE_PREFIXES if path.startswith(prefix)), None
-    )
-    if module_key is None:
-        return True
-    if not user_can_access_module(user=request.user, school=school, module_key=module_key):
-        return False
-    action = permission_action_for_request(
-        SimpleNamespace(method="GET", resolver_match=resolve(path))
-    )
-    return has_school_permission(request.user, module_key, action, school)
+    return _gate(request, school, membership).can_open(route_name)
 
 
 def app_links(request, school, membership, module_key):
-    """Return the openable pages of one application, its landing page first."""
+    """Return the openable pages of one application, its landing page first.
+
+    An application whose own pages are all closed to this person has no links,
+    even if some of its shortcuts lead to pages they can open elsewhere.
+    """
     if (
         membership is not None and membership.role in PORTAL_ROLES
         and not request.user.is_superuser and module_key in PORTAL_HIDDEN_APPS
     ):
         return []
+    entries = APP_NAVIGATION.get(module_key, [])
+    gate = _gate(request, school, membership)
+    home = gate.home_url(module_key, [(label, route_name) for label, route_name, _icon in entries])
+    if home is None:
+        return []
     links = []
-    for label, route_name, icon in APP_NAVIGATION.get(module_key, []):
+    for label, route_name, icon in entries:
         try:
-            if can_open_route(request, school, membership, route_name):
+            if gate.can_open(route_name):
                 links.append({"label": label, "url": reverse(route_name), "icon": icon})
         except NoReverseMatch:
             continue
-    return links
+    return sorted(links, key=lambda link: link["url"] != home)

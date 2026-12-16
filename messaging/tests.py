@@ -369,3 +369,78 @@ class CommunicationConsentTests(TestCase):
         )
         self.assertFalse(consent.is_granted)
 
+
+class ConversationWorkflowTests(TestCase):
+    def setUp(self):
+        from core.services import activate_module, ensure_core_modules, install_module
+        self.school = School.objects.create(
+            name="Chat School", subdomain="chat-school", email="chat@example.test", status="active",
+        )
+        ensure_core_modules(self.school)
+        install_module(school=self.school, module_key="communication")
+        activate_module(school=self.school, module_key="communication")
+        self.teacher = self.member("chat-teacher", "teacher")
+        self.parent = self.member("chat-parent", "parent")
+        self.student = self.member("chat-student", "student")
+        from academics.models import ParentStudentLink, Student
+        child = Student.objects.create(
+            user=self.student, school=self.school, school_user=self.student.school_memberships.get(),
+            admission_number="CHAT-1", gender="F", address="Harare",
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=self.parent.school_memberships.get(), student=child,
+        )
+
+    def member(self, username, role):
+        user = get_user_model().objects.create_user(username=username)
+        SchoolUser.objects.create(user=user, school=self.school, role=role, is_active=True)
+        return user
+
+    def test_teacher_finds_a_parent_writes_and_receives_a_reply(self):
+        self.client.force_login(self.teacher)
+        page = self.client.get("/messages/", {"to": "chat-parent"})
+        self.assertEqual([person.user for person in page.context["recipients"]], [self.parent])
+        self.client.post(f"/messages/start/{self.parent.pk}/")
+        conversation = Conversation.objects.get()
+        chat = f"/messages/{conversation.pk}/"
+        self.client.post(chat, {"body": "Please call the school"})
+
+        self.client.force_login(self.parent)
+        self.assertTrue(self.client.get("/messages/").context["conversations"][0].has_unread)
+        self.assertContains(self.client.get(chat), "Please call the school")
+        self.assertFalse(self.client.get("/messages/").context["conversations"][0].has_unread)
+        self.client.post(chat, {"body": "I will"})
+
+        self.client.force_login(self.teacher)
+        self.assertTrue(self.client.get("/messages/").context["conversations"][0].has_unread)
+        self.assertContains(self.client.get(chat), "I will")
+
+    def test_families_can_only_write_to_staff(self):
+        self.client.force_login(self.parent)
+        page = self.client.get("/messages/", {"to": "chat"})
+        self.assertEqual([person.user for person in page.context["recipients"]], [self.teacher])
+        self.assertEqual(self.client.post(f"/messages/start/{self.student.pk}/").status_code, 403)
+
+    def test_read_only_member_is_not_offered_a_reply_box(self):
+        conversation = Conversation.objects.create(school=self.school)
+        conversation.participants.add(self.teacher, self.student)
+        self.client.force_login(self.student)
+        response = self.client.get(f"/messages/{conversation.pk}/")
+        self.assertNotContains(response, 'id="chatForm"')
+        self.assertContains(response, "your account cannot send messages")
+
+    def test_invalid_last_message_number_is_ignored(self):
+        conversation = Conversation.objects.create(school=self.school)
+        conversation.participants.add(self.teacher, self.parent)
+        self.client.force_login(self.teacher)
+        self.assertEqual(
+            self.client.get(f"/messages/{conversation.pk}/messages/", {"last_id": "abc"}).status_code, 200
+        )
+
+    def test_live_messages_are_never_inserted_as_html(self):
+        conversation = Conversation.objects.create(school=self.school)
+        conversation.participants.add(self.teacher, self.parent)
+        self.client.force_login(self.teacher)
+        html = self.client.get(f"/messages/{conversation.pk}/").content.decode()
+        self.assertIn("body.textContent = msg.body", html)
+        self.assertNotIn("msgEl.innerHTML", html)

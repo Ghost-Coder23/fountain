@@ -185,3 +185,14 @@ class ConfigurationCentreTests(TestCase):
             definition = SettingDefinition.objects.get(key=key)
             self.assertTrue(definition.is_active)
             self.assertEqual(definition.module_key, module_key)
+
+    def test_back_to_module_opens_the_module_instead_of_the_catalogue(self):
+        from core.services import activate_module, ensure_core_modules, install_module
+        ensure_core_modules(self.school)
+        self.client.force_login(self.admin)
+        for key, home in (("library", "/library/"), ("transport", "/transport/")):
+            install_module(school=self.school, module_key=key)
+            activate_module(school=self.school, module_key=key)
+            with self.subTest(module=key):
+                response = self.client.get(f"/settings/modules/{key}/")
+                self.assertEqual(response.context["module_home_url"], home)

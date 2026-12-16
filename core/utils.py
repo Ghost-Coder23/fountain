@@ -1,5 +1,7 @@
 from django.core.exceptions import PermissionDenied
 from functools import wraps
+import logging
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.auth.tokens import default_token_generator
 from django.utils.http import urlsafe_base64_encode
@@ -14,38 +16,58 @@ from openpyxl.utils import get_column_letter
 from io import BytesIO
 import csv
 
+logger = logging.getLogger(__name__)
+
+
 def get_default_school():
     """Get the first (and only) school in single-tenancy mode"""
     return School.objects.first()
+
+def password_setup_link(request, user):
+    """One-time link that lets this person choose their own password."""
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    
+    # Use request.build_absolute_uri to ensure the link points to the current domain
+    return request.build_absolute_uri(
+        reverse('accounts:password_reset_confirm', kwargs={'uidb64': uid, 'token': token})
+    )
+
+
+def email_delivery_configured():
+    """Whether outgoing email leaves this server (the console backend only logs it)."""
+    return not settings.EMAIL_BACKEND.endswith(('console.EmailBackend', 'dummy.EmailBackend'))
+
 
 def send_welcome_email(request, user, school, is_new_user=True):
     """
     Sends a welcome email to a new or existing user added to a school.
     Includes a password reset link if it's a new user.
+
+    Returns whether the email was handed to a real mail server. A mail problem
+    never undoes or hides the account that was just created.
     """
-    uid = urlsafe_base64_encode(force_bytes(user.pk))
-    token = default_token_generator.make_token(user)
-    
-    # Use request.build_absolute_uri to ensure the link points to the current domain
-    reset_url = request.build_absolute_uri(
-        reverse('accounts:password_reset_confirm', kwargs={'uidb64': uid, 'token': token})
+    link = (
+        password_setup_link(request, user) if is_new_user
+        else request.build_absolute_uri(reverse('accounts:login'))
     )
-    
+
     subject = f'Welcome to {school.name}'
     message = render_to_string('accounts/welcome_email.txt', {
         'user': user,
         'school': school,
-        'reset_link': reset_url,
+        'reset_link': link,
         'is_new_user': is_new_user,
     })
     
-    send_mail(
-        subject,
-        message,
-        'noreply@educore.com',
-        [user.email],
-        html_message=message
-    )
+    if not user.email:
+        return False
+    try:
+        send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [user.email])
+    except Exception:
+        logger.exception('Welcome email could not be sent to user %s', user.pk)
+        return False
+    return email_delivery_configured()
 
 def school_role_required(roles):
     """
@@ -59,11 +81,11 @@ def school_role_required(roles):
         @wraps(view_func)
         def _wrapped_view(request, *args, **kwargs):
             if not request.user.is_authenticated:
-                return PermissionDenied("Authentication required")
+                raise PermissionDenied("Authentication required")
             
             school = get_default_school()
             if not school:
-                return PermissionDenied("No school found in the system")
+                raise PermissionDenied("No school found in the system")
 
             try:
                 membership = SchoolUser.objects.get(

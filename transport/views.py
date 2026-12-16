@@ -110,8 +110,13 @@ def driver_add(request):
     form = DriverForm(request.POST or None)
     form.fields["campus"].queryset = campuses
     if request.method == "POST" and form.is_valid():
-        obj = form.save(commit=False); obj.school = school; obj.save()
-        messages.success(request, "Driver added."); return redirect("transport:drivers")
+        obj = form.save(commit=False); obj.school = school
+        try:
+            obj.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Driver added."); return redirect("transport:drivers")
     return render(request, "transport/form.html", {"form": form, "title": "Add driver", "back_url": "transport:drivers"})
 
 
@@ -130,8 +135,13 @@ def vehicle_add(request):
     form = VehicleForm(request.POST or None)
     form.fields["campus"].queryset = campuses
     if request.method == "POST" and form.is_valid():
-        obj = form.save(commit=False); obj.school = school; obj.save()
-        messages.success(request, "Vehicle added."); return redirect("transport:vehicles")
+        obj = form.save(commit=False); obj.school = school
+        try:
+            obj.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Vehicle added."); return redirect("transport:vehicles")
     return render(request, "transport/form.html", {"form": form, "title": "Add vehicle", "back_url": "transport:vehicles"})
 
 
@@ -152,8 +162,13 @@ def route_add(request):
     form.fields["vehicle"].queryset = form.fields["vehicle"].queryset.filter(campus__in=campuses)
     form.fields["driver"].queryset = form.fields["driver"].queryset.filter(campus__in=campuses)
     if request.method == "POST" and form.is_valid():
-        obj = form.save(commit=False); obj.school = school; obj.save()
-        messages.success(request, "Route created."); return redirect("transport:routes")
+        obj = form.save(commit=False); obj.school = school
+        try:
+            obj.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Route created."); return redirect("transport:routes")
     return render(request, "transport/form.html", {"form": form, "title": "Create route", "back_url": "transport:routes"})
 
 
@@ -491,7 +506,7 @@ def maintenance_complete(request, pk):
     try:
         record.save()
     except ValidationError as exc:
-        messages.error(request, str(exc))
+        messages.error(request, " ".join(exc.messages))
     else:
         messages.success(request, "Maintenance marked as completed.")
     return redirect("transport:maintenance")
@@ -557,7 +572,7 @@ def incident_resolve(request, pk):
     try:
         incident.save()
     except ValidationError as exc:
-        messages.error(request, str(exc))
+        messages.error(request, " ".join(exc.messages))
     else:
         messages.success(request, "Transport incident marked as resolved.")
     return redirect("transport:incidents")

@@ -25,6 +25,10 @@ class TransportDriver(models.Model):
     def clean(self):
         if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
             raise ValidationError("Driver campus must belong to this school.")
+        if self.licence_number and self.school_id and TransportDriver.objects.filter(
+            school_id=self.school_id, licence_number=self.licence_number
+        ).exclude(pk=self.pk).exists():
+            raise ValidationError({"licence_number": "Another driver already uses this licence number."})
         if self.pk and not self.is_active and self.routes.filter(is_active=True).exists():
             raise ValidationError("Reassign or deactivate this driver's active routes before deactivating the driver.")
 
@@ -137,6 +141,10 @@ class RouteStop(models.Model):
         ordering = ("sequence",)
         constraints = [models.UniqueConstraint(fields=("route", "sequence"), name="unique_transport_stop_sequence"), models.UniqueConstraint(fields=("route", "name"), name="unique_transport_stop_name")]
 
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.route.name} · {self.name}"
 
@@ -161,7 +169,9 @@ class StudentTransportAllocation(models.Model):
     def clean(self):
         if self.student_id and self.school_id and self.student.school_id != self.school_id:
             raise ValidationError("Student must belong to this school.")
-        if self.student_id and self.student.current_class_id and self.campus_id:
+        # Only a live allocation must follow the student: an allocation still has to
+        # be closable after the student has moved to another campus.
+        if self.is_active and self.student_id and self.student.current_class_id and self.campus_id:
             if self.student.current_class.campus_id != self.campus_id:
                 raise ValidationError("Transport allocation campus must match the student's current campus.")
         if self.student_id and not self.student.is_active and self.is_active:
@@ -170,7 +180,11 @@ class StudentTransportAllocation(models.Model):
             raise ValidationError("Campus must belong to this school.")
         if self.route_id and (self.route.school_id != self.school_id or self.route.campus_id != self.campus_id):
             raise ValidationError("Route must belong to the selected school and campus.")
-        for stop in (self.pickup_stop, self.dropoff_stop):
+        stops = [
+            self.pickup_stop if self.pickup_stop_id else None,
+            self.dropoff_stop if self.dropoff_stop_id else None,
+        ]
+        for stop in stops:
             if stop and self.route_id and stop.route_id != self.route_id:
                 raise ValidationError("Pickup and drop-off stops must belong to the selected route.")
         if self.start_date and self.end_date and self.end_date < self.start_date:

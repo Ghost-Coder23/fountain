@@ -59,6 +59,9 @@ class CustomLoginView(LoginView):
                     f'Welcome back, {self.request.user.get_full_name() or self.request.user.username}!'
                 )
             except SchoolUser.DoesNotExist:
+                if self.request.user.is_superuser:
+                    # Platform owners manage the installation without being members.
+                    return response
                 # User exists but doesn't belong to this school
                 logout(self.request)
                 messages.error(

@@ -58,6 +58,14 @@ class UserProfileForm(forms.ModelForm):
             "bio": forms.Textarea(attrs={"rows": 4}),
         }
 
+    def clean_email(self):
+        # People sign in with their email address, so two accounts sharing one
+        # would both be locked out.
+        email = self.cleaned_data["email"].strip()
+        if User.objects.filter(email__iexact=email).exclude(pk=self.instance.user_id).exists():
+            raise forms.ValidationError("Another account already uses this email address.")
+        return email
+
 
 class PasswordChangeForm(forms.Form):
     """Custom password change form"""

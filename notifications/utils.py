@@ -2,6 +2,8 @@
 Notifications utility functions
 SMS is stubbed - integrate Africa's Talking / any provider later by replacing send_sms()
 """
+from django.urls import reverse
+
 from .models import Notification, SMSLog, Activity
 from schools.models import SchoolUser
 
@@ -67,19 +69,20 @@ def notify_absences(school, session, absent_students):
         # SMS to parent
         if student.parent_phone:
             send_sms(school, student.parent_phone, student.parent_name, msg)
-        # In-app notification if parent has account
-        from django.contrib.auth.models import User
-        try:
-            parent_user = User.objects.get(email=student.parent_email)
+        # In-app notification to every linked parent account. Older records may
+        # only carry the parent's email address.
+        parents = SchoolUser.objects.filter(school=school, role='parent', is_active=True)
+        recipients = list(parents.filter(child_links__student=student).select_related('user').distinct())
+        if not recipients and student.parent_email:
+            recipients = list(parents.filter(user__email__iexact=student.parent_email).select_related('user'))
+        for parent in recipients:
             notify_user(
-                school, parent_user,
+                school, parent.user,
                 f"Absence Alert: {student.user.get_full_name()}",
                 msg,
                 notification_type='attendance',
-                link=f'/attendance/'
+                link=reverse('attendance:parent_attendance', args=[student.pk]),
             )
-        except User.DoesNotExist:
-            pass
 
 
 def notify_fee_reminder(school, invoice):
@@ -110,7 +113,7 @@ def notify_results_published(school, term):
 
 
 def create_announcement_notifications(announcement):
-    """Create in-app notifications for all relevant users"""
+    """Create in-app notifications for all relevant users and return how many"""
     from schools.models import SchoolUser
     school = announcement.school
     members = SchoolUser.objects.filter(school=school, is_active=True).select_related('user')
@@ -127,11 +130,15 @@ def create_announcement_notifications(announcement):
     if isinstance(target_roles, str):
         target_roles = [target_roles]
     
+    sent = 0
     for member in members:
         if target_roles is None or member.role in target_roles:
+            sent += 1
             notify_user(
                 school, member.user,
                 announcement.title,
                 announcement.content,
                 notification_type='announcement',
+                link=reverse('notifications:announcements'),
             )
+    return sent

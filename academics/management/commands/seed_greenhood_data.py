@@ -19,14 +19,22 @@ class Command(BaseCommand):
 
         self.stdout.write(f'Found school: {school.name}')
 
+        # Academic years and classes belong to a campus.
+        campus = school.campuses.filter(is_default=True).first() or school.campuses.first()
+        if campus is None:
+            self.stdout.write(self.style.ERROR('Greenwood Academy has no campus. Add one first.'))
+            return
+
         # Get or create current academic year
         current_year, created = AcademicYear.objects.get_or_create(
             school=school,
+            campus=campus,
             name='2025-2026',
             defaults={
                 'start_date': date(2025, 1, 10),
                 'end_date': date(2025, 12, 10),
-                'is_current': True
+                'is_current': True,
+                'education_stage': 'secondary',
             }
         )
         if created:
@@ -43,7 +51,7 @@ class Command(BaseCommand):
             class_level, created = ClassLevel.objects.get_or_create(
                 school=school,
                 name=f'Form {i}',
-                defaults={'order': i}
+                defaults={'order': i, 'education_stage': 'secondary'}
             )
             form_classes.append(class_level)
             if created:
@@ -55,6 +63,7 @@ class Command(BaseCommand):
             for section in ['A', 'B']:
                 section_obj, created = ClassSection.objects.get_or_create(
                     school=school,
+                    campus=campus,
                     class_level=class_level,
                     section_name=section,
                     academic_year=current_year,

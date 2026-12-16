@@ -109,19 +109,28 @@
 
 <div id="conversations" class="comm-section p-3 p-lg-4">
  <div class="mb-3"><h5 class="fw-bold mb-1">Internal conversations</h5><p class="comm-muted mb-0">Direct messages between active members of this school.</p></div>
+ {% if can_compose %}
+ <form method="get" action="{% url 'messaging:list' %}#conversations" class="row g-2 align-items-end comm-form mb-3">
+  <div class="col-12 col-md-6"><label class="form-label small" for="recipient-search">Start a new conversation</label><input class="form-control" id="recipient-search" name="to" value="{{ recipient_search }}" maxlength="80" required placeholder="{% if school_role == 'parent' or school_role == 'student' %}Search school staff by name{% else %}Search staff, parents or students by name{% endif %}"></div>
+  <div class="col-auto"><button class="btn btn-primary btn-sm" type="submit">Find person</button></div>
+ </form>
+ {% if recipient_search %}<div class="mb-4">{% for person in recipients %}
+  <form method="post" action="{% url 'messaging:start' person.user_id %}" class="d-flex align-items-center justify-content-between gap-2 border-bottom py-2">{% csrf_token %}<div><strong class="small">{{ person.user.get_full_name|default:person.user.username }}</strong> <span class="comm-muted">{{ person.get_role_display }}</span></div><button class="btn btn-outline-primary btn-sm" type="submit">Message</button></form>
+ {% empty %}<p class="comm-muted mb-0">Nobody you can message matches "{{ recipient_search }}".</p>{% endfor %}</div>{% endif %}
+ {% endif %}
  {% if conversations %}{% for conv in conversations %}
  <div class="conversation-card rounded-3 p-3 mb-2" onclick="location.href='{% url 'messaging:chat' conv.id %}'"><div class="d-flex align-items-center gap-3">
   <div class="avatar-placeholder">{{ conv.other_participant.username|slice:":1"|upper }}</div><div class="flex-grow-1 min-width-0"><div class="d-flex justify-content-between gap-2"><strong class="small">{{ conv.other_participant.get_full_name|default:conv.other_participant.username }}</strong><small class="text-muted">{{ conv.updated_at|date:"D, H:i" }}</small></div><p class="comm-muted text-truncate mb-0">{% if conv.get_last_message %}{{ conv.get_last_message.body }}{% else %}No messages yet.{% endif %}</p></div>
   {% if conv.has_unread %}<span class="badge text-bg-primary">New</span>{% endif %}<i class="bi bi-chevron-right text-muted"></i>
- </div></div>{% endfor %}{% else %}<div class="text-center py-4"><i class="bi bi-chat-dots display-6 text-muted opacity-50"></i><h6 class="fw-bold mt-2">No conversations yet</h6><p class="comm-muted mb-0">Start a conversation from a student, parent or staff profile where messaging is available.</p></div>{% endif %}
+ </div></div>{% endfor %}{% else %}<div class="text-center py-4"><i class="bi bi-chat-dots display-6 text-muted opacity-50"></i><h6 class="fw-bold mt-2">No conversations yet</h6><p class="comm-muted mb-0">{% if can_compose %}Search for a person above to send the first message.{% else %}Messages sent to you by the school will appear here.{% endif %}</p></div>{% endif %}
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-document.addEventListener("click", async function(event) {
-  const button = event.target.closest("[data-channel-test]");
-  if (!button) return;
+(function() {
+document.querySelectorAll("[data-channel-test]").forEach(function(button) {
+ button.addEventListener("click", async function() {
   const channel = button.dataset.channelTest;
   const feedback = document.querySelector('[data-channel-feedback="' + channel + '"]');
   const form = button.closest("form");
@@ -143,6 +152,8 @@ document.addEventListener("click", async function(event) {
   } finally {
     button.disabled = false;
   }
+ });
 });
+})();
 </script>
 {% endblock %}

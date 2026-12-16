@@ -29,8 +29,8 @@
           <td data-label="Registered">{{ s.created_at|date:"d M Y" }}</td>
           <td data-label="Actions" class="btn-group-mobile">
             <a href="{% url 'superadmin:school_detail' s.id %}" class="btn btn-xs btn-outline-secondary" style="font-size:.72rem;padding:2px 7px;">View</a>
-            {% if s.status == 'pending' %}<a href="{% url 'superadmin:approve_school' s.id %}" class="btn btn-xs btn-success" style="font-size:.72rem;padding:2px 7px;" onclick="return confirm('Approve?')">Approve</a>{% endif %}
-            {% if s.status == 'active' %}<a href="{% url 'superadmin:suspend_school' s.id %}" class="btn btn-xs btn-danger" style="font-size:.72rem;padding:2px 7px;" onclick="return confirm('Suspend?')">Suspend</a>{% endif %}
+            {% if s.status == 'pending' %}<form method="post" action="{% url 'superadmin:approve_school' s.id %}" class="d-inline" onsubmit="return confirm('Approve?')">{% csrf_token %}<button type="submit" class="btn btn-xs btn-success" style="font-size:.72rem;padding:2px 7px;">Approve</button></form>{% endif %}
+            {% if s.status == 'active' %}<form method="post" action="{% url 'superadmin:suspend_school' s.id %}" class="d-inline" onsubmit="return confirm('Suspend?')">{% csrf_token %}<button type="submit" class="btn btn-xs btn-danger" style="font-size:.72rem;padding:2px 7px;">Suspend</button></form>{% endif %}
           </td>
         </tr>
         {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No schools found.</td></tr>

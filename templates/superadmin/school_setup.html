@@ -1,0 +1,22 @@
+{% extends "superadmin/dashboard.html" %}
+{% block content %}
+<div class="card" style="max-width:720px;">
+  <div class="card-header"><i class="bi bi-building-add me-2"></i>Set up the school</div>
+  <div class="card-body">
+    <p class="text-muted small">Create the school and the headmaster account that will manage it.</p>
+    <form method="post">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+      {% for field in form %}
+      <div class="mb-3">
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.name == "subdomain" %}<div class="form-text">A short name using letters, numbers and hyphens, for example greenwood.</div>{% endif %}
+        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+      </div>
+      {% endfor %}
+      <button type="submit" class="btn btn-primary">Create school</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -117,7 +117,7 @@
         </div>
         <div>
             <h6 class="fw-bold mb-0">{{ other_participant.get_full_name|default:other_participant.username }}</h6>
-            <small class="text-success"><i class="bi bi-circle-fill me-1" style="font-size: 0.5rem;"></i> Active Now</small>
+            <small class="text-muted">{{ other_membership.get_role_display }}</small>
         </div>
     </div>
 
@@ -131,6 +131,7 @@
     </div>
 
     <div class="chat-input-area">
+        {% if can_reply %}
         <form id="chatForm" method="post" class="chat-input-wrapper" data-offline-ignore="true">
             {% csrf_token %}
             <input type="text" name="body" class="chat-input" placeholder="Type a message..." required autocomplete="off">
@@ -138,71 +139,90 @@
                 <i class="bi bi-send-fill"></i>
             </button>
         </form>
+        <div class="small text-danger mt-2" id="chatError" role="alert"></div>
+        {% else %}
+        <p class="small text-muted mb-0">You can read this conversation, but your account cannot send messages.</p>
+        {% endif %}
     </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
+(function() {
     const chatMessages = document.getElementById('chatMessages');
     const chatForm = document.getElementById('chatForm');
-    const chatInput = chatForm.querySelector('.chat-input');
-    
-    // Scroll to bottom
+    if (!chatMessages) return;
+    const chatUrl = "{% url 'messaging:chat' conversation.id %}";
+    const pollUrl = "{% url 'messaging:get_messages' conversation.id %}";
+
     const scrollToBottom = () => {
         chatMessages.scrollTop = chatMessages.scrollHeight;
     };
     scrollToBottom();
 
-    // Handle Form Submit (AJAX)
-    chatForm.addEventListener('submit', function(e) {
-        e.preventDefault();
-        const body = chatInput.value.trim();
-        if (!body) return;
-
-        const formData = new FormData(this);
-        
-        fetch(window.location.href, {
-            method: 'POST',
-            body: formData,
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest'
-            }
-        }).then(response => {
-            if (response.ok) {
-                chatInput.value = '';
-                pollMessages(); // Poll immediately after sending
-            }
-        });
-    });
-
-    // Polling for new messages
     let lastId = 0;
     const lastMsg = chatMessages.querySelector('.message:last-child');
-    if (lastMsg) lastId = lastMsg.dataset.id;
+    if (lastMsg) lastId = Number(lastMsg.dataset.id);
 
-    const pollMessages = () => {
-        fetch(`{% url 'messaging:get_messages' conversation.id %}?last_id=${lastId}`)
-            .then(res => res.json())
-            .then(data => {
-                if (data.messages && data.messages.length > 0) {
-                    data.messages.forEach(msg => {
-                        const msgEl = document.createElement('div');
-                        msgEl.className = `message ${msg.is_me ? 'sent' : 'received'}`;
-                        msgEl.dataset.id = msg.id;
-                        msgEl.innerHTML = `
-                            <div class="message-body">${msg.body}</div>
-                            <div class="message-meta">${msg.created_at}</div>
-                        `;
-                        chatMessages.appendChild(msgEl);
-                        lastId = msg.id;
-                    });
-                    scrollToBottom();
-                }
-            });
+    const addMessage = (msg) => {
+        if (msg.id <= lastId) return;
+        const msgEl = document.createElement('div');
+        msgEl.className = `message ${msg.is_me ? 'sent' : 'received'}`;
+        msgEl.dataset.id = msg.id;
+        // Message text is written by other people: insert it as text, never as HTML.
+        const body = document.createElement('div');
+        body.className = 'message-body';
+        body.textContent = msg.body;
+        const meta = document.createElement('div');
+        meta.className = 'message-meta';
+        meta.textContent = msg.created_at;
+        msgEl.append(body, meta);
+        chatMessages.appendChild(msgEl);
+        lastId = msg.id;
     };
 
-    // Poll every 3 seconds
-    setInterval(pollMessages, 3000);
+    const pollMessages = () => {
+        fetch(`${pollUrl}?last_id=${lastId}`)
+            .then(res => res.ok ? res.json() : {messages: []})
+            .then(data => {
+                if (data.messages && data.messages.length > 0) {
+                    data.messages.forEach(addMessage);
+                    scrollToBottom();
+                }
+            })
+            .catch(() => {});
+    };
+
+    if (chatForm) {
+        const chatInput = chatForm.querySelector('.chat-input');
+        const chatError = document.getElementById('chatError');
+        chatForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            if (!chatInput.value.trim()) return;
+            chatError.textContent = '';
+            fetch(chatUrl, {
+                method: 'POST',
+                body: new FormData(chatForm),
+                headers: {'X-Requested-With': 'XMLHttpRequest'}
+            }).then(response => {
+                if (!response.ok) throw new Error('not sent');
+                chatInput.value = '';
+                pollMessages();
+            }).catch(() => {
+                chatError.textContent = 'Your message was not sent. Please try again.';
+            });
+        });
+    }
+
+    // Poll every 3 seconds until this page is replaced by in-page navigation.
+    const timer = setInterval(() => {
+        if (!document.body.contains(chatMessages)) {
+            clearInterval(timer);
+            return;
+        }
+        pollMessages();
+    }, 3000);
+})();
 </script>
 {% endblock %}

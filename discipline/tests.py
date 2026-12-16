@@ -98,3 +98,53 @@ class DisciplineViewWorkflowTests(DisciplineIntegrityTests):
   self.assertEqual(response.status_code,302)
   self.assertTrue(self.case.guardian_notified)
   self.assertIsNotNone(self.case.guardian_notified_at)
+
+
+class DisciplineScreenWorkflowTests(DisciplineIntegrityTests):
+ """Drive a case through the screens from report to resolution."""
+ def setUp(self):
+  super().setUp()
+  from core.services import activate_module,ensure_core_modules,install_module
+  ensure_core_modules(self.school)
+  install_module(school=self.school,module_key="discipline")
+  activate_module(school=self.school,module_key="discipline")
+  self.admin=get_user_model().objects.create_user(username="discipline-screen-admin")
+  SchoolUser.objects.create(user=self.admin,school=self.school,role="admin",is_active=True)
+  self.client.force_login(self.admin)
+ def record_case(self):
+  response=self.client.post("/discipline/cases/add/",{"campus":self.campus.pk,"student":self.student.pk,"incident_date":date.today(),"category":"bullying","severity":"high","description":"Reported by a teacher"})
+  self.assertEqual(response.status_code,302)
+  return DisciplineCase.objects.get()
+ def test_case_is_recorded_reviewed_and_resolved(self):
+  case=self.record_case();url=f"/discipline/cases/{case.pk}/"
+  self.assertEqual(case.reported_by,self.admin)
+  response=self.client.post(url+"interventions/add/",{"action_type":"Counselling","assigned_to":self.admin.pk,"due_date":date.today()})
+  self.assertEqual(response.status_code,302)
+  case.refresh_from_db();item=case.interventions.get()
+  self.assertEqual(case.status,"in_review")
+  self.client.post(f"/discipline/interventions/{item.pk}/complete/")
+  item.refresh_from_db();self.assertIsNotNone(item.completed_at)
+  self.client.post(url+"resolve/",{"resolution_notes":"Both families met."})
+  self.assertContains(self.client.get(url),"Both families met.")
+ def test_resolved_case_cannot_be_changed(self):
+  case=self.record_case();url=f"/discipline/cases/{case.pk}/"
+  self.client.post(url+"resolve/",{"resolution_notes":"First"})
+  self.client.post(url+"resolve/",{"resolution_notes":"Second"})
+  self.client.post(url+"interventions/add/",{"action_type":"Late"})
+  case.refresh_from_db()
+  self.assertEqual(case.resolution_notes,"First")
+  self.assertFalse(case.interventions.exists())
+ def test_platform_owner_without_membership_can_record_a_case(self):
+  self.client.force_login(get_user_model().objects.create_superuser("discipline-owner"))
+  self.assertIsNone(self.record_case().reported_by)
+ def test_case_is_confidential_to_other_roles(self):
+  case=self.record_case()
+  for role in ("teacher","parent","secretary"):
+   user=get_user_model().objects.create_user(username=f"discipline-{role}")
+   SchoolUser.objects.create(user=user,school=self.school,role=role,is_active=True)
+   self.client.force_login(user)
+   with self.subTest(role=role):self.assertEqual(self.client.get(f"/discipline/cases/{case.pk}/").status_code,403)
+ def test_older_cases_stay_reachable(self):
+  for number in range(21):DisciplineCase.objects.create(school=self.school,campus=self.campus,student=self.student,incident_date=date.today(),category="behaviour",description=str(number))
+  response=self.client.get("/discipline/?page=2")
+  self.assertEqual(len(response.context["page_obj"]),1)

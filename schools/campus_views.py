@@ -8,6 +8,7 @@ from django.views.decorators.http import require_POST
 from core.utils import get_default_school
 from .campus_forms import CampusAssignmentForm, CampusForm
 from .models import Campus, CampusUserAssignment, SchoolUser
+from .views import _report_form_errors
 from audittrail.services import record_event
 
 
@@ -59,7 +60,7 @@ def campus_create(request):
         record_event(school=school, campus=campus, actor=request.user, action="create", module="users", obj=campus, summary=f"Created campus {campus.name}", changes={"name": campus.name, "code": campus.code, "is_active": campus.is_active}, request=request)
         messages.success(request, f"{campus.name} has been added.")
     else:
-        messages.error(request, "Please correct the campus details and try again.")
+        _report_form_errors(request, form, "The campus was not added.")
     return redirect("campuses")
 
 
@@ -68,9 +69,10 @@ def campus_create(request):
 def campus_update(request, campus_id):
     school = _school_admin(request)
     campus = get_object_or_404(Campus, pk=campus_id, school=school)
+    # Validation writes the submitted values onto the instance: read the old ones first.
+    before = {"name": campus.name, "code": campus.code, "is_active": campus.is_active}
     form = CampusForm(request.POST, instance=campus, school=school)
     if form.is_valid():
-        before = {"name": campus.name, "code": campus.code, "is_active": campus.is_active}
         campus = form.save()
         after = {"name": campus.name, "code": campus.code, "is_active": campus.is_active}
         changes = {key: {"before": before[key], "after": after[key]} for key in before if before[key] != after[key]}
@@ -78,7 +80,7 @@ def campus_update(request, campus_id):
             record_event(school=school, campus=campus, actor=request.user, action="update", module="users", obj=campus, summary=f"Updated campus {campus.name}", changes=changes, request=request)
         messages.success(request, f"{campus.name} has been updated.")
     else:
-        messages.error(request, "Campus details were not saved. Check the fields and try again.")
+        _report_form_errors(request, form, "Campus details were not saved.")
     return redirect("campuses")
 
 
@@ -93,13 +95,13 @@ def campus_assign_user(request, campus_id):
     existing = CampusUserAssignment.objects.filter(
         school_user=member, campus=campus
     ).first()
+    before = None if existing is None else {"role": existing.role, "is_active": existing.is_active, "is_primary": existing.is_primary}
     form = CampusAssignmentForm(
         request.POST, instance=existing, school=school, campus=campus
     )
     if form.is_valid():
         assignment = form.save(commit=False)
         assignment.campus = campus
-        before = None if existing is None else {"role": existing.role, "is_active": existing.is_active, "is_primary": existing.is_primary}
         with transaction.atomic():
             if assignment.is_primary:
                 CampusUserAssignment.objects.filter(
@@ -114,7 +116,7 @@ def campus_assign_user(request, campus_id):
             f"{assignment.school_user.user.get_full_name() or assignment.school_user.user.username} was assigned to {campus.name}.",
         )
     else:
-        messages.error(request, "The campus assignment could not be saved. Check the selected user and details.")
+        _report_form_errors(request, form, "The campus assignment could not be saved.")
     return redirect("campuses")
 
 

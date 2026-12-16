@@ -183,12 +183,17 @@ def user_can_access_module(*, user, school, module_key):
         )
         if not campus_bursar_allowed:
             return False
-    # Parent portal access is read-only, limited to explicitly enabled
+    # Parent portal access is limited to explicitly enabled
     # modules, and requires at least one active linked child. The allow-list
     # above remains authoritative: a family link never grants an app that
     # the school has excluded for the parent role.
     if membership.role == "parent":
-        if module_key not in {"students", "fees", "examinations", "attendance"}:
+        # Messages, notifications and the child's timetable are addressed to
+        # the family; the middleware still limits each of them to own records.
+        if module_key not in {
+            "students", "fees", "examinations", "attendance",
+            "timetable", "communication", "notifications",
+        }:
             return False
         from academics.models import ParentStudentLink
         return ParentStudentLink.objects.filter(
@@ -203,9 +208,8 @@ def user_can_access_module(*, user, school, module_key):
         role = membership.custom_role
         if not role.is_active or role.school_id != school.pk:
             return False
-        legacy_permission_module = {"timetable": "academics", "notifications": "communication", "audit": "users"}.get(module_key, module_key)
-        permission_module = module_key if module_key in role.permissions else legacy_permission_module
-        module_permissions = role.permissions.get(permission_module, {})
+        from .permissions import permission_module_for
+        module_permissions = role.permissions.get(permission_module_for(membership, module_key), {})
         return bool(module_permissions.get("access", module_permissions.get("read", False)))
     if module_key in {"basic-finance", "fees"}:
         from schools.models import CampusUserAssignment

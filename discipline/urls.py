@@ -8,4 +8,5 @@ urlpatterns=[
  path("cases/<int:pk>/resolve/",views.case_resolve,name="case_resolve"),
  path("cases/<int:pk>/guardian-contact/",views.guardian_contact_record,name="guardian_contact_record"),
  path("cases/<int:pk>/interventions/add/",views.intervention_add,name="intervention_add"),
+ path("interventions/<int:pk>/complete/",views.intervention_complete,name="intervention_complete"),
 ]

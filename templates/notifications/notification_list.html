@@ -20,7 +20,7 @@
       <div class="flex-grow-1">
         <div class="fw-semibold" style="font-size:.9rem;">{{ n.title }}</div>
         <div class="text-muted" style="font-size:.83rem;">{{ n.message }}</div>
-        <div class="text-muted mt-1" style="font-size:.75rem;">{{ n.created_at|timesince }} ago</div>
+        <div class="text-muted mt-1" style="font-size:.75rem;">{{ n.created_at|timesince }} ago{% if n.link %} &middot; <a href="{{ n.link }}">Open</a>{% endif %}</div>
       </div>
       {% if not n.is_read %}<span class="badge bg-primary" style="font-size:.65rem;">New</span>{% endif %}
     </div>

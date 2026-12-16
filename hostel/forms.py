@@ -11,6 +11,19 @@ class StyledForm(forms.ModelForm):
             field.widget.attrs.setdefault("class", "form-control")
 
 
+class SchoolStyledForm(StyledForm):
+    """Give the model its school before model validation compares it with the selections."""
+
+    def __init__(self, *args, **kwargs):
+        self.school = kwargs.pop("school")
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        cleaned = super().clean()
+        self.instance.school = self.school
+        return cleaned
+
+
 class BuildingForm(StyledForm):
     class Meta:
         model = HostelBuilding
@@ -29,21 +42,21 @@ class BedForm(StyledForm):
         fields = ("room", "bed_number", "notes", "is_active")
 
 
-class AllocationForm(StyledForm):
+class AllocationForm(SchoolStyledForm):
     class Meta:
         model = BoardingAllocation
         fields = ("campus", "student", "bed", "start_date", "notes")
         widgets = {"start_date": forms.DateInput(attrs={"type": "date"})}
 
     def __init__(self, *args, **kwargs):
-        school = kwargs.pop("school")
         super().__init__(*args, **kwargs)
+        school = self.school
         self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
         self.fields["student"].queryset = Student.objects.filter(school=school, is_active=True, is_deleted=False).select_related("user")
         self.fields["bed"].queryset = HostelBed.objects.filter(is_active=True, room__is_active=True, room__building__is_active=True, room__building__school=school).select_related("room__building")
 
 
-class HostelRollCallForm(StyledForm):
+class HostelRollCallForm(SchoolStyledForm):
     class Meta:
         from .models import HostelRollCall
         model = HostelRollCall
@@ -51,12 +64,12 @@ class HostelRollCallForm(StyledForm):
         widgets = {"date": forms.DateInput(attrs={"type": "date"})}
 
     def __init__(self, *args, **kwargs):
-        school = kwargs.pop("school")
         super().__init__(*args, **kwargs)
+        school = self.school
         self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
 
 
-class HostelLeavePassForm(StyledForm):
+class HostelLeavePassForm(SchoolStyledForm):
     class Meta:
         from .models import HostelLeavePass
         model = HostelLeavePass
@@ -64,20 +77,26 @@ class HostelLeavePassForm(StyledForm):
         widgets = {"expected_return_at": forms.DateTimeInput(attrs={"type": "datetime-local"})}
 
     def __init__(self, *args, **kwargs):
-        school = kwargs.pop("school")
         super().__init__(*args, **kwargs)
+        school = self.school
         self.fields["allocation"].queryset = BoardingAllocation.objects.filter(school=school, is_active=True).select_related("student__user", "campus")
 
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("allocation"):
+            self.instance.campus = cleaned["allocation"].campus
+        return cleaned
 
-class HostelVisitorForm(StyledForm):
+
+class HostelVisitorForm(SchoolStyledForm):
     class Meta:
         from .models import HostelVisitorLog
         model = HostelVisitorLog
         fields = ("campus", "visitor_name", "phone", "identity_reference", "visiting_student", "purpose", "notes")
 
     def __init__(self, *args, **kwargs):
-        school = kwargs.pop("school")
         super().__init__(*args, **kwargs)
+        school = self.school
         self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
         self.fields["visiting_student"].queryset = Student.objects.filter(school=school, is_active=True, is_deleted=False).select_related("user")
 
@@ -87,7 +106,7 @@ class HostelRollCallEntryForm(forms.Form):
     status = forms.ChoiceField(choices=HostelRollCallEntry.STATUS_CHOICES)
     notes = forms.CharField(required=False, max_length=240, widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Optional note"}))
 
-class HostelInspectionForm(StyledForm):
+class HostelInspectionForm(SchoolStyledForm):
     class Meta:
         from .models import HostelInspection
         model = HostelInspection
@@ -95,15 +114,15 @@ class HostelInspectionForm(StyledForm):
         widgets = {"inspection_date": forms.DateInput(attrs={"type": "date"}), "follow_up_due": forms.DateInput(attrs={"type": "date"})}
 
     def __init__(self, *args, **kwargs):
-        school = kwargs.pop("school")
         super().__init__(*args, **kwargs)
+        school = self.school
         from .models import HostelBuilding, HostelRoom
         self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
         self.fields["building"].queryset = HostelBuilding.objects.filter(school=school, is_active=True)
         self.fields["room"].queryset = HostelRoom.objects.filter(building__school=school, is_active=True)
 
 
-class HostelIncidentForm(StyledForm):
+class HostelIncidentForm(SchoolStyledForm):
     class Meta:
         from .models import HostelIncident
         model = HostelIncident
@@ -111,8 +130,8 @@ class HostelIncidentForm(StyledForm):
         widgets = {"occurred_at": forms.DateTimeInput(attrs={"type": "datetime-local"}), "description": forms.Textarea(attrs={"rows": 4}), "immediate_action": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *args, **kwargs):
-        school = kwargs.pop("school")
         super().__init__(*args, **kwargs)
+        school = self.school
         from .models import BoardingAllocation
         self.fields["campus"].queryset = Campus.objects.filter(school=school, is_active=True)
         self.fields["allocation"].queryset = BoardingAllocation.objects.filter(school=school, is_active=True).select_related("student__user", "campus")

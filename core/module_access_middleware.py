@@ -3,7 +3,7 @@ from django.core.exceptions import PermissionDenied
 
 from core.utils import get_default_school
 from core.services import user_can_access_module
-from core.permissions import has_school_permission
+from core.permissions import has_school_permission, permission_module_for
 
 
 # Keep these prefixes aligned with installed application URL configurations.
@@ -12,6 +12,9 @@ MODULE_ROUTE_PREFIXES = (
     ("/academics/students/", "students"),
     ("/academics/", "academics"),
     ("/attendance/", "attendance"),
+    # Terms belong to the academic calendar: a school needs them before it
+    # installs Examinations.
+    ("/results/terms/", "academics"),
     ("/results/", "examinations"),
     ("/fees/expenses/", "basic-finance"),
     ("/fees/", "fees"),
@@ -26,7 +29,6 @@ MODULE_ROUTE_PREFIXES = (
     ("/inventory/", "inventory"),
     ("/messages/", "communication"),
     ("/notifications/invoice/", "fees"),
-    ("/notifications/announcements/", "communication"),
     ("/notifications/", "notifications"),
     ("/audit/", "audit"),
     ("/ai/", "ai"),
@@ -38,6 +40,24 @@ MODULE_ROUTE_PREFIXES = (
     ("/discipline/", "discipline"),
     ("/hr/", "hr-payroll"),
 )
+
+
+def module_key_for_request(request):
+    """Resolve which application owns the requested route."""
+    route_match = getattr(request, "resolver_match", None)
+    route_name = getattr(route_match, "url_name", "") or ""
+    app_names = getattr(route_match, "app_names", []) or []
+    if "transport" in app_names and route_name in {
+        "fee_schedules", "fee_schedule_add", "fee_invoices_generate",
+    }:
+        return "fees"
+    return next(
+        (
+            key for prefix, key in MODULE_ROUTE_PREFIXES
+            if request.path_info.startswith(prefix)
+        ),
+        None,
+    )
 
 
 def permission_action_for_request(request):
@@ -54,6 +74,9 @@ def permission_action_for_request(request):
         "run_start", "run_complete", "run_cancel", "maintenance_complete",
     }:
         return "edit"
+    if "notifications" in app_names and route_name == "mark_read":
+        # People who may read their own notifications may also dismiss them.
+        return "read"
     if "messaging" in app_names:
         return "create" if request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"} else "read"
     if any(token in route_name for token in ("export", "download", "print", "pdf", "excel", "csv")):
@@ -127,19 +150,7 @@ class ModuleAccessMiddleware:
 
         route_match = getattr(request, "resolver_match", None)
         route_name = getattr(route_match, "url_name", "") or ""
-        app_names = getattr(route_match, "app_names", []) or []
-        if "transport" in app_names and route_name in {
-            "fee_schedules", "fee_schedule_add", "fee_invoices_generate",
-        }:
-            module_key = "fees"
-        else:
-            module_key = next(
-                (
-                    key for prefix, key in MODULE_ROUTE_PREFIXES
-                    if request.path_info.startswith(prefix)
-                ),
-                None,
-            )
+        module_key = module_key_for_request(request)
         if module_key is None:
             return None
 
@@ -162,13 +173,14 @@ class ModuleAccessMiddleware:
         # Parent access is deliberately limited to the linked-child directory
         # and profile pages. All write, export and unrelated student routes stay
         # behind the normal staff/module permission rules.
-        if membership and membership.role == "parent" and module_key in {"students", "fees", "examinations", "attendance"}:
+        if membership and membership.role == "parent" and module_key in {"students", "fees", "examinations", "attendance", "timetable"}:
             route_name = getattr(getattr(request, "resolver_match", None), "url_name", "")
             allowed_routes = {
                 "students": {"student_list", "student_detail", "student_autocomplete"},
                 "fees": {"student_statement"},
                 "examinations": {"student_results"},
                 "attendance": {"parent_attendance"},
+                "timetable": {"parent_timetable"},
             }
             if request.method.upper() != "GET" or route_name not in allowed_routes[module_key]:
                 raise PermissionDenied("Parents can only view linked-child records and statements.")
@@ -183,13 +195,7 @@ class ModuleAccessMiddleware:
                     raise PermissionDenied("This record is not linked to your parent account.")
             return None
         if membership and membership.role not in {"admin", "headmaster"}:
-            role = membership.custom_role if membership.custom_role_id else None
-            legacy_permission_module = {"timetable": "academics", "notifications": "communication", "audit": "users"}.get(module_key, module_key)
-            permission_module = (
-                module_key if role and module_key in role.permissions
-                else legacy_permission_module if role
-                else module_key
-            )
+            permission_module = permission_module_for(membership, module_key)
             action = permission_action_for_request(request)
             if not has_school_permission(request.user, permission_module, action, school):
                 raise PermissionDenied("Your assigned role does not permit this action.")

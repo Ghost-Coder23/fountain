@@ -6,8 +6,13 @@ from datetime import date, timedelta
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib import messages
+from django.contrib.auth.models import User
+from django.db import transaction
 from django.db.models import Count, Sum
+from django.views.decorators.http import require_POST
 
+from core.services import ensure_core_modules
+from schools.forms import SchoolRegistrationForm
 from schools.models import School, SchoolUser
 from academics.models import Student
 from fees.models import FeeInvoice
@@ -63,6 +68,38 @@ def school_list(request):
 
 
 @superadmin_required
+@transaction.atomic
+def school_setup(request):
+    """Create the school and its first administrator on a new installation."""
+    if School.objects.exists():
+        messages.info(request, 'This installation already has a school.')
+        return redirect('superadmin:dashboard')
+    form = SchoolRegistrationForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        school = form.save(commit=False)
+        school.email = form.cleaned_data['headmaster_email']
+        school.status = 'active'
+        school.save()
+        head = User.objects.create_user(
+            username=form.cleaned_data['headmaster_email'],
+            email=form.cleaned_data['headmaster_email'],
+            password=form.cleaned_data['headmaster_password'],
+            first_name=form.cleaned_data['headmaster_first_name'],
+            last_name=form.cleaned_data['headmaster_last_name'],
+        )
+        SchoolUser.objects.create(user=head, school=school, role='headmaster', is_active=True)
+        ensure_core_modules(school)
+        messages.success(
+            request,
+            f'{school.name} is ready. The headmaster can now sign in with {head.email}. '
+            'Next, choose the education types in School settings and install the apps you need.',
+        )
+        return redirect('workspace')
+    return render(request, 'superadmin/school_setup.html', {'form': form})
+
+
+@superadmin_required
+@require_POST
 def approve_school(request, school_id):
     from django.core.mail import send_mail
     from django.conf import settings
@@ -99,6 +136,7 @@ AcademiaLink Team
 
 
 @superadmin_required
+@require_POST
 def suspend_school(request, school_id):
     school = get_object_or_404(School, id=school_id)
     school.status = 'suspended'

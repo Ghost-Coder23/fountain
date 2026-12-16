@@ -23,6 +23,17 @@ class SchoolRegistrationForm(forms.ModelForm):
             }),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.setdefault('class', 'form-control')
+
+    def clean_headmaster_password(self):
+        from django.contrib.auth.password_validation import validate_password
+        password = self.cleaned_data['headmaster_password']
+        validate_password(password)
+        return password
+
     def clean_subdomain(self):
         subdomain = self.cleaned_data['subdomain'].lower()
         if School.objects.filter(subdomain=subdomain).exists():
@@ -33,7 +44,8 @@ class SchoolRegistrationForm(forms.ModelForm):
 
     def clean_headmaster_email(self):
         email = self.cleaned_data['headmaster_email']
-        if User.objects.filter(username=email).exists():
+        # People sign in by email, so it must not match any account's email either.
+        if User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).exists():
             raise forms.ValidationError("A user with this email already exists.")
         return email
 
@@ -93,10 +105,19 @@ class AddSchoolUserForm(forms.Form):
     email = forms.EmailField()
     role = forms.ChoiceField(choices=SchoolUser.ROLE_CHOICES)
 
+    def __init__(self, *args, **kwargs):
+        self.school = kwargs.pop('school', None)
+        super().__init__(*args, **kwargs)
+
     def clean_email(self):
-        email = self.cleaned_data['email']
-        if User.objects.filter(email=email).exists():
-            raise forms.ValidationError("A user with this email already exists.")
+        email = self.cleaned_data['email'].strip()
+        # People sign in with their email address, so it must identify one
+        # account. An account outside this school is linked, not duplicated.
+        matches = list(User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email))[:2])
+        if len(matches) > 1:
+            raise forms.ValidationError("More than one account already uses this email address.")
+        if matches and SchoolUser.objects.filter(user=matches[0], school=self.school).exists():
+            raise forms.ValidationError("This person is already a member of this school. Edit the existing account instead.")
         return email
 
 
@@ -151,19 +172,17 @@ class ParentRegistrationForm(forms.Form):
     def clean_student_admission(self):
         admission = self.cleaned_data['student_admission']
         from academics.models import Student
-        if not Student.objects.filter(school=self.school, admission_number=admission).exists():
+        if not Student.objects.filter(
+            school=self.school, admission_number=admission, is_active=True, is_deleted=False
+        ).exists():
             raise forms.ValidationError("Student admission number not found in this school.")
         return admission
 
     def clean_parent_email(self):
         email = self.cleaned_data['parent_email']
         # Check if user already has a membership in THIS school
-        if User.objects.filter(email=email).exists():
-            user = User.objects.get(email=email)
-            if SchoolUser.objects.filter(user=user, school=self.school).exists():
-                # If they are already in this school, check if they are already linked to this student
-                # But we can just say they are already registered here.
-                raise forms.ValidationError("You are already registered with this school. Please login to your dashboard.")
+        if SchoolUser.objects.filter(user__email__iexact=email, school=self.school).exists():
+            raise forms.ValidationError("You are already registered with this school. Please login to your dashboard.")
         return email
 
     def clean(self):

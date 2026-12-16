@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h5 class="mb-0">Announcements</h5>
-  {% if school_user.role in 'headmaster,admin' %}
+  {% if can_manage_announcements %}
   <a href="{% url 'notifications:create_announcement' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus me-1"></i>New Announcement</a>
   {% endif %}
 </div>
@@ -15,8 +15,11 @@
       <h6 class="fw-semibold mb-1">{{ ann.title }}</h6>
       <span class="badge bg-secondary" style="font-size:.7rem;">{{ ann.get_audience_display }}</span>
     </div>
-    <p class="mb-1" style="font-size:.88rem;">{{ ann.content }}</p>
+    <p class="mb-1" style="font-size:.88rem;">{{ ann.content|linebreaksbr }}</p>
     <small class="text-muted">{{ ann.created_at|date:"d M Y" }} &mdash; by {{ ann.created_by.user.get_full_name|default:"Admin" }}</small>
+    {% if can_manage_announcements %}
+    <form method="post" action="{% url 'notifications:announcement_withdraw' ann.pk %}" class="mt-2">{% csrf_token %}<button type="submit" class="btn btn-sm btn-outline-danger">Withdraw</button></form>
+    {% endif %}
   </div>
 </div>
 {% empty %}

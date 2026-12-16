@@ -12,8 +12,9 @@ from django.contrib import messages
 from django.urls import reverse_lazy
 from django import forms
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.http import HttpResponse
+from django.utils.crypto import get_random_string
 from django.utils.decorators import method_decorator
 from django.core.mail import send_mail
 from django.core.exceptions import PermissionDenied
@@ -53,7 +54,7 @@ def offline_sync_page(request):
     """Page for managing offline sync operations"""
     return render(request, 'schools/offline_sync.html')
 
-from core.utils import SchoolRoleMixin, send_welcome_email, get_default_school
+from core.utils import SchoolRoleMixin, password_setup_link, send_welcome_email, get_default_school
 from .models import School, SchoolUser, SchoolRole, GalleryItem
 from core.permissions import MODULES, ACTIONS, has_school_permission, school_permission_required
 from audittrail.services import record_event
@@ -304,8 +305,36 @@ class UserManagementView(ListView):
         context['can_manage_roles'] = self.request.user.is_superuser or SchoolUser.objects.filter(user=self.request.user, school=context['school'], is_active=True, role__in=['admin', 'headmaster']).exists()
         context['can_add_users'] = has_school_permission(self.request.user, 'users', 'create', context['school'])
         context['can_edit_users'] = has_school_permission(self.request.user, 'users', 'edit', context['school'])
-        context['add_user_form'] = AddSchoolUserForm()
+        context['add_user_form'] = AddSchoolUserForm(school=context['school'])
         return context
+
+
+def _report_form_errors(request, form, prefix):
+    """Explain a rejected form on pages that redirect back to a list."""
+    details = " ".join(
+        error if field == '__all__' else f"{form.fields[field].label or field.replace('_', ' ').capitalize()}: {error}"
+        for field, errors in form.errors.items() for error in errors
+    )
+    messages.error(request, f"{prefix} {details}")
+
+
+def _blocked_member_change(request, school, school_user, *, role=None, is_active=True):
+    """Explain why an access change must be refused, or return an empty string."""
+    admin_roles = {'admin', 'headmaster'}
+    if not _is_school_admin(request.user, school) and (
+        school_user.role in admin_roles or school_user.user.is_superuser
+    ):
+        raise PermissionDenied('Only a school administrator can change an administrator account.')
+    keeps_admin = is_active and (role or school_user.role) in admin_roles
+    if not (school_user.is_active and school_user.role in admin_roles) or keeps_admin:
+        return ""
+    if school_user.user_id == request.user.pk and not request.user.is_superuser:
+        return "You cannot remove your own administrator access. Ask another administrator to do it."
+    if not SchoolUser.objects.filter(
+        school=school, is_active=True, user__is_active=True, role__in=admin_roles
+    ).exclude(pk=school_user.pk).exists():
+        return "This is the school's only active administrator. Appoint another administrator first."
+    return ""
 
 
 @login_required
@@ -313,33 +342,25 @@ class UserManagementView(ListView):
 def add_school_user(request):
     """Add a new user to the school or link an existing one"""
     if request.method == 'POST':
-        form = AddSchoolUserForm(request.POST)
+        school = get_default_school()
+        form = AddSchoolUserForm(request.POST, school=school)
         if form.is_valid():
-            school = get_default_school()
             if form.cleaned_data['role'] in {'admin', 'headmaster'} and not _is_school_admin(request.user, school):
                 raise PermissionDenied('Only a school administrator can assign administrator roles.')
             email = form.cleaned_data['email']
             role = form.cleaned_data['role']
 
             # Check if user already exists
-            user = User.objects.filter(email=email).first()
-            is_new_user = False
-            
-            if user:
-                # User exists, check if they are already in this school
-                if SchoolUser.objects.filter(user=user, school=school).exists():
-                    messages.warning(request, f"User {email} is already a member of this school.")
-                    return redirect('user_management')
-            else:
-                # Create new user
-                is_new_user = True
-                import random
-                import string
-                temp_password = ''.join(random.choices(string.ascii_letters + string.digits, k=12))
+            user = User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).first()
+            is_new_user = user is None
+            if is_new_user:
+                # Nobody learns this password: the person replaces it through the
+                # link. It must exist because "forgot password" skips accounts
+                # without one.
                 user = User.objects.create_user(
                     username=email,
                     email=email,
-                    password=temp_password,
+                    password=get_random_string(24),
                     first_name=form.cleaned_data['first_name'],
                     last_name=form.cleaned_data['last_name']
                 )
@@ -365,10 +386,17 @@ def add_school_user(request):
             )
 
             # Send welcome/notification email
-            send_welcome_email(request, user, school, is_new_user=is_new_user)
+            emailed = send_welcome_email(request, user, school, is_new_user=is_new_user)
 
             messages.success(request, f"User {user.get_full_name()} added to {school.name}!")
+            if is_new_user and not emailed:
+                messages.warning(
+                    request,
+                    f"The welcome email could not be delivered. Give {user.get_full_name()} this "
+                    f"one-time link to choose a password: {password_setup_link(request, user)}",
+                )
             return redirect('user_management')
+        _report_form_errors(request, form, "The user was not added.")
 
     return redirect('user_management')
 
@@ -384,24 +412,43 @@ def school_user_edit(request, pk):
         first_name = forms.CharField()
         last_name = forms.CharField()
         email = forms.EmailField()
-    
+
+        def clean_email(self):
+            email = self.cleaned_data['email'].strip()
+            if User.objects.filter(email__iexact=email).exclude(pk=school_user.user_id).exists():
+                raise forms.ValidationError("Another account already uses this email address.")
+            return email
+
+    # Validating the form writes the submitted values onto school_user, so the
+    # values to audit and to check against have to be read first.
+    stored_member = SchoolUser.objects.select_related('user').get(pk=school_user.pk)
+    previous_values = {
+        "role": stored_member.role,
+        "custom_role_id": str(stored_member.custom_role_id) if stored_member.custom_role_id else None,
+        "is_active": stored_member.is_active,
+        "first_name": stored_member.user.first_name,
+        "last_name": stored_member.user.last_name,
+        "email": stored_member.user.email,
+    }
+    _blocked_member_change(request, school, stored_member)
+
     if request.method == 'POST':
         user_form = UserForm(request.POST)
         school_user_form = SchoolUserEditForm(request.POST, instance=school_user, school=school)
         
         if user_form.is_valid() and school_user_form.is_valid():
-            previous_values = {
-                "role": school_user.role,
-                "custom_role_id": str(school_user.custom_role_id) if school_user.custom_role_id else None,
-                "is_active": school_user.is_active,
-                "first_name": school_user.user.first_name,
-                "last_name": school_user.user.last_name,
-                "email": school_user.user.email,
-            }
+            blocked = _blocked_member_change(
+                request, school, stored_member,
+                role=school_user_form.cleaned_data['role'],
+                is_active=school_user_form.cleaned_data['is_active'],
+            )
+            if blocked:
+                messages.error(request, blocked)
+                return redirect('user_edit', pk=school_user.pk)
             if not _is_school_admin(request.user, school):
                 requested_role = school_user_form.cleaned_data['role']
                 requested_custom_role = school_user_form.cleaned_data['custom_role']
-                if requested_role in {'admin', 'headmaster'} or (requested_custom_role.pk if requested_custom_role else None) != school_user.custom_role_id:
+                if requested_role in {'admin', 'headmaster'} or (requested_custom_role.pk if requested_custom_role else None) != stored_member.custom_role_id:
                     raise PermissionDenied('Only a school administrator can assign administrator or custom permission roles.')
             # Update user
             school_user.user.first_name = user_form.cleaned_data['first_name']
@@ -447,17 +494,50 @@ def school_user_edit(request, pk):
         'user_form': user_form,
         'school_user_form': school_user_form,
         'school': school,
+        'can_issue_password_link': _is_school_admin(request.user, school) and not stored_member.user.is_superuser,
     }
     return render(request, 'schools/user_edit.html', context)
 
 
 @login_required
+@require_POST
+def school_user_password_link(request, pk):
+    """Give an administrator a one-time link for a person who cannot sign in."""
+    school = get_default_school()
+    if not _is_school_admin(request.user, school):
+        raise PermissionDenied('Only a school administrator can issue password links.')
+    school_user = get_object_or_404(SchoolUser.objects.select_related('user'), pk=pk, school=school)
+    person = school_user.user
+    if person.is_superuser:
+        raise PermissionDenied('Platform administrator passwords are not managed by the school.')
+    if not (school_user.is_active and person.is_active):
+        messages.error(request, "Reactivate this account before issuing a password link.")
+        return redirect('user_edit', pk=school_user.pk)
+    record_event(
+        school=school, actor=request.user, action="access", module="access-control",
+        summary=f"Issued a password link for {person.get_full_name() or person.username}",
+        obj=school_user, request=request,
+    )
+    messages.success(
+        request,
+        f"One-time link for {person.get_full_name() or person.username} to choose a new password "
+        f"(share it only with them): {password_setup_link(request, person)}",
+    )
+    return redirect('user_edit', pk=school_user.pk)
+
+
+@login_required
+@require_POST
 @school_permission_required('users', 'delete')
 def school_user_deactivate(request, pk):
     """Toggle school user active status"""
     school = get_default_school()
     school_user = get_object_or_404(SchoolUser, pk=pk, school=school)
 
+    blocked = _blocked_member_change(request, school, school_user, is_active=not school_user.is_active)
+    if blocked:
+        messages.error(request, blocked)
+        return redirect('user_management')
     previous_active = school_user.is_active
     school_user.is_active = not school_user.is_active
     action = 'deactivated' if not school_user.is_active else 'reactivated'
@@ -520,7 +600,8 @@ class ParentRegistrationView(CreateView):
         from academics.models import Student, ParentStudentLink
         student = Student.objects.get(
             school=school,
-            admission_number=form.cleaned_data['student_admission']
+            admission_number=form.cleaned_data['student_admission'],
+            is_active=True, is_deleted=False,
         )
 
         with transaction.atomic():
@@ -529,7 +610,7 @@ class ParentRegistrationView(CreateView):
                 user = self.request.user
                 is_new_user = False
             else:
-                user = User.objects.filter(email=email).first()
+                user = User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).first()
                 is_new_user = False
                 
                 if not user:
@@ -601,7 +682,9 @@ def upload_signature(request):
         if form.is_valid():
             form.save()
             messages.success(request, 'Signature uploaded successfully!')
-            return redirect('school_settings')
+            if has_school_permission(request.user, "settings", "edit", school):
+                return redirect('school_settings')
+            return redirect('workspace')
     else:
         form = SchoolUserSignatureForm(instance=school_user)
     return render(request, 'schools/upload_signature.html', {'form': form, 'school': school})
@@ -654,8 +737,7 @@ def toggle_registration(request):
     """Toggles parent self-registration status"""
     school = get_default_school()
     # Only headmaster or admin can toggle
-    membership = get_object_or_404(SchoolUser, user=request.user, school=school)
-    if membership.role not in ['headmaster', 'admin']:
+    if not _is_school_admin(request.user, school):
         messages.error(request, "You do not have permission to perform this action.")
         return redirect('school_settings')
 
@@ -672,8 +754,7 @@ def toggle_registration(request):
 def regenerate_registration_token(request):
     """Regenerates the parent registration token (invalidates old QR codes)"""
     school = get_default_school()
-    membership = get_object_or_404(SchoolUser, user=request.user, school=school)
-    if membership.role not in ['headmaster', 'admin']:
+    if not _is_school_admin(request.user, school):
         messages.error(request, "You do not have permission to perform this action.")
         return redirect('school_settings')
 

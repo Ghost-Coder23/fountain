@@ -48,10 +48,12 @@ def default_role_permissions(role):
         for module in ("fees", "basic-finance", "accounting"): grant(module, "read", "create", "edit", "approve", "export")
         grant("hr-payroll", "read", "create", "edit", "approve", "export")
         grant("students", "read"); grant("audit", "read"); grant("reports", "read", "export")
+        grant("notifications", "read")
     elif role == "secretary":
         grant("students", "read", "create", "edit", "export"); grant("academics", "read")
         grant("attendance", "read", "create", "edit", "export"); grant("fees", "read", "create", "export")
         grant("communication", "read", "create"); grant("reports", "read", "export")
+        grant("notifications", "read")
     elif role == "teacher":
         grant("students", "read"); grant("academics", "read"); grant("attendance", "read", "create", "edit")
         grant("examinations", "read", "create", "edit"); grant("communication", "read", "create")
@@ -59,7 +61,7 @@ def default_role_permissions(role):
         grant("lms", "read", "create", "edit", "approve")
     elif role == "senior":
         for module in ("students", "academics", "attendance", "examinations", "reports", "communication"): grant(module, "read", "create", "edit", "export")
-        grant("examinations", "approve")
+        grant("examinations", "approve"); grant("notifications", "read")
     elif role == "student":
         for module in ("students", "academics", "attendance", "examinations", "fees", "communication", "notifications", "reports", "portals", "lms", "timetable"): grant(module, "read")
         grant("lms", "create")
@@ -67,6 +69,17 @@ def default_role_permissions(role):
         for module in ("students", "academics", "attendance", "examinations", "fees", "communication", "notifications", "reports", "portals", "lms", "timetable"): grant(module, "read")
         grant("communication", "create")
     return permissions
+
+# Custom role profiles saved before these applications had their own permission
+# row fall back to the older key.
+LEGACY_PERMISSION_MODULES = {"timetable": "academics", "notifications": "communication", "audit": "users"}
+
+def permission_module_for(membership, module_key):
+    """Permission key that governs an application for this member."""
+    role = membership.custom_role if membership is not None and membership.custom_role_id else None
+    if role is None or module_key in role.permissions:
+        return module_key
+    return LEGACY_PERMISSION_MODULES.get(module_key, module_key)
 
 def has_school_permission(user, module, action, school=None):
     if not getattr(user, "is_authenticated", False): return False

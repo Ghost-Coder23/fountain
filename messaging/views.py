@@ -1,3 +1,4 @@
+from core.permissions import has_school_permission
 from core.utils import get_default_school
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
@@ -6,6 +7,7 @@ from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.http import JsonResponse, Http404
 from django.contrib import messages
+from django.db.models import Q
 from .models import Conversation, Message, ChannelConfiguration, MessageTemplate, MessageCampaign, CommunicationConsent
 from schools.models import SchoolUser
 
@@ -36,6 +38,36 @@ def _conversation_for_member(request, conversation_id, school):
     return conversation
 
 
+FAMILY_ROLES = {"parent", "student"}
+
+
+def _can_write_to(membership, other):
+    """Families may write to school staff, never to other families or students."""
+    return membership.role not in FAMILY_ROLES or other.role not in FAMILY_ROLES
+
+
+def _can_compose(request, school):
+    from configcenter.services import get_effective_setting
+    return has_school_permission(request.user, "communication", "create", school) and bool(
+        get_effective_setting(key="communication.allow_direct_messaging", school=school)[0]
+    )
+
+
+def _search_recipients(request, school, membership, term):
+    """Find active members this person may start a conversation with."""
+    people = SchoolUser.objects.filter(school=school, is_active=True).exclude(
+        user=request.user
+    ).select_related("user")
+    if membership.role in FAMILY_ROLES:
+        people = people.exclude(role__in=FAMILY_ROLES)
+    for word in term.split():
+        people = people.filter(
+            Q(user__first_name__icontains=word) | Q(user__last_name__icontains=word)
+            | Q(user__username__icontains=word) | Q(user__email__iexact=word)
+        )
+    return people.order_by("user__last_name", "user__first_name", "user__username")[:20]
+
+
 @login_required
 def conversation_list(request):
     """List conversations only when all participants belong to the current school."""
@@ -60,7 +92,13 @@ def conversation_list(request):
     campaigns = MessageCampaign.objects.filter(school=school).select_related("template", "created_by")[:20]
     consents = CommunicationConsent.objects.filter(school=school)[:100]
     membership = _active_school_membership(request.user, school)
+    can_compose = _can_compose(request, school)
+    recipient_search = request.GET.get("to", "").strip()[:80]
     return render(request, "messaging/list.html", {
+        "can_compose": can_compose,
+        "recipient_search": recipient_search,
+        "recipients": _search_recipients(request, school, membership, recipient_search)
+        if can_compose and recipient_search else [],
         "conversations": visible_conversations,
         "channels": channels,
         "templates": templates,
@@ -110,6 +148,10 @@ def chat_view(request, conversation_id):
         "conversation": conversation,
         "chat_messages": chat_messages,
         "other_participant": other_participant,
+        "other_membership": SchoolUser.objects.filter(
+            user=other_participant, school=school
+        ).first(),
+        "can_reply": _can_compose(request, school),
     })
 
 
@@ -118,13 +160,15 @@ def chat_view(request, conversation_id):
 def start_conversation(request, user_id):
     """Start or resume a conversation with another active member of this school."""
     school = get_default_school()
-    _active_school_membership(request.user, school)
+    membership = _active_school_membership(request.user, school)
     active_user_ids = SchoolUser.objects.filter(
         school=school, is_active=True
     ).values_list("user_id", flat=True)
     other_user = get_object_or_404(User, pk=user_id, pk__in=active_user_ids)
     if other_user.pk == request.user.pk:
         raise Http404("You cannot start a conversation with yourself.")
+    if not _can_write_to(membership, SchoolUser.objects.get(user=other_user, school=school)):
+        raise PermissionDenied("You can only send messages to school staff.")
 
     from configcenter.services import get_effective_setting
     if not bool(get_effective_setting(
@@ -150,7 +194,7 @@ def get_messages_ajax(request, conversation_id):
     conversation = _conversation_for_member(request, conversation_id, school)
     last_id = request.GET.get("last_id")
     new_messages = conversation.messages.all()
-    if last_id:
+    if last_id and last_id.isdigit():
         new_messages = new_messages.filter(id__gt=last_id)
 
     data = []

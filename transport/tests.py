@@ -481,3 +481,57 @@ class TransportFeeWorkflowTests(TransportIntegrityTests):
         )
         with self.assertRaises(ValidationError):
             overlapping.save()
+
+
+class TransportScreenWorkflowTests(TransportIntegrityTests):
+    """Drive the screens an administrator uses, not only the models."""
+
+    def setUp(self):
+        super().setUp()
+        from core.services import activate_module, ensure_core_modules, install_module
+        ensure_core_modules(self.school)
+        install_module(school=self.school, module_key="transport")
+        activate_module(school=self.school, module_key="transport")
+        self.admin = get_user_model().objects.create_user(username="transport-screen-admin")
+        SchoolUser.objects.create(user=self.admin, school=self.school, role="admin", is_active=True)
+        from academics.models import AcademicYear, ClassLevel, ClassSection
+        year = AcademicYear.objects.create(school=self.school, campus=self.campus, name="2026", start_date="2026-01-01", end_date="2026-12-01")
+        level = ClassLevel.objects.create(school=self.school, name="Form 1", order=1)
+        self.section = ClassSection.objects.create(school=self.school, campus=self.campus, academic_year=year, class_level=level, section_name="A")
+        Student.objects.filter(pk=self.student.pk).update(current_class=self.section)
+        self.client.force_login(self.admin)
+
+    def allocate(self, **changes):
+        data = {"campus": self.campus.pk, "student": self.student.pk, "route": self.route.pk, "pickup_stop": self.pickup.pk, "dropoff_stop": self.dropoff.pk, "start_date": "2026-01-01"}
+        data.update(changes)
+        return self.client.post("/transport/allocations/add/", data)
+
+    def test_duplicates_are_explained_on_the_form(self):
+        campus = self.campus.pk
+        for path, data in (
+            ("vehicles/add/", {"campus": campus, "registration_number": "ABC 123", "capacity": 10, "status": "available"}),
+            ("drivers/add/", {"campus": campus, "name": "Other", "phone": "077", "licence_number": "DL-001", "is_active": "on"}),
+            ("routes/add/", {"campus": campus, "name": "Other", "code": "TOWN", "is_active": "on"}),
+            (f"routes/{self.route.pk}/stops/add/", {"name": "School", "sequence": 3}),
+        ):
+            with self.subTest(path=path):
+                response = self.client.post(f"/transport/{path}", data)
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.context["form"].errors)
+
+    def test_allocation_without_a_stop_is_explained(self):
+        response = self.allocate(pickup_stop="")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("pickup_stop", response.context["form"].errors)
+
+    def test_allocation_can_be_ended_after_the_student_changes_campus(self):
+        from academics.models import AcademicYear, ClassSection
+        self.assertEqual(self.allocate().status_code, 302)
+        north = Campus.objects.create(school=self.school, name="North", code="NORTH")
+        year = AcademicYear.objects.create(school=self.school, campus=north, name="2026", start_date="2026-01-01", end_date="2026-12-01")
+        section = ClassSection.objects.create(school=self.school, campus=north, academic_year=year, class_level=self.section.class_level, section_name="A")
+        Student.objects.filter(pk=self.student.pk).update(current_class=section)
+        allocation = StudentTransportAllocation.objects.get()
+        self.assertEqual(self.client.post(f"/transport/allocations/{allocation.pk}/end/").status_code, 302)
+        allocation.refresh_from_db()
+        self.assertFalse(allocation.is_active)

@@ -67,6 +67,14 @@
     </div>
     {% else %}<div class="al-app-empty"><i class="bi bi-person-plus"></i>No students are linked to your parent account yet. Please contact the school office.</div>{% endif %}
   </section>
+  {% if active_modules %}
+  <section class="al-home-section">
+    <div class="al-home-section-head"><h2>For you</h2></div>
+    <div class="al-app-grid">
+      {% for item in active_modules %}{% include "core/_app_tile.html" with module=item.module title=item.portal_title href=item.url %}{% endfor %}
+    </div>
+  </section>
+  {% endif %}
   {% elif school_role == "student" %}
   <section class="al-home-heading">
     <div><div class="al-home-eyebrow">{{ school.name }}</div><h1 class="al-home-title">Welcome, {{ request.user.first_name|default:request.user.username }}</h1><p class="al-home-subtitle">Your personal learning portal and school information.</p></div>

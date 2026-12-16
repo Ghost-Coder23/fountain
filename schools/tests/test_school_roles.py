@@ -547,3 +547,95 @@ class SchoolRolePermissionTests(TestCase):
         self.assertTrue(user_can_access_module(
             user=self.user, school=self.school, module_key="fees",
         ))
+
+
+class UserManagementWorkflowTests(TestCase):
+    def setUp(self):
+        from core.services import ensure_core_modules
+        self.school = School.objects.create(
+            name="People School", subdomain="people-school", email="people@example.test", status="active",
+        )
+        ensure_core_modules(self.school)
+        self.admin = self.member("people-admin", "admin")
+        self.client.force_login(self.admin.user)
+
+    def member(self, username, role, **extra):
+        user = User.objects.create_user(username=username, email=f"{username}@example.test")
+        return SchoolUser.objects.create(user=user, school=self.school, role=role, is_active=True, **extra)
+
+    def add(self, **changes):
+        data = {"first_name": "Ann", "last_name": "Moyo", "email": "ann@example.test", "role": "teacher"}
+        data.update(changes)
+        return self.client.post(reverse("add_school_user"), data, follow=True)
+
+    def edit(self, member, **changes):
+        data = {
+            "first_name": "Ann", "last_name": "Moyo", "email": member.user.email,
+            "role": member.role, "is_active": "on",
+        }
+        data.update(changes)
+        return self.client.post(reverse("user_edit", args=[member.pk]), data, follow=True)
+
+    def test_new_user_chooses_a_password_from_the_link_and_signs_in(self):
+        with self.settings(EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend"):
+            from unittest.mock import patch
+            with patch("core.utils.send_mail"):
+                response = self.add()
+        self.assertContains(response, "one-time link to choose a password")
+        import re
+        link = re.search(r"http://testserver(/accounts/password/reset/\S+?/\S+?/)", response.content.decode()).group(1)
+        self.client.logout()
+        form_url = self.client.get(link).url
+        self.client.post(form_url, {"new_password1": "Str0ng-Pass-77", "new_password2": "Str0ng-Pass-77"})
+        self.client.logout()
+        response = self.client.post(reverse("accounts:login"), {
+            "username": "ann@example.test", "password": "Str0ng-Pass-77",
+        })
+        self.assertRedirects(response, "/workspace/")
+
+    def test_mail_failure_does_not_lose_the_new_account(self):
+        from unittest.mock import patch
+        with patch("core.utils.send_mail", side_effect=OSError("mail server down")), self.assertLogs("core.utils", "ERROR"):
+            response = self.add()
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "The welcome email could not be delivered.")
+        self.assertTrue(SchoolUser.objects.filter(user__email="ann@example.test").exists())
+
+    def test_rejected_new_user_is_explained(self):
+        self.assertContains(
+            self.add(email="PEOPLE-ADMIN@example.test"), "This person is already a member of this school."
+        )
+
+    def test_access_changes_are_audited_with_their_previous_values(self):
+        from audittrail.models import AuditEvent
+        member = self.member("people-teacher", "teacher")
+        self.edit(member, role="secretary")
+        event = AuditEvent.objects.get(object_id=str(member.pk))
+        self.assertEqual(event.changes["role"], {"before": "teacher", "after": "secretary"})
+
+    def test_duplicate_email_is_refused_on_edit(self):
+        member = self.member("people-teacher", "teacher")
+        self.assertContains(
+            self.edit(member, email="people-admin@example.test"), "Another account already uses this email address."
+        )
+
+    def test_the_last_administrator_cannot_be_removed(self):
+        self.assertContains(self.edit(self.admin, role="teacher"), "You cannot remove your own administrator access.")
+        self.client.post(reverse("user_deactivate", args=[self.admin.pk]))
+        self.admin.refresh_from_db()
+        self.assertEqual((self.admin.role, self.admin.is_active), ("admin", True))
+
+    def test_delegated_user_manager_cannot_touch_an_administrator(self):
+        role = SchoolRole.objects.create(
+            school=self.school, name="Office", permissions={"users": {"read": True, "edit": True, "delete": True}},
+        )
+        self.client.force_login(self.member("people-office", "secretary", custom_role=role).user)
+        self.assertEqual(self.edit(self.admin, email="taken@example.test").status_code, 403)
+        self.assertEqual(self.client.post(reverse("user_deactivate", args=[self.admin.pk])).status_code, 403)
+        teacher = self.member("people-teacher", "teacher")
+        self.assertEqual(self.client.post(reverse("user_password_link", args=[teacher.pk])).status_code, 403)
+
+    def test_password_link_is_never_issued_for_a_platform_owner(self):
+        owner = self.member("people-owner", "teacher")
+        User.objects.filter(pk=owner.user_id).update(is_superuser=True)
+        self.assertEqual(self.client.post(reverse("user_password_link", args=[owner.pk])).status_code, 403)

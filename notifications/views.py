@@ -5,26 +5,41 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import Q
+from fees.models import FeeInvoice
 from .models import Notification, Announcement, Activity
+from .utils import create_announcement_notifications, log_activity
 from schools.models import SchoolUser
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 
+def _active_member(request, school):
+    """Return the caller's membership; a platform superuser may not have one."""
+    school_user = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if school_user is None and not request.user.is_superuser:
+        raise PermissionDenied("You are not an active member of this school.")
+    return school_user
+
+
+def _can_manage_announcements(request, school_user):
+    return request.user.is_superuser or (
+        school_user is not None and school_user.role in ('headmaster', 'admin')
+    )
+
+
 @login_required
 def notification_list(request):
     school = get_default_school()
-    school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
-    if school_user.role in ('student', 'parent'):
-        notifications = Notification.objects.filter(
-            recipient=request.user, school=school, notification_type__in=['announcement']
-        ).order_by('-created_at')[:50]
-    else:
-        notifications = Notification.objects.filter(
-            recipient=request.user, school=school
-        ).order_by('-created_at')[:50]
-    # Mark all as read
-    Notification.objects.filter(recipient=request.user, school=school, is_read=False).update(is_read=True)
+    _active_member(request, school)
+    own = Notification.objects.filter(recipient=request.user, school=school)
+    # Evaluate before marking as read, otherwise nothing is ever shown as new.
+    notifications = list(own.order_by('-created_at')[:50])
+    own.filter(is_read=False).update(is_read=True)
     return render(request, 'notifications/notification_list.html', {'notifications': notifications})
 
 
@@ -36,7 +51,6 @@ def mark_read(request, pk):
         user=request.user, school=school, is_active=True
     ).first()
     if school_user is None:
-        from django.core.exceptions import PermissionDenied
         raise PermissionDenied("You are not an active member of this school.")
     notif = get_object_or_404(
         Notification, pk=pk, recipient=request.user, school=school
@@ -56,53 +70,92 @@ def unread_count(request):
 @login_required
 def announcements(request):
     school = get_default_school()
-    school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
-    active = Announcement.objects.filter(school=school, is_active=True)
+    school_user = _active_member(request, school)
+    can_manage = _can_manage_announcements(request, school_user)
+    active = Announcement.objects.filter(school=school, is_active=True).filter(
+        Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
+    ).select_related('created_by__user')
+    if not can_manage:
+        own_audience = {
+            'teacher': 'teachers', 'parent': 'parents', 'student': 'students',
+        }.get(school_user.role)
+        active = active.filter(audience__in=['all', own_audience] if own_audience else ['all'])
     return render(request, 'notifications/announcements.html', {
         'announcements': active,
         'school_user': school_user,
+        'can_manage_announcements': can_manage,
     })
 
 
 @login_required
 def create_announcement(request):
     school = get_default_school()
+    school_user = _active_member(request, school)
     from configcenter.services import get_effective_setting
     if not bool(get_effective_setting(
         key="notifications.allow_announcements", school=school
     )[0]):
         messages.error(request, "School announcements are disabled in Notifications settings.")
         return redirect('notifications:announcements')
-    school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
-    if school_user and school_user.role not in ('headmaster', 'admin'):
-        from django.contrib import messages
+    if not _can_manage_announcements(request, school_user):
         messages.error(request, "No permission.")
         return redirect('notifications:announcements')
 
+    audiences = dict(Announcement.AUDIENCE_CHOICES)
+    values = {'title': '', 'content': '', 'audience': 'all'}
     if request.method == 'POST':
-        from .models import Announcement
-        from notifications.utils import create_announcement_notifications
-        ann = Announcement.objects.create(
-            school=school,
-            title=request.POST.get('title'),
-            content=request.POST.get('content'),
-            audience=request.POST.get('audience', 'all'),
-            created_by=school_user,
-            is_active=True,
-        )
-        create_announcement_notifications(ann)
-        log_activity(school, request.user, 'created announcement', 'Announcement', ann.pk, f"Created announcement '{ann.title}' for {ann.audience}")
-        from django.contrib import messages
-        messages.success(request, 'Announcement created and sent to all relevant users.')
-        return redirect('notifications:announcements')
-    return render(request, 'notifications/create_announcement.html', {'school_user': school_user})
+        values = {
+            'title': request.POST.get('title', '').strip(),
+            'content': request.POST.get('content', '').strip(),
+            'audience': request.POST.get('audience', 'all'),
+        }
+        if not values['title'] or not values['content']:
+            messages.error(request, 'Enter a title and a message before publishing.')
+        elif len(values['title']) > 200:
+            messages.error(request, 'Keep the title within 200 characters.')
+        elif values['audience'] not in audiences:
+            messages.error(request, 'Choose who should receive this announcement.')
+        else:
+            with transaction.atomic():
+                ann = Announcement.objects.create(
+                    school=school, created_by=school_user, is_active=True, **values
+                )
+                sent = create_announcement_notifications(ann)
+                log_activity(school, request.user, 'created announcement', 'Announcement', ann.pk, f"Created announcement '{ann.title}' for {ann.audience}")
+            if sent:
+                messages.success(request, f'Announcement published. {sent} active member(s) were notified.')
+            else:
+                messages.warning(request, f'Announcement published, but there are no active members in "{audiences[ann.audience]}" to notify yet.')
+            return redirect('notifications:announcements')
+    return render(request, 'notifications/create_announcement.html', {
+        'school_user': school_user, 'values': values, 'audience_choices': Announcement.AUDIENCE_CHOICES,
+    })
+
+
+@login_required
+@require_POST
+def withdraw_announcement(request, pk):
+    """Take an announcement off the board; notifications already sent stay in inboxes."""
+    school = get_default_school()
+    if not _can_manage_announcements(request, _active_member(request, school)):
+        raise PermissionDenied("Only school administrators can withdraw announcements.")
+    ann = get_object_or_404(Announcement, pk=pk, school=school, is_active=True)
+    ann.is_active = False
+    ann.save(update_fields=['is_active'])
+    log_activity(school, request.user, 'withdrew announcement', 'Announcement', ann.pk, f"Withdrew announcement '{ann.title}'")
+    messages.success(request, f"'{ann.title}' was withdrawn. Notifications already delivered are not recalled.")
+    return redirect('notifications:announcements')
 
 
 @login_required
 def activity_feed(request):
     school = get_default_school()
     since = request.GET.get('since')
-    limit = int(request.GET.get('limit', 50))
+    _active_member(request, school)
+    try:
+        limit = min(max(int(request.GET.get('limit', 50)), 1), 200)
+    except ValueError:
+        limit = 50
     qs = Activity.objects.filter(school=school)
     if since:
         try:
@@ -129,10 +182,8 @@ def activity_feed(request):
 @login_required
 def audit_log(request):
     school = get_default_school()
-    school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
-    if not school_user or school_user.role not in ('headmaster', 'admin'):
-        messages.error(request, "You do not have permission to view the audit log.")
-        return redirect('dashboard')
+    if not _can_manage_announcements(request, _active_member(request, school)):
+        raise PermissionDenied("You do not have permission to view the audit log.")
 
     # Recent activities
     activities = Activity.objects.filter(school=school).select_related('actor__user').order_by('-created_at')[:200]
