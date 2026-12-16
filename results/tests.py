@@ -208,7 +208,7 @@ class ResultEntryWorkflowTests(TestCase):
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["submitted_count"], 1)
         self.assertEqual(payload["status"], "submitted")
-        self.assertEqual(payload["results"][0]["student_id"], self.student.pk)
+        self.assertEqual(payload["results"][0]["student_id"], str(self.student.pk))
         self.assertEqual(payload["results"][0]["total"], 87.0)
 
     def test_ajax_result_entry_rejects_invalid_marks_without_writing(self):
