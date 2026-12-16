@@ -299,6 +299,100 @@ def my_timetable(request):
         "no_assignment": not entries.exists(),
     })
 
+
+def _portal_timetable_installation(school, role):
+    from core.models import SchoolModule
+    installation = SchoolModule.objects.filter(
+        school=school, module__key="timetable", is_installed=True, is_enabled=True
+    ).select_related("module").first()
+    if not installation or not installation.has_valid_entitlement:
+        raise PermissionDenied("The school timetable application is not currently enabled.")
+    if installation.allowed_roles and role not in installation.allowed_roles:
+        raise PermissionDenied("The school has not enabled timetable access for this portal role.")
+
+
+def _student_timetable_response(request, student):
+    section = student.current_class
+    if not section or section.school_id != student.school_id or section.campus_id is None:
+        return render(request, "timetable/my_timetable.html", {
+            "teacher": None, "portal_person": student.user.get_full_name(),
+            "entries_by_day": [], "no_assignment": True,
+            "portal_message": "Your school has not assigned you to a class section yet.",
+        })
+    class_name = f"{section.class_level.name} {section.section_name}"
+    if student.school.campuses.filter(is_active=True).count() > 1:
+        class_name = f"{class_name} ({section.campus.name})"
+    school_class = SchoolClass.objects.filter(
+        school=student.school, campus_id=section.campus_id,
+        class_name__iexact=class_name,
+        grade_level=section.class_level.order or 1,
+        section=section.section_name,
+    ).first()
+    if not school_class:
+        return render(request, "timetable/my_timetable.html", {
+            "teacher": None, "portal_person": student.user.get_full_name(),
+            "entries_by_day": [], "no_assignment": True,
+            "portal_message": "The timetable for your class has not been prepared yet.",
+        })
+    entries = TimetableEntry.objects.filter(
+        school=student.school, timetable__school_class=school_class,
+        timetable__published=True,
+    ).select_related(
+        "period", "subject", "classroom", "timetable",
+        "timetable__school_class", "timetable__school_class__campus",
+    ).order_by("day_of_week", "period__order", "period__start_time")
+    entries_by_day = []
+    for day_number, day_name in TimetableEntry.DAY_CHOICES:
+        day_entries = list(entries.filter(day_of_week=day_number))
+        if day_entries:
+            entries_by_day.append({"day_number": day_number, "day_name": day_name, "entries": day_entries})
+    return render(request, "timetable/my_timetable.html", {
+        "teacher": None, "portal_person": student.user.get_full_name(),
+        "entries_by_day": entries_by_day, "no_assignment": not entries.exists(),
+        "portal_message": "Your class timetable will appear here when the school publishes it.",
+    })
+
+
+@login_required
+def student_timetable(request):
+    school = _school_for_request(request)
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True, role="student"
+    ).first()
+    if membership is None:
+        raise PermissionDenied("This timetable view is available to student accounts only.")
+    _portal_timetable_installation(school, "student")
+    from academics.models import Student
+    student = Student.all_objects.filter(
+        school=school, school_user=membership, is_active=True, is_deleted=False
+    ).select_related("user", "school", "current_class", "current_class__class_level", "current_class__campus").first()
+    if student is None:
+        raise PermissionDenied("Your account is not linked to an active student record.")
+    return _student_timetable_response(request, student)
+
+
+@login_required
+def parent_timetable(request, student_id):
+    school = _school_for_request(request)
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True, role="parent"
+    ).first()
+    if membership is None:
+        raise PermissionDenied("This timetable view is available to parent accounts only.")
+    _portal_timetable_installation(school, "parent")
+    from academics.models import ParentStudentLink
+    link = ParentStudentLink.objects.filter(
+        school=school, parent=membership, student_id=student_id,
+        student__school=school, student__is_active=True, student__is_deleted=False,
+    ).select_related(
+        "student__user", "student__school", "student__current_class",
+        "student__current_class__class_level", "student__current_class__campus",
+    ).first()
+    if link is None:
+        raise PermissionDenied("You can only view the timetable of a child linked to your parent account.")
+    return _student_timetable_response(request, link.student)
+
+
 # ─── Classrooms ────────────────────────────────────────────────────────────
 
 @login_required
