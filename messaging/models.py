@@ -56,3 +56,108 @@ class Message(models.Model):
 
     def __str__(self):
         return f"From {self.sender.username} at {self.created_at}"
+
+
+class ChannelConfiguration(models.Model):
+    CHANNELS = [(key, label) for key, label in (
+        ("whatsapp", "WhatsApp"), ("sms", "SMS"), ("email", "Email")
+    )]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="message_channels")
+    channel = models.CharField(max_length=16, choices=CHANNELS)
+    provider = models.CharField(max_length=80, blank=True)
+    sender_identity = models.CharField(max_length=180, blank=True)
+    is_enabled = models.BooleanField(default=False)
+    encrypted_credentials = models.TextField(blank=True, editable=False)
+    credentials_updated_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("school", "channel"), name="unique_school_message_channel")
+        ]
+        ordering = ("channel",)
+
+    def set_credentials(self, value):
+        import base64
+        import hashlib
+        from cryptography.fernet import Fernet
+        from django.conf import settings
+        from django.utils import timezone
+        key = base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode("utf-8")).digest())
+        self.encrypted_credentials = Fernet(key).encrypt(value.encode("utf-8")).decode("ascii") if value else ""
+        self.credentials_updated_at = timezone.now() if value else None
+
+    def get_credentials(self):
+        if not self.encrypted_credentials:
+            return ""
+        import base64
+        import hashlib
+        from cryptography.fernet import Fernet, InvalidToken
+        from django.conf import settings
+        key = base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode("utf-8")).digest())
+        try:
+            return Fernet(key).decrypt(self.encrypted_credentials.encode("ascii")).decode("utf-8")
+        except InvalidToken:
+            return ""
+
+
+class MessageTemplate(models.Model):
+    CHANNELS = [("whatsapp", "WhatsApp"), ("sms", "SMS"), ("email", "Email")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="message_templates")
+    name = models.CharField(max_length=120)
+    channel = models.CharField(max_length=16, choices=CHANNELS)
+    subject = models.CharField(max_length=180, blank=True)
+    body = models.TextField()
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("name",)
+        constraints = [
+            models.UniqueConstraint(fields=("school", "name", "channel"), name="unique_school_message_template")
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.get_channel_display()})"
+
+
+class MessageCampaign(models.Model):
+    STATUSES = [
+        ("draft", "Draft"),
+        ("blocked", "Blocked: provider not ready"),
+        ("queued", "Queued"),
+    ]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="message_campaigns")
+    title = models.CharField(max_length=160)
+    channel = models.CharField(max_length=16, choices=MessageTemplate.CHANNELS)
+    template = models.ForeignKey(MessageTemplate, on_delete=models.PROTECT, related_name="campaigns")
+    recipients = models.JSONField(default=list, help_text="Explicit recipient addresses supplied by an authorised user.")
+    status = models.CharField(max_length=16, choices=STATUSES, default="draft")
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="created_message_campaigns")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+
+class MessageDelivery(models.Model):
+    STATUSES = [
+        ("pending", "Pending"),
+        ("sent", "Sent"),
+        ("delivered", "Delivered"),
+        ("failed", "Failed"),
+    ]
+    campaign = models.ForeignKey(MessageCampaign, on_delete=models.CASCADE, related_name="deliveries")
+    recipient = models.CharField(max_length=254)
+    status = models.CharField(max_length=16, choices=STATUSES, default="pending")
+    provider_reference = models.CharField(max_length=180, blank=True)
+    error_message = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
