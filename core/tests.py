@@ -535,6 +535,13 @@ class WorkspaceModuleVisibilityTests(TestCase):
             user=other_user, school=self.school, school_user=other_membership,
             admission_number="PORTAL-OTHER", gender="M", address="Harare",
         )
+        lms_module, _ = ModuleDefinition.objects.get_or_create(
+            key="lms",
+            defaults={"name": "Learning Management System", "app_label": "lms", "category": "academic"},
+        )
+        SchoolModule.objects.create(
+            school=self.school, module=lms_module, is_installed=True, is_enabled=True,
+        )
         self.client.force_login(student_user)
         with patch("core.platform_views.get_default_school", return_value=self.school):
             response = self.client.get("/workspace/")
@@ -542,6 +549,8 @@ class WorkspaceModuleVisibilityTests(TestCase):
         html = response.content.decode()
         self.assertIn("PORTAL-OWN", html)
         self.assertNotIn("PORTAL-OTHER", html)
+        self.assertContains(response, 'href="/lms/"')
+        self.assertContains(response, "My learning")
 
 
 
