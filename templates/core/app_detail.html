@@ -34,10 +34,11 @@
       </div>
     </div>
     <div class="d-flex flex-column gap-2">
-      {% if module.availability_status != "available" %}
+      {% if module.availability_status != "available" and not can_test_module %}
         <span class="badge text-bg-light text-dark p-2 mb-1">{% if module.availability_status == "planned" %}Planned · coming soon{% else %}In development{% endif %}</span>
         <span class="small text-white-50">This application cannot be installed or activated yet.</span>
       {% elif can_manage_modules %}
+        {% if can_test_module %}<span class="badge text-bg-warning text-dark p-2 mb-1">Testing · demo school only</span><span class="small text-white-50">Synthetic data only. Not available to live schools.</span>{% endif %}
         {% if module.requires_subscription and not installation.has_valid_entitlement %}
           <button class="btn btn-light" disabled>Subscription required</button>
         {% elif not is_installed %}
@@ -62,8 +63,11 @@
     <section class="detail-panel">
       <h2 class="h5 fw-bold mb-1">What this application does</h2>
       <p class="small text-secondary mb-3">A closer look at the tools and workflows included.</p>
-      {% if module.availability_status != "available" %}
+      {% if module.availability_status != "available" and not can_test_module %}
         <div class="alert alert-info small mb-0">This application is part of the AcademiaLink roadmap. Its full workflows are not implemented yet, so it is shown for roadmap visibility only and cannot be installed.</div>
+      {% elif can_test_module %}
+        <div class="alert alert-warning small mb-3">Demo testing access only. Use the synthetic payroll seeder and test percentages documented in HR & Payroll testing. Do not use these calculations for real salaries, statutory returns or accounting close.</div>
+        {% for feature in module.features %}<div class="feature-row"><i class="bi bi-check-circle-fill text-success mt-1"></i><div class="small">{{ feature }}</div></div>{% endfor %}
       {% elif module.features %}
         {% for feature in module.features %}
           <div class="feature-row"><i class="bi bi-check-circle-fill text-success mt-1"></i><div class="small">{{ feature }}</div></div>
