@@ -282,7 +282,8 @@ def create_campaign(request):
     if not title or not recipients or len(recipients) > 500:
         messages.error(request, "Enter a title and between 1 and 500 recipient addresses.")
         return redirect("messaging:list")
-    if any(len(item) > 254 or "\r" in item or "\n" in item for item in recipients):
+    if any(len(item) > 254 or "\r" in item or "
+" in item for item in recipients):
         messages.error(request, "One or more recipient addresses are invalid or too long.")
         return redirect("messaging:list")
     consented = set(CommunicationConsent.objects.filter(
@@ -298,7 +299,10 @@ def create_campaign(request):
         obj=campaign, request=request,
         changes={"channel": template.channel, "recipient_count": len(recipients),
                  "status": "blocked", "reason": "Provider dispatch is disabled.", "missing_consent_count": len(missing_consent)})
-    if missing_consent:\n        messages.warning(request, f"Campaign saved but {len(missing_consent)} recipient(s) lack recorded consent. No messages were sent.")\n    else:\n        messages.warning(request, "Campaign saved. Provider dispatch remains disabled pending final approval and delivery tracking. No messages were sent.")
+    if missing_consent:
+        messages.warning(request, f"Campaign saved but {len(missing_consent)} recipient(s) lack recorded consent. No messages were sent.")
+    else:
+        messages.warning(request, "Campaign saved. Provider dispatch remains disabled pending final approval and delivery tracking. No messages were sent.")
     return redirect("messaging:list")
 
 
