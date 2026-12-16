@@ -15,7 +15,7 @@
 .al-marketplace-filter{height:42px;width:100%;min-width:0;padding:0 13px;border:1px solid #e0e6ed;border-radius:10px;background:#fff;color:#40536b;font-size:.82rem;outline:none;transition:border-color .18s,box-shadow .18s}
 .al-marketplace-filter:focus{border-color:#8db2d8;box-shadow:0 0 0 3px rgba(57,120,197,.1)}
 .al-marketplace-count{margin:-12px 0 -8px;color:#98a3b1;font-size:.73rem}
-.al-marketplace-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(154px,1fr));gap:15px;align-items:stretch}
+.al-marketplace-grid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))!important;gap:14px;align-items:stretch;width:100%}
 .al-marketplace-card{min-width:0;height:100%}
 .al-marketplace-card .al-app-tile-wrap{height:100%}
 .al-marketplace-card .al-app-tile{position:relative;height:100%;min-height:154px;padding:18px 16px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:14px;border:1px solid #e6ebf1;border-radius:13px;background:#fff;box-shadow:0 2px 8px rgba(24,43,69,.025);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
@@ -30,8 +30,8 @@
 .al-marketplace-empty{padding:34px 18px;text-align:center;border:1px dashed #d9e2ec;border-radius:13px;background:#fff;color:#758397}
 .al-marketplace-empty i{display:block;margin-bottom:9px;font-size:1.8rem;color:#91a9c4}
 .al-marketplace-empty a{color:#326da8;font-weight:700;text-decoration:none}
-@media(max-width:700px){.al-marketplace{gap:19px}.al-marketplace-heading{align-items:stretch;flex-direction:column}.al-marketplace-toolbar{grid-template-columns:1fr 1fr}.al-marketplace-search{grid-column:1/-1}.al-marketplace-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.al-marketplace-card .al-app-tile{min-height:132px;padding:14px}.al-marketplace-card .al-app-tile-icon{width:44px;height:44px;flex-basis:44px;font-size:1.3rem}}
-@media(max-width:360px){.al-marketplace-grid{grid-template-columns:1fr}}
+@media(max-width:700px){.al-marketplace-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}.al-marketplace{gap:19px}.al-marketplace-heading{align-items:stretch;flex-direction:column}.al-marketplace-toolbar{grid-template-columns:1fr 1fr}.al-marketplace-search{grid-column:1/-1}.al-marketplace-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.al-marketplace-card .al-app-tile{min-height:132px;padding:14px}.al-marketplace-card .al-app-tile-icon{width:44px;height:44px;flex-basis:44px;font-size:1.3rem}}
+@media(max-width:360px){.al-marketplace-grid{grid-template-columns:1fr!important}}
 @media(prefers-reduced-motion:reduce){.al-marketplace-card .al-app-tile{transition:none!important}.al-marketplace-card .al-app-tile:hover{transform:none}}
 
 {% endblock %}
