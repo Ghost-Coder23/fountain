@@ -17,7 +17,7 @@ from django.db import transaction
 
 from core.utils import get_default_school
 from schools.models import SchoolUser
-from .models import AIWorkspaceAccess, AIConversation, AIMessage, AIUsageEvent, AIImportBatch
+from .models import AIWorkspaceAccess, AIProviderCredential, AIConversation, AIMessage, AIUsageEvent, AIImportBatch
 from .student_imports import prepare_student_roster, create_student_roster
 from .staff_imports import prepare_staff_roster, create_staff_roster
 from .services import (
@@ -179,9 +179,9 @@ def assistant(request):
     ):
         conversation = conversations[0]
     if request.method == "POST":
-        if not access.provider_is_configured:
-            messages.error(request, "Connect an AI provider key in AI Settings before using the assistant.")
-            return redirect("ai:settings")
+        if not access.provider_is_configured and not access.provider_credentials.filter(is_active=True).exists():
+            messages.error(request, "AI is not connected yet. An authorised administrator can add provider keys in the separate Provider Settings tab.")
+            return redirect("ai:assistant")
         uploaded = request.FILES.get('data_file')
         prompt = (request.POST.get("message") or "").strip()
         if uploaded and not prompt:
@@ -511,7 +511,54 @@ def save_ai_settings(request):
 def ai_settings(request):
     school, access = _owner_context(request)
     defaults = {'openrouter': 'openai/gpt-4o-mini', 'openai': 'gpt-4o-mini', 'groq': 'openai/gpt-oss-20b', 'anthropic': 'claude-3-5-haiku-latest', 'gemini': 'gemini-2.0-flash'}
-    return render(request, 'ai/settings.html', {'school': school, 'access': access, 'provider_model': access.provider_model or defaults.get(access.provider_name, defaults['openrouter'])})
+    return render(request, 'ai/settings.html', {
+        'school': school, 'access': access,
+        'provider_model': access.provider_model or defaults.get(access.provider_name, defaults['openrouter']),
+        'provider_credentials': access.provider_credentials.all(),
+        'provider_defaults': defaults,
+    })
+
+
+@login_required
+@require_POST
+def add_provider_credential(request):
+    school, access = _owner_context(request)
+    defaults = {
+        "openrouter": "openai/gpt-4o-mini", "openai": "gpt-4o-mini",
+        "groq": "openai/gpt-oss-20b", "anthropic": "claude-3-5-haiku-latest",
+        "gemini": "gemini-2.0-flash", "deepseek": "deepseek-chat",
+    }
+    provider = (request.POST.get("provider") or "").strip().lower()
+    model = (request.POST.get("model") or defaults.get(provider, "")).strip()
+    raw_key = (request.POST.get("api_key") or "").strip()
+    if provider not in defaults or not model or len(model) > 120 or len(raw_key) < 20:
+        messages.error(request, "Choose a supported provider, enter a valid model and provide its API key.")
+        return redirect("ai:settings")
+    candidate = AIWorkspaceAccess(provider_name=provider, provider_model=model)
+    candidate.set_provider_api_key(raw_key)
+    try:
+        request_completion([{"role": "user", "content": "Reply with OK only."}], candidate)
+    except RuntimeError as exc:
+        messages.error(request, f"Provider test failed; no key was saved. {str(exc)[:400]}")
+        return redirect("ai:settings")
+    credential = AIProviderCredential(workspace=access, provider=provider, model=model,
+        priority=(access.provider_credentials.count() + 1) * 10, is_active=True)
+    credential.set_api_key(raw_key)
+    credential.save()
+    access.status = "approved"
+    access.save(update_fields=["status", "updated_at"])
+    messages.success(request, f"{provider.title()} connected and added to the automatic fallback pool.")
+    return redirect("ai:settings")
+
+
+@login_required
+@require_POST
+def remove_provider_credential(request, credential_id):
+    school, access = _owner_context(request)
+    credential = get_object_or_404(AIProviderCredential, pk=credential_id, workspace=access)
+    credential.delete()
+    messages.success(request, "The provider key was removed from the fallback pool.")
+    return redirect("ai:settings")
 
 @login_required
 def usage_dashboard(request):
