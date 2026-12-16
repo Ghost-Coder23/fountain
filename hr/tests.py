@@ -1725,3 +1725,69 @@ class HRPayrollDemoSeederWorkflowTests(TestCase):
                 school_subdomain=school.subdomain,
                 stdout=StringIO(),
             )
+
+
+
+class PayrollRunAjaxActionTests(HRFoundationTests):
+    def setUp(self):
+        super().setUp()
+        self.membership.role = "admin"
+        self.membership.save(update_fields=["role"])
+        self.client.force_login(self.user)
+        self.workspace_patch = patch(
+            "hr.views._payroll_workspace",
+            return_value=(self.school, self.membership, self.school.campuses.all()),
+        )
+        self.workspace_patch.start()
+        self.addCleanup(self.workspace_patch.stop)
+        self.period = PayrollPeriod.objects.create(
+            school=self.school, name="AJAX December 2026",
+            start_date=date(2026, 12, 1), end_date=date(2026, 12, 31),
+            payment_date=date(2026, 12, 31),
+        )
+        self.run = PayrollRun.objects.create(
+            school=self.school, period=self.period, run_number="AJAX-PR-2026-12",
+            status="calculated",
+        )
+        PayrollLine.objects.create(
+            run=self.run, employee=self.employee, component_code="BASIC",
+            component_label="Basic salary", category="earning",
+            amount=Decimal("650.00"), currency="USD",
+            taxable=True, pensionable=True, source="contract",
+        )
+
+    def test_review_action_returns_json_without_redirecting(self):
+        response = self.client.post(
+            reverse("hr:payroll_run_review", kwargs={"pk": self.run.pk}),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        self.assertEqual(response.json()["detail_url"], reverse("hr:payroll_run_detail", args=[self.run.pk]))
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.status, "reviewed")
+
+    def test_approval_action_returns_json_and_generates_payslip(self):
+        reviewer = get_user_model().objects.create_user(username="ajax-payroll-reviewer")
+        self.run.status = "reviewed"
+        self.run.reviewed_by = reviewer
+        self.run.reviewed_at = timezone.now()
+        self.run.calculation_version = "academialink-zimbabwe-statutory-v3"
+        self.run.save()
+        response = self.client.post(
+            reverse("hr:payroll_run_approve", kwargs={"pk": self.run.pk}),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.status, "approved")
+        self.assertEqual(self.run.payslips.count(), 1)
+
+    def test_payroll_run_template_submits_primary_actions_in_place(self):
+        response = self.client.get(reverse("hr:payroll_run_detail", kwargs={"pk": self.run.pk}))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn('id="payroll-run-content"', html)
+        self.assertIn("data-payroll-action", html)
+        self.assertIn("replaceWith(replacement)", html)
