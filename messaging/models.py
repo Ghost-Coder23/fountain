@@ -161,3 +161,27 @@ class MessageDelivery(models.Model):
 
     class Meta:
         ordering = ("-created_at",)
+
+class CommunicationConsent(models.Model):
+    CHANNELS = MessageTemplate.CHANNELS
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="communication_consents")
+    channel = models.CharField(max_length=16, choices=CHANNELS)
+    recipient = models.CharField(max_length=254)
+    is_granted = models.BooleanField(default=False)
+    consent_source = models.CharField(max_length=180, blank=True)
+    recorded_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="recorded_communication_consents")
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("channel", "recipient")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("school", "channel", "recipient"),
+                name="unique_school_channel_recipient_consent",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.get_channel_display()} consent for {self.recipient}"
+
