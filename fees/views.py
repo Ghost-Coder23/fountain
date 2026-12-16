@@ -505,6 +505,7 @@ def record_payment(request, invoice_pk):
         if payment_date_str:
             payment_date_str += ':00'  # Ensure seconds for datetime-local
         form = FeePaymentForm(data=request.POST)
+        is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
         if form.is_valid():
             payment = form.save(commit=False)
             payment.invoice = invoice
@@ -515,10 +516,10 @@ def record_payment(request, invoice_pk):
                 key="fees.allow_partial_payments", school=school
             )[0])
             if not allow_partial and payment.amount < invoice.balance:
-                messages.error(
-                    request,
-                    "Partial fee payments are disabled. Record the full outstanding invoice balance."
-                )
+                error = "Partial fee payments are disabled. Record the full outstanding invoice balance."
+                if is_ajax:
+                    return JsonResponse({"ok": False, "message": error}, status=400)
+                messages.error(request, error)
                 return redirect('fees:invoice_detail', pk=invoice_pk)
             payment.save()
             messages.success(request, f'Payment of {payment.currency} {payment.amount} recorded.')
@@ -529,12 +530,35 @@ def record_payment(request, invoice_pk):
                 changes={"amount": payment.amount, "currency": payment.currency, "method": payment.method, "status": payment.status},
             )
             log_activity(school, request.user, 'recorded payment', 'FeePayment', payment.pk, f"Recorded payment of {payment.currency} {payment.amount} for invoice #{payment.invoice.invoice_number}")
+            if is_ajax:
+                invoice.refresh_from_db()
+                return JsonResponse({
+                    "ok": True,
+                    "message": f"Payment of {payment.currency} {payment.amount} recorded.",
+                    "payment": {
+                        "id": payment.pk,
+                        "date": timezone.localtime(payment.payment_date).strftime("%d %b %Y"),
+                        "method": payment.get_method_display(),
+                        "reference": payment.reference or "-",
+                        "amount": str(payment.amount),
+                        "currency": payment.currency,
+                        "status": payment.get_status_display(),
+                        "applied_amount": str(payment.applied_amount),
+                    },
+                    "amount_paid": str(invoice.amount_paid),
+                    "balance": str(invoice.balance),
+                    "invoice_status": invoice.get_status_display(),
+                    "invoice_status_code": invoice.status,
+                })
         else:
             error_messages = []
             for field, errors in form.errors.items():
                 for error in errors:
                     error_messages.append(f"{field}: {error}")
-            messages.error(request, "Payment could not be recorded. " + "; ".join(error_messages))
+            error = "Payment could not be recorded. " + "; ".join(error_messages)
+            if is_ajax:
+                return JsonResponse({"ok": False, "message": error}, status=400)
+            messages.error(request, error)
     return redirect('fees:invoice_detail', pk=invoice_pk)
 
 
