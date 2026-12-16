@@ -146,6 +146,41 @@ class AttendanceRegisterWorkflowTests(TestCase):
         self.assertContains(response, "Student portal")
         self.assertContains(response, "Attendance history")
 
+    def test_parent_can_only_view_attendance_for_a_linked_child(self):
+        from django.test import Client
+        from django.urls import reverse
+        from academics.models import ParentStudentLink
+
+        parent_user = get_user_model().objects.create_user(username="attendance-parent")
+        parent_membership = SchoolUser.objects.create(
+            user=parent_user, school=self.school, role="parent", is_active=True
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=parent_membership, student=self.student,
+            relationship="parent",
+        )
+        session = AttendanceSession.objects.create(
+            school=self.school, class_section=self.section,
+            date=date(2026, 12, 15), marked_by=self.membership, is_finalized=True,
+        )
+        AttendanceRecord.objects.create(
+            session=session, student=self.student, status="present",
+        )
+        client = Client()
+        client.force_login(parent_user)
+        with patch("attendance.views.get_default_school", return_value=self.school):
+            allowed = client.get(reverse("attendance:parent_attendance", args=[self.student.pk]))
+            self.assertEqual(allowed.status_code, 200)
+            self.assertContains(allowed, "Attendance history")
+
+            unrelated_user = get_user_model().objects.create_user(username="unrelated-parent")
+            SchoolUser.objects.create(
+                user=unrelated_user, school=self.school, role="parent", is_active=True
+            )
+            client.force_login(unrelated_user)
+            denied = client.get(reverse("attendance:parent_attendance", args=[self.student.pk]))
+        self.assertEqual(denied.status_code, 403)
+
     def test_opening_register_does_not_create_an_empty_attendance_session(self):
         from attendance import views
         request = self.factory.get(f"/attendance/mark/{self.section.pk}/")
