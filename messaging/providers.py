@@ -31,8 +31,6 @@ def test_provider_connection(config):
     provider = (config.provider or "").strip().lower()
 
     if config.channel == "email":
-        if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", recipient):
-            raise ProviderConfigurationError("Enter a valid email recipient address.")
         if provider not in {"smtp", "email"}:
             raise ProviderConfigurationError("Email provider must be set to SMTP.")
         required = ("host", "username", "password")
@@ -56,8 +54,6 @@ def test_provider_connection(config):
         return "SMTP authentication and connection succeeded. No email was sent."
 
     if config.channel == "whatsapp":
-        if not re.fullmatch(r"[1-9][0-9]{7,14}", recipient):
-            raise ProviderConfigurationError("WhatsApp recipients must use international digits without a plus sign.")
         if provider not in {"meta", "meta_whatsapp", "whatsapp_cloud"}:
             raise ProviderConfigurationError("WhatsApp provider must be Meta WhatsApp Cloud API.")
         token = credentials.get("access_token")
@@ -82,8 +78,6 @@ def test_provider_connection(config):
         return "Meta verified the WhatsApp Business phone number. No WhatsApp message was sent."
 
     if config.channel == "sms":
-        if not re.fullmatch(r"\\+[1-9][0-9]{7,14}", recipient):
-            raise ProviderConfigurationError("SMS recipients must use E.164 international phone format.")
         if provider != "twilio":
             raise ProviderConfigurationError("The first SMS connector supports Twilio only.")
         account_sid = credentials.get("account_sid")
