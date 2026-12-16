@@ -6,7 +6,7 @@ from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.http import JsonResponse, Http404
 from django.contrib import messages
-from .models import Conversation, Message, ChannelConfiguration, MessageTemplate, MessageCampaign
+from .models import Conversation, Message, ChannelConfiguration, MessageTemplate, MessageCampaign, CommunicationConsent
 from schools.models import SchoolUser
 
 
@@ -236,6 +236,36 @@ def create_message_template(request):
 
 @login_required
 @require_POST
+def save_communication_consent(request):
+    school = get_default_school()
+    _communication_admin(request, school)
+    channel = request.POST.get("channel", "").strip()
+    recipient = request.POST.get("recipient", "").strip()
+    source = request.POST.get("consent_source", "").strip()[:180]
+    granted = request.POST.get("is_granted") == "on"
+    if channel not in {"whatsapp", "sms", "email"} or not recipient or len(recipient) > 254 or any(ord(ch) < 32 for ch in recipient):
+        messages.error(request, "Enter a valid channel and recipient.")
+        return redirect("messaging:list")
+    if granted and not source:
+        messages.error(request, "Record where or how the recipient gave consent.")
+        return redirect("messaging:list")
+    consent, _ = CommunicationConsent.objects.update_or_create(
+        school=school, channel=channel, recipient=recipient,
+        defaults={"is_granted": granted, "consent_source": source, "recorded_by": request.user},
+    )
+    from audittrail.services import record_event
+    record_event(
+        school=school, actor=request.user, action="update", module="communication",
+        summary=("Granted" if granted else "Revoked") + " " + channel + " consent for " + recipient,
+        obj=consent, request=request,
+        changes={"channel": channel, "recipient": recipient, "consent_granted": granted, "source": source},
+    )
+    messages.success(request, "Recipient consent record updated.")
+    return redirect("messaging:list")
+
+
+@login_required
+@require_POST
 def create_campaign(request):
     school = get_default_school()
     _communication_admin(request, school)
@@ -255,6 +285,10 @@ def create_campaign(request):
     if any(len(item) > 254 or "\r" in item or "\n" in item for item in recipients):
         messages.error(request, "One or more recipient addresses are invalid or too long.")
         return redirect("messaging:list")
+    consented = set(CommunicationConsent.objects.filter(
+        school=school, channel=template.channel, recipient__in=recipients, is_granted=True
+    ).values_list("recipient", flat=True))
+    missing_consent = [recipient for recipient in recipients if recipient not in consented]
     campaign = MessageCampaign.objects.create(
         school=school, title=title, channel=template.channel, template=template,
         recipients=recipients, created_by=request.user, status="blocked")
@@ -263,8 +297,8 @@ def create_campaign(request):
         summary="Prepared " + template.get_channel_display() + " campaign: " + title,
         obj=campaign, request=request,
         changes={"channel": template.channel, "recipient_count": len(recipients),
-                 "status": "blocked", "reason": "Provider dispatch connector is not yet enabled."})
-    messages.warning(request, "Campaign saved, but delivery is blocked until a verified provider connector is available. No messages were sent.")
+                 "status": "blocked", "reason": "Provider dispatch is disabled.", "missing_consent_count": len(missing_consent)})
+    if missing_consent:\n        messages.warning(request, f"Campaign saved but {len(missing_consent)} recipient(s) lack recorded consent. No messages were sent.")\n    else:\n        messages.warning(request, "Campaign saved. Provider dispatch remains disabled pending final approval and delivery tracking. No messages were sent.")
     return redirect("messaging:list")
 
 
