@@ -82,6 +82,22 @@
 </div>
 
 <div class="comm-section p-3 mb-4">
+ <h5 class="fw-bold mb-1">Recipient consent register</h5>
+ <p class="comm-muted mb-3">Record the recipient's permission for each channel. Keep evidence of the opt-in source; revoking consent blocks future campaign preparation for that recipient.</p>
+ <form method="post" action="{% url 'messaging:save_consent' %}" class="row g-2 align-items-end comm-form mb-3">
+  {% csrf_token %}
+  <div class="col-12 col-md-2"><label class="form-label small">Channel</label><select class="form-select" name="channel" required><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Email</option></select></div>
+  <div class="col-12 col-md-4"><label class="form-label small">Recipient</label><input class="form-control" name="recipient" maxlength="254" required placeholder="Phone number or email"></div>
+  <div class="col-12 col-md-3"><label class="form-label small">Consent source / evidence reference</label><input class="form-control" name="consent_source" maxlength="180" placeholder="Signed form, portal opt-in, date/reference"></div>
+  <div class="col-12 col-md-2"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="is_granted" id="consent-granted"><label class="form-check-label small" for="consent-granted">Consent granted</label></div></div>
+  <div class="col-12 col-md-1"><button class="btn btn-outline-primary btn-sm w-100" type="submit">Save</button></div>
+ </form>
+ {% if consents %}<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Channel</th><th>Recipient</th><th>Evidence source</th><th>Status</th></tr></thead><tbody>
+ {% for consent in consents %}<tr><td>{{ consent.get_channel_display }}</td><td>{{ consent.recipient }}</td><td>{{ consent.consent_source|default:"—" }}</td><td>{% if consent.is_granted %}<span class="badge text-bg-success">Opted in</span>{% else %}<span class="badge text-bg-secondary">Revoked / not granted</span>{% endif %}</td></tr>{% endfor %}
+ </tbody></table></div>{% else %}<p class="comm-muted mb-0">No recipient consent records yet.</p>{% endif %}
+</div>
+
+<div class="comm-section p-3 mb-4">
  <h5 class="fw-bold mb-1">Campaign history</h5><p class="comm-muted mb-3">A campaign marked blocked has not sent any messages.</p>
  {% if campaigns %}<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Campaign</th><th>Channel</th><th>Recipients</th><th>Status</th><th>Created</th></tr></thead><tbody>
  {% for campaign in campaigns %}<tr><td class="fw-semibold">{{ campaign.title }}</td><td>{{ campaign.get_channel_display }}</td><td>{{ campaign.recipients|length }}</td><td><span class="badge text-bg-warning">Blocked · not sent</span></td><td class="small text-muted">{{ campaign.created_at|date:"d M Y H:i" }}</td></tr>{% endfor %}
