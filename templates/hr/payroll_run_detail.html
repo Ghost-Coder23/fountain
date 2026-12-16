@@ -62,6 +62,10 @@
     </div>
   </div>
 
+  {% if is_synthetic_demo_run %}
+  <div class="alert alert-warning" role="alert"><strong>DEMO TEST RUN — NOT FOR PAYMENTS.</strong> This run uses synthetic test percentages and sample employees. Do not use its payslips, exports or accounting entries for real payroll, statutory returns or staff payments.</div>
+  {% endif %}
+
   {% if is_final_payroll %}
   <div class="alert alert-success" role="status">
     <strong>Approved payroll snapshot.</strong>
