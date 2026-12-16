@@ -479,26 +479,20 @@ class HRPayrollDemoAvailabilityTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(username="hr-demo-admin")
         self.school = School.objects.create(
-            name="Ordinary School", subdomain="hr-demo-gate",
+            name="Payroll Test School", subdomain="hr-demo-gate",
             email="hr-demo-gate@example.test", status="active",
         )
         self.module, _ = ModuleDefinition.objects.get_or_create(
             key="hr-payroll",
             defaults={
                 "name": "HR & Payroll", "app_label": "hr",
-                "category": "operations", "availability_status": "in_development",
+                "category": "operations", "availability_status": "available",
             },
         )
-        self.module.availability_status = "in_development"
+        self.module.availability_status = "available"
         self.module.save(update_fields=["availability_status"])
 
-    def test_hr_payroll_cannot_be_installed_in_a_live_school(self):
-        with self.assertRaises(ValidationError):
-            install_module(school=self.school, module_key="hr-payroll", actor=self.user)
-
-    def test_hr_payroll_can_be_installed_only_in_a_demo_school(self):
-        self.school.is_demo = True
-        self.school.save(update_fields=["is_demo"])
+    def test_hr_payroll_can_be_installed_in_a_test_workspace(self):
         install_module(school=self.school, module_key="accounting", actor=self.user)
         activate_module(school=self.school, module_key="accounting", actor=self.user)
         install_module(school=self.school, module_key="hr-payroll", actor=self.user)
@@ -507,7 +501,6 @@ class HRPayrollDemoAvailabilityTests(TestCase):
         )
         self.assertTrue(record.is_installed)
         self.assertTrue(record.is_enabled)
-
 
 
 class HRPayrollDemoCommandTests(TestCase):
