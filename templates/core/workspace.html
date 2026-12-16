@@ -71,6 +71,31 @@
     </div>
     {% else %}<div class="al-app-empty"><i class="bi bi-person-plus"></i>No students are linked to your parent account yet. Please contact the school office.</div>{% endif %}
   </section>
+  {% elif school_role == "student" %}
+  <section class="al-home-heading">
+    <div><div class="al-home-eyebrow">{{ school.name }}</div><h1 class="al-home-title">Welcome, {{ request.user.first_name|default:request.user.username }}</h1><p class="al-home-subtitle">Your personal learning portal and school information.</p></div>
+  </section>
+  {% if student_portal %}
+  <section class="al-home-section">
+    <div class="al-home-section-head"><h2>My learner profile</h2><span class="al-home-count">Student portal</span></div>
+    <article class="parent-child-card">
+      <div class="parent-child-top"><span class="parent-child-avatar">{{ student_portal.student.user.first_name|first|upper }}{{ student_portal.student.user.last_name|first|upper }}</span><span class="parent-child-status"><i class="bi bi-check-circle-fill"></i> Active learner</span></div>
+      <h3>{{ student_portal.student.user.get_full_name }}</h3>
+      <p class="parent-child-admission">Admission {{ student_portal.student.admission_number }}</p>
+      <div class="parent-child-meta">
+        <span><i class="bi bi-mortarboard"></i>{{ student_portal.student.current_class|default:"Class not assigned" }}</span>
+        <span><i class="bi bi-building"></i>{% if student_portal.student.current_class and student_portal.student.current_class.campus %}{{ student_portal.student.current_class.campus.name }}{% else %}Campus not assigned{% endif %}</span>
+      </div>
+      <div class="parent-child-actions">
+        {% if student_portal.attendance_url %}<a class="dash-btn primary" href="{{ student_portal.attendance_url }}"><i class="bi bi-calendar-check"></i>My attendance</a>{% endif %}
+        {% if student_portal.results_url %}<a class="dash-btn" href="{{ student_portal.results_url }}"><i class="bi bi-award"></i>My results</a>{% endif %}
+        {% if student_portal.fee_url %}<a class="dash-btn" href="{{ student_portal.fee_url }}"><i class="bi bi-receipt"></i>My fee statement</a>{% endif %}
+      </div>
+    </article>
+  </section>
+  {% else %}
+  <div class="al-app-empty"><i class="bi bi-person-exclamation"></i>Your student account is not linked to an active learner record. Please contact the school office.</div>
+  {% endif %}
   {% else %}
   <section class="al-home-heading">
     <div><div class="al-home-eyebrow">{{ school.name }} · {{ today|date:"l, j F Y" }}</div><h1 class="al-home-title">Hello, {{ request.user.first_name|default:request.user.username }}</h1><p class="al-home-subtitle">Choose an application to get work done.</p></div>
