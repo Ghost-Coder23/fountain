@@ -20,13 +20,17 @@
 <div class="card mb-3">
 <div class="card-header fw-bold">{{ current_term.name }} Results</div>
 <div class="table-responsive"><table class="table mb-0">
-<thead class="table-light"><tr><th>Subject</th><th>CA (30%)</th><th>Exam (70%)</th><th>Total</th><th>Grade</th><th>Position</th><th>Remark</th></tr></thead>
+<thead class="table-light"><tr><th>Subject</th>{% if component_grading %}<th>Assessment Components</th>{% else %}<th>CA ({{ ca_weight }}%)</th><th>Exam ({{ exam_weight }}%)</th>{% endif %}<th>Total</th><th>Grade</th><th>Position</th><th>Remark</th></tr></thead>
 <tbody>
 {% for r in current_results %}
 <tr>
 <td class="fw-medium">{{ r.subject.name }}</td>
+{% if component_grading %}
+<td>{% for score in r.components.all %}<div class="small">{{ score.component.name }}: {{ score.score|floatformat:1 }} ({{ score.component.weight }}%)</div>{% empty %}—{% endfor %}</td>
+{% else %}
 <td>{{ r.continuous_assessment|floatformat:1 }}</td>
 <td>{{ r.exam_score|floatformat:1 }}</td>
+{% endif %}
 <td class="fw-bold">{{ r.total_score|floatformat:1 }}</td>
 <td><span class="badge bg-primary">{{ r.grade|default:'-' }}</span></td>
 <td>{% if r.position %}#{{ r.position }}{% else %}—{% endif %}</td>
