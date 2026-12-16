@@ -103,7 +103,8 @@
         <span><strong>{{ subject.name }}</strong> &mdash; {{ class_section }} &mdash; {{ term }}</span>
         <span class="text-muted small">{{ result_rows|length }} student{{ result_rows|length|pluralize }}</span>
     </div>
-    <form method="post" data-offline-model="student_result" data-offline-label="Results submission">
+    <div id="results-feedback" class="px-3 pt-3 small" role="status" aria-live="polite"></div>
+    <form id="result-entry-form" method="post" data-offline-model="student_result" data-offline-label="Results submission">
         {% csrf_token %}
         <input type="hidden" name="class" value="{{ class_section.id }}">
         <input type="hidden" name="subject" value="{{ subject.id }}">
@@ -129,7 +130,7 @@
                 </thead>
                 <tbody>
                     {% for row in result_rows %}
-                    <tr>
+                    <tr data-student-id="{{ row.student.id }}">
                         <td data-label="Student">
                             <div class="fw-medium">{{ row.student.user.get_full_name }}</div>
                             <div class="text-muted small">{{ row.student.admission_number }}</div>
@@ -208,6 +209,52 @@
 
 {% block extra_js %}
 <script>
+
+// Submit marks inline: keep the selected class, scroll position and entered screen in place.
+document.getElementById('result-entry-form')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    const feedback = document.getElementById('results-feedback');
+    const originalLabel = button.innerHTML;
+    button.disabled = true;
+    button.textContent = 'Submitting…';
+    feedback.className = 'px-3 pt-3 small text-muted';
+    feedback.textContent = 'Validating and saving student results…';
+    try {
+        const response = await fetch(form.action || window.location.href, {
+            method: 'POST',
+            body: new FormData(form),
+            headers: {'X-Requested-With': 'XMLHttpRequest'}
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.message || 'Results could not be submitted.');
+        result.results.forEach(item => {
+            const row = form.querySelector('tr[data-student-id="' + item.student_id + '"]');
+            if (!row) return;
+            const total = row.querySelector('[data-label="Total"] span');
+            const grade = row.querySelector('[data-label="Grade"] span');
+            const statusCell = row.querySelector('[data-label="Status"]');
+            if (total) total.textContent = Number(item.total).toFixed(1);
+            if (grade) grade.textContent = item.grade;
+            if (statusCell) {
+                const badge = document.createElement('span');
+                badge.className = 'badge ' + (item.status === 'Approved' ? 'bg-success' : item.status === 'Submitted' ? 'bg-warning text-dark' : item.status === 'Locked' ? 'bg-dark' : 'bg-secondary');
+                badge.textContent = item.status;
+                statusCell.replaceChildren(badge);
+            }
+        });
+        feedback.className = 'px-3 pt-3 small text-success';
+        feedback.textContent = result.message + ' ' + result.submitted_count + ' student result(s) saved.';
+    } catch (error) {
+        feedback.className = 'px-3 pt-3 small text-danger';
+        feedback.textContent = error.message || 'An unexpected error occurred.';
+    } finally {
+        button.disabled = false;
+        button.innerHTML = originalLabel;
+    }
+});
+
 // Live total calculation
 function calcTotal(id) {
     const ca = parseFloat(document.querySelector(`.ca-input[data-id="${id}"]`)?.value || 0);
