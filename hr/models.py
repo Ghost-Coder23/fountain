@@ -239,11 +239,11 @@ class EmploymentContract(models.Model):
     def clean(self):
         if self.end_date and self.start_date and self.end_date < self.start_date:
             raise ValidationError({"end_date": "Contract end date cannot be before its start date."})
-        if self.probation_end_date and self.probation_end_date < self.start_date:
+        if self.probation_end_date and self.start_date and self.probation_end_date < self.start_date:
             raise ValidationError({"probation_end_date": "Probation end date cannot be before contract start."})
         if self.base_salary is not None and self.base_salary < 0:
             raise ValidationError({"base_salary": "Base salary cannot be negative."})
-        if self.salary_structure_id and self.salary_structure.school_id != self.employee.school_id:
+        if self.employee_id and self.salary_structure_id and self.salary_structure.school_id != self.employee.school_id:
             raise ValidationError({"salary_structure": "Salary structure must belong to the employee school."})
 
     def save(self, *args, **kwargs):
@@ -312,9 +312,9 @@ class SalaryStructureLine(models.Model):
     def clean(self):
         if self.structure_id and self.component_id and self.structure.school_id != self.component.school_id:
             raise ValidationError("Salary structure and component must belong to the same school.")
-        if self.effective_to and self.effective_to < self.effective_from:
+        if self.effective_to and self.effective_from and self.effective_to < self.effective_from:
             raise ValidationError({"effective_to": "End date cannot be before start date."})
-        if self.active and self.structure_id and self.component_id:
+        if self.active and self.structure_id and self.component_id and self.effective_from:
             overlap = SalaryStructureLine.objects.filter(
                 structure_id=self.structure_id, component_id=self.component_id, active=True,
                 effective_from__lte=self.effective_to or date.max,
@@ -325,6 +325,9 @@ class SalaryStructureLine(models.Model):
     def save(self, *args, **kwargs):
         self.full_clean()
         return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.component} · {self.get_amount_type_display()}"
 
 
 class EmployeePayItem(models.Model):
@@ -349,7 +352,7 @@ class EmployeePayItem(models.Model):
     def clean(self):
         if self.employee_id and self.component_id and self.employee.school_id != self.component.school_id:
             raise ValidationError("Employee and salary component must belong to the same school.")
-        if self.end_date and self.end_date < self.start_date:
+        if self.end_date and self.start_date and self.end_date < self.start_date:
             raise ValidationError({"end_date": "End date cannot be before start date."})
 
     def save(self, *args, **kwargs):
@@ -392,9 +395,9 @@ class SalaryAdjustmentRequest(models.Model):
     def clean(self):
         if self.employee_id and self.component_id and self.employee.school_id != self.component.school_id:
             raise ValidationError("Employee and salary component must belong to the same school.")
-        if self.effective_to and self.effective_to < self.effective_from:
+        if self.effective_to and self.effective_from and self.effective_to < self.effective_from:
             raise ValidationError({"effective_to": "End date cannot be before effective date."})
-        if not self.reason.strip():
+        if not (self.reason or "").strip():
             raise ValidationError({"reason": "A business reason is required."})
         if self.status == "pending" and (self.decided_by_id or self.decided_at or self.pay_item_id):
             raise ValidationError("Pending requests cannot contain approval metadata or a payroll item.")
@@ -444,7 +447,7 @@ class StatutoryRuleSet(models.Model):
         constraints = [models.UniqueConstraint(fields=("school", "authority", "code", "version", "currency_scope"), name="hr_unique_statutory_rule_version")]
 
     def clean(self):
-        if self.effective_to and self.effective_to < self.effective_from:
+        if self.effective_to and self.effective_from and self.effective_to < self.effective_from:
             raise ValidationError({"effective_to": "End date cannot be before start date."})
         if self.status == "approved" and (not self.approved_by_id or not self.approved_at):
             raise ValidationError("Approved rule sets require an approver and approval timestamp.")
@@ -526,6 +529,9 @@ class StatutoryRuleItem(models.Model):
         self.full_clean()
         return super().save(*args, **kwargs)
 
+    def __str__(self):
+        return f"{self.code} · {self.label}"
+
 
 class PayrollExchangeRate(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hr_exchange_rates")
@@ -557,6 +563,9 @@ class PayrollExchangeRate(models.Model):
                 raise ValidationError("Approved exchange rates are immutable. Add a new effective-dated rate.")
         self.full_clean()
         return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"1 {self.base_currency} = {self.rate.normalize():f} {self.quote_currency}"
 
 
 
@@ -598,14 +607,16 @@ class EmployeeLoan(models.Model):
 
     @property
     def outstanding_balance(self):
-        repaid = self.repayments.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        repaid = self.repayments.exclude(payroll_run__status="void").aggregate(
+            total=Sum("amount"),
+        )["total"] or Decimal("0.00")
         return max(Decimal("0.00"), self.principal_amount - repaid)
 
     def __str__(self):
         return f"{self.reference} · {self.employee.display_name}"
 
     def clean(self):
-        if self.end_date and self.end_date < self.start_date:
+        if self.end_date and self.start_date and self.end_date < self.start_date:
             raise ValidationError({"end_date": "Loan end date cannot precede its start date."})
         if self.status == "approved" and (not self.approved_by_id or not self.approved_at):
             raise ValidationError("Approved loans require an approver and approval timestamp.")
@@ -697,6 +708,10 @@ class EmployeePayrollProfile(models.Model):
         if self.union_stop_order_authorised and not self.union_member:
             raise ValidationError({"union_stop_order_authorised": "A union stop order requires active union membership."})
 
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
 
 class LeaveType(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hr_leave_types")
@@ -733,12 +748,23 @@ class LeaveRequest(models.Model):
         ordering = ("-submitted_at",)
 
     def clean(self):
-        if self.end_date < self.start_date:
+        if self.start_date and self.end_date and self.end_date < self.start_date:
             raise ValidationError({"end_date": "Leave end date cannot be before its start date."})
         if self.employee_id and self.leave_type_id and self.employee.school_id != self.leave_type.school_id:
             raise ValidationError("Employee and leave type must belong to the same school.")
+        if self.start_date and self.end_date and self.status == "pending":
+            if self.requested_days is not None and self.requested_days > (self.end_date - self.start_date).days + 1:
+                raise ValidationError({"requested_days": "Requested days cannot exceed the number of days between the start and end dates."})
+            if self.employee_id and LeaveRequest.objects.filter(
+                employee_id=self.employee_id, status__in=("pending", "approved"),
+                start_date__lte=self.end_date, end_date__gte=self.start_date,
+            ).exclude(pk=self.pk).exists():
+                raise ValidationError("This employee already has a leave request covering some of these dates.")
         if self.status in ("approved", "rejected") and (not self.reviewed_by_id or not self.reviewed_at):
             raise ValidationError("Reviewed leave requests require reviewer and review timestamp.")
+
+    def __str__(self):
+        return f"{self.employee.display_name} · {self.leave_type} · {self.requested_days} day(s)"
 
 
 class LeaveBalanceEntry(models.Model):
@@ -763,6 +789,8 @@ class LeaveBalanceEntry(models.Model):
     def clean(self):
         if self.employee_id and self.leave_type_id and self.employee.school_id != self.leave_type.school_id:
             raise ValidationError("Employee and leave type must belong to the same school.")
+        if self.days is None:
+            return
         if self.entry_type == "taken" and self.days >= 0:
             raise ValidationError({"days": "Leave taken must be recorded as a negative number of days."})
         if self.entry_type in ("opening", "accrual") and self.days < 0:
@@ -819,10 +847,15 @@ class PayrollPeriod(models.Model):
             ).exclude(pk=self.pk)
             if overlap.exists():
                 raise ValidationError("Payroll periods for this school cannot overlap.")
+        if self.payment_date and self.start_date and self.payment_date < self.start_date:
+            raise ValidationError({"payment_date": "Payment date cannot be before the period starts."})
 
     def save(self, *args, **kwargs):
         self.full_clean()
         return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.name
 
 
 class PayrollRunQuerySet(models.QuerySet):
@@ -936,7 +969,7 @@ class PayrollRun(models.Model):
                     "calculated": {"reviewed", "void"},
                     "reviewed": {"approved", "void"},
                     "approved": {"posted", "void"},
-                    "posted": {"paid"},
+                    "posted": {"paid", "void"},
                     "paid": set(),
                     "void": set(),
                 }
@@ -951,6 +984,9 @@ class PayrollRun(models.Model):
         if self.status != "draft":
             raise ValidationError("Only draft payroll runs can be deleted.")
         return super().delete(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.run_number} · {self.period}"
 
 
 class PayrollJournalReversalRequest(models.Model):
@@ -1085,7 +1121,7 @@ class PayrollSlipQuerySet(models.QuerySet):
         raise ValidationError("Payslip snapshots are immutable.")
 
     def delete(self):
-        raise ValidationError("Payslip snapshots are retained as the payroll audit record.")
+        raise ValidationError("Payslip snapshots are immutable and retained as the payroll audit record.")
 
 
 class PayrollSlip(models.Model):
@@ -1116,7 +1152,7 @@ class PayrollSlip(models.Model):
         return super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
-        raise ValidationError("Payslip snapshots are retained as the payroll audit record.")
+        raise ValidationError("Payslip snapshots are immutable and retained as the payroll audit record.")
 
 
 class PayrollAccountingMapping(models.Model):
@@ -1222,6 +1258,9 @@ class StaffAttendance(models.Model):
         if self.status in ("absent", "excused") and self.hours_worked:
             raise ValidationError({"hours_worked": "Absent or excused staff cannot have worked hours."})
 
+    def __str__(self):
+        return f"{self.employee.display_name} · {self.hours_worked} hour(s)"
+
 
 class OvertimeRequest(models.Model):
     STATUSES = [("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"), ("cancelled", "Cancelled")]
@@ -1244,6 +1283,9 @@ class OvertimeRequest(models.Model):
     def clean(self):
         if self.status in ("approved", "rejected") and (not self.reviewed_by_id or not self.reviewed_at):
             raise ValidationError("Reviewed overtime requests require a reviewer and timestamp.")
+
+    def __str__(self):
+        return f"{self.employee.display_name} · {self.get_overtime_type_display()} · {self.hours} hour(s)"
 
 
 class WorkEntry(models.Model):

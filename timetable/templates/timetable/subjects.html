@@ -5,10 +5,10 @@
 <div class="card">
   <div class="card-header">
     <span class="card-title">Subjects from Academics <span class="badge badge-muted" style="margin-left:8px">{{ subjects|length }}</span></span>
-    <a class="btn btn-outline btn-sm" href="{% url 'academics:subject_list' %}">Manage in Academics</a>
+    {% if can_manage %}<a class="btn btn-outline btn-sm" href="{% url 'academics:subject_list' %}">Manage in Academics</a>{% endif %}
   </div>
   <div class="card-body">
-    <p class="text-muted">This is the school's official subject catalogue. Add, rename or archive subjects in Academics; timetable scheduling picks them up automatically.</p>
+    <p class="text-muted">This is the school's official subject catalogue. Add, rename or archive subjects in Academics; timetable scheduling picks them up automatically. Set how many lessons a week each subject needs here; the generator schedules that many for every class taking it.</p>
   </div>
   <div class="table-wrap">
     <table>
@@ -18,7 +18,7 @@
         <tr data-id="{{ s.id }}">
           <td class="font-semibold">{{ s.academic_subject.name }}</td>
           <td><code>{{ s.academic_subject.code|default:"—" }}</code></td>
-          <td>{{ s.periods_per_week }}</td>
+          <td>{% if can_manage %}<input type="number" class="form-control form-control-sm" style="width:90px" min="1" max="40" value="{{ s.periods_per_week }}" aria-label="Lessons per week for {{ s.academic_subject.name }}" onchange="savePeriods('{{ s.id }}', this)">{% else %}{{ s.periods_per_week }}{% endif %}</td>
           <td class="text-muted text-sm">{{ s.teachers.count }}</td>
         </tr>
         {% empty %}
@@ -28,4 +28,18 @@
     </table>
   </div>
 </div>
+{% endblock %}
+
+{% block timetable_extra_js %}
+<script>
+timetableReady(() => {
+window.savePeriods = async function(id, input) {
+  try {
+    await api(`/timetable/api/subjects/${id}/update/`, { method: 'PUT', body: JSON.stringify({ periods_per_week: parseInt(input.value) }) });
+    input.defaultValue = input.value;
+    toast('Lessons per week saved', 'success');
+  } catch(e) { input.value = input.defaultValue; toast(e.message, 'error'); }
+};
+});
+</script>
 {% endblock %}

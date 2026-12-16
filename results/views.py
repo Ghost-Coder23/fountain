@@ -9,12 +9,13 @@ FIXED:
     was served live or from cache.
 """
 from django.shortcuts import render, redirect, get_object_or_404
-from django.http import JsonResponse
+from django.db.models import Count, Q
+from django.http import Http404, JsonResponse
 from django.views.generic import ListView, CreateView, UpdateView, DeleteView, DetailView, TemplateView
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST
 from django.contrib import messages
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
 from django.db import transaction
 import math
@@ -22,14 +23,45 @@ import math
 from core.utils import SchoolRoleMixin, school_role_required, get_default_school
 from core.permissions import has_school_permission, school_permission_required
 from core.services import user_can_access_module
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from .models import Term, GradeScale, StudentResult, StudentResultComponent, TermSummary, AssessmentComponent
 from .access import can_enter_marks, get_marks_assignments
+from .services import (
+    PUBLISHED_STATUSES, get_term_summary, grade_scales_for, refresh_after_status_change,
+    refresh_subject_positions, refresh_term_summaries,
+)
 from .forms import TermForm, GradeScaleForm, StudentResultForm, BulkResultEntryForm, TermApprovalForm, AssessmentComponentForm
+from academics.academic_extensions import StudentAcademicHistory
 from academics.models import Student, Subject, ClassSection, AcademicYear
+from academics.progression import (
+    LEAVING_OUTCOMES, progression_error, record_progression, students_owing_fees,
+)
+from academics.views import GuardedDeleteMixin
 from schools.campus_services import get_accessible_campuses
-from notifications.utils import log_activity
+from notifications.utils import log_activity, notify_user
 from reports.access import has_learner_report_access
+
+
+def pending_results_for(user):
+    """Submitted marks at the campuses this user can reach."""
+    school = get_default_school()
+    return StudentResult.objects.filter(
+        class_section__school=school,
+        class_section__campus__in=get_accessible_campuses(user, school),
+        status='submitted',
+    )
+
+
+def filter_pending_results(queryset, params):
+    """Narrow pending marks by the class, subject and term chosen on the page."""
+    for param, field in (('class', 'class_section'), ('subject', 'subject'), ('term_id', 'term')):
+        if params.get(param):
+            try:
+                queryset = queryset.filter(**{field: params[param]})
+            except (ValidationError, ValueError):
+                return queryset.none()
+    return queryset
+
 
 MARKS_ASSIGNMENT_ERROR = (
     "You can only enter marks for classes and subjects assigned to you. "
@@ -86,14 +118,11 @@ class TermCreateView(SchoolRoleMixin, CreateView):
         return form
 
     def form_valid(self, form):
-        # If this term is set as current, unset all other terms in the academic year
-        if form.cleaned_data.get('is_current'):
-            Term.objects.filter(
-                academic_year=form.cleaned_data['academic_year'],
-                is_current=True
-            ).exclude(pk=self.object.pk if self.object else None).update(is_current=False)
+        with transaction.atomic():
+            form.release_current_term()
+            response = super().form_valid(form)
         messages.success(self.request, 'Term created successfully!')
-        return super().form_valid(form)
+        return response
 
 
 @method_decorator(login_required, name='dispatch')
@@ -121,20 +150,20 @@ class TermUpdateView(SchoolRoleMixin, UpdateView):
         return form
 
     def form_valid(self, form):
-        # If this term is set as current, unset all other terms in the academic year
-        if form.cleaned_data.get('is_current'):
-            Term.objects.filter(
-                academic_year=form.cleaned_data['academic_year'],
-                is_current=True
-            ).exclude(pk=self.object.pk).update(is_current=False)
+        with transaction.atomic():
+            form.release_current_term()
+            response = super().form_valid(form)
         messages.success(self.request, 'Term updated successfully!')
-        return super().form_valid(form)
+        return response
 
 
 @method_decorator(login_required, name='dispatch')
-class TermDeleteView(SchoolRoleMixin, DeleteView):
+class TermDeleteView(GuardedDeleteMixin, SchoolRoleMixin, DeleteView):
     model = Term
     template_name = 'results/term_confirm_delete.html'
+    dependent_relations = ('student_results', 'summaries')
+    blocked_message = "This term already contains marks or report summaries. Keep it to preserve academic history."
+    success_message = 'Term deleted successfully!'
     success_url = reverse_lazy('results:term_list')
     required_roles = ['headmaster', 'admin', 'senior']
 
@@ -144,14 +173,6 @@ class TermDeleteView(SchoolRoleMixin, DeleteView):
             academic_year__school=get_default_school(),
             academic_year__campus__in=campuses,
         )
-
-    def delete(self, request, *args, **kwargs):
-        term = self.get_object()
-        if term.student_results.exists() or term.summaries.exists():
-            messages.error(request, "This term already contains marks or report summaries. Keep it to preserve academic history.")
-            return redirect(self.success_url)
-        messages.success(request, 'Term deleted successfully!')
-        return super().delete(request, *args, **kwargs)
 
 
 @method_decorator(login_required, name='dispatch')
@@ -165,27 +186,38 @@ class GradeScaleListView(ListView):
 
 
 @method_decorator(login_required, name='dispatch')
-class GradeScaleCreateView(CreateView):
+class GradeScaleCreateView(SchoolRoleMixin, CreateView):
     model = GradeScale
     form_class = GradeScaleForm
     template_name = 'results/grade_scale_form.html'
     success_url = reverse_lazy('results:grade_scale_list')
+    required_roles = ['headmaster', 'admin', 'senior']
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['school'] = get_default_school()
+        return kwargs
 
     def form_valid(self, form):
-        form.instance.school = get_default_school()
         messages.success(self.request, 'Grade scale added successfully!')
         return super().form_valid(form)
 
 
 @method_decorator(login_required, name='dispatch')
-class GradeScaleUpdateView(UpdateView):
+class GradeScaleUpdateView(SchoolRoleMixin, UpdateView):
     model = GradeScale
     form_class = GradeScaleForm
     template_name = 'results/grade_scale_form.html'
     success_url = reverse_lazy('results:grade_scale_list')
+    required_roles = ['headmaster', 'admin', 'senior']
 
     def get_queryset(self):
         return GradeScale.objects.filter(school=get_default_school())
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['school'] = get_default_school()
+        return kwargs
 
     def form_valid(self, form):
         messages.success(self.request, 'Grade scale updated successfully!')
@@ -193,17 +225,15 @@ class GradeScaleUpdateView(UpdateView):
 
 
 @method_decorator(login_required, name='dispatch')
-class GradeScaleDeleteView(DeleteView):
+class GradeScaleDeleteView(GuardedDeleteMixin, SchoolRoleMixin, DeleteView):
     model = GradeScale
     template_name = 'results/grade_scale_confirm_delete.html'
     success_url = reverse_lazy('results:grade_scale_list')
+    required_roles = ['headmaster', 'admin', 'senior']
+    success_message = 'Grade scale deleted successfully!'
 
     def get_queryset(self):
         return GradeScale.objects.filter(school=get_default_school())
-
-    def delete(self, request, *args, **kwargs):
-        messages.success(self.request, 'Grade scale deleted successfully!')
-        return super().delete(request, *args, **kwargs)
 
 
 @method_decorator(login_required, name='dispatch')
@@ -217,11 +247,12 @@ class AssessmentComponentListView(ListView):
 
 
 @method_decorator(login_required, name='dispatch')
-class AssessmentComponentCreateView(CreateView):
+class AssessmentComponentCreateView(SchoolRoleMixin, CreateView):
     model = AssessmentComponent
     form_class = AssessmentComponentForm
     template_name = 'results/assessment_component_form.html'
     success_url = reverse_lazy('results:assessment_component_list')
+    required_roles = ['headmaster', 'admin', 'senior']
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -229,17 +260,17 @@ class AssessmentComponentCreateView(CreateView):
         return kwargs
 
     def form_valid(self, form):
-        form.instance.school = get_default_school()
         messages.success(self.request, 'Assessment component added successfully!')
         return super().form_valid(form)
 
 
 @method_decorator(login_required, name='dispatch')
-class AssessmentComponentUpdateView(UpdateView):
+class AssessmentComponentUpdateView(SchoolRoleMixin, UpdateView):
     model = AssessmentComponent
     form_class = AssessmentComponentForm
     template_name = 'results/assessment_component_form.html'
     success_url = reverse_lazy('results:assessment_component_list')
+    required_roles = ['headmaster', 'admin', 'senior']
 
     def get_queryset(self):
         return AssessmentComponent.objects.filter(school=get_default_school())
@@ -255,17 +286,17 @@ class AssessmentComponentUpdateView(UpdateView):
 
 
 @method_decorator(login_required, name='dispatch')
-class AssessmentComponentDeleteView(DeleteView):
+class AssessmentComponentDeleteView(GuardedDeleteMixin, SchoolRoleMixin, DeleteView):
     model = AssessmentComponent
     template_name = 'results/assessment_component_confirm_delete.html'
     success_url = reverse_lazy('results:assessment_component_list')
+    required_roles = ['headmaster', 'admin', 'senior']
+    success_message = 'Assessment component deleted successfully!'
+    dependent_relations = ('student_scores',)
+    blocked_message = "Marks have already been entered for this component, so it cannot be deleted."
 
     def get_queryset(self):
         return AssessmentComponent.objects.filter(school=get_default_school())
-
-    def delete(self, request, *args, **kwargs):
-        messages.success(self.request, 'Assessment component deleted successfully!')
-        return super().delete(request, *args, **kwargs)
 
 
 @method_decorator(login_required, name='dispatch')
@@ -345,13 +376,7 @@ class ResultEntryView(TemplateView):
 
         context['ca_weight'] = float(school.ca_weight) if school.grading_system == 'custom_weights' else 30.0
         context['exam_weight'] = float(school.exam_weight) if school.grading_system == 'custom_weights' else 70.0
-        grade_scales = GradeScale.objects.filter(
-            school=school, education_stage=class_section.class_level.education_stage
-        ).order_by('-min_score') if context.get('class_section') else GradeScale.objects.none()
-        if context.get('class_section') and not grade_scales.exists() and class_section.class_level.education_stage != "other":
-            grade_scales = GradeScale.objects.filter(
-                school=school, education_stage="other"
-            ).order_by('-min_score')
+        grade_scales = grade_scales_for(context['class_section']) if context['class_section'] else []
         context['grade_scale_rules'] = [
             {"min": float(scale.min_score), "max": float(scale.max_score), "grade": scale.grade}
             for scale in grade_scales
@@ -502,8 +527,24 @@ class ResultEntryView(TemplateView):
         )[0])
         final_status = "submitted" if require_approval else "approved"
 
+        grade_scales = grade_scales_for(class_section)
+
+        def unchanged(current, values):
+            if component_grading:
+                saved = {item.component_id: item.score for item in current.components.all()}
+                return saved == values
+            return (
+                current.continuous_assessment == values['ca']
+                and current.exam_score == values['exam']
+                and current.teacher_comment == values['comment']
+            )
+
         with transaction.atomic():
             for student, current, values in validated_rows:
+                # The page posts the whole class. Marks that were already approved
+                # and have not been edited stay published.
+                if current and current.status == 'approved' and unchanged(current, values):
+                    continue
                 result, _created = StudentResult.objects.get_or_create(
                     student=student, subject=subject, term=term,
                     defaults={
@@ -525,33 +566,13 @@ class ResultEntryView(TemplateView):
                     result.teacher_comment = values['comment']
                 result.entered_by = school_user
                 result.calculate_total()
-                stage = class_section.class_level.education_stage
-                grade_scales = GradeScale.objects.filter(
-                    school=school, education_stage=stage
-                ).order_by('-min_score')
-                if not grade_scales.exists() and stage != "other":
-                    grade_scales = GradeScale.objects.filter(
-                        school=school, education_stage="other"
-                    ).order_by('-min_score')
                 result.assign_grade(grade_scales)
                 result.status = final_status
                 result.approved_by = None if require_approval else school_user
                 result.save()
 
-            sub_results = StudentResult.objects.filter(
-                class_section=class_section, subject=subject, term=term,
-                status__in=['submitted', 'approved', 'locked'],
-            ).order_by('-total_score', 'student__admission_number')
-            previous_score = None
-            competition_position = None
-            for index, result in enumerate(sub_results, 1):
-                # Competition ranking: equal scores share a position and the
-                # next distinct score skips the occupied rank (1, 1, 3).
-                if previous_score is None or result.total_score != previous_score:
-                    competition_position = index
-                result.position = competition_position
-                result.save(update_fields=['position'])
-                previous_score = result.total_score
+            refresh_subject_positions(class_section, subject, term)
+            refresh_term_summaries(class_section, term)
 
         success_message = (
             "Results submitted for headmaster approval." if require_approval
@@ -593,16 +614,17 @@ class PendingApprovalsView(ListView):
     model = StudentResult
     template_name = 'results/pending_approvals.html'
     context_object_name = 'pending_results'
+    paginate_by = 200
 
     def get_queryset(self):
-        school = get_default_school()
-        campuses = get_accessible_campuses(self.request.user, school)
-        return StudentResult.objects.filter(
-            class_section__school=school,
-            class_section__campus__in=campuses,
-            status='submitted',
+        return filter_pending_results(
+            pending_results_for(self.request.user), self.request.GET
         ).select_related(
-            'student__user', 'subject', 'term', 'class_section__campus'
+            'student__user', 'subject', 'term', 'class_section__campus',
+            'class_section__class_level', 'class_section__academic_year',
+        ).order_by(
+            'class_section__class_level__order', 'class_section__section_name',
+            'subject__name', 'student__user__last_name', 'student__user__first_name',
         )
 
     def get_context_data(self, **kwargs):
@@ -610,6 +632,17 @@ class PendingApprovalsView(ListView):
         context['can_approve_results'] = has_school_permission(
             self.request.user, 'examinations', 'approve', get_default_school()
         )
+        pending = pending_results_for(self.request.user)
+        context['pending_classes'] = ClassSection.objects.filter(
+            pk__in=pending.values('class_section')
+        ).select_related('class_level', 'academic_year')
+        context['pending_subjects'] = Subject.objects.filter(pk__in=pending.values('subject'))
+        context['pending_terms'] = Term.objects.filter(
+            pk__in=pending.values('term')
+        ).select_related('academic_year')
+        context['component_grading'] = get_default_school().grading_system in {
+            'multiple_components', 'subject_specific'
+        }
         return context
 
     def post(self, request, *args, **kwargs):
@@ -617,36 +650,56 @@ class PendingApprovalsView(ListView):
         if not has_school_permission(request.user, 'examinations', 'approve', school):
             raise PermissionDenied("Your role cannot approve or lock examination results.")
 
+        wants_json = request.headers.get("x-requested-with") == "XMLHttpRequest"
         action = request.POST.get('action')
-        if action not in {'approve', 'lock'}:
+        if action not in {'approve', 'lock', 'return'}:
             error = "Choose a valid result approval action."
-            if request.headers.get("x-requested-with") == "XMLHttpRequest":
+            if wants_json:
                 return JsonResponse({"ok": False, "message": error}, status=400)
             messages.error(request, error)
             return redirect('results:pending_approvals')
 
-        campuses = get_accessible_campuses(request.user, school)
-        results = StudentResult.objects.filter(
-            id__in=request.POST.getlist('result_ids'),
-            class_section__school=school,
-            class_section__campus__in=campuses,
-            status='submitted',
+        results = pending_results_for(request.user).filter(
+            id__in=request.POST.getlist('result_ids')
         )
-        count = results.count()
         result_ids = list(results.values_list("id", flat=True))
-        if action == 'approve':
-            membership = request.user.school_memberships.filter(
-                school=school, is_active=True
-            ).first()
-            results.update(status='approved', approved_by=membership)
-            message = f'{count} results approved!'
-            log_activity(school, request.user, 'approved results', 'StudentResult', '', f"Approved {count} results")
-        else:
-            results.update(status='locked')
-            message = f'{count} results locked!'
-            log_activity(school, request.user, 'locked results', 'StudentResult', '', f"Locked {count} results")
+        count = len(result_ids)
+        membership = request.user.school_memberships.filter(
+            school=school, is_active=True
+        ).first()
+        to_notify = list(results.select_related(
+            'entered_by__user', 'subject', 'class_section__class_level',
+            'class_section__academic_year',
+        )) if action == 'return' else []
+        with transaction.atomic():
+            if action == 'approve':
+                results.update(status='approved', approved_by=membership)
+                message = f'{count} results approved!'
+                log_activity(school, request.user, 'approved results', 'StudentResult', '', f"Approved {count} results")
+            elif action == 'lock':
+                results.update(status='locked', approved_by=membership)
+                message = f'{count} results locked!'
+                log_activity(school, request.user, 'locked results', 'StudentResult', '', f"Locked {count} results")
+            else:
+                results.update(status='draft', approved_by=None)
+                message = f'{count} results returned for correction.'
+                log_activity(school, request.user, 'returned results', 'StudentResult', '', f"Returned {count} results for correction")
+            refresh_after_status_change(result_ids)
 
-        if request.headers.get("x-requested-with") == "XMLHttpRequest":
+        returned = {
+            (item.entered_by.user, item.subject, item.class_section)
+            for item in to_notify if item.entered_by_id
+        }
+        reason = request.POST.get('reason', '').strip()[:500]
+        for user, subject, class_section in returned:
+            notify_user(
+                school, user, "Marks returned for correction",
+                f"{subject.name} marks for {class_section} were returned."
+                + (f" Reason: {reason}" if reason else " Check them and submit again."),
+                notification_type='warning', link=reverse('results:result_entry'),
+            )
+
+        if wants_json:
             return JsonResponse({
                 "ok": True, "message": message, "count": count,
                 "result_ids": result_ids,
@@ -688,6 +741,10 @@ class StudentResultsView(DetailView):
         context['component_grading'] = school.grading_system in {'multiple_components', 'subject_specific'}
         context['ca_weight'] = float(school.ca_weight) if school.grading_system == 'custom_weights' else 30.0
         context['exam_weight'] = float(school.exam_weight) if school.grading_system == 'custom_weights' else 70.0
+        for result in StudentResult.objects.filter(
+            student=student, status__in=PUBLISHED_STATUSES,
+        ).exclude(term__in=TermSummary.objects.filter(student=student).values('term')).select_related('term'):
+            get_term_summary(student, result.term)
         context['term_summaries'] = TermSummary.objects.filter(
             student=student
         ).select_related('term', 'term__academic_year').order_by(
@@ -754,32 +811,23 @@ class StudentResultsView(DetailView):
 @require_POST
 @school_permission_required('examinations', 'approve')
 def approve_all_results(request):
-    if request.method == 'POST':
-        term_id = request.POST.get('term_id')
-        school = get_default_school()
-        school_user = request.user.school_memberships.filter(
-            school=school, is_active=True
-        ).first()
-        campuses = get_accessible_campuses(request.user, school)
-
-        qs = StudentResult.objects.filter(
-            class_section__school=school,
-            class_section__campus__in=campuses,
-            status='submitted',
-        )
-        if term_id:
-            qs = qs.filter(term_id=term_id)
-
-        result_ids = list(qs.values_list("id", flat=True))
+    school = get_default_school()
+    school_user = request.user.school_memberships.filter(
+        school=school, is_active=True
+    ).first()
+    qs = filter_pending_results(pending_results_for(request.user), request.POST)
+    result_ids = list(qs.values_list("id", flat=True))
+    with transaction.atomic():
         count = qs.update(status='approved', approved_by=school_user)
-        message = f'{count} results approved successfully!'
-        log_activity(school, request.user, 'approved all results', 'StudentResult', '', f"Approved all {count} pending results")
-        if request.headers.get("x-requested-with") == "XMLHttpRequest":
-            return JsonResponse({
-                "ok": True, "message": message, "count": count,
-                "result_ids": result_ids, "action": "approve",
-            })
-
+        refresh_after_status_change(result_ids)
+    message = f'{count} results approved successfully!'
+    log_activity(school, request.user, 'approved all results', 'StudentResult', '', f"Approved all {count} pending results")
+    if request.headers.get("x-requested-with") == "XMLHttpRequest":
+        return JsonResponse({
+            "ok": True, "message": message, "count": count,
+            "result_ids": result_ids, "action": "approve",
+        })
+    messages.success(request, message)
     return redirect('results:pending_approvals')
 
 
@@ -828,7 +876,15 @@ class StudentProceedView(TemplateView):
         target_class_id = request.POST.get('target_class')
         action = request.POST.get('action')
 
-        if not student_ids or not source_class_id or not target_class_id:
+        outcome = {
+            'proceed': 'promoted', 'repeat': 'repeated',
+            'withdraw': 'withdrawn', 'complete': 'completed',
+        }.get(action)
+        if outcome is None:
+            messages.error(request, "Choose what should happen to the selected students.")
+            return redirect('results:student_proceed')
+        leaving = outcome in LEAVING_OUTCOMES
+        if not student_ids or not source_class_id or not (target_class_id or leaving):
             messages.error(request, "Select a source class, students and a target class.")
             return redirect('results:student_proceed')
 
@@ -836,63 +892,163 @@ class StudentProceedView(TemplateView):
         source_class = get_object_or_404(
             ClassSection, id=source_class_id, school=school, campus__in=campuses
         )
-        target_class = get_object_or_404(
-            ClassSection, id=target_class_id, school=school, campus__in=campuses
-        )
-        if source_class.campus_id != target_class.campus_id:
-            messages.error(request, "Promotion must stay within the source campus. Use the campus transfer process for cross-campus moves.")
-            return redirect('results:student_proceed')
+        back = f"{reverse('results:student_proceed')}?class={source_class.pk}"
+        target_class = None
+        if not leaving:
+            target_class = get_object_or_404(
+                ClassSection, id=target_class_id, school=school, campus__in=campuses
+            )
+            if source_class.campus_id != target_class.campus_id:
+                messages.error(request, "Promotion must stay within the source campus. Use the campus transfer process for cross-campus moves.")
+                return redirect(back)
+            error = progression_error(source_class, target_class, outcome)
+            if error:
+                messages.error(request, error)
+                return redirect(back)
 
-        eligible_students = Student.objects.filter(
+        students = list(Student.objects.filter(
             id__in=set(student_ids), school=school, current_class=source_class,
             is_active=True,
-        )
-        if eligible_students.count() != len(set(student_ids)):
+        ).select_related('school_user', 'user'))
+        if len(students) != len(set(student_ids)):
             messages.error(request, "The selected students no longer belong to the chosen source class. Reload the class and try again.")
-            return redirect('results:student_proceed')
+            return redirect(back)
+        if StudentAcademicHistory.objects.filter(
+            student__in=students, academic_year=source_class.academic_year
+        ).exists():
+            messages.error(request, "One or more selected students already have a progression record for this academic year.")
+            return redirect(back)
 
-        from configcenter.services import get_effective_setting
-        require_fee_clearance = (
-            action == "proceed" and bool(get_effective_setting(
-                key="academics.promote_requires_fee_clearance", school=school
-            )[0])
+        owing = students_owing_fees(school, students) if outcome == 'promoted' else set()
+        students = [student for student in students if student.pk not in owing]
+        record_progression(
+            students=students, source=source_class, destination=target_class,
+            outcome=outcome, actor=request.user,
         )
-        from fees.models import FeeInvoice
-        with transaction.atomic():
-            students = eligible_students.select_related('current_class')
-            moved = 0
-            skipped = 0
-            fee_blocked = 0
-
-            if action in {'proceed', 'repeat'}:
-                for student in students:
-                    if require_fee_clearance and FeeInvoice.objects.filter(
-                        school=school, student=student, is_void=False, balance__gt=0
-                    ).exists():
-                        fee_blocked += 1
-                        continue
-                    current_enrollment = student.campus_enrollments.filter(is_current=True).first()
-                    current_campus_id = (
-                        current_enrollment.campus_id if current_enrollment
-                        else student.current_class.campus_id if student.current_class_id
-                        else target_class.campus_id
-                    )
-                    if current_campus_id != target_class.campus_id:
-                        skipped += 1
-                        continue
-                    student.current_class = target_class
-                    student.save(update_fields=['current_class', 'updated_at'])
-                    moved += 1
-                if action == 'proceed':
-                    messages.success(request, f"Successfully proceeded {moved} students to {target_class}.")
-                else:
-                    messages.success(request, f"Successfully set {moved} students to repeat in {target_class}.")
-                if skipped:
-                    messages.warning(request, f"{skipped} student(s) were not moved because their current campus differs. Use the campus transfer process for cross-campus moves.")
-                if fee_blocked:
-                    messages.warning(request, f"{fee_blocked} student(s) were not promoted because they have outstanding fee balances. Resolve their balances or change the fee-clearance policy in Academics settings.")
-            elif action == 'withdraw':
-                count = students.update(is_active=False)
-                messages.success(request, f"Successfully withdrew {count} students from the school.")
-
+        log_activity(
+            school, request.user, f'recorded progression ({outcome})', 'ClassSection',
+            source_class.pk, f"{len(students)} student(s) from {source_class}",
+        )
+        if students:
+            messages.success(request, {
+                'promoted': f"Successfully proceeded {len(students)} students to {target_class}.",
+                'repeated': f"Successfully set {len(students)} students to repeat in {target_class}.",
+                'withdrawn': f"Successfully withdrew {len(students)} students from the school. Their records are kept.",
+                'completed': f"{len(students)} students recorded as having completed school. Their records are kept.",
+            }[outcome])
+        if owing:
+            messages.warning(request, f"{len(owing)} student(s) were not promoted because they have outstanding fee balances. Resolve their balances or change the fee-clearance policy in Academics settings.")
         return redirect('results:student_proceed')
+
+
+@method_decorator(login_required, name='dispatch')
+@method_decorator(school_permission_required('examinations', 'read'), name='dispatch')
+class ClassResultsView(TemplateView):
+    """Class positions, averages and the headmaster's comments for one term."""
+    template_name = 'results/class_results.html'
+
+    def dispatch(self, request, *args, **kwargs):
+        self.school = get_default_school()
+        self.membership = request.user.school_memberships.filter(
+            school=self.school, is_active=True
+        ).first()
+        if not request.user.is_superuser and (
+            self.membership is None or self.membership.role in {'parent', 'student'}
+        ):
+            raise PermissionDenied("Class results are available to school staff only.")
+        return super().dispatch(request, *args, **kwargs)
+
+    def available_classes(self):
+        classes = ClassSection.objects.filter(
+            school=self.school,
+            campus__in=get_accessible_campuses(self.request.user, self.school),
+        ).select_related('class_level', 'academic_year', 'campus')
+        if self.membership and self.membership.role == 'teacher' and not self.request.user.is_superuser:
+            classes = classes.filter(
+                Q(class_teacher=self.membership)
+                | Q(teacher_subjects__teacher=self.membership, teacher_subjects__is_deleted=False)
+            ).distinct()
+        return classes
+
+    def selected(self, params):
+        if not params.get('class') or not params.get('term'):
+            return None, None
+        try:
+            class_section = get_object_or_404(self.available_classes(), pk=params['class'])
+            term = get_object_or_404(
+                Term, pk=params['term'], academic_year__campus=class_section.campus
+            )
+        except ValidationError:
+            raise Http404("No such class or term.")
+        return class_section, term
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        class_section, term = self.selected(self.request.GET)
+        context.update({
+            'classes': self.available_classes(),
+            'terms': Term.objects.filter(
+                academic_year__school=self.school,
+                academic_year__campus__in=get_accessible_campuses(self.request.user, self.school),
+            ).select_related('academic_year__campus'),
+            'class_section': class_section, 'term': term,
+        })
+        if class_section is None:
+            return context
+        published = StudentResult.objects.filter(
+            class_section=class_section, term=term, status__in=PUBLISHED_STATUSES
+        )
+        summaries = TermSummary.objects.filter(class_section=class_section, term=term)
+        if published.exclude(
+            student__in=summaries.filter(class_position__isnull=False).values('student')
+        ).exists():
+            refresh_term_summaries(class_section, term)
+        counts = dict(
+            published.order_by().values_list('student').annotate(total=Count('id'))
+        )
+        rows = list(summaries.filter(class_position__isnull=False).select_related(
+            'student__user'
+        ).order_by('class_position', 'student__user__last_name'))
+        for row in rows:
+            row.subject_count = counts.get(row.student_id, 0)
+        user, school = self.request.user, self.school
+        reports = user_can_access_module(user=user, school=school, module_key='reports')
+        context.update({
+            'summaries': rows,
+            'awaiting_approval': StudentResult.objects.filter(
+                class_section=class_section, term=term, status='submitted'
+            ).count(),
+            'unlocked_count': published.filter(status='approved').count(),
+            'can_approve_results': has_school_permission(user, 'examinations', 'approve', school),
+            'can_download_reports': reports and has_school_permission(user, 'reports', 'create', school),
+            'can_export_results': reports and has_school_permission(user, 'reports', 'export', school),
+        })
+        return context
+
+    def post(self, request, *args, **kwargs):
+        if not has_school_permission(request.user, 'examinations', 'approve', self.school):
+            raise PermissionDenied("Your role cannot comment on or lock class results.")
+        class_section, term = self.selected(request.POST)
+        if class_section is None:
+            messages.error(request, "Choose a class and a term first.")
+            return redirect('results:class_results')
+        if request.POST.get('action') == 'lock':
+            results = StudentResult.objects.filter(
+                class_section=class_section, term=term, status='approved'
+            )
+            count = results.update(status='locked')
+            log_activity(self.school, request.user, 'locked results', 'ClassSection', class_section.pk, f"Locked {count} results for {class_section} - {term}")
+            messages.success(request, f"{count} results locked. They can no longer be changed.")
+        else:
+            changed = 0
+            for summary in TermSummary.objects.filter(class_section=class_section, term=term):
+                field = f'comment_{summary.student_id}'
+                if field not in request.POST:
+                    continue
+                comment = request.POST[field].strip()[:2000]
+                if comment != summary.headmaster_comment:
+                    summary.headmaster_comment = comment
+                    summary.save(update_fields=['headmaster_comment', 'updated_at'])
+                    changed += 1
+            messages.success(request, f"Comments saved for {changed} student{'' if changed == 1 else 's'}.")
+        return redirect(f"{reverse('results:class_results')}?class={class_section.pk}&term={term.pk}")

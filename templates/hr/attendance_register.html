@@ -1,0 +1,36 @@
+{% extends "base_academialink.html" %}
+{% block title %}{{ page_heading }} | AcademiaLink{% endblock %}
+{% block page_title %}{{ page_heading }}{% endblock %}
+{% block content %}
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+    <div><h2 class="h4 mb-1">Staff register for {{ day }}</h2><p class="text-muted mb-0">Staff already recorded for this day are not shown. Payroll needs one record per person for every working day.</p></div>
+    <form method="get" class="d-flex gap-2 align-items-end">
+      <div><label class="form-label small mb-1" for="register-date">Date</label><input class="form-control" type="date" id="register-date" name="date" value="{{ day|date:'Y-m-d' }}"></div>
+      <button class="btn btn-outline-primary">Change date</button>
+    </form>
+  </div>
+  {% if rows %}
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
+    <div class="card border-0 shadow-sm table-responsive">
+      <table class="table align-middle mb-0">
+        <thead><tr><th>Employee</th><th>Status</th><th>Hours worked</th></tr></thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <td><strong>{{ row.employee.first_name }} {{ row.employee.last_name }}</strong><div class="small text-muted">{{ row.employee.employee_number }}</div>{% if row.error %}<div class="text-danger small">{{ row.error }}</div>{% endif %}</td>
+            <td><select class="form-select" name="status_{{ row.employee.pk }}" aria-label="Status for {{ row.employee.first_name }} {{ row.employee.last_name }}"><option value="">Do not record</option>{% for value, label in statuses %}<option value="{{ value }}"{% if value == row.status %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+            <td><input class="form-control" type="number" step="0.25" min="0" max="24" name="hours_{{ row.employee.pk }}" value="{{ row.hours }}" aria-label="Hours for {{ row.employee.first_name }} {{ row.employee.last_name }}"></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="d-flex gap-2 mt-3"><button class="btn btn-primary" type="submit">Save register</button><a class="btn btn-light" href="{% url 'hr:staff_attendance_list' %}">Cancel</a></div>
+  </form>
+  {% else %}
+  <div class="card border-0 shadow-sm"><div class="card-body text-center text-muted py-5">Everyone is already recorded for this day, or there are no active employees. <a href="{% url 'hr:staff_attendance_list' %}">View attendance</a></div></div>
+  {% endif %}
+</div>
+{% endblock %}

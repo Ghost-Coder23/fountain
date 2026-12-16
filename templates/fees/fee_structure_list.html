@@ -8,7 +8,7 @@
 </div>
 
 <div class="row g-4">
-  <div class="col-lg-8">
+  <div class="{% if can_edit_fees %}col-lg-8{% else %}col-12{% endif %}">
     <div class="card border-0 shadow-sm rounded-4">
       <div class="card-header bg-transparent border-0 pt-4 px-4">
         <h6 class="fw-bold mb-0">Active Structures</h6>
@@ -36,11 +36,11 @@
                   {% if s.is_mandatory %}<span class="badge bg-success-subtle text-success rounded-pill">Yes</span>{% else %}<span class="badge bg-secondary-subtle text-secondary rounded-pill">No</span>{% endif %}
                 </td>
                 <td class="pe-4 text-end" data-label="Actions">
-                  <a href="{% url 'fees:structure_edit' s.pk %}" class="btn btn-sm btn-outline-primary py-0 px-2">Edit</a>
-                  <form method="post" action="{% url 'fees:structure_delete' s.pk %}" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this fee structure?');">
+                  {% if can_edit_fees %}<a href="{% url 'fees:structure_edit' s.pk %}" class="btn btn-sm btn-outline-primary py-0 px-2">Edit</a>{% endif %}
+                  {% if can_delete_structures %}<form method="post" action="{% url 'fees:structure_delete' s.pk %}" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this fee structure?');">
                     {% csrf_token %}
                     <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2">Delete</button>
-                  </form>
+                  </form>{% endif %}
                 </td>
               </tr>
               {% empty %}<tr><td colspan="8" class="text-center text-muted py-5">No fee structures defined yet.</td></tr>
@@ -51,6 +51,7 @@
       </div>
     </div>
   </div>
+  {% if can_edit_fees %}
   <div class="col-lg-4">
     <div class="card border-0 shadow-sm rounded-4">
       <div class="card-header bg-transparent border-0 pt-4 px-4">
@@ -59,6 +60,7 @@
       <div class="card-body p-4">
         <form method="post" data-offline-model="fee_structure" data-offline-label="Fee structure">
           {% csrf_token %}
+          {% if form.non_field_errors %}<div class="alert alert-danger py-2 small">{{ form.non_field_errors }}</div>{% endif %}
           {% for field in form %}
           <div class="mb-3">
             <label class="form-label fw-bold small text-muted text-uppercase">{{ field.label }}</label>
@@ -71,6 +73,7 @@
       </div>
     </div>
   </div>
+  {% endif %}
 </div>
 
 <style>

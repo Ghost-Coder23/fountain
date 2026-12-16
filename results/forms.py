@@ -48,25 +48,45 @@ class TermForm(forms.ModelForm):
                     f"Term {term_number} already exists for this academic year."
                 )
 
-        # If setting is_current=True, make sure we handle other current terms in the academic year
-        if cleaned_data.get('is_current'):
-            other_terms = Term.objects.filter(
-                academic_year=academic_year,
-                is_current=True
-            )
-            if self.instance.pk:
-                other_terms = other_terms.exclude(pk=self.instance.pk)
-            if other_terms.exists():
-                # We'll automatically unset is_current on other terms instead of raising an error
-                pass
-
         return cleaned_data
+
+    def _post_clean(self):
+        # "Current" moves from the old term to this one when the form is saved
+        # (see release_current_term), so it must not be rejected here first.
+        make_current = self.cleaned_data.get('is_current', False)
+        self.cleaned_data['is_current'] = False
+        super()._post_clean()
+        self.cleaned_data['is_current'] = self.instance.is_current = make_current
+
+    def release_current_term(self):
+        """Unset the term this one replaces. Call inside the saving transaction."""
+        if self.cleaned_data.get('is_current'):
+            Term.objects.filter(
+                academic_year=self.cleaned_data['academic_year'], is_current=True
+            ).exclude(pk=self.instance.pk).update(is_current=False)
 
 
 class GradeScaleForm(forms.ModelForm):
     class Meta:
         model = GradeScale
         fields = ['education_stage', 'grade', 'min_score', 'max_score', 'description']
+        widgets = {
+            'grade': forms.TextInput(attrs={'placeholder': 'e.g. A'}),
+            'min_score': forms.NumberInput(attrs={'min': 0, 'max': 100, 'step': 0.5}),
+            'max_score': forms.NumberInput(attrs={'min': 0, 'max': 100, 'step': 0.5}),
+            'description': forms.TextInput(attrs={'placeholder': 'e.g. Excellent'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        school = kwargs.pop('school', None)
+        super().__init__(*args, **kwargs)
+        if school:
+            # The model compares bands within the school while validating.
+            self.instance.school = school
+        for field in self.fields.values():
+            field.widget.attrs['class'] = (
+                'form-select' if isinstance(field.widget, forms.Select) else 'form-control'
+            )
 
 
 class AssessmentComponentForm(forms.ModelForm):
@@ -79,8 +99,19 @@ class AssessmentComponentForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if school:
             from academics.models import Subject
+            self.instance.school = school
             self.fields['subject'].queryset = Subject.objects.filter(school=school)
             self.fields['subject'].required = False
+            self.fields['subject'].widget.attrs['class'] = 'form-select'
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get('name') and AssessmentComponent.objects.filter(
+            school_id=self.instance.school_id, subject=cleaned_data.get('subject'),
+            name__iexact=cleaned_data['name'],
+        ).exclude(pk=self.instance.pk).exists():
+            self.add_error('name', "This component already exists for the selected subject.")
+        return cleaned_data
 
 
 class StudentResultForm(forms.ModelForm):

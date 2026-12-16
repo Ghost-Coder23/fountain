@@ -3,7 +3,7 @@
 {% block page_title %}Academics{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between mb-3">
-<h5 class="fw-bold mb-0">{% if 'list' in 'teacher_assignment_form' %}{% if 'year' in 'teacher_assignment_form' %}Academic Years{% elif 'level' in 'teacher_assignment_form' %}Class Levels{% elif 'subject' in 'teacher_assignment_form' %}Subjects{% elif 'section' in 'teacher_assignment_form' %}Class Sections{% elif 'assignment' in 'teacher_assignment_form' %}Teacher Assignments{% endif %}{% else %}{% if 'year' in 'teacher_assignment_form' %}Add Academic Year{% elif 'level' in 'teacher_assignment_form' %}Add Class Level{% elif 'subject' in 'teacher_assignment_form' %}Add Subject{% elif 'section' in 'teacher_assignment_form' %}Add Class Section{% elif 'assignment' in 'teacher_assignment_form' %}Add Assignment{% else %}Form{% endif %}{% endif %}</h5>
+<h5 class="fw-bold mb-0">{% if object %}Edit{% else %}Add{% endif %} teacher assignment</h5>
 {% if 'list' in 'teacher_assignment_form' %}<a href="{% if 'year' in 'teacher_assignment_form' %}{% url 'academics:academic_year_add' %}{% elif 'level' in 'teacher_assignment_form' %}{% url 'academics:class_level_add' %}{% elif 'subject' in 'teacher_assignment_form' %}{% url 'academics:subject_add' %}{% elif 'section' in 'teacher_assignment_form' %}{% url 'academics:class_section_add' %}{% elif 'assignment' in 'teacher_assignment_form' %}{% url 'academics:teacher_assignment_add' %}{% endif %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-circle me-1"></i>Add New</a>{% endif %}
 </div>
 {% if 'list' in 'teacher_assignment_form' %}
@@ -20,17 +20,19 @@
 <div class="row justify-content-center"><div class="col-md-6">
 <div class="card"><div class="card-body">
 <form method="post">{% csrf_token %}
+{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
 {% for field in form %}
 <div class="mb-3">
 <label class="form-label">{{ field.label }}</label>
 {% if field.field.widget.input_type == 'checkbox' %}
 <div class="form-check"><input type="checkbox" name="{{ field.html_name }}" class="form-check-input" {% if field.value %}checked{% endif %}></div>
 {% elif field.field.widget.input_type == 'select' %}
-<select name="{{ field.html_name }}" class="form-select {% if field.errors %}is-invalid{% endif %}">{% for v,l in field.field.choices %}<option value="{{ v }}" {% if field.value|stringformat:'s' == v|stringformat:'s' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<select name="{{ field.html_name }}" class="form-select {% if field.errors %}is-invalid{% endif %}" {% if field.field.disabled %}disabled{% endif %}>{% for v,l in field.field.choices %}<option value="{{ v }}" {% if field.value|stringformat:'s' == v|stringformat:'s' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
 {% else %}
-<input type="{{ field.field.widget.input_type|default:'text' }}" name="{{ field.html_name }}" value="{{ field.value|default:'' }}" class="form-control {% if field.errors %}is-invalid{% endif %}">
+{% if field.field.widget.input_type == 'date' %}<input type="date" name="{{ field.html_name }}" value="{% if field.value %}{{ field.value|date:'Y-m-d'|default:field.value }}{% endif %}" class="form-control {% if field.errors %}is-invalid{% endif %}">
+{% else %}<input type="{{ field.field.widget.input_type|default:'text' }}" name="{{ field.html_name }}" value="{{ field.value|default_if_none:'' }}" class="form-control {% if field.errors %}is-invalid{% endif %}">{% endif %}
 {% endif %}
-{% for e in field.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+{% for e in field.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
 </div>
 {% endfor %}
 <button type="submit" class="btn btn-primary">Save</button>

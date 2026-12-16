@@ -1,14 +1,12 @@
 {% extends 'base_academialink.html' %}
-{% block title %}{{ form.instance.pk|yesno:'Edit student,Register student' }} | AcademiaLink{% endblock %}
-{% block page_title %}{{ form.instance.pk|yesno:'Edit student,Register student' }}{% endblock %}
-{% block extra_css %}
+{% block title %}{% if object %}Edit student{% else %}Register student{% endif %} | AcademiaLink{% endblock %}
+{% block page_title %}{% if object %}Edit student{% else %}Register student{% endif %}{% endblock %}
+{% block content %}
 <style>
 .student-form-wrap{max-width:1050px;margin:0 auto;display:grid;gap:15px}.student-form-intro{display:flex;justify-content:space-between;align-items:flex-start;gap:15px}.student-form-intro h2{font-size:1.35rem;font-weight:800;letter-spacing:-.04em;color:#172b4d;margin:0}.student-form-intro p{font-size:.82rem;color:#718096;margin:5px 0 0}.student-form-card{border:1px solid #e7ebf1;border-radius:14px;background:#fff;overflow:hidden}.student-form-card-head{display:flex;align-items:center;gap:10px;padding:15px 18px;border-bottom:1px solid #edf1f5}.student-form-card-head i{width:32px;height:32px;display:grid;place-items:center;border-radius:10px;background:#edf3fb;color:#3978c5}.student-form-card-head strong{font-size:.87rem;color:#243b59}.student-form-card-body{padding:18px}.student-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.student-field{min-width:0}.student-field.full{grid-column:1/-1}.student-field label{display:block;font-size:.76rem;font-weight:750;color:#40516a;margin-bottom:6px}.student-field .helptext{font-size:.68rem;color:#8794a5;margin-top:5px}.student-field .errorlist{list-style:none;padding:0;margin:5px 0 0;color:#bd3c3c;font-size:.72rem}.student-form-footer{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}.student-required{color:#c34b4b}@media(max-width:620px){.student-form-grid{grid-template-columns:1fr}.student-field.full{grid-column:auto}.student-form-card-body{padding:14px}}
 </style>
-{% endblock %}
-{% block content %}
 <div class="student-form-wrap" data-al-reveal>
-  <div class="student-form-intro"><div><h2>{% if form.instance.pk %}Update student record{% else %}New student admission{% endif %}</h2><p>Capture the student's personal details, placement and guardian contact information.</p></div><a href="{% url 'academics:student_list' %}" class="btn btn-light btn-sm"><i class="bi bi-arrow-left me-1"></i>Back to students</a></div>
+  <div class="student-form-intro"><div><h2>{% if object %}Update student record{% else %}New student admission{% endif %}</h2><p>Capture the student's personal details, placement and guardian contact information.</p></div><a href="{% url 'academics:student_list' %}" class="btn btn-light btn-sm"><i class="bi bi-arrow-left me-1"></i>Back to students</a></div>
   {% if form.non_field_errors %}<div class="alert alert-danger">{% for error in form.non_field_errors %}{{ error }}{% endfor %}</div>{% endif %}
   <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
@@ -42,7 +40,7 @@
       <div class="student-form-card-head"><i class="bi bi-image"></i><strong>Student photo</strong></div>
       <div class="student-form-card-body"><div class="student-field">{{ form.photo }}{{ form.photo.errors }}<div class="helptext">Upload a clear JPG or PNG portrait. You can add or update this later.</div>{% if form.instance.photo %}<div class="mt-2 small text-muted">Current photo: {{ form.instance.photo.name }}</div>{% endif %}</div></div>
     </section>
-    <div class="student-form-footer"><a href="{% url 'academics:student_list' %}" class="btn btn-outline-secondary">Cancel</a><button type="submit" class="btn btn-primary"><i class="bi bi-check2 me-1"></i>{% if form.instance.pk %}Save changes{% else %}Register student{% endif %}</button></div>
+    <div class="student-form-footer"><a href="{% url 'academics:student_list' %}" class="btn btn-outline-secondary">Cancel</a><button type="submit" class="btn btn-primary"><i class="bi bi-check2 me-1"></i>{% if object %}Save changes{% else %}Register student{% endif %}</button></div>
   </form>
 </div>
 {% endblock %}

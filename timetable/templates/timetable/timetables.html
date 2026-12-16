@@ -2,10 +2,12 @@
 {% block title %}Timetables – Timetable Manager{% endblock %}
 {% block page_title %}Timetables{% endblock %}
 {% block topbar_actions %}
+  {% if can_manage %}
   <button class="btn btn-primary" onclick="openModal('modal-new-timetable')">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
     New Timetable
   </button>
+  {% endif %}
 {% endblock %}
 
 {% block app_content %}
@@ -41,17 +43,21 @@
           <td>
             <div class="flex gap-2">
               <a href="{% url 'timetable:timetable-view' t.id %}" class="btn btn-outline btn-sm">View</a>
-              <button class="btn btn-primary btn-sm" onclick="generateTimetable({{ t.id }}, this)" title="Auto-generate entries">
+              {% if can_manage and not t.published %}
+              <button class="btn btn-primary btn-sm" onclick="generateTimetable('{{ t.id }}', this, {{ t.entry_count }})" title="Auto-generate entries">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
                 Generate
               </button>
-              {% if not t.published %}
-              <button class="btn btn-success btn-sm" onclick="publishTimetable({{ t.id }}, this)">Publish</button>
-              {% else %}
-              <button class="btn btn-warning btn-sm" onclick="unpublishTimetable({{ t.id }}, this)">Unpublish</button>
               {% endif %}
-              <button class="btn btn-outline btn-sm" onclick="openCloneModal({{ t.id }},'{{ t.academic_year }}')">Clone</button>
-              <button class="btn btn-danger btn-sm" onclick="deleteTimetable({{ t.id }}, this)">Delete</button>
+              {% if can_publish %}
+              {% if not t.published %}
+              <button class="btn btn-success btn-sm" onclick="publishTimetable('{{ t.id }}', this)">Publish</button>
+              {% else %}
+              <button class="btn btn-warning btn-sm" onclick="unpublishTimetable('{{ t.id }}', this)">Unpublish</button>
+              {% endif %}
+              {% endif %}
+              {% if can_manage %}<button class="btn btn-outline btn-sm" onclick="openCloneModal('{{ t.id }}','{{ t.academic_year|escapejs }}','{{ t.term }}')">Clone</button>{% endif %}
+              {% if can_delete %}<button class="btn btn-danger btn-sm" onclick="deleteTimetable('{{ t.id }}', this)">Delete</button>{% endif %}
             </div>
           </td>
         </tr>
@@ -59,7 +65,7 @@
         <tr><td colspan="8"><div class="empty-state">
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
           <h3>No timetables yet</h3><p>Create a timetable for a class, then auto-generate it.</p>
-          <button class="btn btn-primary" onclick="openModal('modal-new-timetable')">New Timetable</button>
+          {% if can_manage %}<button class="btn btn-primary" onclick="openModal('modal-new-timetable')">New Timetable</button>{% endif %}
         </div></td></tr>
         {% endfor %}
       </tbody>
@@ -85,14 +91,14 @@
       <div class="form-row">
         <div class="form-group">
           <label class="form-label">Academic Year *</label>
-          <input type="text" id="new-year" class="form-control" placeholder="e.g. 2024/2025" {% now "Y" as current_year %}value="{{ current_year }}/{{ current_year|add:'1' }}">
+          <input type="text" id="new-year" class="form-control" placeholder="e.g. 2026" value="{% if current_year %}{{ current_year }}{% else %}{% now 'Y' %}{% endif %}">
         </div>
         <div class="form-group">
           <label class="form-label">Term *</label>
           <select id="new-term" class="form-control">
-            <option value="term1">Term 1</option>
-            <option value="term2">Term 2</option>
-            <option value="term3">Term 3</option>
+            <option value="term1" {% if "term1" in current_terms %}selected{% endif %}>Term 1</option>
+            <option value="term2" {% if "term2" in current_terms %}selected{% endif %}>Term 2</option>
+            <option value="term3" {% if "term3" in current_terms %}selected{% endif %}>Term 3</option>
             <option value="semester1">Semester 1</option>
             <option value="semester2">Semester 2</option>
             <option value="full_year">Full Year</option>
@@ -126,7 +132,7 @@
       <div class="form-row">
         <div class="form-group">
           <label class="form-label">Academic Year *</label>
-          <input type="text" id="clone-year" class="form-control" placeholder="e.g. 2025/2026">
+          <input type="text" id="clone-year" class="form-control" placeholder="e.g. 2026">
         </div>
         <div class="form-group">
           <label class="form-label">Term *</label>
@@ -166,6 +172,7 @@
 
 {% block timetable_extra_js %}
 <script>
+timetableReady(() => {
 initSearch('search-input', 'timetables-table');
 
 document.getElementById('btn-create-timetable').addEventListener('click', async function() {
@@ -178,12 +185,13 @@ document.getElementById('btn-create-timetable').addEventListener('click', async 
   setLoading(this, true);
   try {
     await api('{% url "timetable:timetable-create" %}', { method: 'POST', body: JSON.stringify(body) });
-    toast('Timetable created', 'success'); closeModal('modal-new-timetable'); location.reload();
+    toast('Timetable created', 'success'); closeModal('modal-new-timetable'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
 });
 
-async function generateTimetable(id, btn) {
+async function generateTimetable(id, btn, existing) {
+  if (existing && !confirm(`Replace the ${existing} lessons already in this timetable?`)) return;
   setLoading(btn, true);
   try {
     const result = await api(`/timetable/api/timetables/${id}/generate/`, { method: 'POST' });
@@ -195,7 +203,7 @@ async function generateTimetable(id, btn) {
     body.innerHTML = `
       <div style="text-align:center;margin-bottom:16px">
         <div style="font-size:2.5rem;color:${color}">${icon}</div>
-        <div style="font-size:1rem;font-weight:600;margin-top:8px">${result.message}</div>
+        <div style="font-size:1rem;font-weight:600;margin-top:8px">${escapeHtml(result.message)}</div>
         <div style="color:var(--text-muted);font-size:.875rem;margin-top:4px">${result.entries_created} entries created</div>
       </div>
       ${result.conflicts.length > 0 ? `
@@ -203,17 +211,20 @@ async function generateTimetable(id, btn) {
           <div style="font-size:.8rem;font-weight:600;text-transform:uppercase;color:var(--text-muted);margin-bottom:8px">${result.conflicts.length} Conflict(s)</div>
           ${result.conflicts.map(c => `
             <div class="conflict-item">
-              <div class="conflict-type">${c.type}</div>
-              <div class="conflict-desc">${c.description}</div>
+              <div class="conflict-type">${conflictLabel(c.type)}</div>
+              <div class="conflict-desc">${escapeHtml(c.description)}</div>
             </div>
           `).join('')}
         </div>
       ` : ''}
     `;
     viewBtn.style.display = 'inline-flex';
-    viewBtn.onclick = () => window.location.href = `/timetables/${id}/`;
+    viewBtn.onclick = () => AcademiaLink.visit(`/timetable/timetables/${id}/`);
+    // Refresh the list once the result has been read.
+    document.getElementById('modal-result').addEventListener('click', event => {
+      if (event.target.id === 'modal-result' || event.target.closest('[data-dismiss="modal"]')) AcademiaLink.reload();
+    });
     openModal('modal-result');
-    location.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(btn, false);
 }
@@ -222,7 +233,7 @@ async function publishTimetable(id, btn) {
   setLoading(btn, true);
   try {
     await api(`/timetable/api/timetables/${id}/publish/`, { method: 'POST' });
-    toast('Timetable published', 'success'); location.reload();
+    toast('Timetable published', 'success'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); setLoading(btn, false); }
 }
 
@@ -230,13 +241,14 @@ async function unpublishTimetable(id, btn) {
   setLoading(btn, true);
   try {
     await api(`/timetable/api/timetables/${id}/unpublish/`, { method: 'POST' });
-    toast('Timetable unpublished', 'success'); location.reload();
+    toast('Timetable unpublished', 'success'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); setLoading(btn, false); }
 }
 
-function openCloneModal(id, year) {
+function openCloneModal(id, year, term) {
   document.getElementById('clone-source-id').value = id;
   document.getElementById('clone-year').value = year;
+  document.getElementById('clone-term').value = term;
   openModal('modal-clone');
 }
 
@@ -251,7 +263,7 @@ document.getElementById('btn-clone-timetable').addEventListener('click', async f
   setLoading(this, true);
   try {
     await api(`/timetable/api/timetables/${id}/clone/`, { method: 'POST', body: JSON.stringify(body) });
-    toast('Timetable cloned', 'success'); closeModal('modal-clone'); location.reload();
+    toast('Timetable cloned', 'success'); closeModal('modal-clone'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
 });
@@ -266,5 +278,7 @@ async function deleteTimetable(id, btn) {
   } catch(e) { toast(e.message, 'error'); }
   setLoading(btn, false);
 }
+Object.assign(window, { generateTimetable, publishTimetable, unpublishTimetable, openCloneModal, deleteTimetable });
+});
 </script>
 {% endblock %}

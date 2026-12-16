@@ -2,31 +2,61 @@
 {% block title %}Fee Statement{% endblock %}
 {% block page_title %}Fee Statement — {{ student.user.get_full_name }}{% endblock %}
 {% block content %}
-<div class="row g-3 mb-3">
-  <div class="col-md-4"><div class="stat-card text-center"><div class="stat-label">Total Owed</div><div class="stat-number text-primary">${{ total_owed|floatformat:2 }}</div></div></div>
-  <div class="col-md-4"><div class="stat-card text-center"><div class="stat-label">Total Paid</div><div class="stat-number text-success">${{ total_paid|floatformat:2 }}</div></div></div>
-  <div class="col-md-4"><div class="stat-card text-center"><div class="stat-label">Balance</div><div class="stat-number {% if balance > 0 %}text-danger{% else %}text-success{% endif %}">${{ balance|floatformat:2 }}</div></div></div>
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div class="small text-muted">{{ school.name }} · {{ student.user.get_full_name }} · {{ student.admission_number }} · Statement date {{ today|date:"d M Y" }}</div>
+  <button type="button" class="btn btn-sm btn-outline-secondary d-print-none" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print</button>
 </div>
-<div class="card">
+{% for row in currency_totals %}
+<div class="row g-3 mb-3">
+  <div class="col-md-4"><div class="stat-card text-center"><div class="stat-label">Total Billed</div><div class="stat-number text-primary">{{ row.currency }} {{ row.invoiced|floatformat:2 }}</div></div></div>
+  <div class="col-md-4"><div class="stat-card text-center"><div class="stat-label">Total Paid</div><div class="stat-number text-success">{{ row.currency }} {{ row.paid|floatformat:2 }}</div></div></div>
+  <div class="col-md-4"><div class="stat-card text-center"><div class="stat-label">Balance</div><div class="stat-number {% if row.outstanding > 0 %}text-danger{% else %}text-success{% endif %}">{{ row.currency }} {{ row.outstanding|floatformat:2 }}</div></div></div>
+</div>
+{% endfor %}
+{% if available_credit > 0 %}<div class="alert alert-success small">Unused credit from overpayments: {{ available_credit|floatformat:2 }}. The school can apply it to an open or future invoice.</div>{% endif %}
+<div class="card mb-3">
   <div class="card-header">All Invoices</div>
   <div class="card-body p-0">
-    <table class="table table-hover mb-0">
-      <thead><tr><th>Invoice #</th><th>Description</th><th>Amount</th><th>Paid</th><th>Balance</th><th>Status</th><th></th></tr></thead>
+    <div class="table-responsive"><table class="table table-hover mb-0">
+      <thead><tr><th>Invoice #</th><th>Description</th><th>Period</th><th>Due</th><th>Amount</th><th>Paid</th><th>Balance</th><th>Status</th>{% if can_open_invoices %}<th class="d-print-none"></th>{% endif %}</tr></thead>
       <tbody>
         {% for inv in invoices %}
         <tr>
           <td><code>{{ inv.invoice_number }}</code></td>
           <td>{{ inv.fee_structure.name|default:"Fee" }}</td>
+          <td>{{ inv.billing_period_label }}</td>
+          <td>{{ inv.due_date|default:"-" }}</td>
           <td>{{ inv.currency }} {{ inv.amount }}</td>
           <td class="text-success">{{ inv.currency }} {{ inv.amount_paid }}</td>
           <td class="{% if inv.balance > 0 %}text-danger fw-semibold{% else %}text-success{% endif %}">{{ inv.currency }} {{ inv.balance }}</td>
           <td><span class="badge {% if inv.status == 'paid' %}bg-success{% elif inv.status == 'partial' %}bg-warning text-dark{% elif inv.status == 'unpaid' or inv.status == 'overdue' %}bg-danger{% else %}bg-secondary{% endif %}">{{ inv.get_status_display }}</span></td>
-          <td><a href="{% url 'fees:invoice_detail' inv.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:.72rem;padding:2px 7px;">View</a></td>
+          {% if can_open_invoices %}<td class="d-print-none"><a href="{% url 'fees:invoice_detail' inv.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:.72rem;padding:2px 7px;">View</a></td>{% endif %}
         </tr>
-        {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No invoices.</td></tr>
+        {% empty %}<tr><td colspan="9" class="text-center text-muted py-4">No invoices.</td></tr>
         {% endfor %}
       </tbody>
-    </table>
+    </table></div>
+  </div>
+</div>
+<div class="card">
+  <div class="card-header">Payments Received</div>
+  <div class="card-body p-0">
+    <div class="table-responsive"><table class="table table-hover mb-0">
+      <thead><tr><th>Date</th><th>Invoice #</th><th>Method</th><th>Receipt / reference</th><th>Amount</th><th>Applied to invoice</th></tr></thead>
+      <tbody>
+        {% for payment in payments %}
+        <tr>
+          <td>{{ payment.payment_date|date:"d M Y" }}</td>
+          <td><code>{{ payment.invoice.invoice_number }}</code></td>
+          <td>{% if payment.is_credit_application %}Student credit{% else %}{{ payment.get_method_display }}{% endif %}</td>
+          <td>{{ payment.reference|default:"-" }}</td>
+          <td>{{ payment.currency }} {{ payment.amount }}</td>
+          <td>{{ payment.currency }} {{ payment.applied_amount }}</td>
+        </tr>
+        {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No payments recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
   </div>
 </div>
 {% endblock %}

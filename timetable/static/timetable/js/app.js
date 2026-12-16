@@ -19,9 +19,10 @@ function getCsrfToken() {
 function toast(message, type = 'info') {
   const container = document.getElementById('toast-container');
   const el = document.createElement('div');
-  el.className = `toast ${type}`;
+  el.className = `toast show ${type}`; // Bootstrap hides toasts without .show
   const icons = { success: '✓', error: '✕', warning: '⚠', info: 'ℹ' };
-  el.innerHTML = `<span style="font-size:1.1rem">${icons[type] || 'ℹ'}</span><span>${message}</span>`;
+  el.innerHTML = `<span style="font-size:1.1rem">${icons[type] || 'ℹ'}</span><span></span>`;
+  el.lastElementChild.textContent = message;
   container.appendChild(el);
   setTimeout(() => el.remove(), 3800);
 }
@@ -46,20 +47,27 @@ function closeModal(id) {
   document.getElementById(id)?.classList.remove('open');
 }
 
-// Close modal on backdrop click
+// Close a modal from its backdrop or its dismiss buttons. Delegated because
+// this file loads once while pages are swapped in and out.
 document.addEventListener('click', (e) => {
-  if (e.target.classList.contains('modal-backdrop')) {
-    e.target.classList.remove('open');
-  }
+  const dismissed = e.target.closest('[data-dismiss="modal"]')?.closest('.modal-backdrop')
+    || (e.target.classList.contains('modal-backdrop') ? e.target : null);
+  if (dismissed) dismissed.classList.remove('open');
 });
 
-// Close modal buttons
-document.querySelectorAll('[data-dismiss="modal"]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const modal = btn.closest('.modal-backdrop');
-    if (modal) modal.classList.remove('open');
-  });
-});
+/* ─── Server text in markup ─── */
+function escapeHtml(text) {
+  const el = document.createElement('span');
+  el.textContent = text ?? '';
+  return el.innerHTML;
+}
+
+function conflictLabel(type) {
+  return {
+    NO_TEACHER: 'No teacher', UNPLACEABLE: 'Not placed',
+    TEACHER_CONFLICT: 'Teacher clash', CLASSROOM_CONFLICT: 'Room clash',
+  }[type] || escapeHtml(type);
+}
 
 /* ─── Color picker preview ─── */
 document.querySelectorAll('input[type=color]').forEach(input => {
@@ -134,3 +142,5 @@ function setLoading(btn, loading) {
     btn.disabled = false;
   }
 }
+
+window.timetableHelpersLoaded = true;

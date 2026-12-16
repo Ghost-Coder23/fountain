@@ -14,7 +14,7 @@ from core.utils import get_default_school
 from schools.models import SchoolUser, CampusUserAssignment
 from academics.models import Student
 from results.models import StudentResult, Term
-from .access import require_learner_report_access
+from .access import attachment_header, require_learner_report_access
 from .forms import ReportCardTemplateForm
 from .models import ReportCardTemplate
 
@@ -50,7 +50,9 @@ def export_student_results_excel(request, student_id, term_id):
     sheet.title = "Student Results"
     sheet.append([school.name])
     sheet.append(["Student", student.user.get_full_name(), "Admission No", student.admission_number])
-    sheet.append(["Class", str(student.current_class or "—"), "Term", term.name])
+    first_result = results.first()
+    class_section = first_result.class_section if first_result else student.current_class
+    sheet.append(["Class", str(class_section or "—"), "Term", term.name])
     sheet.append(["Academic Year", term.academic_year.name])
     sheet.append([])
     component_grading = school.grading_system in {'multiple_components', 'subject_specific'}
@@ -90,8 +92,8 @@ def export_student_results_excel(request, student_id, term_id):
         output.read(),
         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
-    response["Content-Disposition"] = (
-        f'attachment; filename="{student.admission_number}_{term.name}_results.xlsx"'
+    response["Content-Disposition"] = attachment_header(
+        f"{student.admission_number}_{term.name}_results.xlsx"
     )
     return response
 
@@ -208,5 +210,5 @@ def export_class_results_excel(request, class_id, term_id):
         output.read(),
         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
-    response["Content-Disposition"] = f'attachment; filename="{class_section}_{term.name}_results.xlsx"'
+    response["Content-Disposition"] = attachment_header(f"{class_section}_{term.name}_results.xlsx")
     return response

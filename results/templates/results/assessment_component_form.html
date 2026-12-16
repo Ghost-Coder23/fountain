@@ -1,10 +1,11 @@
 {% extends 'base_dashboard.html' %}
-{% block title %}{{ object.pk|yesno:"Edit,Add" }} Assessment Component{% endblock %}
-{% block page_title %}{{ object.pk|yesno:"Edit,Add" }} Assessment Component{% endblock %}
+{% block title %}{% if object %}Edit{% else %}Add{% endif %} Assessment Component{% endblock %}
+{% block page_title %}{% if object %}Edit{% else %}Add{% endif %} Assessment Component{% endblock %}
 {% block content %}
 <div class="row justify-content-center"><div class="col-md-6">
 <div class="card"><div class="card-body">
 <form method="post">{% csrf_token %}
+{% if form.errors %}<div class="alert alert-danger">{{ form.non_field_errors }}{% for field in form %}{% for e in field.errors %}<div>{{ field.label }}: {{ e }}</div>{% endfor %}{% endfor %}</div>{% endif %}
 <div class="mb-3">
   <label class="form-label">Component Name</label>
   <input type="text" name="name" class="form-control" placeholder="e.g. Assignment, Quiz, Exam" maxlength="100" required value="{{ form.name.value|default:'' }}">

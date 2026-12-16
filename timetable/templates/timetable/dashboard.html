@@ -2,8 +2,8 @@
 {% block title %}Timetable | AcademiaLink{% endblock %}
 {% block page_title %}Timetable overview{% endblock %}
 {% block topbar_actions %}
-<button id="import-btn" class="btn btn-outline-primary btn-sm" onclick="importFromAcademics()"><i class="bi bi-arrow-repeat me-1"></i>Sync academic data</button>
-<a href="{% url 'timetable:timetables' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>New timetable</a>
+{% if school_role == 'admin' or school_role == 'headmaster' or request.user.is_superuser %}<button id="import-btn" class="btn btn-outline-primary btn-sm" onclick="importFromAcademics()"><i class="bi bi-arrow-repeat me-1"></i>Sync academic data</button>{% endif %}
+{% if can_manage %}<a href="{% url 'timetable:timetables' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>New timetable</a>{% endif %}
 {% endblock %}
 {% block app_content %}
 <section class="tt-hero">
@@ -31,7 +31,7 @@
     {% for t in recent_timetables %}
       <tr><td class="fw-bold text-dark">{{ t.school_class.class_name }}</td><td>{{ t.academic_year }}</td><td>{{ t.get_term_display }}</td><td>{{ t.entry_count }}</td><td>{% if t.published %}<span class="tt-status published"><i class="bi bi-check-circle-fill"></i>Published</span>{% else %}<span class="tt-status draft">Draft</span>{% endif %}</td><td class="text-secondary">{{ t.created_at|date:"d M Y" }}</td><td><a class="btn btn-sm btn-light" href="{% url 'timetable:timetable-view' t.id %}">Open <i class="bi bi-arrow-up-right ms-1"></i></a></td></tr>
     {% empty %}
-      <tr><td colspan="7"><div class="tt-empty"><div class="tt-empty-icon"><i class="bi bi-calendar-week"></i></div><h3>No schedules created yet</h3><p>Create a timetable for a class to start planning its week.</p><a class="btn btn-primary btn-sm" href="{% url 'timetable:timetables' %}"><i class="bi bi-plus-lg me-1"></i>Create timetable</a></div></td></tr>
+      <tr><td colspan="7"><div class="tt-empty"><div class="tt-empty-icon"><i class="bi bi-calendar-week"></i></div><h3>No schedules created yet</h3><p>Create a timetable for a class to start planning its week.</p>{% if can_manage %}<a class="btn btn-primary btn-sm" href="{% url 'timetable:timetables' %}"><i class="bi bi-plus-lg me-1"></i>Create timetable</a>{% endif %}</div></td></tr>
     {% endfor %}
     </tbody></table>
   </div>
@@ -52,11 +52,14 @@
 {% endblock %}
 {% block timetable_extra_js %}
 <script>
+timetableReady(() => {
 async function importFromAcademics(){
  const btn=document.getElementById("import-btn"),original=btn.innerHTML;btn.disabled=true;btn.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>Syncing…';
- try{const data=await api('{% url "timetable:import-from-academics" %}',{method:"POST"});if(data.success){toast(data.message,"success");setTimeout(()=>location.reload(),900)}else toast(data.error||"Sync failed","error")}
+ try{const data=await api('{% url "timetable:import-from-academics" %}',{method:"POST"});if(data.success){toast(data.message,"success");setTimeout(()=>AcademiaLink.reload(),900)}else toast(data.error||"Sync failed","error")}
  catch(error){toast(error.message||"Could not sync academic data","error")}
  finally{btn.disabled=false;btn.innerHTML=original}
 }
+Object.assign(window, { importFromAcademics });
+});
 </script>
 {% endblock %}

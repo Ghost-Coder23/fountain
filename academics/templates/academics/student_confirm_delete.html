@@ -1,12 +1,10 @@
 {% extends 'base_academialink.html' %}
 {% block title %}Archive student | AcademiaLink{% endblock %}
 {% block page_title %}Archive student{% endblock %}
-{% block extra_css %}
+{% block content %}
 <style>
 .archive-wrap{max-width:600px;margin:35px auto}.archive-icon{width:52px;height:52px;display:grid;place-items:center;border-radius:15px;background:#fff5e9;color:#c47b28;font-size:1.35rem}.archive-title{font-size:1.15rem;font-weight:800;color:#243b59;letter-spacing:-.03em}.archive-note{padding:13px 14px;border:1px solid #f1dfc7;border-radius:11px;background:#fffaf3;color:#805b2c;font-size:.8rem;line-height:1.55}
 </style>
-{% endblock %}
-{% block content %}
 <div class="archive-wrap" data-al-reveal><div class="card"><div class="card-body p-4">
   <div class="archive-icon mb-3"><i class="bi bi-archive"></i></div>
   <h2 class="archive-title">Archive {{ object.user.get_full_name }}?</h2>

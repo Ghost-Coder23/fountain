@@ -11,7 +11,7 @@
     </div>
     <div class="d-flex gap-2">
       <button class="btn btn-primary" type="button" onclick="window.print()">Print / Save PDF</button>
-      <a class="btn btn-outline-secondary" href="{% url 'hr:payroll_run_detail' slip.run_id %}">Back to payroll run</a>
+      <a class="btn btn-outline-secondary" href="{{ back_url }}">Back</a>
     </div>
   </div>
   <div class="card border-0 shadow-sm">

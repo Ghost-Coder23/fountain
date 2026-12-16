@@ -3,13 +3,15 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction, models
+from django.db import models
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from core.utils import get_default_school
 from schools.models import SchoolUser
 from schools.campus_services import get_accessible_campuses
+from .progression import progression_error, record_progression, students_owing_fees
 from .models import (
     AcademicYear, AcademicCalendarEvent, ClassSection, ClassSubjectOffering,
     ClassLevel, Student, StudentAcademicHistory, Subject, SubjectCombination,
@@ -38,11 +40,21 @@ class ClassSubjectOfferingForm(forms.ModelForm):
 
     def __init__(self, *, school, campuses, **kwargs):
         super().__init__(**kwargs)
+        self.instance.school = school
         self.fields["class_section"].queryset = ClassSection.objects.filter(school=school, campus__in=campuses).select_related("class_level", "academic_year")
         self.fields["subject"].queryset = Subject.objects.filter(school=school)
         self.fields["academic_year"].queryset = AcademicYear.objects.filter(school=school, campus__in=campuses)
         self.fields["combination"].queryset = SubjectCombination.objects.filter(school=school, is_active=True)
         self.fields["combination"].required = False
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("class_section") and cleaned.get("subject") and ClassSubjectOffering.objects.filter(
+            class_section=cleaned["class_section"], subject=cleaned["subject"],
+            academic_year=cleaned.get("academic_year"),
+        ).exclude(pk=self.instance.pk).exists():
+            self.add_error("subject", "This class already takes this subject.")
+        return cleaned
 
 
 class SubjectCombinationForm(forms.ModelForm):
@@ -58,9 +70,18 @@ class SubjectCombinationForm(forms.ModelForm):
     def __init__(self, *, school, **kwargs):
         super().__init__(**kwargs)
         self.school = school
+        self.instance.school = school
         self.fields["subjects"].queryset = Subject.objects.filter(school=school)
         if self.instance.pk:
             self.fields["subjects"].initial = self.instance.subjects.all()
+
+    def clean_name(self):
+        name = self.cleaned_data["name"]
+        if SubjectCombination.objects.filter(
+            school=self.school, name__iexact=name
+        ).exclude(pk=self.instance.pk).exists():
+            raise ValidationError("A combination with this name already exists.")
+        return name
 
     def save(self, commit=True):
         instance = super().save(commit=False)
@@ -87,6 +108,7 @@ class AcademicCalendarEventForm(forms.ModelForm):
 
     def __init__(self, *, school, campuses, **kwargs):
         super().__init__(**kwargs)
+        self.instance.school = school
         self.fields["campus"].queryset = campuses
         self.fields["campus"].required = False
         self.fields["academic_year"].queryset = AcademicYear.objects.filter(school=school, campus__in=campuses)
@@ -117,16 +139,9 @@ class StudentPromotionForm(forms.Form):
         source = cleaned.get("source_class")
         destination = cleaned.get("destination_class")
         if source and destination:
-            if source.pk == destination.pk:
-                self.add_error("destination_class", "Choose a class in the next academic year.")
-            elif source.school_id != destination.school_id or source.campus_id != destination.campus_id:
-                self.add_error("destination_class", "Progression must remain within the same school and campus.")
-            elif destination.academic_year.start_date <= source.academic_year.start_date:
-                self.add_error("destination_class", "The destination must be in a later academic year.")
-            elif cleaned.get("outcome") == "repeated" and source.class_level_id != destination.class_level_id:
-                self.add_error("destination_class", "A repeated student must remain in the same class level.")
-            elif cleaned.get("outcome") == "promoted" and destination.class_level.order < source.class_level.order:
-                self.add_error("destination_class", "A promoted student cannot move to a lower class level.")
+            error = progression_error(source, destination, cleaned.get("outcome"))
+            if error:
+                self.add_error("destination_class", error)
         students = cleaned.get("students")
         if source and students:
             if students.exclude(current_class=source).exists():
@@ -172,10 +187,7 @@ def class_subject_offerings(request):
     if request.method == "POST":
         form = ClassSubjectOfferingForm(school=school, campuses=campuses, data=request.POST)
         if form.is_valid():
-            offering = form.save(commit=False)
-            offering.school = school
-            offering.full_clean()
-            offering.save()
+            form.save()
             messages.success(request, "Subject added to the class curriculum.")
             return redirect("academics:class_subject_offerings")
     else:
@@ -184,6 +196,29 @@ def class_subject_offerings(request):
         school=school, class_section__campus__in=campuses
     ).select_related("class_section__class_level", "class_section__campus", "subject", "academic_year", "combination")
     return render(request, "academics/class_subject_offerings.html", {"form": form, "offerings": offerings})
+
+
+@login_required
+@require_POST
+def class_subject_offering_remove(request, pk):
+    school = _school_for_admin(request)
+    offering = get_object_or_404(
+        ClassSubjectOffering, pk=pk, school=school,
+        class_section__campus__in=get_accessible_campuses(request.user, school),
+    )
+    offering.delete()
+    messages.success(request, f"{offering.subject.name} removed from the class curriculum.")
+    return redirect("academics:class_subject_offerings")
+
+
+@login_required
+@require_POST
+def academic_calendar_event_remove(request, pk):
+    school = _school_for_admin(request)
+    event = get_object_or_404(AcademicCalendarEvent, pk=pk, school=school)
+    event.delete()
+    messages.success(request, f"{event.title} removed from the calendar.")
+    return redirect("academics:academic_calendar")
 
 
 @login_required
@@ -208,10 +243,7 @@ def academic_calendar(request):
     if request.method == "POST":
         form = AcademicCalendarEventForm(school=school, campuses=campuses, data=request.POST)
         if form.is_valid():
-            event = form.save(commit=False)
-            event.school = school
-            event.full_clean()
-            event.save()
+            form.save()
             messages.success(request, "Academic calendar event created.")
             return redirect("academics:academic_calendar")
     else:
@@ -232,32 +264,23 @@ def student_progression(request):
             source = form.cleaned_data["source_class"]
             destination = form.cleaned_data["destination_class"]
             students = list(form.cleaned_data["students"])
-            if not students:
-                form.add_error("students", "Select at least one student.")
+            owing = students_owing_fees(school, students) if form.cleaned_data["outcome"] == "promoted" else set()
+            students = [student for student in students if student.pk not in owing]
+            try:
+                record_progression(
+                    students=students, source=source, destination=destination,
+                    outcome=form.cleaned_data["outcome"], actor=request.user,
+                    effective_date=form.cleaned_data.get("effective_date"),
+                    notes=form.cleaned_data.get("notes", ""),
+                )
+            except ValidationError as exc:
+                form.add_error(None, exc)
             else:
-                try:
-                    with transaction.atomic():
-                        for student in students:
-                            history = StudentAcademicHistory(
-                                school=school,
-                                student=student,
-                                academic_year=source.academic_year,
-                                class_section=source,
-                                outcome=form.cleaned_data["outcome"],
-                                effective_date=form.cleaned_data.get("effective_date") or timezone.localdate(),
-                                notes=form.cleaned_data.get("notes", ""),
-                                recorded_by=request.user,
-                            )
-                            history.full_clean()
-                            history.save()
-                        Student.objects.filter(
-                            school=school, pk__in=[student.pk for student in students],
-                            current_class=source,
-                        ).update(current_class=destination)
+                if students:
                     messages.success(request, f"{len(students)} student(s) moved to {destination}. Previous class history has been retained.")
-                    return redirect("academics:student_progression")
-                except ValidationError as exc:
-                    form.add_error(None, exc)
+                if owing:
+                    messages.warning(request, f"{len(owing)} student(s) were not promoted because they have outstanding fee balances. Resolve their balances or change the fee-clearance policy in Academics settings.")
+                return redirect("academics:student_progression")
     else:
         form = StudentPromotionForm(school=school, campuses=campuses, initial={"source_class": request.GET.get("source_class")} if request.GET.get("source_class") else None)
     history = StudentAcademicHistory.objects.filter(

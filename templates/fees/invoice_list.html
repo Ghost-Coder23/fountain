@@ -5,7 +5,7 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h5 class="mb-0">Invoices</h5>
-  {% if school_role != 'parent' %}
+  {% if can_bill %}
   <div class="d-flex gap-2">
     <a href="{% url 'fees:create_invoice' %}?{{ period_query }}" class="btn btn-sm btn-primary"><i class="bi bi-plus me-1"></i>New</a>
     <a href="{% url 'fees:bulk_invoice' %}?{{ period_query }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-people me-1"></i>Bulk</a>
@@ -59,11 +59,11 @@
             <td data-label="Balance" class="{% if inv.balance > 0 %}text-danger fw-semibold{% else %}text-success{% endif %}"><span class="money-amount">{{ inv.currency }} {{ inv.balance }}</span></td>
             <td data-label="Credit" class="text-success"><span class="money-amount">{{ inv.currency }} {{ student_credit_map|get_item:inv.student_id|default:0 }}</span></td>
             <td data-label="Due Date">{{ inv.due_date|default:"-" }}</td>
-            <td data-label="Status"><span class="badge {% if inv.status == 'paid' %}bg-success{% elif inv.status == 'partial' %}bg-warning text-dark{% elif inv.status == 'unpaid' or inv.status == 'overdue' %}bg-danger{% else %}bg-secondary{% endif %}">{{ inv.get_status_display }}</span></td>
+            <td data-label="Status"><span class="badge {% if inv.status == 'paid' %}bg-success{% elif inv.status == 'partial' %}bg-warning text-dark{% elif inv.status == 'unpaid' or inv.status == 'overdue' %}bg-danger{% else %}bg-secondary{% endif %}">{% if inv.is_void %}Voided{% else %}{{ inv.get_status_display }}{% endif %}</span></td>
             <td data-label="Actions">
               <div class="btn-group-mobile">
                 <a href="{% url 'fees:invoice_detail' inv.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:.72rem;padding:2px 7px;">View</a>
-                <a href="{% url 'fees:invoice_pdf' inv.pk %}" class="btn btn-xs btn-outline-danger" style="font-size:.72rem;padding:2px 7px;"><i class="bi bi-file-pdf"></i></a>
+                {% if can_export_fees %}<a href="{% url 'fees:invoice_pdf' inv.pk %}" class="btn btn-xs btn-outline-danger" style="font-size:.72rem;padding:2px 7px;" aria-label="Download PDF"><i class="bi bi-file-pdf"></i></a>{% endif %}
               </div>
             </td>
           </tr>
@@ -76,7 +76,8 @@
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', async () => {
+(() => {
+const start = async () => {
     const searchInput = document.getElementById('invoice-search-input');
     const statusFilter = document.getElementById('invoice-status-filter');
     const tableBody = document.getElementById('invoice-table-body');
@@ -151,6 +152,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         statusFilter.addEventListener('change', renderFilteredInvoices);
         renderFilteredInvoices();
     }
-});
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
 </script>
 {% endblock %}

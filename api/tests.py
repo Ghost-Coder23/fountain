@@ -76,6 +76,8 @@ from academics.models import AcademicYear, ClassLevel, ClassSection, Student, Su
 from fees.models import FeeStructure
 from results.models import Term
 from schools.models import Campus, School, SchoolUser
+from django.urls import reverse
+from results.test_results_access import ResultsAccessTestCase
 from .views import InitialSyncView
 
 
@@ -175,6 +177,24 @@ class InitialSyncCampusScopeTests(TestCase):
             {str(self.main_class.pk)},
         )
 
+
+
+class InitialSyncResultPrivacyTests(ResultsAccessTestCase):
+    """Marks must not reach families before the school has approved them."""
+
+    def _synced_statuses(self, user):
+        self.client.force_login(user)
+        response = self.client.get(reverse("api:initial_sync"))
+        self.assertEqual(response.status_code, 200)
+        return {item["status"] for item in response.json().get("results", [])}
+
+    def test_only_published_marks_reach_parents_and_students(self):
+        self._result(self.student_a, self.term1, status="locked")
+        self._result(self.student_a, self.term2, status="approved")
+        self._result(self.student_a, self.term2, status="submitted", subject=self.shona)
+        self.assertEqual(self._synced_statuses(self.student_a_user), {"approved", "locked"})
+        self.assertEqual(self._synced_statuses(self.parent), {"approved", "locked"})
+        self.assertEqual(self._synced_statuses(self.admin), {"approved", "locked", "submitted"})
 
 
 class OfflineSyncAccessControlWriteGuardTests(TestCase):

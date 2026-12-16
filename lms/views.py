@@ -3,8 +3,8 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied,ValidationError
 from django.shortcuts import get_object_or_404,redirect,render
 from django.utils import timezone
-from datetime import timedelta
-from django.db.models import Q
+from django.db.models import Max,Q
+from django.http import Http404
 from django.views.decorators.http import require_POST
 from academics.models import Student
 from core.services import user_can_access_module
@@ -29,11 +29,33 @@ def _scope(request):
   campuses=campuses.filter(pk__in=student_campus_ids)
  elif member and member.role not in {"admin","headmaster"} and not request.user.is_superuser:
   ids=CampusUserAssignment.objects.filter(school_user=member,is_active=True).values_list("campus_id",flat=True)
-  campuses=campuses.filter(pk__in=ids)
+  # A teacher always reaches the campuses of the courses they were given.
+  campuses=campuses.filter(Q(pk__in=ids)|Q(pk__in=LearningCourse.objects.filter(school=school,teacher=member).values("campus_id")))
  return school,member,campuses
 
 def _can_manage(member,course):
  return bool(member and (member.role in {"admin","headmaster"} or (member.role=="teacher" and course.teacher_id==member.pk)))
+
+def _managed(request,queryset,course_of,**lookup):
+ """Fetch course content that this user may change."""
+ school,member,campuses=_scope(request)
+ item=get_object_or_404(queryset,**lookup)
+ course=course_of(item)
+ if course.school_id!=school.pk or not campuses.filter(pk=course.campus_id).exists(): raise Http404
+ if not (_can_manage(member,course) or request.user.is_superuser): raise PermissionDenied
+ return item
+
+def _edit(request,form,title,success,back_url,back_pk):
+ if request.method=="POST" and form.is_valid():
+  try: form.save()
+  except ValidationError as exc: form.add_error(None," ".join(exc.messages))
+  else:
+   messages.success(request,success)
+   return redirect(back_url,pk=back_pk)
+ return render(request,"lms/form.html",{"form":form,"title":title,"back_url":back_url,"back_args":{"pk":back_pk}})
+
+def _next_order(items):
+ return (items.aggregate(last=Max("order"))["last"] or 0)+1
 
 @login_required
 def dashboard(request):
@@ -54,11 +76,19 @@ def course_add(request):
  if request.method=="POST" and form.is_valid():
   course=form.save(commit=False);course.school=school
   try: course.save()
-  except ValidationError as exc: form.add_error(None,exc)
+  except ValidationError as exc: form.add_error(None," ".join(exc.messages))
   else:
    messages.success(request,"Course created.")
    return redirect("lms:course_detail",pk=course.pk)
  return render(request,"lms/form.html",{"form":form,"title":"Create course","back_url":"lms:dashboard"})
+
+@login_required
+def course_edit(request,pk):
+ school,member,campuses=_scope(request)
+ if not (request.user.is_superuser or member and member.role in {"admin","headmaster"}): raise PermissionDenied
+ course=get_object_or_404(LearningCourse,pk=pk,school=school,campus__in=campuses)
+ form=CourseForm(request.POST or None,instance=course,school=school,campuses=campuses)
+ return _edit(request,form,"Edit course","Course updated.","lms:course_detail",course.pk)
 
 @login_required
 def course_detail(request,pk):
@@ -80,32 +110,40 @@ def course_detail(request,pk):
  lesson_total=lessons.count()
  lesson_completion_percent=round((len(completed_lesson_ids)/lesson_total)*100) if student and lesson_total else 0
  for assignment in assignments: assignment.my_submission=own_submissions.get(assignment.pk)
+ now=timezone.now()
+ for assignment in assignments:
+  assignment.accepts_work=now<=assignment.due_at or assignment.allow_late_submissions
  quizzes=course.quizzes.all() if manager else course.quizzes.filter(is_published=True)
- return render(request,"lms/course_detail.html",{"course":course,"lessons":lessons,"assignments":assignments,"quizzes":quizzes,"manager":manager,"student":student,"completed_lesson_ids":completed_lesson_ids,"lesson_total":lesson_total,"lesson_completion_percent":lesson_completion_percent})
+ return render(request,"lms/course_detail.html",{"course":course,"lessons":lessons,"assignments":assignments,"quizzes":quizzes,"manager":manager,"can_edit_course":bool(request.user.is_superuser or member and member.role in {"admin","headmaster"}),"student":student,"completed_lesson_ids":completed_lesson_ids,"lesson_total":lesson_total,"lesson_completion_percent":lesson_completion_percent})
 
 @login_required
 def lesson_add(request,pk):
  school,member,campuses=_scope(request)
  course=get_object_or_404(LearningCourse,pk=pk,school=school,campus__in=campuses)
  if not (_can_manage(member,course) or request.user.is_superuser): raise PermissionDenied
- form=LessonForm(request.POST or None,request.FILES or None)
- if request.method=="POST" and form.is_valid():
-  lesson=form.save(commit=False);lesson.course=course;lesson.created_by=request.user;lesson.save()
-  messages.success(request,"Lesson saved.")
-  return redirect("lms:course_detail",pk=course.pk)
- return render(request,"lms/form.html",{"form":form,"title":"Add lesson","back_url":"lms:course_detail","back_args":{"pk":course.pk}})
+ lesson=Lesson(course=course,created_by=request.user,order=_next_order(course.lessons))
+ form=LessonForm(request.POST or None,request.FILES or None,instance=lesson)
+ return _edit(request,form,"Add lesson","Lesson saved.","lms:course_detail",course.pk)
+
+@login_required
+def lesson_edit(request,pk):
+ lesson=_managed(request,Lesson.objects.select_related("course"),lambda item:item.course,pk=pk)
+ form=LessonForm(request.POST or None,request.FILES or None,instance=lesson)
+ return _edit(request,form,"Edit lesson","Lesson updated.","lms:course_detail",lesson.course_id)
 
 @login_required
 def assignment_add(request,pk):
  school,member,campuses=_scope(request)
  course=get_object_or_404(LearningCourse,pk=pk,school=school,campus__in=campuses)
  if not (_can_manage(member,course) or request.user.is_superuser): raise PermissionDenied
- form=AssignmentForm(request.POST or None)
- if request.method=="POST" and form.is_valid():
-  assignment=form.save(commit=False);assignment.course=course;assignment.created_by=request.user;assignment.save()
-  messages.success(request,"Assignment saved.")
-  return redirect("lms:course_detail",pk=course.pk)
- return render(request,"lms/form.html",{"form":form,"title":"Create assignment","back_url":"lms:course_detail","back_args":{"pk":course.pk}})
+ form=AssignmentForm(request.POST or None,instance=Assignment(course=course,created_by=request.user))
+ return _edit(request,form,"Create assignment","Assignment saved.","lms:course_detail",course.pk)
+
+@login_required
+def assignment_edit(request,pk):
+ assignment=_managed(request,Assignment.objects.select_related("course"),lambda item:item.course,pk=pk)
+ form=AssignmentForm(request.POST or None,instance=assignment)
+ return _edit(request,form,"Edit assignment","Assignment updated.","lms:course_detail",assignment.course_id)
 
 @login_required
 def assignment_submit(request,pk):
@@ -115,14 +153,18 @@ def assignment_submit(request,pk):
  assignment=get_object_or_404(Assignment.objects.select_related("course"),pk=pk,course__school=school,course__campus__in=campuses,is_published=True)
  if not student or student.current_class_id!=assignment.course.class_section_id: raise PermissionDenied
  existing=Submission.objects.filter(assignment=assignment,student=student).first()
- if existing and existing.status=="graded": raise PermissionDenied("A graded submission cannot be replaced.")
- if timezone.now()>assignment.due_at and not assignment.allow_late_submissions: raise PermissionDenied("The submission deadline has passed.")
+ closed=None
+ if existing and existing.status=="graded": closed="This work has already been graded, so it cannot be replaced."
+ elif timezone.now()>assignment.due_at and not assignment.allow_late_submissions: closed="The submission deadline has passed."
+ if closed:
+  messages.error(request,closed)
+  return redirect("lms:course_detail",pk=assignment.course_id)
  form=SubmissionForm(request.POST or None,request.FILES or None,instance=existing)
  if request.method=="POST" and form.is_valid():
-  submission=form.save(commit=False);submission.assignment=assignment;submission.student=student;submission.status="submitted";submission.save()
+  submission=form.save(commit=False);submission.assignment=assignment;submission.student=student;submission.status="submitted";submission.submitted_at=timezone.now();submission.save()
   messages.success(request,"Assignment submitted.")
   return redirect("lms:course_detail",pk=assignment.course_id)
- return render(request,"lms/form.html",{"form":form,"title":"Submit assignment","back_url":"lms:course_detail","back_args":{"pk":assignment.course_id}})
+ return render(request,"lms/form.html",{"form":form,"title":f"Submit: {assignment.title}","back_url":"lms:course_detail","back_args":{"pk":assignment.course_id}})
 
 @login_required
 @require_POST
@@ -153,39 +195,67 @@ def quiz_add(request,pk):
  school,member,campuses=_scope(request)
  course=get_object_or_404(LearningCourse,pk=pk,school=school,campus__in=campuses)
  if not (_can_manage(member,course) or request.user.is_superuser): raise PermissionDenied
- form=QuizForm(request.POST or None)
+ form=QuizForm(request.POST or None,instance=Quiz(course=course,created_by=request.user))
  if request.method=="POST" and form.is_valid():
-  quiz=form.save(commit=False);quiz.course=course;quiz.created_by=request.user
-  try: quiz.save()
-  except ValidationError as exc: form.add_error(None,exc)
+  try: quiz=form.save()
+  except ValidationError as exc: form.add_error(None," ".join(exc.messages))
   else:
    messages.success(request,"Quiz created. Add questions before publishing it.")
    return redirect("lms:quiz_detail",pk=quiz.pk)
  return render(request,"lms/form.html",{"form":form,"title":"Create quiz","back_url":"lms:course_detail","back_args":{"pk":course.pk}})
 
 @login_required
-def quiz_question_add(request,pk):
- school,member,campuses=_scope(request)
- quiz=get_object_or_404(Quiz.objects.select_related("course"),pk=pk,course__school=school,course__campus__in=campuses)
- if not (_can_manage(member,quiz.course) or request.user.is_superuser): raise PermissionDenied
- if quiz.is_published: raise PermissionDenied("Unpublish the quiz before changing its questions.")
- form=QuizQuestionForm(request.POST or None)
+def quiz_edit(request,pk):
+ quiz=_managed(request,Quiz.objects.select_related("course"),lambda item:item.course,pk=pk)
+ form=QuizForm(request.POST or None,instance=quiz)
+ return _edit(request,form,"Edit quiz","Quiz updated.","lms:quiz_detail",quiz.pk)
+
+@login_required
+@require_POST
+def quiz_publish(request,pk):
+ quiz=_managed(request,Quiz.objects.select_related("course"),lambda item:item.course,pk=pk)
+ if not quiz.is_published and not quiz.questions.exists():
+  messages.error(request,"Add at least one question before publishing this quiz.")
+ else:
+  quiz.is_published=not quiz.is_published
+  quiz.save()
+  messages.success(request,"Quiz published. Students in this class can now take it." if quiz.is_published else "Quiz unpublished. Students can no longer see it.")
+ return redirect("lms:quiz_detail",pk=quiz.pk)
+
+def _question_form(request,question,title,success):
+ quiz=question.quiz
+ locked=None
+ if quiz.is_published: locked="Unpublish the quiz before changing its questions."
+ elif quiz.attempts.exists(): locked="Students have already taken this quiz, so its questions can no longer change."
+ if locked:
+  messages.error(request,locked)
+  return redirect("lms:quiz_detail",pk=quiz.pk)
+ form=QuizQuestionForm(request.POST or None,instance=question)
  if request.method=="POST" and form.is_valid():
-  question=form.save(commit=False);question.quiz=quiz
   try:
    with transaction.atomic():
-    question.save()
+    question=form.save()
+    question.choices.all().delete()
     if question.question_type==QuizQuestion.MCQ:
-     choices=[x.strip() for x in request.POST.get("choices","").splitlines() if x.strip()]
-     correct=request.POST.get("correct_choice","")
-     if len(choices)<2 or not correct.isdigit() or int(correct)>=len(choices): raise ValidationError("Add at least two options and select the correct option number.")
-     for i,text in enumerate(choices,1): QuizChoice.objects.create(question=question,text=text,order=i,is_correct=(i-1==int(correct)))
+     for i,text in enumerate(form.cleaned_data["options"],1):
+      QuizChoice.objects.create(question=question,text=text,order=i,is_correct=i==form.cleaned_data["correct_choice"])
   except ValidationError as exc:
-   form.add_error(None,exc)
+   form.add_error(None," ".join(exc.messages))
   else:
-   messages.success(request,"Question added.")
+   messages.success(request,success)
    return redirect("lms:quiz_detail",pk=quiz.pk)
- return render(request,"lms/quiz_question_form.html",{"form":form,"quiz":quiz})
+ return render(request,"lms/quiz_question_form.html",{"form":form,"quiz":quiz,"title":title})
+
+@login_required
+def quiz_question_add(request,pk):
+ quiz=_managed(request,Quiz.objects.select_related("course"),lambda item:item.course,pk=pk)
+ question=QuizQuestion(quiz=quiz,order=_next_order(quiz.questions))
+ return _question_form(request,question,"Add question","Question added.")
+
+@login_required
+def quiz_question_edit(request,pk):
+ question=_managed(request,QuizQuestion.objects.select_related("quiz__course"),lambda item:item.quiz.course,pk=pk)
+ return _question_form(request,question,"Edit question","Question updated.")
 
 @login_required
 def quiz_detail(request,pk):
@@ -195,7 +265,25 @@ def quiz_detail(request,pk):
  student=Student.objects.filter(school=school,school_user=member,is_active=True).first() if member and member.role=="student" else None
  if not manager and (not student or student.current_class_id!=quiz.course.class_section_id or not quiz.is_published): raise PermissionDenied
  attempts=QuizAttempt.objects.filter(quiz=quiz,student=student) if student else QuizAttempt.objects.filter(quiz=quiz)
- return render(request,"lms/quiz_detail.html",{"quiz":quiz,"manager":manager,"student":student,"attempts":attempts.select_related("student__user")})
+ now=timezone.now()
+ for attempt in attempts.filter(status="in_progress"):
+  # Close attempts that were left open when their time ran out.
+  deadline=quiz.attempt_deadline(attempt)
+  if deadline and now>=deadline: _expire_quiz_attempt(attempt)
+ attempts=list(attempts.select_related("student__user").prefetch_related("answers__question"))
+ start_label,start_blocked="Start attempt",None
+ if any(attempt.status=="in_progress" for attempt in attempts): start_label="Resume attempt"
+ elif not quiz.questions.exists(): start_blocked="This quiz has no questions yet."
+ elif quiz.available_from and now<quiz.available_from: start_blocked=f"Opens {timezone.localtime(quiz.available_from):%d %b %Y %H:%M}"
+ elif quiz.due_at and now>quiz.due_at: start_blocked="The deadline has passed."
+ elif len(attempts)>=quiz.max_attempts: start_blocked="You have used all your attempts."
+ return render(request,"lms/quiz_detail.html",{
+  "quiz":quiz,"manager":manager,"student":student,"attempts":attempts,
+  "start_label":start_label,"start_blocked":start_blocked,
+  # The questions stay hidden until a student has sat the quiz, otherwise
+  # they could be prepared before the timer starts.
+  "show_questions":manager or any(attempt.status!="in_progress" for attempt in attempts),
+ })
 
 def _expire_quiz_attempt(attempt):
  now=timezone.now()
@@ -269,12 +357,7 @@ def quiz_start(request,pk):
  if attempt.status!="in_progress":
   return redirect("lms:quiz_detail",pk=quiz.pk)
  now=timezone.now()
- deadlines=[]
- if quiz.time_limit_minutes:
-  deadlines.append(attempt.started_at+timedelta(minutes=quiz.time_limit_minutes))
- if quiz.due_at:
-  deadlines.append(quiz.due_at)
- deadline=min(deadlines) if deadlines else None
+ deadline=quiz.attempt_deadline(attempt)
  if deadline and now>=deadline:
   _expire_quiz_attempt(attempt)
   messages.warning(request,"Your quiz time has expired. Your attempt has been submitted.")

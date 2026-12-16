@@ -1,0 +1,31 @@
+{% extends 'base_dashboard.html' %}
+{% block title %}Confirm Delete - Teacher Assignment{% endblock %}
+{% block page_title %}Remove Assignment{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-md-6 offset-md-3">
+        <div class="card border-danger">
+            <div class="card-header bg-danger text-white">
+                <i class="bi bi-exclamation-triangle me-2"></i>Confirm Delete
+            </div>
+            <div class="card-body">
+                <p class="mb-3">Are you sure you want to remove this teaching assignment?</p>
+                <div class="alert alert-warning">
+                    <strong>{{ object.teacher.user.get_full_name }}</strong><br>
+                    {{ object.subject.name }} — {{ object.class_section }}
+                </div>
+                <p class="text-muted small">The teacher will no longer be able to enter marks for this class and subject. Marks already entered are kept.</p>
+                <div class="d-grid gap-2">
+                    <form method="post" class="d-inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-danger w-100">
+                            <i class="bi bi-trash me-1"></i>Remove Assignment
+                        </button>
+                    </form>
+                    <a href="{% url 'academics:teacher_assignment_list' %}" class="btn btn-secondary">Cancel</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

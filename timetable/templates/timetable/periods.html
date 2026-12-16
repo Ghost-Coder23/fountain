@@ -2,10 +2,12 @@
 {% block title %}Periods – Timetable Manager{% endblock %}
 {% block page_title %}Periods{% endblock %}
 {% block topbar_actions %}
+  {% if can_manage %}
   <button class="btn btn-primary" onclick="openModal('modal-add-period')">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
     Add Period
   </button>
+  {% endif %}
 {% endblock %}
 
 {% block app_content %}
@@ -36,8 +38,8 @@
           </td>
           <td>
             <div class="flex gap-2">
-              <button class="btn btn-outline btn-sm" onclick="editPeriod({{ p.id }},'{{ p.label|escapejs }}','{{ p.start_time|time:"H:i" }}','{{ p.end_time|time:"H:i" }}',{{ p.is_break|lower }},{{ p.order }})">Edit</button>
-              <button class="btn btn-danger btn-sm" onclick="deletePeriod({{ p.id }}, this)">Delete</button>
+              {% if can_manage %}<button class="btn btn-outline btn-sm" onclick="editPeriod('{{ p.id }}','{{ p.label|escapejs }}','{{ p.start_time|time:"H:i" }}','{{ p.end_time|time:"H:i" }}',{{ p.is_break|lower }},{{ p.order }})">Edit</button>{% endif %}
+              {% if can_delete %}<button class="btn btn-danger btn-sm" onclick="deletePeriod('{{ p.id }}', this)">Delete</button>{% endif %}
             </div>
           </td>
         </tr>
@@ -45,7 +47,7 @@
         <tr><td colspan="6"><div class="empty-state">
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           <h3>No periods defined</h3><p>Add your daily schedule slots — e.g. Period 1 (08:00–08:50), Break (10:30–11:00).</p>
-          <button class="btn btn-primary" onclick="openModal('modal-add-period')">Add Period</button>
+          {% if can_manage %}<button class="btn btn-primary" onclick="openModal('modal-add-period')">Add Period</button>{% endif %}
         </div></td></tr>
         {% endfor %}
       </tbody>
@@ -141,6 +143,7 @@
 
 {% block timetable_extra_js %}
 <script>
+timetableReady(() => {
 document.getElementById('btn-add-period').addEventListener('click', async function() {
   const body = {
     label: document.getElementById('add-label').value.trim(),
@@ -153,7 +156,7 @@ document.getElementById('btn-add-period').addEventListener('click', async functi
   setLoading(this, true);
   try {
     await api('{% url "timetable:period-create" %}', { method: 'POST', body: JSON.stringify(body) });
-    toast('Period added', 'success'); closeModal('modal-add-period'); location.reload();
+    toast('Period added', 'success'); closeModal('modal-add-period'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
 });
@@ -180,7 +183,7 @@ document.getElementById('btn-edit-period').addEventListener('click', async funct
   setLoading(this, true);
   try {
     await api(`/timetable/api/periods/${id}/update/`, { method: 'PUT', body: JSON.stringify(body) });
-    toast('Period updated', 'success'); closeModal('modal-edit-period'); location.reload();
+    toast('Period updated', 'success'); closeModal('modal-edit-period'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
 });
@@ -195,5 +198,7 @@ async function deletePeriod(id, btn) {
   } catch(e) { toast(e.message, 'error'); }
   setLoading(btn, false);
 }
+Object.assign(window, { editPeriod, deletePeriod });
+});
 </script>
 {% endblock %}

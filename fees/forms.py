@@ -9,6 +9,13 @@ from results.models import Term
 from finance.models import TaxRate
 
 
+def _positive_amount(form, label):
+    amount = form.cleaned_data.get('amount')
+    if amount is not None and amount <= 0:
+        raise forms.ValidationError(f"{label} must be greater than zero.")
+    return amount
+
+
 class FeeStructureForm(forms.ModelForm):
     class Meta:
         model = FeeStructure
@@ -31,8 +38,23 @@ class FeeStructureForm(forms.ModelForm):
             self.fields['term'].required = False
             self.fields['month'].required = False
 
+    def clean_amount(self):
+        return _positive_amount(self, "Fee amount")
+
+    def clean(self):
+        cleaned = super().clean()
+        term = cleaned.get('term')
+        academic_year = cleaned.get('academic_year')
+        if term and academic_year and term.academic_year_id != academic_year.pk:
+            self.add_error('term', 'Choose a term in the selected academic year.')
+        if cleaned.get('billing_cycle') == 'termly':
+            cleaned['month'] = None
+        return cleaned
+
 
 class FeeInvoiceForm(forms.ModelForm):
+    currency = forms.ChoiceField(choices=FeeStructure.CURRENCY_CHOICES)
+
     class Meta:
         model = FeeInvoice
         fields = ['student', 'fee_structure', 'academic_year', 'term', 'billing_month', 'billing_year', 'amount', 'currency', 'tax_rate', 'due_date', 'notes']
@@ -81,6 +103,9 @@ class FeeInvoiceForm(forms.ModelForm):
                 self.fields['billing_month'].initial = selected_period['month']
                 self.fields['billing_year'].initial = selected_period['year']
 
+    def clean_amount(self):
+        return _positive_amount(self, "Invoice amount")
+
     def clean(self):
         cleaned = super().clean()
         month = cleaned.get('billing_month')
@@ -93,7 +118,16 @@ class FeeInvoiceForm(forms.ModelForm):
             self.add_error('billing_month', 'Select a billing month for this year.')
         if not month and not term:
             raise forms.ValidationError('Select either a billing month/year or a term for this invoice.')
+        # The school's default tax is preselected, so clearing it means "no tax".
+        self.instance.tax_declined = 'tax_rate' in self.data and not cleaned.get('tax_rate')
         return cleaned
+
+
+def _clean_payment_reference(form):
+    reference = form.cleaned_data.get('reference') or ''
+    if reference.strip().lower() == FeePayment.CREDIT_REFERENCE.lower():
+        raise forms.ValidationError("This reference is reserved. Use the Apply credit button to spend student credit.")
+    return reference
 
 
 class FeePaymentForm(forms.ModelForm):
@@ -113,10 +147,10 @@ class FeePaymentForm(forms.ModelForm):
         self.fields['payment_date'].required = False
 
     def clean_amount(self):
-        amount = self.cleaned_data.get('amount')
-        if amount is not None and amount <= 0:
-            raise forms.ValidationError("Payment amount must be greater than zero.")
-        return amount
+        return _positive_amount(self, "Payment amount")
+
+    def clean_reference(self):
+        return _clean_payment_reference(self)
 
     def clean_payment_date(self):
         date_obj = self.cleaned_data.get('payment_date')
@@ -130,11 +164,19 @@ class FeePaymentForm(forms.ModelForm):
 class PaymentConfigForm(forms.ModelForm):
     class Meta:
         model = PaymentConfig
+        # Paynow has no online checkout yet and is not on the settings page, so
+        # it must stay out of this form or saving would blank the stored values.
         fields = [
-            'paynow_integration_id', 'paynow_integration_key', 'paynow_result_url', 'paynow_return_url',
-            'accept_cash', 'accept_paynow', 'accept_ecocash', 'accept_bank_transfer', 'bank_name', 'bank_account_number', 'bank_branch',
+            'accept_cash', 'accept_ecocash', 'ecocash_merchant_code',
+            'accept_bank_transfer', 'bank_name', 'bank_account_number', 'bank_branch',
             'auto_generate_invoices', 'invoice_generation_day'
         ]
+
+    def clean_invoice_generation_day(self):
+        day = self.cleaned_data['invoice_generation_day']
+        if not 1 <= day <= 28:
+            raise forms.ValidationError("Choose a day between 1 and 28.")
+        return day
 
 
 class ExpenseCategoryForm(forms.ModelForm):
@@ -147,6 +189,8 @@ class ExpenseCategoryForm(forms.ModelForm):
 
 
 class ExpenseForm(forms.ModelForm):
+    currency = forms.ChoiceField(choices=FeeStructure.CURRENCY_CHOICES)
+
     class Meta:
         model = Expense
         fields = ['category', 'title', 'amount', 'currency', 'date', 'reference', 'notes']
@@ -159,6 +203,9 @@ class ExpenseForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if school:
             self.fields['category'].queryset = ExpenseCategory.objects.filter(school=school)
+
+    def clean_amount(self):
+        return _positive_amount(self, "Expense amount")
 
 
 class QuickPaymentForm(forms.Form):
@@ -194,11 +241,21 @@ class QuickPaymentForm(forms.Form):
                 self.fields['billing_month'].initial = selected_period['month']
                 self.fields['billing_year'].initial = selected_period['year']
 
+    def clean_amount(self):
+        return _positive_amount(self, "Payment amount")
+
+    def clean_reference(self):
+        return _clean_payment_reference(self)
+
     def clean(self):
         cleaned = super().clean()
         month = cleaned.get('billing_month')
         year = cleaned.get('billing_year')
         term = cleaned.get('term')
+        structure = cleaned.get('fee_structure')
+        currency = cleaned.get('currency')
+        if structure and currency and structure.currency != currency:
+            self.add_error('currency', f'{structure.name} is billed in {structure.currency}. Record the payment in {structure.currency}.')
         if month:
             cleaned['billing_month'] = int(month)
             if not year:

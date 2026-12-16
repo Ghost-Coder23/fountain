@@ -1,40 +1,18 @@
 {% extends 'base_academialink.html' %}
 {% block title %}Students — {{ current_school.name }}{% endblock %}
 {% block page_title %}Students{% endblock %}
-{% block extra_css %}
+{% block content %}
 <style>
 .student-page{display:grid;gap:15px}.student-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}.student-eyebrow{font-size:.65rem;font-weight:850;letter-spacing:.14em;color:#3978c5}.student-heading h2{margin:4px 0;font-size:1.35rem;font-weight:800;letter-spacing:-.04em;color:#172b4d}.student-heading p{margin:0;color:#718096;font-size:.82rem}.student-heading-actions{display:flex;gap:8px;align-items:center}.student-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.student-stat{padding:13px 15px;background:#fff;border:1px solid #e7ebf1;border-radius:12px}.student-stat span{display:block;font-size:.72rem;color:#718096;font-weight:650}.student-stat strong{display:block;margin-top:5px;font-size:1.35rem;letter-spacing:-.04em;color:#172b4d}.student-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;background:#fff;border:1px solid #e7ebf1;border-radius:12px}.student-filters .form-select{width:auto;min-width:145px}.student-search{display:flex;align-items:center;gap:8px;flex:1 1 270px;min-width:220px;padding:0 10px;border:1px solid #dce4ee;border-radius:9px;background:#fff;color:#718096}.student-search:focus-within{border-color:#7da6d4;box-shadow:0 0 0 3px rgba(57,120,197,.1)}.student-search input{width:100%;min-height:36px;border:0;outline:0;font-size:.8rem;background:transparent}.student-reset{font-size:.77rem;font-weight:700;color:#64748b;text-decoration:none;padding:7px}.student-table-card{overflow:hidden}.student-table-card .table{min-width:850px}.student-table-card .btn{font-size:.7rem;padding:4px 8px}.student-table-card code{font-size:.74rem;color:#385f90}@media(max-width:760px){.student-heading{align-items:flex-start;flex-direction:column}.student-heading-actions{width:100%}.student-filters .form-select{flex:1 1 130px}.student-stats{gap:7px}.student-stat{padding:11px}.student-stat strong{font-size:1.15rem}}@media(prefers-reduced-motion:reduce){.student-table-card *{transition:none!important}}
 </style>
-{% endblock %}
-{% block content %}
-{% if temporary_credentials %}
-<div class="alert alert-success alert-dismissible fade show border-0 shadow-sm mb-4" role="alert" style="background: #ecfdf5; border-left: 4px solid #10b981 !important;">
-    <div class="d-flex align-items-center">
-        <div class="me-3">
-            <i class="bi bi-key-fill fs-2 text-success"></i>
-        </div>
-        <div>
-            <h6 class="alert-heading fw-bold text-success mb-1">Temporary Login Credentials</h6>
-            <p class="mb-0 text-dark small">
-                Student: <strong>{{ temporary_credentials.name }}</strong> | 
-                Email: <strong>{{ temporary_credentials.email }}</strong> | 
-                Password: <strong class="text-danger bg-light px-2 py-1 rounded border">{{ temporary_credentials.password }}</strong>
-            </p>
-            <div class="mt-2 text-muted x-small" style="font-size: 0.75rem;">
-                <i class="bi bi-info-circle me-1"></i>Please share these credentials with the student. This message will disappear once you refresh the page.
-            </div>
-        </div>
-    </div>
-    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-</div>
-{% endif %}
+{% include 'academics/_temporary_credentials.html' %}
 
 <section class="student-page" data-al-reveal>
   <div class="student-heading"><div><div class="student-eyebrow">PEOPLE · STUDENT RECORDS</div><h2>Students</h2><p>Manage enrolments, student profiles and guardian contacts.</p></div>
-    <div class="student-heading-actions"><div class="dropdown"><button class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" type="button"><i class="bi bi-download me-1"></i>Export</button><ul class="dropdown-menu dropdown-menu-end">
+    <div class="student-heading-actions">{% if can_export_students %}<div class="dropdown"><button class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" type="button"><i class="bi bi-download me-1"></i>Export</button><ul class="dropdown-menu dropdown-menu-end">
       <li><a class="dropdown-item" href="{% url 'academics:export_students' 'excel' %}?{{ request.GET.urlencode }}">Excel workbook</a></li>
       <li><a class="dropdown-item" href="{% url 'academics:export_students' 'csv' %}?{{ request.GET.urlencode }}">CSV file</a></li>
-    </ul></div><a href="{% url 'academics:student_add' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Register student</a></div>
+    </ul></div>{% endif %}{% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}<a href="{% url 'academics:student_add' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Register student</a>{% endif %}</div>
   </div>
   <div class="student-stats"><div class="student-stat"><span>Total records</span><strong>{{ student_total }}</strong></div><div class="student-stat"><span>Active students</span><strong>{{ active_student_total }}</strong></div><div class="student-stat"><span>Archived</span><strong>{{ inactive_student_total }}</strong></div></div>
   <form id="student-search-form" method="get" class="student-filters">
@@ -79,7 +57,7 @@
                     <td data-label="Actions">
                         <div class="btn-group-mobile">
                             <a href="{% url 'academics:student_detail' student.pk %}" class="btn btn-xs btn-sm btn-outline-primary">View</a>
-                            <a href="{% url 'academics:student_edit' student.pk %}" class="btn btn-xs btn-sm btn-outline-warning">Edit</a>
+                            {% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}<a href="{% url 'academics:student_edit' student.pk %}" class="btn btn-xs btn-sm btn-outline-warning">Edit</a>{% endif %}
                             {% if student.is_active and school_role == 'admin' or student.is_active and school_role == 'headmaster' %}<a href="{% url 'academics:student_delete' student.pk %}" class="btn btn-xs btn-sm btn-outline-danger">Archive</a>{% elif not student.is_active and school_role == 'admin' or not student.is_active and school_role == 'headmaster' %}<form method="post" action="{% url 'academics:student_restore' student.pk %}" class="d-inline">{% csrf_token %}<button type="submit" class="btn btn-xs btn-sm btn-outline-success">Restore</button></form>{% endif %}
                             <a href="{% url 'results:student_results' student.pk %}" class="btn btn-xs btn-sm btn-outline-secondary">Results</a>
                         </div>
@@ -89,7 +67,7 @@
                 <tr>
                     <td colspan="6" class="text-center py-5 text-muted">
                         <i class="bi bi-people fs-1 d-block mb-2"></i>
-                        No students found. <a href="{% url 'academics:student_add' %}">Add your first student</a>
+                        No students found.{% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %} <a href="{% url 'academics:student_add' %}">Add your first student</a>{% endif %}
                     </td>
                 </tr>
                 {% endfor %}
@@ -114,7 +92,7 @@
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', async () => {
+(async () => {
     const searchInput = document.getElementById('student-search-input');
     const tableBody = document.getElementById('student-table-body');
     let allStudents = [];
@@ -211,6 +189,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         }, 250);
     });
 
-});
+})();
 </script>
 {% endblock %}

@@ -10,7 +10,7 @@ from schools.models import SchoolUser
 
 from .models import (
     EmployeePayItem, EmployeePayrollProfile, EmployeeLoan, EmployeeLoanRepayment, EmploymentContract, PayrollLine, PayrollPayment,
-    PayrollAccountingMapping, PayrollPaymentBatch, PayrollRun, PayrollSlip, SalaryStructureLine, StatutoryRuleSet,
+    PayrollAccountingMapping, PayrollExchangeRate, PayrollPaymentBatch, PayrollRun, PayrollSlip, SalaryStructureLine, StatutoryRuleSet,
     StaffAttendance, WorkEntry, LeaveRequest, OvertimeRequest, PayrollWorkCalendarDay,
 )
 
@@ -72,7 +72,24 @@ def effective_rule_set(*, school, authority, code, currency_scope, on_date):
     ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=on_date)).order_by("-effective_from", "-id").first()
 
 
-def build_employee_pay_lines(*, contract, on_date, basic_salary_amount=None):
+FINAL_RUN_STATUSES = ("approved", "posted", "paid")
+
+
+def _one_off_item_is_due(*, item, period_start, run):
+    """A one-off amount is paid in one payroll only, not in every later period."""
+    if item.reference:
+        paid = PayrollLine.objects.filter(
+            employee=item.employee, source="employee_pay_item",
+            component_code=item.component.code, source_reference=item.reference,
+            run__status__in=FINAL_RUN_STATUSES,
+        )
+        if run is not None:
+            paid = paid.exclude(run=run)
+        return not paid.exists()
+    return period_start is None or item.start_date >= period_start
+
+
+def build_employee_pay_lines(*, contract, on_date, basic_salary_amount=None, period_start=None, run=None):
     """Build deterministic, currency-separated contractual lines.
 
     This stage deliberately does not invent statutory tax calculations. The
@@ -115,6 +132,8 @@ def build_employee_pay_lines(*, contract, on_date, basic_salary_amount=None):
         "component"
     ).order_by("component__code", "id")
     for item in pay_items:
+        if not item.is_recurring and not _one_off_item_is_due(item=item, period_start=period_start, run=run):
+            continue
         lines.append({
             "code": item.component.code, "label": item.component.name,
             "category": item.component.category, "amount": Decimal(item.amount).quantize(Decimal("0.01")),
@@ -123,6 +142,17 @@ def build_employee_pay_lines(*, contract, on_date, basic_salary_amount=None):
             "reference": item.reference, "prorate": True,
         })
     return lines
+
+
+def _ensure_only_final_run(run):
+    """Every run covers all staff, so a second one for the period would pay them twice."""
+    other = PayrollRun.objects.filter(
+        period_id=run.period_id, status__in=FINAL_RUN_STATUSES,
+    ).exclude(pk=run.pk).first()
+    if other:
+        raise ValidationError(
+            f"Payroll run {other.run_number} is already approved for this period. Void this run instead."
+        )
 
 
 @transaction.atomic
@@ -140,6 +170,7 @@ def calculate_payroll_run(*, run, actor=None):
     if run.period.status == "closed":
         raise ValidationError("A closed payroll period cannot be recalculated.")
     period = run.period
+    _ensure_only_final_run(run)
     calendar = _payroll_calendar_context(school=run.school, period=period)
     PayrollLine.objects.filter(run=run).delete()
     contracts = list(EmploymentContract.objects.filter(
@@ -148,7 +179,12 @@ def calculate_payroll_run(*, run, actor=None):
     ).filter(Q(end_date__isnull=True) | Q(end_date__gte=period.start_date)).select_related(
         "employee", "salary_structure"
     ).order_by("employee__employee_number"))
+    if not contracts:
+        raise ValidationError(
+            "No active employment contract covers this payroll period. Add or activate contracts first."
+        )
     count = 0
+    unpaid_employees = []
     for contract in contracts:
         employee = contract.employee
         period_days = (period.end_date - period.start_date).days + 1
@@ -248,6 +284,7 @@ def calculate_payroll_run(*, run, actor=None):
         pay_lines = build_employee_pay_lines(
             contract=contract, on_date=period.end_date,
             basic_salary_amount=basic_salary_amount,
+            period_start=period.start_date, run=run,
         )
         prorated_lines = []
         for line in pay_lines:
@@ -282,7 +319,7 @@ def calculate_payroll_run(*, run, actor=None):
         if overtime_entries:
             if expected_hours <= 0:
                 raise ValidationError(
-                    f"{employee.employee_number}: configure standard hours for working days before calculating approved overtime."
+                    f"{employee.employee_number}: configure the standard hours per day before calculating approved overtime."
                 )
             overtime_rules = effective_rule_set(
                 school=run.school, authority="other", code="OVERTIME",
@@ -328,6 +365,11 @@ def calculate_payroll_run(*, run, actor=None):
                         "pensionable": rate_rule.pensionable, "source": "overtime",
                         "reference": f"OT:{overtime_request.pk}:{overtime_rules.version}",
                     })
+        if not any(line["category"] == "earning" and line["amount"] > 0 for line in prorated_lines):
+            # A whole period without pay (for example unpaid leave) must not
+            # stop everyone else's payroll: there is nothing to tax or pay.
+            unpaid_employees.append(employee.employee_number)
+            continue
         statutory = calculate_employee_statutory_components(
             contract=contract, earning_lines=prorated_lines, on_date=period.end_date,
         )
@@ -349,9 +391,15 @@ def calculate_payroll_run(*, run, actor=None):
     _audit_hr(
         school=run.school, actor=actor, action="update",
         summary=f"Calculated payroll run {run.run_number}",
-        obj=run, changes={"status": "calculated", "employee_count": len(contracts), "line_count": count},
+        obj=run, changes={
+            "status": "calculated", "employee_count": len(contracts) - len(unpaid_employees),
+            "line_count": count, "without_earnings": unpaid_employees,
+        },
     )
-    return {"run": run, "employee_count": len(contracts), "line_count": count}
+    return {
+        "run": run, "employee_count": len(contracts) - len(unpaid_employees),
+        "line_count": count, "unpaid_employees": unpaid_employees,
+    }
 
 
 @transaction.atomic
@@ -385,11 +433,11 @@ def approve_payroll_run(*, run, actor):
     if not run.lines.exists():
         raise ValidationError("A payroll run with no lines cannot be approved.")
 
-    employees = list(
-        EmployeePayrollProfile.objects.filter(employee__school=run.school)
-        .values_list("employee_id", flat=True)
-    )
-    line_employee_ids = list(run.lines.values_list("employee_id", flat=True).distinct())
+    _ensure_only_final_run(run)
+
+    # Clear the model ordering: ordering columns join the SELECT and make
+    # distinct() return the same employee once per payroll line.
+    line_employee_ids = list(run.lines.order_by().values_list("employee_id", flat=True).distinct())
     if not line_employee_ids:
         raise ValidationError("A payroll run with no employee earnings cannot be approved.")
 
@@ -499,6 +547,55 @@ def payroll_currency_summary(run):
     return result
 
 
+def _settle_run_if_fully_paid(run):
+    """Close a posted run once every currency with net pay has been paid."""
+    if run.status != "posted":
+        return
+    for currency, totals in payroll_currency_summary(run).items():
+        if totals["gross_earnings"] - totals["employee_deductions"] <= 0:
+            continue
+        if not run.payment_batches.filter(currency=currency, status="paid").exists():
+            return
+    run.status = "paid"
+    run.save(update_fields=["status"])
+
+
+@transaction.atomic
+def void_payroll_run(*, run, actor, reason):
+    """Cancel a wrong payroll run so that the period can be run again."""
+    from finance.models import JournalEntry
+
+    run = PayrollRun.objects.select_for_update().select_related("school").get(pk=run.pk)
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationError("Enter the reason for voiding this payroll run.")
+    if run.status in ("paid", "void"):
+        raise ValidationError(f"A {run.get_status_display().lower()} payroll run cannot be voided.")
+    if PayrollPayment.objects.filter(batch__run=run, status="paid").exists():
+        raise ValidationError("Employees have already been paid from this run, so it cannot be voided.")
+    if run.status == "posted" and JournalEntry.objects.filter(
+        school=run.school, source="hr_payroll",
+        source_object_id__startswith=f"{run.pk}:", status="posted",
+    ).exists():
+        raise ValidationError("Reverse this run's accounting journals before voiding it.")
+    settled = EmployeeLoan.objects.filter(repayments__payroll_run=run, status="settled").first()
+    if settled:
+        raise ValidationError(
+            f"Loan {settled.reference} was settled by this run and cannot be reopened, so the run cannot be voided."
+        )
+    run.payment_batches.exclude(status="paid").update(status="cancelled")
+    previous = run.status
+    run.status = "void"
+    run.notes = f"{run.notes}\nVoided: {reason}".strip()
+    run.save(update_fields=["status", "notes"])
+    _audit_hr(
+        school=run.school, actor=actor, action="update",
+        summary=f"Voided payroll run {run.run_number}",
+        obj=run, changes={"from": previous, "status": "void", "reason": reason},
+    )
+    return run
+
+
 @transaction.atomic
 def prepare_payroll_payment_batch(*, run, currency, payment_method="bank", actor=None):
     run = PayrollRun.objects.select_for_update().get(pk=run.pk)
@@ -508,6 +605,28 @@ def prepare_payroll_payment_batch(*, run, currency, payment_method="bank", actor
         raise ValidationError("Payment preparation is blocked while a payroll journal reversal is pending or completed.")
     if currency not in ("USD", "ZWG"):
         raise ValidationError("Choose USD or ZiG for the payment batch.")
+    if payment_method not in dict(PayrollPaymentBatch._meta.get_field("payment_method").choices):
+        raise ValidationError("Choose a valid payment method.")
+    other = run.payment_batches.filter(currency=currency).exclude(
+        payment_method=payment_method,
+    ).exclude(status="cancelled").first()
+    if other:
+        # A register covers every employee, so a second one for the same
+        # currency would pay everybody twice. Switch the method instead.
+        if other.payments.filter(status="paid").exists():
+            raise ValidationError(
+                f"{currency} salaries in this run are already being paid by {other.get_payment_method_display().lower()}."
+            )
+        previous_method = other.payment_method
+        other.payment_method = payment_method
+        other.status = "ready"
+        other.save(update_fields=["payment_method", "status"])
+        _audit_hr(
+            school=run.school, actor=actor, action="update",
+            summary=f"Changed the {currency} payment method for {run.run_number}",
+            obj=other, changes={"from": previous_method, "to": payment_method},
+        )
+        return other
     batch, created = PayrollPaymentBatch.objects.get_or_create(
         run=run, currency=currency, payment_method=payment_method,
         defaults={"created_by": actor, "status": "draft"},
@@ -546,7 +665,7 @@ def prepare_payroll_payment_batch(*, run, currency, payment_method="bank", actor
 @transaction.atomic
 def mark_payroll_payment_paid(*, payment, reference, paid_at=None, actor=None):
     payment = PayrollPayment.objects.select_for_update().select_related("batch", "employee").get(pk=payment.pk)
-    if payment.status != "pending":
+    if payment.status != "pending" or payment.batch.status == "cancelled":
         raise ValidationError("Only pending payroll payments can be marked paid.")
     if payment.batch.run.journal_reversal_requests.filter(status__in=("pending", "approved")).exists():
         raise ValidationError("Payment is blocked while a payroll journal reversal is pending or completed.")
@@ -566,6 +685,7 @@ def mark_payroll_payment_paid(*, payment, reference, paid_at=None, actor=None):
         batch.status = "paid"
         batch.completed_at = timezone.now()
         batch.save(update_fields=["status", "completed_at"])
+        _settle_run_if_fully_paid(batch.run)
     return payment
 
 
@@ -664,6 +784,85 @@ def review_leave_request(*, request, reviewer, approve, review_note=""):
     return leave
 
 
+def _ensure_dates_not_in_final_payroll(*, school_id, start_date, end_date):
+    run = PayrollRun.objects.filter(
+        school_id=school_id, status__in=FINAL_RUN_STATUSES,
+        period__start_date__lte=end_date, period__end_date__gte=start_date,
+    ).first()
+    if run:
+        raise ValidationError(f"Payroll run {run.run_number} already used these dates and is approved.")
+
+
+@transaction.atomic
+def cancel_leave_request(*, request, actor, note=""):
+    """Cancel pending leave, or approved leave that no approved payroll has used."""
+    leave = LeaveRequest.objects.select_for_update().select_related("employee", "leave_type").get(pk=request.pk)
+    if leave.status not in ("pending", "approved"):
+        raise ValidationError("Only pending or approved leave can be cancelled.")
+    previous = leave.status
+    if previous == "approved":
+        _ensure_dates_not_in_final_payroll(
+            school_id=leave.employee.school_id, start_date=leave.start_date, end_date=leave.end_date,
+        )
+        taken = LeaveBalanceEntry.objects.filter(
+            employee=leave.employee, leave_type=leave.leave_type,
+            entry_type="taken", reference=f"LEAVE-{leave.pk}",
+        ).aggregate(total=Sum("days"))["total"]
+        if taken:
+            LeaveBalanceEntry.objects.create(
+                employee=leave.employee, leave_type=leave.leave_type,
+                entry_date=timezone.localdate(), days=-taken, entry_type="reversal",
+                reference=f"LEAVE-{leave.pk}", note="Approved leave cancelled", created_by=actor,
+            )
+        WorkEntry.objects.filter(employee=leave.employee, source="leave").filter(
+            Q(reference=f"LEAVE-{leave.pk}") | Q(reference__startswith=f"LEAVE-{leave.pk}-")
+        ).delete()
+    leave.status = "cancelled"
+    if note:
+        leave.review_note = note
+    leave.save(update_fields=["status", "review_note"])
+    _audit_hr(
+        school=leave.employee.school, actor=actor, action="update",
+        summary=f"Cancelled leave request for {leave.employee.employee_number}",
+        obj=leave, changes={"from": previous, "status": "cancelled"},
+    )
+    return leave
+
+
+@transaction.atomic
+def update_staff_attendance(*, entry, actor):
+    """Save a corrected attendance record and the paid day that payroll reads from it."""
+    stored = StaffAttendance.objects.select_for_update().get(pk=entry.pk)
+    _ensure_dates_not_in_final_payroll(
+        school_id=entry.employee.school_id,
+        start_date=min(stored.attendance_date, entry.attendance_date),
+        end_date=max(stored.attendance_date, entry.attendance_date),
+    )
+    before = {"attendance_date": stored.attendance_date.isoformat(), "status": stored.status, "hours_worked": str(stored.hours_worked)}
+    entry.full_clean()
+    entry.save()
+    WorkEntry.objects.filter(source="attendance", reference=f"ATT-{entry.pk}").delete()
+    _create_attendance_work_entry(entry, actor)
+    _audit_hr(
+        school=entry.employee.school, actor=actor, action="update",
+        summary=f"Corrected staff attendance for {entry.employee.employee_number}",
+        obj=entry, campus=entry.campus, changes={
+            "before": before,
+            "after": {"attendance_date": entry.attendance_date.isoformat(), "status": entry.status, "hours_worked": str(entry.hours_worked)},
+        },
+    )
+    return entry
+
+
+def _create_attendance_work_entry(entry, actor):
+    if entry.status in ("present", "late", "remote") and entry.hours_worked > 0:
+        WorkEntry.objects.create(
+            employee=entry.employee, work_date=entry.attendance_date, source="attendance",
+            regular_hours=entry.hours_worked, paid_days=Decimal("1.00"),
+            approved=True, reference=f"ATT-{entry.pk}", created_by=actor,
+        )
+
+
 @transaction.atomic
 def record_staff_attendance(*, employee, attendance_date, status, recorded_by, campus=None,
                              check_in=None, check_out=None, hours_worked=Decimal("0.00"), notes=""):
@@ -679,12 +878,7 @@ def record_staff_attendance(*, employee, attendance_date, status, recorded_by, c
         summary=f"Recorded staff attendance for {employee.employee_number}",
         obj=entry, campus=campus, changes={"attendance_date": attendance_date.isoformat(), "status": status},
     )
-    if status in ("present", "late", "remote") and hours_worked > 0:
-        WorkEntry.objects.create(
-            employee=employee, work_date=attendance_date, source="attendance",
-            regular_hours=hours_worked, paid_days=Decimal("1.00"),
-            approved=True, reference=f"ATT-{entry.pk}", created_by=recorded_by,
-        )
+    _create_attendance_work_entry(entry, recorded_by)
     return entry
 
 
@@ -988,7 +1182,7 @@ def calculate_employee_statutory_components(*, contract, earning_lines, on_date)
     statutory_lines = []
     summaries = {}
 
-    if taxable_by_currency:
+    if any(amount > 0 for amount in taxable_by_currency.values()):
         paye = calculate_paye_from_approved_rules(
             school=school, taxable_by_currency=taxable_by_currency, on_date=on_date,
             eligible_credit_codes=profile.tax_credit_codes if profile else [],
@@ -1215,6 +1409,7 @@ def post_payroll_run_to_accounting(*, run, actor=None):
         summary=f"Posted payroll run {run.run_number} to Accounting",
         obj=run, changes={"status": "posted", "journal_entries": len(entries)},
     )
+    _settle_run_if_fully_paid(run)
     return entries
 
 
@@ -1227,7 +1422,7 @@ def request_payroll_journal_reversal(*, run, journal_entry, actor, reason):
     locked_run = PayrollRun.objects.select_for_update().get(pk=run.pk)
     entry = JournalEntry.objects.select_for_update().get(pk=journal_entry.pk, school=locked_run.school)
     if locked_run.status != "posted":
-        raise ValidationError("Only a posted, unpaid payroll run can request an accrual reversal.")
+        raise ValidationError("Only posted payroll runs with no completed employee payments can request an accrual reversal.")
     if entry.source != "hr_payroll" or not entry.source_object_id.startswith(f"{locked_run.pk}:"):
         raise ValidationError("Select a payroll journal belonging to this run.")
     if entry.status != "posted" or entry.reversal_entries.exists():

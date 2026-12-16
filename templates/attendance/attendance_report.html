@@ -2,7 +2,7 @@
 {% load attendance_extras %}
 {% block title %}Attendance insights · AcademiaLink{% endblock %}
 {% block page_title %}Attendance insights{% endblock %}
-{% block extra_css %}
+{% block content %}
 <style>
 /* Report header and metrics follow the same light card language as the dashboard. */
 .rep-hero{background:#fff;color:#26364b;border:1px solid #e7ebf1;border-radius:14px;padding:22px 24px;box-shadow:0 3px 14px rgba(20,40,68,.03)}
@@ -18,8 +18,6 @@
 .rep-matrix thead .rep-student{background:#f6f8fb;z-index:3}
 .rep-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.75rem;color:#64748b}
 </style>
-{% endblock %}
-{% block content %}
 <div class="rep-hero mb-4"><div class="d-flex flex-wrap justify-content-between align-items-center gap-3"><div><div class="small text-white-50 text-uppercase fw-bold mb-1" style="letter-spacing:.1em">Performance intelligence</div><h3 class="fw-bold mb-1">Attendance insights</h3><div class="text-white-50 small">Review class participation and individual attendance patterns.</div></div><a href="{% url 'attendance:home' %}" class="btn btn-outline-light"><i class="bi bi-arrow-left me-1"></i>Overview</a></div></div>
 <form method="get" class="card mb-4"><div class="card-body"><div class="row g-3 align-items-end">
 <div class="col-md-5"><label class="form-label">Class / scope</label><select name="class" class="form-select"><option value="">All accessible classes</option>{% for c in classes %}<option value="{{ c.id }}" {% if selected_class == c.id %}selected{% endif %}>{{ c }} · {{ c.campus.name|default:"Main campus" }}</option>{% endfor %}</select></div>
@@ -33,7 +31,7 @@
 <div class="col-6 col-xl-3"><div class="rep-kpi"><small>Present</small><strong class="text-success">{{ report_totals.present }}</strong><span class="text-muted small">Attendance records</span></div></div>
 <div class="col-6 col-xl-3"><div class="rep-kpi"><small>Absent</small><strong class="text-danger">{{ report_totals.absent }}</strong><span class="text-muted small">Attendance records</span></div></div>
 </div>
-<div class="card"><div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-3"><div><strong>Register matrix</strong><div class="small text-muted">{{ report_scope }} · {{ month }}/{{ year }}</div></div><div class="dropdown"><button class="btn btn-sm btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-download me-1"></i>Export</button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="{% url 'attendance:export_attendance' 'excel' %}?{% if selected_class %}class={{ selected_class }}&{% endif %}month={{ month }}&year={{ year }}">Excel workbook</a></li><li><a class="dropdown-item" href="{% url 'attendance:export_attendance' 'csv' %}?{% if selected_class %}class={{ selected_class }}&{% endif %}month={{ month }}&year={{ year }}">CSV file</a></li></ul></div></div>
+<div class="card"><div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-3"><div><strong>Register matrix</strong><div class="small text-muted">{{ report_scope }} · {{ month }}/{{ year }}</div></div>{% if can_export %}<div class="dropdown"><button class="btn btn-sm btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-download me-1"></i>Export</button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="{% url 'attendance:export_attendance' 'excel' %}?{% if selected_class %}class={{ selected_class }}&{% endif %}month={{ month }}&year={{ year }}">Excel workbook</a></li><li><a class="dropdown-item" href="{% url 'attendance:export_attendance' 'csv' %}?{% if selected_class %}class={{ selected_class }}&{% endif %}month={{ month }}&year={{ year }}">CSV file</a></li></ul></div>{% endif %}</div>
 {% if sessions and students %}<div class="table-responsive"><table class="table table-hover align-middle rep-matrix mb-0"><thead><tr>{% if not selected_class %}<th>Class</th>{% endif %}<th class="rep-student">Student</th>{% for s in sessions %}<th class="text-center">{% if not selected_class %}<small class="d-block text-muted">{{ s.class_section }}</small>{% endif %}{{ s.date|date:"d M" }}</th>{% endfor %}<th class="text-center">Rate</th></tr></thead><tbody>
 {% for student in students %}<tr>{% if not selected_class %}<td>{{ student.current_class|default:"—" }}</td>{% endif %}<td class="rep-student"><div class="fw-semibold">{{ student.user.get_full_name }}</div><small class="text-muted">{{ student.admission_number }}</small></td>
 {% for s in sessions %}<td class="text-center">{% with row=matrix|get_item:student.id %}{% with status=row|get_item:s.id %}{% if status == "present" %}<span class="badge text-bg-success">P</span>{% elif status == "absent" %}<span class="badge text-bg-danger">A</span>{% elif status == "late" %}<span class="badge text-bg-warning">L</span>{% elif status == "excused" %}<span class="badge text-bg-info">E</span>{% else %}<span class="text-muted">·</span>{% endif %}{% endwith %}{% endwith %}</td>{% endfor %}

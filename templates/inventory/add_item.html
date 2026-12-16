@@ -8,7 +8,7 @@
       <div class="card-header">New Asset Item</div>
       <div class="card-body">
         <form class="al-form-shell" method="post">{% csrf_token %}
-          {% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}<div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div>
+          {% if not form.category.field.queryset.exists %}<div class="alert alert-info">Every asset needs a category. <a class="alert-link" href="{% url 'inventory:add_category' %}">Add a category first</a>.</div>{% endif %}{% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}<div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div>
           <div class="al-form-actions"><button type="submit" class="btn btn-primary">Add Item</button>
           <a href="{% url 'inventory:dashboard' %}" class="btn btn-light">Cancel</a></div>
         </form>

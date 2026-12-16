@@ -1,4 +1,6 @@
 import json
+from functools import wraps
+
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse, HttpResponse
@@ -6,28 +8,73 @@ from django.views.decorators.http import require_http_methods
 from django.views.decorators.csrf import csrf_exempt
 from django.contrib import messages
 from django.db.models import Count, Q
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from core.middleware import get_current_school
-from django.core.exceptions import PermissionDenied
+from core.permissions import has_school_permission
+from django.core.exceptions import PermissionDenied, ValidationError
 from schools.models import SchoolUser, CampusUserAssignment, Campus
 
 from .models import (
     Subject, Teacher, Classroom, SchoolClass,
     Period, Timetable, TimetableEntry
 )
-from .services.generator import generate_timetable, detect_conflicts
+from .services.generator import generate_timetable, detect_conflicts, portal_email
+from .services.schedule import current_period, slot_clash, timetables_in_force
 
 
-def _school_for_request(request):
+def json_errors(view):
+    """Answer bad input with a readable 400 instead of an error page."""
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        try:
+            return view(request, *args, **kwargs)
+        except ValidationError as error:
+            message = ' '.join(error.messages)
+        except KeyError as error:
+            message = f"{str(error.args[0]).replace('_id', '').replace('_', ' ').capitalize()} is required."
+        except (TypeError, ValueError):
+            message = 'Some of the values are not valid. Please check them and try again.'
+        except IntegrityError:
+            message = 'This record conflicts with one that already exists.'
+        return JsonResponse({'error': message}, status=400)
+    return wrapped
+
+
+def _school_for_request(request, portal=False):
     school = getattr(request, 'school', None) or get_current_school()
     if school is None:
         raise PermissionDenied('No active school workspace is selected.')
-    if not request.user.is_superuser and not SchoolUser.objects.filter(
+    if request.user.is_superuser:
+        return school
+    membership = SchoolUser.objects.filter(
         user=request.user, school=school, is_active=True
-    ).exists():
+    ).first()
+    if membership is None:
         raise PermissionDenied('You do not have access to this school workspace.')
+    if not portal and membership.role in {'student', 'parent'}:
+        # Drafts and staff details are not for families; they have their own page.
+        raise PermissionDenied('Open your own timetable from your workspace.')
     return school
+
+
+def _render(request, template, context):
+    """Render a scheduling page with what this user may change on it."""
+    def allowed(action):
+        membership = SchoolUser.objects.select_related('custom_role').filter(
+            user=request.user, school=_school_for_request(request), is_active=True
+        ).first()
+        role = membership.custom_role if membership and membership.custom_role_id else None
+        # Custom roles without timetable rights of their own follow Academics.
+        module = 'academics' if role and 'timetable' not in role.permissions else 'timetable'
+        return has_school_permission(request.user, module, action)
+
+    return render(request, template, {
+        **context,
+        'can_manage': allowed('create') and allowed('edit'),
+        'can_delete': allowed('delete'),
+        'can_publish': allowed('approve'),
+    })
 
 
 def _campuses_for_request(request, school):
@@ -67,6 +114,10 @@ def _school_object(model, request, **filters):
 
 @login_required
 def dashboard(request):
+    if SchoolUser.objects.filter(
+        user=request.user, school=_school_for_request(request, portal=True), is_active=True, role='student'
+    ).exists():
+        return redirect('timetable:student_timetable')
     school = _school_for_request(request)
     classrooms = _campus_scoped(Classroom.objects.filter(school=school), request, school, "campus")
     classes = _campus_scoped(SchoolClass.objects.filter(school=school), request, school, "campus")
@@ -85,7 +136,7 @@ def dashboard(request):
         .annotate(entry_count=Count('entries'))
         .order_by('-created_at')[:5]
     )
-    return render(request, 'timetable/dashboard.html', {
+    return _render(request, 'timetable/dashboard.html', {
         'stats': stats,
         'recent_timetables': recent_timetables,
     })
@@ -126,11 +177,12 @@ def subject_list(request):
     school = _school_for_request(request)
     _sync_academic_subjects(school)
     subjects = Subject.objects.filter(school=school, academic_subject__isnull=False).select_related('academic_subject')
-    return render(request, 'timetable/subjects.html', {'subjects': subjects})
+    return _render(request, 'timetable/subjects.html', {'subjects': subjects})
 
 
 @login_required
 @require_http_methods(["POST"])
+@json_errors
 def subject_create(request):
     school = _school_for_request(request)
     data = json.loads(request.body)
@@ -141,16 +193,25 @@ def subject_create(request):
 
 @login_required
 @require_http_methods(["PUT"])
+@json_errors
 def subject_update(request, pk):
-    school = _school_for_request(request)
-    _school_object(Subject, request, pk=pk)
+    subject = _school_object(Subject, request, pk=pk)
+    data = json.loads(request.body)
+    if not set(data) <= {'periods_per_week', 'color'}:
+        return JsonResponse({
+            'error': 'Subject details are managed in the Academics module.'
+        }, status=400)
+    subject.periods_per_week = int(data.get('periods_per_week', subject.periods_per_week))
+    subject.color = data.get('color', subject.color)
+    subject.save()
     return JsonResponse({
-        'error': 'Subject details are managed in the Academics module.'
-    }, status=400)
+        'id': str(subject.id), 'periods_per_week': subject.periods_per_week, 'color': subject.color,
+    })
 
 
 @login_required
 @require_http_methods(["DELETE"])
+@json_errors
 def subject_delete(request, pk):
     school = _school_for_request(request)
     _school_object(Subject, request, pk=pk)
@@ -166,15 +227,15 @@ def teacher_list(request):
     school = _school_for_request(request)
     teachers = Teacher.objects.filter(school=school).prefetch_related('subjects')
     subjects = Subject.objects.filter(school=school)
-    return render(request, 'timetable/teachers.html', {
+    return _render(request, 'timetable/teachers.html', {
         'teachers': teachers, 'subjects': subjects
     })
 
 
 @login_required
 @require_http_methods(["POST"])
+@json_errors
 def teacher_create(request):
-    school = _school_for_request(request)
     school = _school_for_request(request)
     data = json.loads(request.body)
     available_days = data.get('available_days', [1, 2, 3, 4, 5])
@@ -198,6 +259,7 @@ def teacher_create(request):
 
 @login_required
 @require_http_methods(["PUT"])
+@json_errors
 def teacher_update(request, pk):
     school = _school_for_request(request)
     teacher = _school_object(Teacher, request, pk=pk)
@@ -219,6 +281,7 @@ def teacher_update(request, pk):
 
 @login_required
 @require_http_methods(["DELETE"])
+@json_errors
 def teacher_delete(request, pk):
     school = _school_for_request(request)
     teacher = _school_object(Teacher, request, pk=pk)
@@ -231,7 +294,7 @@ def teacher_schedule(request, pk):
     school = _school_for_request(request)
     teacher = _school_object(Teacher, request, pk=pk)
     entries = TimetableEntry.objects.filter(
-        school=school, teacher=teacher, timetable__school=school, timetable__published=True
+        school=school, teacher=teacher, timetable__in=timetables_in_force(school),
     )
     campuses = _campuses_for_request(request, school)
     if campuses is not None:
@@ -260,23 +323,21 @@ def teacher_schedule(request, pk):
 @login_required
 def my_timetable(request):
     """Read-only published timetable for the signed-in teacher's own assignments."""
-    school = _school_for_request(request)
+    school = _school_for_request(request, portal=True)
     membership = SchoolUser.objects.filter(
         user=request.user, school=school, is_active=True, role="teacher"
     ).first()
     if membership is None:
         raise PermissionDenied("This timetable view is available to teacher accounts only.")
 
-    email = (request.user.email or f"{request.user.username}@academialink.invalid").strip().lower()
-    teacher = Teacher.objects.filter(school=school, email=email).first()
+    teacher = Teacher.objects.filter(school=school, email=portal_email(request.user)).first()
     if teacher is None:
         return render(request, "timetable/my_timetable.html", {
             "teacher": None, "entries_by_day": [], "no_assignment": True,
         })
 
     entries = TimetableEntry.objects.filter(
-        school=school, teacher=teacher, timetable__school=school,
-        timetable__published=True,
+        school=school, teacher=teacher, timetable__in=timetables_in_force(school),
     ).select_related(
         "period", "subject", "classroom", "timetable",
         "timetable__school_class", "timetable__school_class__campus",
@@ -334,8 +395,7 @@ def _student_timetable_response(request, student):
             "portal_message": "The timetable for your class has not been prepared yet.",
         })
     entries = TimetableEntry.objects.filter(
-        school=student.school, timetable__school_class=school_class,
-        timetable__published=True,
+        school=student.school, timetable__in=timetables_in_force(student.school, school_class),
     ).select_related(
         "period", "subject", "classroom", "timetable",
         "timetable__school_class", "timetable__school_class__campus",
@@ -354,7 +414,7 @@ def _student_timetable_response(request, student):
 
 @login_required
 def student_timetable(request):
-    school = _school_for_request(request)
+    school = _school_for_request(request, portal=True)
     membership = SchoolUser.objects.filter(
         user=request.user, school=school, is_active=True, role="student"
     ).first()
@@ -372,7 +432,7 @@ def student_timetable(request):
 
 @login_required
 def parent_timetable(request, student_id):
-    school = _school_for_request(request)
+    school = _school_for_request(request, portal=True)
     membership = SchoolUser.objects.filter(
         user=request.user, school=school, is_active=True, role="parent"
     ).first()
@@ -401,13 +461,13 @@ def classroom_list(request):
     campuses = _campuses_for_request(request, school)
     if campuses is None:
         campuses = Campus.objects.filter(school=school, is_active=True)
-    return render(request, 'timetable/classrooms.html', {'classrooms': classrooms, 'campuses': campuses})
+    return _render(request, 'timetable/classrooms.html', {'classrooms': classrooms, 'campuses': campuses})
 
 
 @login_required
 @require_http_methods(["POST"])
+@json_errors
 def classroom_create(request):
-    school = _school_for_request(request)
     school = _school_for_request(request)
     data = json.loads(request.body)
     campuses = _campuses_for_request(request, school)
@@ -432,6 +492,7 @@ def classroom_create(request):
 
 @login_required
 @require_http_methods(["PUT"])
+@json_errors
 def classroom_update(request, pk):
     school = _school_for_request(request)
     classroom = _school_object(Classroom, request, pk=pk)
@@ -454,6 +515,7 @@ def classroom_update(request, pk):
 
 @login_required
 @require_http_methods(["DELETE"])
+@json_errors
 def classroom_delete(request, pk):
     school = _school_for_request(request)
     classroom = _school_object(Classroom, request, pk=pk)
@@ -471,15 +533,15 @@ def class_list(request):
     campuses = _campuses_for_request(request, school)
     if campuses is None:
         campuses = Campus.objects.filter(school=school, is_active=True)
-    return render(request, 'timetable/classes.html', {
+    return _render(request, 'timetable/classes.html', {
         'classes': classes, 'teachers': teachers, 'campuses': campuses
     })
 
 
 @login_required
 @require_http_methods(["POST"])
+@json_errors
 def class_create(request):
-    school = _school_for_request(request)
     school = _school_for_request(request)
     data = json.loads(request.body)
     campuses = _campuses_for_request(request, school)
@@ -506,6 +568,7 @@ def class_create(request):
 
 @login_required
 @require_http_methods(["PUT"])
+@json_errors
 def class_update(request, pk):
     school = _school_for_request(request)
     school_class = _school_object(SchoolClass, request, pk=pk)
@@ -530,6 +593,7 @@ def class_update(request, pk):
 
 @login_required
 @require_http_methods(["DELETE"])
+@json_errors
 def class_delete(request, pk):
     school = _school_for_request(request)
     school_class = _school_object(SchoolClass, request, pk=pk)
@@ -543,13 +607,13 @@ def class_delete(request, pk):
 def period_list(request):
     school = _school_for_request(request)
     periods = Period.objects.filter(school=school)
-    return render(request, 'timetable/periods.html', {'periods': periods})
+    return _render(request, 'timetable/periods.html', {'periods': periods})
 
 
 @login_required
 @require_http_methods(["POST"])
+@json_errors
 def period_create(request):
-    school = _school_for_request(request)
     school = _school_for_request(request)
     data = json.loads(request.body)
     period = Period.objects.create(
@@ -569,6 +633,7 @@ def period_create(request):
 
 @login_required
 @require_http_methods(["PUT"])
+@json_errors
 def period_update(request, pk):
     school = _school_for_request(request)
     period = _school_object(Period, request, pk=pk)
@@ -588,11 +653,53 @@ def period_update(request, pk):
 
 @login_required
 @require_http_methods(["DELETE"])
+@json_errors
 def period_delete(request, pk):
     school = _school_for_request(request)
     period = _school_object(Period, request, pk=pk)
     period.delete()
     return JsonResponse({'success': True})
+
+
+def _scheduling_rules(school):
+    """(no teacher double-booking, no room double-booking, teacher must match subject)."""
+    from configcenter.services import get_effective_setting
+    return tuple(
+        bool(get_effective_setting(key=f'timetable.{key}', school=school)[0])
+        for key in ('prevent_teacher_double_booking', 'prevent_room_double_booking', 'require_teacher_subject_match')
+    )
+
+
+def _refuse_if_published(timetable):
+    if timetable.published:
+        raise ValidationError('This timetable is published. Unpublish it before changing its lessons.')
+
+
+def _check_lesson(timetable, *, day, period_id, subject_id, teacher_id, classroom_id):
+    """Apply the school's scheduling rules to one lesson before it is saved."""
+    _refuse_if_published(timetable)
+    school = timetable.school
+    teacher_rule, room_rule, subject_rule = _scheduling_rules(school)
+    if Period.objects.filter(school=school, pk=period_id, is_break=True).exists():
+        raise ValidationError('Lessons cannot be placed in a break.')
+    if teacher_rule:
+        clash = slot_clash(timetable, day=day, period_id=period_id, teacher_id=teacher_id)
+        if clash:
+            raise ValidationError(
+                f'Teacher is already assigned at this period: {clash.teacher.name} teaches '
+                f'{clash.timetable.school_class.class_name}.'
+            )
+    if room_rule:
+        clash = slot_clash(timetable, day=day, period_id=period_id, classroom_id=classroom_id)
+        if clash:
+            raise ValidationError(
+                f'Classroom is already booked at this period: {clash.classroom.room_name} is used by '
+                f'{clash.timetable.school_class.class_name}.'
+            )
+    if subject_rule and not Teacher.objects.filter(
+        school=school, pk=teacher_id, subjects__school=school, subjects__pk=subject_id
+    ).exists():
+        raise ValidationError('This teacher is not assigned to the selected subject.')
 
 
 # ─── Timetables ────────────────────────────────────────────────────────────
@@ -606,15 +713,18 @@ def timetable_list(request):
         request, school, "school_class__campus"
     )
     classes = _campus_scoped(SchoolClass.objects.filter(school=school), request, school, "campus")
-    return render(request, 'timetable/timetables.html', {
-        'timetables': timetables, 'classes': classes
+    first_class = classes.first()
+    year, terms = current_period(school, first_class.campus_id if first_class else None)
+    return _render(request, 'timetable/timetables.html', {
+        'timetables': timetables, 'classes': classes,
+        'current_year': year, 'current_terms': terms,
     })
 
 
 @login_required
 @require_http_methods(["POST"])
+@json_errors
 def timetable_create(request):
-    school = _school_for_request(request)
     school = _school_for_request(request)
     data = json.loads(request.body)
     school_class = _school_object(SchoolClass, request, pk=data["school_class_id"])
@@ -637,6 +747,7 @@ def timetable_create(request):
 
 @login_required
 @require_http_methods(["DELETE"])
+@json_errors
 def timetable_delete(request, pk):
     school = _school_for_request(request)
     timetable = _school_object(Timetable, request, pk=pk)
@@ -646,25 +757,48 @@ def timetable_delete(request, pk):
 
 @login_required
 @require_http_methods(["POST"])
+@json_errors
 def timetable_generate(request, pk):
     school = _school_for_request(request)
     timetable = _school_object(Timetable, request, pk=pk)
+    _refuse_if_published(timetable)
     outcome = generate_timetable(str(timetable.id))
     return JsonResponse(outcome.to_dict())
 
 
 @login_required
 @require_http_methods(["POST"])
+@json_errors
 def timetable_publish(request, pk):
     school = _school_for_request(request)
     timetable = _school_object(Timetable, request, pk=pk)
-    timetable.published = True
-    timetable.save()
+    if not timetable.entries.exists():
+        return JsonResponse({'error': 'Add or generate lessons before publishing this timetable.'}, status=400)
+    teacher_rule, room_rule, _subject_rule = _scheduling_rules(school)
+    blocking = [
+        conflict.description for conflict in detect_conflicts(str(timetable.id), published_only=True)
+        if (conflict.type == 'TEACHER_CONFLICT' and teacher_rule)
+        or (conflict.type == 'CLASSROOM_CONFLICT' and room_rule)
+    ]
+    if blocking:
+        more = f' and {len(blocking) - 3} more' if len(blocking) > 3 else ''
+        return JsonResponse({
+            'error': f"This timetable clashes with one already published: {'; '.join(blocking[:3])}{more}."
+        }, status=400)
+    with transaction.atomic():
+        # A class follows one timetable per term.
+        Timetable.objects.filter(
+            school=school, school_class=timetable.school_class,
+            academic_year=timetable.academic_year, term=timetable.term, published=True,
+        ).exclude(pk=timetable.pk).update(published=False)
+        timetable.published = True
+        timetable.save()
     return JsonResponse({'success': True, 'published': True})
 
 
 @login_required
 @require_http_methods(["POST"])
+@json_errors
 def timetable_unpublish(request, pk):
     school = _school_for_request(request)
     timetable = _school_object(Timetable, request, pk=pk)
@@ -675,8 +809,8 @@ def timetable_unpublish(request, pk):
 
 @login_required
 @require_http_methods(["POST"])
+@json_errors
 def timetable_clone(request, pk):
-    school = _school_for_request(request)
     school = _school_for_request(request)
     source = _school_object(Timetable, request, pk=pk)
     data = json.loads(request.body)
@@ -742,7 +876,7 @@ def timetable_view(request, pk):
     for entry in entries:
         grid[entry.day_of_week][entry.period_id] = entry
 
-    return render(request, 'timetable/timetable_view.html', {
+    return _render(request, 'timetable/timetable_view.html', {
         'timetable': timetable,
         'periods': periods,
         'grid': grid,
@@ -785,40 +919,15 @@ def timetable_entries(request, pk):
 
 @login_required
 @require_http_methods(["POST"])
+@json_errors
 def entry_create(request):
     school = _school_for_request(request)
-    school = _school_for_request(request)
     data = json.loads(request.body)
-    from configcenter.services import get_effective_setting
-    prevent_teacher_double_booking = bool(get_effective_setting(
-        key="timetable.prevent_teacher_double_booking", school=school
-    )[0])
-    prevent_room_double_booking = bool(get_effective_setting(
-        key="timetable.prevent_room_double_booking", school=school
-    )[0])
-    require_subject_match = bool(get_effective_setting(
-        key="timetable.require_teacher_subject_match", school=school
-    )[0])
-    if prevent_teacher_double_booking and TimetableEntry.objects.filter(
-        school=school, teacher_id=data['teacher_id'],
-        day_of_week=data['day_of_week'],
-        period_id=data['period_id']
-    ).exists():
-        return JsonResponse({'error': 'Teacher is already assigned at this period'}, status=400)
-
-    if prevent_room_double_booking and TimetableEntry.objects.filter(
-        school=school, classroom_id=data['classroom_id'],
-        day_of_week=data['day_of_week'],
-        period_id=data['period_id']
-    ).exists():
-        return JsonResponse({'error': 'Classroom is already booked at this period'}, status=400)
-
-    if require_subject_match and not Teacher.objects.filter(
-        school=school, pk=data['teacher_id'], subjects__school=school, subjects__pk=data['subject_id']
-    ).exists():
-        return JsonResponse({'error': 'This teacher is not assigned to the selected subject.'}, status=400)
-
     timetable = _school_object(Timetable, request, pk=data["timetable_id"])
+    _check_lesson(
+        timetable, day=data['day_of_week'], period_id=data['period_id'], subject_id=data['subject_id'],
+        teacher_id=data['teacher_id'], classroom_id=data['classroom_id'],
+    )
     entry = TimetableEntry.objects.create(
         school=school,
         timetable=timetable,
@@ -843,64 +952,35 @@ def entry_create(request):
 
 @login_required
 @require_http_methods(["PUT"])
+@json_errors
 def entry_update(request, pk):
     school = _school_for_request(request)
     entry = _school_object(TimetableEntry, request, pk=pk)
     data = json.loads(request.body)
 
-    target_teacher = data.get('teacher_id', entry.teacher_id)
-    target_day = data.get('day_of_week', entry.day_of_week)
-    target_period = data.get('period_id', entry.period_id)
-    target_classroom = data.get('classroom_id', entry.classroom_id)
-
-    from configcenter.services import get_effective_setting
-    school = entry.school
-    prevent_teacher_double_booking = bool(get_effective_setting(
-        key="timetable.prevent_teacher_double_booking", school=school
-    )[0])
-    prevent_room_double_booking = bool(get_effective_setting(
-        key="timetable.prevent_room_double_booking", school=school
-    )[0])
-    require_subject_match = bool(get_effective_setting(
-        key="timetable.require_teacher_subject_match", school=school
-    )[0])
-
-    if prevent_teacher_double_booking:
-        conflict = TimetableEntry.objects.filter(
-            school=school, teacher_id=target_teacher, day_of_week=target_day, period_id=target_period
-        ).exclude(pk=pk).first()
-        if conflict:
-            return JsonResponse({'error': 'Teacher is already assigned at this period'}, status=400)
-
-    if prevent_room_double_booking:
-        conflict = TimetableEntry.objects.filter(
-            school=school, classroom_id=target_classroom, day_of_week=target_day, period_id=target_period
-        ).exclude(pk=pk).first()
-        if conflict:
-            return JsonResponse({'error': 'Classroom is already booked at this period'}, status=400)
-
-    target_subject = data.get('subject_id', entry.subject_id)
-    if require_subject_match and not Teacher.objects.filter(
-        school=school, pk=target_teacher, subjects__school=school, subjects__pk=target_subject
-    ).exists():
-        return JsonResponse({'error': 'This teacher is not assigned to the selected subject.'}, status=400)
-
     if "timetable_id" in data:
+        _refuse_if_published(entry.timetable)
         entry.timetable = _school_object(Timetable, request, pk=data["timetable_id"])
     if "classroom_id" in data:
         entry.classroom = _school_object(Classroom, request, pk=data["classroom_id"])
-    for field, val in data.items():
-        if field not in {"timetable_id", "classroom_id"}:
-            setattr(entry, field, val)
+    for field in ("day_of_week", "period_id", "subject_id", "teacher_id"):
+        if field in data:
+            setattr(entry, field, data[field])
+    _check_lesson(
+        entry.timetable, day=entry.day_of_week, period_id=entry.period_id, subject_id=entry.subject_id,
+        teacher_id=entry.teacher_id, classroom_id=entry.classroom_id,
+    )
     entry.save()
     return JsonResponse({'success': True})
 
 
 @login_required
 @require_http_methods(["DELETE"])
+@json_errors
 def entry_delete(request, pk):
     school = _school_for_request(request)
     entry = _school_object(TimetableEntry, request, pk=pk)
+    _refuse_if_published(entry.timetable)
     entry.delete()
     return JsonResponse({'success': True})
 
@@ -935,7 +1015,6 @@ def api_teachers(request):
 @login_required
 def api_classrooms(request):
     school = _school_for_request(request)
-    school = _school_for_request(request)
     classrooms = list(_campus_scoped(Classroom.objects.filter(school=school), request, school, "campus").values('id', 'room_name', 'capacity', 'room_type', 'campus_id'))
     for c in classrooms:
         c['id'] = str(c['id'])
@@ -944,7 +1023,6 @@ def api_classrooms(request):
 
 @login_required
 def api_classes(request):
-    school = _school_for_request(request)
     school = _school_for_request(request)
     classes = list(_campus_scoped(SchoolClass.objects.filter(school=school), request, school, "campus").values('id', 'class_name', 'grade_level', 'section', 'class_teacher_id', 'campus_id'))
     for c in classes:
@@ -974,11 +1052,7 @@ def import_from_academics(request):
     if not request.user.is_superuser and (not membership or membership.role not in {"admin", "headmaster"}):
         raise PermissionDenied("Only school administrators can synchronise timetable master data.")
 
-    try:
-        from academics.models import Subject as AcademicSubject, ClassSection, TeacherSubjectAssignment
-        from schools.models import SchoolUser
-    except ImportError:
-        return JsonResponse({'success': False, 'error': 'Academics app not available'}, status=400)
+    from academics.models import Subject as AcademicSubject, ClassSection, TeacherSubjectAssignment
 
     counts = {'subjects_created': 0, 'subjects_updated': 0, 'teachers_created': 0,
               'teachers_updated': 0, 'classes_created': 0, 'classes_updated': 0,
@@ -1018,7 +1092,7 @@ def import_from_academics(request):
             subject_map[source.pk] = target
 
         for source in SchoolUser.objects.filter(school=school, role='teacher', is_active=True).select_related('user').order_by('pk'):
-            email = (source.user.email or f'{source.user.username}@academialink.invalid').strip().lower()
+            email = portal_email(source.user)
             target, created = Teacher.objects.get_or_create(
                 school=school, email=email,
                 defaults={'name': source.user.get_full_name() or source.user.username,

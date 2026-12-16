@@ -1,8 +1,11 @@
 """Who may download an individual learner's report card."""
+import re
+
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
+from django.shortcuts import redirect
 
-from academics.models import ClassSection, ParentStudentLink
+from academics.models import ClassSection, ParentStudentLink, Student
 from schools.models import SchoolUser
 
 # Named routes in the ``reports`` app that produce one learner's report card.
@@ -46,3 +49,21 @@ def require_learner_report_access(request, school, student, staff_check):
             raise PermissionDenied("This report card is not linked to your account.")
     campus = student.current_class.campus if student.current_class_id else None
     return staff_check(request, school, campus)
+
+
+def attachment_header(filename):
+    """A download header that survives quotes, slashes and line breaks in names."""
+    return f'attachment; filename="{re.sub(r"[^\w .()-]+", "-", filename).strip()}"'
+
+
+def own_results_redirect(request, school):
+    """Send a learner from the staff reports pages to their own results."""
+    if request.user.is_superuser:
+        return None
+    membership = request.user.school_memberships.filter(school=school, is_active=True).first()
+    if membership is None or membership.role not in {"parent", "student"}:
+        return None
+    student = Student.objects.filter(school=school, school_user=membership).first()
+    if membership.role == "parent" or student is None:
+        raise PermissionDenied("School reports are available to staff only.")
+    return redirect("results:student_results", student.pk)

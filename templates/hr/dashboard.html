@@ -17,14 +17,14 @@
         </button>
       </form>
       {% endif %}
-      <a class="btn btn-primary" href="{% url 'hr:employee_create' %}"><i class="bi bi-person-plus me-1"></i> Add employee</a>
+      {% if can_create %}<a class="btn btn-primary" href="{% url 'hr:employee_create' %}"><i class="bi bi-person-plus me-1"></i> Add employee</a>{% endif %}
     </div>
   </div>
 
   <div id="payroll-demo-feedback" class="mb-3" role="status" aria-live="polite"></div>
-  <div class="alert alert-warning">
+  {% if can_seed_payroll_demo %}<div class="alert alert-warning">
     <strong>Testing environment:</strong> Sample records use invented payroll percentages for workflow testing only. They are not statutory rates and must not be used for real employee payments, tax returns or accounting.
-  </div>
+  </div>{% endif %}
 
   <div class="row g-3 mb-4">
     <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Active employees</div><div class="fs-3 fw-semibold">{{ employee_count }}</div></div></div></div>
@@ -43,11 +43,13 @@
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:overtime_list' %}"><div class="card-body"><i class="bi bi-hourglass-split fs-3 text-primary"></i><h3 class="h6 mt-3">Overtime</h3><p class="text-muted small mb-0">Requests and approvals.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:loan_list' %}"><div class="card-body"><i class="bi bi-wallet2 fs-3 text-primary"></i><h3 class="h6 mt-3">Loans &amp; advances</h3><p class="text-muted small mb-0">Approved staff advances and payroll repayments.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:salary_adjustment_list' %}"><div class="card-body"><i class="bi bi-cash-coin fs-3 text-primary"></i><h3 class="h6 mt-3">Salary adjustments</h3><p class="text-muted small mb-0">Request, review and approve allowances, bonuses and deductions.</p></div></a></div>
+    <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:salary_structure_list' %}"><div class="card-body"><i class="bi bi-layers fs-3 text-primary"></i><h3 class="h6 mt-3">Salary structures</h3><p class="text-muted small mb-0">Components and allowances used by contracts.</p></div></a></div>
+    <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:payroll_period_list' %}"><div class="card-body"><i class="bi bi-calendar-range fs-3 text-primary"></i><h3 class="h6 mt-3">Payroll periods</h3><p class="text-muted small mb-0">Pay periods and payment dates.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:payroll_run_list' %}"><div class="card-body"><i class="bi bi-cash-stack fs-3 text-primary"></i><h3 class="h6 mt-3">Payroll runs</h3><p class="text-muted small mb-0">Periods, calculations, reviews and approvals.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:statutory_rule_list' %}"><div class="card-body"><i class="bi bi-bank fs-3 text-primary"></i><h3 class="h6 mt-3">Statutory rules</h3><p class="text-muted small mb-0">Versioned ZIMRA, NSSA, NEC and APWCS schedules.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:exchange_rate_list' %}"><div class="card-body"><i class="bi bi-currency-exchange fs-3 text-primary"></i><h3 class="h6 mt-3">Exchange rates</h3><p class="text-muted small mb-0">Approved effective-dated USD and ZiG rates.</p></div></a></div>
-    <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:payroll_accounting_mapping' %}"><div class="card-body"><i class="bi bi-journal-check fs-3 text-primary"></i><h3 class="h6 mt-3">Accounting mapping</h3><p class="text-muted small mb-0">Map payroll expense and statutory payable accounts.</p></div></a></div>
-    <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:payroll_calendar' %}"><div class="card-body"><i class="bi bi-calendar3 fs-3 text-primary"></i><h3 class="h6 mt-3">School calendar</h3><p class="text-muted small mb-0">Working days, weekends, holidays and closures.</p></div></a></div>
+    {% if can_edit %}<div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:payroll_accounting_mapping' %}"><div class="card-body"><i class="bi bi-journal-check fs-3 text-primary"></i><h3 class="h6 mt-3">Accounting mapping</h3><p class="text-muted small mb-0">Map payroll expense and statutory payable accounts.</p></div></a></div>{% endif %}
+    {% if can_edit %}<div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:payroll_calendar' %}"><div class="card-body"><i class="bi bi-calendar3 fs-3 text-primary"></i><h3 class="h6 mt-3">School calendar</h3><p class="text-muted small mb-0">Working days, weekends, holidays and closures.</p></div></a></div>{% endif %}
   </div>
   <div class="alert alert-info mt-4 mb-0"><strong>Payroll controls:</strong> each period needs a complete dated school calendar, complete attendance, approved effective-dated statutory schedules and approved exchange rates for mixed-currency PAYE. Final approval generates immutable payslips. Accounting posting requires a school account mapping.</div>
 </div>

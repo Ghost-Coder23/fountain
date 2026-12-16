@@ -33,6 +33,9 @@ urlpatterns = [
     path('pending-approvals/', views.PendingApprovalsView.as_view(), name='pending_approvals'),
     path('approve-all/', views.approve_all_results, name='approve_all'),
 
+    # Class positions and headmaster comments
+    path('class/', views.ClassResultsView.as_view(), name='class_results'),
+
     # Student Results
     path('student/<uuid:pk>/', views.StudentResultsView.as_view(), name='student_results'),
 

@@ -14,7 +14,8 @@
     <a class="btn btn-light border" href="{% url 'canteen:sales' %}"><i class="bi bi-receipt me-1"></i>Sales register</a>
   </div>
   <form method="post" id="pos-form" class="pos-card al-form-card al-form-shell p-3 p-md-4">
-    {% csrf_token %}
+    {% csrf_token %}{{ form.token }}
+    {% if not menu_items %}<div class="alert alert-info">There is nothing on the menu to sell yet.{% if can_manage %} <a class="alert-link" href="{% url 'canteen:menu_add' %}">Add a menu item</a>{% else %} Ask a canteen manager to add menu items.{% endif %}</div>{% endif %}
     {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
     <div class="al-form-grid mb-4">
       <div class="al-form-field"><label for="{{ form.campus.id_for_label }}">Campus <span class="al-form-required" aria-hidden="true">*</span></label>{{ form.campus }}{% for e in form.campus.errors %}<small class="al-form-error">{{ e }}</small>{% endfor %}</div>
@@ -22,11 +23,13 @@
     </div>
     <div class="d-flex align-items-center justify-content-between gap-2 mb-2"><h2 class="h6 fw-bold mb-0">Order items</h2><button type="button" class="btn btn-sm btn-outline-primary" id="add-line"><i class="bi bi-plus-lg me-1"></i>Add item</button></div>
     <div id="cart-lines">
+      {% for line_item, line_quantity in cart_lines %}
       <div class="pos-line">
-        <select class="form-select menu-choice" name="menu_item" required aria-label="Menu item"><option value="">Choose an item</option>{% for item in menu_items %}<option value="{{ item.pk }}" data-campus="{{ item.campus_id }}" data-price="{{ item.price }}">{{ item.name }} · {{ item.campus.name }} ({{ item.price }})</option>{% endfor %}</select>
-        <input class="form-control quantity" type="number" name="quantity" min="1" max="999" value="1" required aria-label="Quantity">
+        <select class="form-select menu-choice" name="menu_item" required aria-label="Menu item"><option value="">Choose an item</option>{% for item in menu_items %}<option value="{{ item.pk }}"{% if line_item == item.pk|stringformat:"s" %} selected{% endif %} data-campus="{{ item.campus_id }}" data-price="{{ item.price }}">{{ item.name }} · {{ item.campus.name }} ({{ item.price }})</option>{% endfor %}</select>
+        <input class="form-control quantity" type="number" name="quantity" min="1" max="999" value="{{ line_quantity }}" required aria-label="Quantity">
         <button type="button" class="pos-remove" aria-label="Remove item" title="Remove item"><i class="bi bi-x-lg"></i></button>
       </div>
+      {% endfor %}
     </div>
     <template id="line-template"><div class="pos-line">
       <select class="form-select menu-choice" name="menu_item" required aria-label="Menu item"><option value="">Choose an item</option>{% for item in menu_items %}<option value="{{ item.pk }}" data-campus="{{ item.campus_id }}" data-price="{{ item.price }}">{{ item.name }} · {{ item.campus.name }} ({{ item.price }})</option>{% endfor %}</select>

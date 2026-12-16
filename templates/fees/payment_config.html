@@ -38,23 +38,24 @@
           <label for="id_invoice_generation_day">Invoice generation day</label>
           <input type="number" min="1" max="28" name="invoice_generation_day" id="id_invoice_generation_day" class="form-control" value="{{ form.invoice_generation_day.value|default:1 }}">
           <small class="al-form-help">Choose a day between 1 and 28.</small>
+          {% for e in form.invoice_generation_day.errors %}<small class="al-form-error">{{ e }}</small>{% endfor %}
         </div>
       </section>
       <div class="al-form-actions">
         <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Save settings</button>
-        <button type="button" id="run-generate-now" class="btn btn-light border"><i class="bi bi-lightning me-1"></i>Run now</button>
+        <button type="button" id="run-generate-now" class="btn btn-light border"><i class="bi bi-lightning me-1"></i>Bill this month now</button>
       </div>
       <div id="run-generate-output" class="mt-3 small" style="white-space:pre-wrap;font-family:monospace;display:none;"></div>
     </form>
   </div></div>
 </div></div>
 <script>
-document.addEventListener('DOMContentLoaded', () => {
+(() => {
   const btn = document.getElementById('run-generate-now');
   const out = document.getElementById('run-generate-output');
   if (!btn || !out) return;
   btn.addEventListener('click', async () => {
-    if (!confirm('Run monthly invoice generation now? This may create many invoices.')) return;
+    if (!confirm('Create this month\'s invoices for every monthly fee now? Students already billed are skipped.')) return;
     btn.disabled = true; btn.innerText = 'Running...'; out.style.display = 'none'; out.innerText = '';
     try {
       const resp = await fetch('{% url "fees:run_generate_invoices" %}', {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}'}});
@@ -63,9 +64,9 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) {
       out.innerText = 'Request failed: ' + e.message;
     } finally {
-      btn.disabled = false; btn.innerText = 'Run now'; out.style.display = 'block';
+      btn.disabled = false; btn.innerText = 'Bill this month now'; out.style.display = 'block';
     }
   });
-});
+})();
 </script>
 {% endblock %}

@@ -18,10 +18,7 @@
     <div class="col-12 col-sm-4 col-lg-3">
       <label class="form-label small" for="trial-currency">Currency</label>
       <select id="trial-currency" name="currency" class="form-select form-select-sm">
-        <option value="USD" {% if currency == "USD" %}selected{% endif %}>USD</option>
-        <option value="ZWG" {% if currency == "ZWG" %}selected{% endif %}>ZWG</option>
-        <option value="ZAR" {% if currency == "ZAR" %}selected{% endif %}>ZAR</option>
-        <option value="BWP" {% if currency == "BWP" %}selected{% endif %}>BWP</option>
+        {% for code in currencies %}<option {% if currency == code %}selected{% endif %}>{{ code }}</option>{% endfor %}
       </select>
     </div>
     <div class="col-12 col-sm-4 col-lg-3">
@@ -45,7 +42,7 @@
         {% for row in rows %}
         <tr>
           <td class="fw-semibold">{{ row.account.code }}</td>
-          <td><a class="text-decoration-none fw-semibold" href="{% url 'finance:ledger' row.account.id %}">{{ row.account.name }}</a>{% if not row.account.is_active %}<span class="badge text-bg-secondary ms-2">Archived</span>{% endif %}</td>
+          <td><a class="text-decoration-none fw-semibold" href="{% url 'finance:ledger' row.account.id %}?currency={{ currency }}">{{ row.account.name }}</a>{% if not row.account.is_active %}<span class="badge text-bg-secondary ms-2">Archived</span>{% endif %}</td>
           <td>{{ row.account.get_account_type_display }}</td>
           <td class="text-end">{{ row.debit|floatformat:2 }}</td>
           <td class="text-end">{{ row.credit|floatformat:2 }}</td>

@@ -1,0 +1,47 @@
+{% extends 'base_dashboard.html' %}
+{% block title %}Class Results{% endblock %}
+{% block page_title %}Class Results{% endblock %}
+{% block content %}
+<div class="card mb-3"><div class="card-body">
+  <form method="get" class="row g-3 align-items-end">
+    <div class="col-md-5"><label class="form-label fw-medium" for="class-results-class">Class</label>
+      <select id="class-results-class" name="class" class="form-select" required><option value="">Select Class</option>{% for item in classes %}<option value="{{ item.pk }}" {% if class_section.pk == item.pk %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></div>
+    <div class="col-md-5"><label class="form-label fw-medium" for="class-results-term">Term</label>
+      <select id="class-results-term" name="term" class="form-select" required><option value="">Select Term</option>{% for item in terms %}<option value="{{ item.pk }}" {% if term.pk == item.pk %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><button class="btn btn-primary w-100">Show</button></div>
+  </form>
+</div></div>
+{% if not classes %}
+<div class="card"><div class="card-body text-center py-5 text-muted">No classes are assigned to you yet. Ask an administrator to update your teaching assignments.</div></div>
+{% elif class_section %}
+{% if awaiting_approval %}<div class="alert alert-warning small">{{ awaiting_approval }} submitted mark{{ awaiting_approval|pluralize }} for this class {{ awaiting_approval|pluralize:"is,are" }} still waiting for approval, so positions may change.{% if can_approve_results %} <a href="{% url 'results:pending_approvals' %}?class={{ class_section.pk }}&term_id={{ term.pk }}">Review them</a>{% endif %}</div>{% endif %}
+{% if summaries %}
+<div class="card">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span><strong>{{ class_section }}</strong> &mdash; {{ term }}</span>
+    <div class="d-flex flex-wrap gap-2">
+      {% if can_export_results %}<a class="btn btn-outline-success btn-sm" href="{% url 'reports:export_class_excel' class_section.pk term.pk %}"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>{% endif %}
+      {% if can_download_reports %}<a class="btn btn-outline-primary btn-sm" href="{% url 'reports:generate_class' class_section.pk term.pk %}"><i class="bi bi-file-earmark-zip me-1"></i>All report cards</a>{% endif %}
+      {% if can_approve_results and unlocked_count %}<form method="post" onsubmit="return confirm('Lock these results? Locked marks can no longer be changed.');">{% csrf_token %}<input type="hidden" name="class" value="{{ class_section.pk }}"><input type="hidden" name="term" value="{{ term.pk }}"><button name="action" value="lock" class="btn btn-dark btn-sm"><i class="bi bi-lock me-1"></i>Lock results</button></form>{% endif %}
+    </div>
+  </div>
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="class" value="{{ class_section.pk }}"><input type="hidden" name="term" value="{{ term.pk }}">
+    <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+      <thead class="table-light"><tr><th>Position</th><th>Student</th><th>Subjects</th><th>Total</th><th>Average</th><th>Grade</th><th>Days attended</th><th>Headmaster's comment</th></tr></thead>
+      <tbody>{% for row in summaries %}<tr>
+        <td class="fw-bold">{{ row.class_position }}</td>
+        <td><a href="{% url 'results:student_results' row.student_id %}">{{ row.student.user.get_full_name }}</a><div class="small text-muted">{{ row.student.admission_number }}</div></td>
+        <td>{{ row.subject_count }}</td><td>{{ row.total_marks|floatformat:1 }}</td><td>{{ row.average|floatformat:1 }}%</td>
+        <td><span class="badge bg-primary">{{ row.overall_grade|default:"-" }}</span></td><td>{{ row.attendance_days }}</td>
+        <td>{% if can_approve_results %}<input type="text" class="form-control form-control-sm" name="comment_{{ row.student_id }}" value="{{ row.headmaster_comment }}" maxlength="2000" aria-label="Comment for {{ row.student.user.get_full_name }}">{% else %}{{ row.headmaster_comment|default:"—" }}{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <div class="card-footer d-flex justify-content-between align-items-center"><small class="text-muted">Ranked by average across approved subjects. Equal averages share a position.</small>{% if can_approve_results %}<button name="action" value="comment" class="btn btn-primary btn-sm">Save comments</button>{% endif %}</div>
+  </form>
+</div>
+{% else %}
+<div class="card"><div class="card-body text-center py-5 text-muted">No approved marks for this class and term yet.</div></div>
+{% endif %}
+{% endif %}
+{% endblock %}

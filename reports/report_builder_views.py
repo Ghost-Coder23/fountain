@@ -1,6 +1,7 @@
 import io
 import re
 from datetime import date
+from xml.sax.saxutils import escape
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -16,7 +17,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, LETTER, legal, landscape, portrait
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from academics.models import Student
@@ -34,6 +35,7 @@ from lms.models import Submission, QuizAttempt
 from discipline.models import DisciplineCase
 from hr.models import Employee, EmploymentContract, StaffAttendance, LeaveRequest, OvertimeRequest, PayrollLine, EmployeeLoan
 from schools.models import CampusUserAssignment, SchoolUser
+from .access import attachment_header
 from .models import ReportDefinition
 
 
@@ -474,12 +476,39 @@ HR_REPORT_TYPES = {
 }
 
 
+# The module whose records each register contains. Reading the register needs
+# the same right as reading the records themselves.
+REPORT_MODULES = {
+    "students": "students", "attendance": "attendance", "results": "examinations",
+    "fee_invoices": "fees", "fee_payments": "fees",
+    "transport_allocations": "transport", "transport_maintenance": "transport", "transport_runs": "transport",
+    "hostel_residents": "hostel", "hostel_inspections": "hostel", "hostel_roll_calls": "hostel",
+    "hostel_leave_passes": "hostel", "hostel_visitors": "hostel",
+    "library_reservations": "library", "library_copies": "library", "library_loans": "library",
+    "canteen_sales": "canteen", "inventory_stocktakes": "inventory", "inventory_assets": "inventory",
+    "lms_submissions": "lms", "lms_quiz_attempts": "lms",
+}
+
+
+def _can_open_report(request, report_type, school):
+    try:
+        _require_sensitive_report_access(request, report_type, school)
+    except PermissionDenied:
+        return False
+    return True
+
+
 def _require_sensitive_report_access(request, report_type, school):
     if request.user.is_superuser:
         return
     membership = SchoolUser.objects.filter(
         user=request.user, school=school, is_active=True
     ).first()
+    if membership is None or membership.role in {"student", "parent"}:
+        raise PermissionDenied("School registers are available to staff only.")
+    module = REPORT_MODULES.get(report_type)
+    if module and not has_school_permission(request.user, module, "read", school):
+        raise PermissionDenied("Your role does not include the records in this report.")
     if report_type == "discipline_cases":
         if membership is None or membership.role not in {"admin", "headmaster"}:
             raise PermissionDenied("Restricted discipline reports are available only to the school administrator or headteacher.")
@@ -814,28 +843,38 @@ def _rows(definition, school, campus_ids=None):
 def report_builder(request):
     school = _school_for_user(request)
     saved = ReportDefinition.objects.filter(school=school).order_by('name')
+    saved = [item for item in saved if _can_open_report(request, item.report_type, school)]
+    allowed_types = [key for key in REPORTS if _can_open_report(request, key, school)]
+    if not allowed_types:
+        raise PermissionDenied("Your role does not include any school registers.")
+    can_save = has_school_permission(request.user, 'reports', 'edit', school)
     selected_definition = None
-    if request.method == 'POST':
-        report_type = request.POST.get('report_type', 'students')
+    # Previews may also arrive as GET: read-only roles cannot submit changes.
+    if request.method == 'POST' or 'report_type' in request.GET:
+        params = request.POST if request.method == 'POST' else request.GET
+        report_type = params.get('report_type', 'students')
         _require_sensitive_report_access(request, report_type, school)
         spec = REPORTS.get(report_type)
         if not spec:
             raise PermissionDenied("Unsupported report type.")
-        columns = [key for key in request.POST.getlist('columns') if key in spec['fields']]
-        if not columns:
+        columns = [key for key in params.getlist('columns') if key in spec['fields']]
+        name = (params.get('name') or '').strip()
+        if not columns or params.get('change_type'):
+            # A different register starts with all of its own columns.
             columns = list(spec['fields'])
-        name = (request.POST.get('name') or '').strip()
+        if params.get('change_type') and name in {item['label'] for item in REPORTS.values()}:
+            name = spec['label']
         filters = {
-            'date_from': request.POST.get('date_from', ''),
-            'date_to': request.POST.get('date_to', ''),
+            'date_from': params.get('date_from', ''),
+            'date_to': params.get('date_to', ''),
         }
-        page_size = request.POST.get('page_size', 'A4')
+        page_size = params.get('page_size', 'A4')
         if page_size not in {'A4', 'LETTER', 'LEGAL'}:
             page_size = 'A4'
-        orientation = request.POST.get('orientation', 'landscape')
+        orientation = params.get('orientation', 'landscape')
         if orientation not in {'portrait', 'landscape'}:
             orientation = 'landscape'
-        accent_color = request.POST.get('accent_color', '#2563EB')
+        accent_color = params.get('accent_color', '#2563EB')
         if not re.fullmatch(r'#[0-9A-Fa-f]{6}', accent_color):
             accent_color = '#2563EB'
         if request.POST.get('save_report') == '1':
@@ -860,19 +899,15 @@ def report_builder(request):
         report_id = request.GET.get('report')
         if report_id:
             selected_definition = get_object_or_404(ReportDefinition, pk=report_id, school=school)
-        elif saved.exists():
-            selected_definition = saved.first()
+        elif saved:
+            selected_definition = saved[0]
         else:
+            report_type = allowed_types[0]
             selected_definition = ReportDefinition(
-                school=school, name='Student Register', report_type='students',
-                columns=list(REPORTS['students']['fields']), filters={},
+                school=school, name=REPORTS[report_type]['label'], report_type=report_type,
+                columns=list(REPORTS[report_type]['fields']), filters={},
             )
 
-    if not selected_definition:
-        selected_definition = ReportDefinition(
-            school=school, name='Student Register', report_type='students',
-            columns=list(REPORTS['students']['fields']), filters={},
-        )
     _require_sensitive_report_access(request, selected_definition.report_type, school)
     labels, rows = _rows(selected_definition, school, campus_ids=_accessible_campus_ids(request, school))
     spec = REPORTS[selected_definition.report_type]
@@ -882,7 +917,9 @@ def report_builder(request):
     ]
     return render(request, 'reports/builder.html', {
         'saved_reports': saved, 'definition': selected_definition,
-        'report_types': [{'key': key, 'label': value['label']} for key, value in REPORTS.items()],
+        'report_types': [{'key': key, 'label': value['label']} for key, value in REPORTS.items() if key in allowed_types],
+        'can_save': can_save,
+        'can_export': has_school_permission(request.user, 'reports', 'export', school),
         'field_choices': field_choices, 'headers': labels, 'rows': rows[:100],
         'total_rows': len(rows), 'filters': selected_definition.filters,
     })
@@ -901,7 +938,7 @@ def report_builder_excel(request, pk):
     school, definition, headers, rows = _get_saved_report(request, pk)
     workbook = Workbook()
     sheet = workbook.active
-    sheet.title = definition.name[:31]
+    sheet.title = re.sub(r'[\[\]:*?/\\]', '-', definition.name)[:31] or 'Report'
     sheet.append([school.name])
     sheet.append([definition.name])
     sheet.append(headers)
@@ -911,7 +948,14 @@ def report_builder_excel(request, pk):
         cell.fill = PatternFill('solid', fgColor=color)
         cell.alignment = Alignment(horizontal='center')
     for row in rows:
-        sheet.append([str(value) if value is not None else '' for value in row])
+        # Numbers stay numbers so that totals can be calculated in Excel.
+        sheet.append([
+            value if isinstance(value, (int, float, Decimal)) else '' if value is None else str(value)
+            for value in row
+        ])
+        for cell in sheet[sheet.max_row]:
+            if cell.data_type == 'f':
+                cell.data_type = 's'
     for column in sheet.columns:
         letter = get_column_letter(column[0].column)
         width = min(max(max(len(str(cell.value or '')) for cell in column) + 2, 12), 42)
@@ -922,7 +966,7 @@ def report_builder_excel(request, pk):
     workbook.save(output)
     output.seek(0)
     response = HttpResponse(output.read(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = f'attachment; filename="{definition.name.replace(" ", "_")}.xlsx"'
+    response['Content-Disposition'] = attachment_header(f"{definition.name.replace(' ', '_')}.xlsx")
     return response
 
 
@@ -935,9 +979,10 @@ def report_builder_pdf(request, pk):
     page_size = landscape(base_size) if definition.orientation == 'landscape' else portrait(base_size)
     doc = SimpleDocTemplate(buffer, pagesize=page_size, rightMargin=24, leftMargin=24, topMargin=28, bottomMargin=28)
     styles = getSampleStyleSheet()
-    story = [Paragraph(school.name, styles['Title']), Paragraph(definition.name, styles['Heading2']), Spacer(1, 12)]
-    table_data = [[Paragraph(str(value), styles['BodyText']) for value in headers]]
-    table_data.extend([[Paragraph(str(value if value is not None else ''), styles['BodyText']) for value in row] for row in rows])
+    header_style = ParagraphStyle('ReportHeader', parent=styles['BodyText'], textColor=colors.white)
+    story = [Paragraph(escape(school.name), styles['Title']), Paragraph(escape(definition.name), styles['Heading2']), Spacer(1, 12)]
+    table_data = [[Paragraph(f'<b>{escape(value)}</b>', header_style) for value in headers]]
+    table_data.extend([[Paragraph(escape(str(value if value is not None else '')), styles['BodyText']) for value in row] for row in rows])
     table = Table(table_data, repeatRows=1)
     table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor(definition.accent_color or school.theme_color or '#2563EB')),
@@ -951,5 +996,5 @@ def report_builder_pdf(request, pk):
     doc.build(story)
     buffer.seek(0)
     response = HttpResponse(buffer.read(), content_type='application/pdf')
-    response['Content-Disposition'] = f'attachment; filename="{definition.name.replace(" ", "_")}.pdf"'
+    response['Content-Disposition'] = attachment_header(f"{definition.name.replace(' ', '_')}.pdf")
     return response

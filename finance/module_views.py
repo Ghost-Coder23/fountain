@@ -6,16 +6,13 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Q, Sum
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 
 from core.utils import get_default_school
 from schools.models import SchoolUser, CampusUserAssignment
 from .models import Account, JournalEntry, JournalLine, SupplierBill
-from .services import ensure_finance_setup
-
-
-CURRENCIES = ("USD", "ZWG", "ZWL", "ZAR", "BWP")
+from .services import CURRENCIES, ensure_finance_setup, exclude_year_end_closing
 
 
 def _school_membership(request):
@@ -144,6 +141,24 @@ def basic_transaction_detail(request, entry_id):
         "school": school, "entry": entry,
         "lines": entry.lines.select_related("account").all(),
         "can_manage": _can_manage(membership, request.user),
+        "can_reverse": _can_manage(membership, request.user) and entry.status == "posted"
+        and entry.source in ("basic_income", "basic_expense"),
+    })
+
+
+@login_required
+def journal_detail(request, entry_id):
+    """The lines of any ledger entry, for users working in Full Accounting."""
+    school, membership = _school_membership(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can view full accounting records.")
+    entry = get_object_or_404(
+        JournalEntry.objects.select_related("journal", "campus", "created_by__user").prefetch_related("reversal_entries"),
+        pk=entry_id, school=school,
+    )
+    return render(request, "finance/basic_transaction_detail.html", {
+        "school": school, "entry": entry, "full_accounting": True,
+        "lines": entry.lines.select_related("account"), "can_manage": True,
     })
 
 
@@ -161,7 +176,7 @@ def accounting_dashboard(request):
         school=school, currency=currency, status__in=("posted", "reversed")
     )
     period_entries = entries.filter(entry_date__gte=year_start, entry_date__lte=today)
-    lines = JournalLine.objects.filter(entry__in=period_entries)
+    lines = exclude_year_end_closing(JournalLine.objects.filter(entry__in=period_entries))
     income = lines.filter(account__account_type="income").aggregate(
         value=Sum("credit") - Sum("debit")
     )["value"] or Decimal("0.00")

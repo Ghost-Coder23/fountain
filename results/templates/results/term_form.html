@@ -1,16 +1,17 @@
 {% extends 'base_dashboard.html' %}
-{% block title %}{% if form.instance.pk %}Edit Term{% else %}Add Term{% endif %}{% endblock %}
-{% block page_title %}{% if form.instance.pk %}Edit Academic Term{% else %}Add Academic Term{% endif %}{% endblock %}
+{% block title %}{% if object %}Edit Term{% else %}Add Term{% endif %}{% endblock %}
+{% block page_title %}{% if object %}Edit Academic Term{% else %}Add Academic Term{% endif %}{% endblock %}
 {% block content %}
 <div class="row justify-content-center"><div class="col-md-5">
 <div class="card"><div class="card-body">
 <form method="post">{% csrf_token %}
+{% if form.errors %}<div class="alert alert-danger">{{ form.non_field_errors }}{% for field in form %}{% for e in field.errors %}<div>{{ field.label }}: {{ e }}</div>{% endfor %}{% endfor %}</div>{% endif %}
 <div class="mb-3">
     <label class="form-label">Term</label>
     <select name="term_number" class="form-select" required>
         <option value="">---------</option>
         {% for value, label in form.fields.term_number.choices %}
-        <option value="{{ value }}" {% if value == form.term_number.value %}selected{% endif %}>{{ label }}</option>
+        <option value="{{ value }}" {% if value|stringformat:"s" == form.term_number.value|stringformat:"s" %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
     </select>
 </div>
@@ -23,23 +24,23 @@
     <select name="academic_year" class="form-select" required>
         <option value="">---------</option>
         {% for yr in form.fields.academic_year.queryset %}
-        <option value="{{ yr.id }}" {% if yr.id == form.academic_year.value %}selected{% endif %}>{{ yr.name }}</option>
+        <option value="{{ yr.id }}" {% if yr.id|stringformat:"s" == form.academic_year.value|stringformat:"s" %}selected{% endif %}>{{ yr }}</option>
         {% endfor %}
     </select>
 </div>
 <div class="mb-3">
     <label class="form-label">Start Date</label>
-    <input type="date" name="start_date" class="form-control" value="{{ form.start_date.value|default_if_none:'' }}" required>
+    <input type="date" name="start_date" class="form-control" value="{% if form.start_date.value %}{{ form.start_date.value|date:'Y-m-d'|default:form.start_date.value }}{% endif %}" required>
 </div>
 <div class="mb-3">
     <label class="form-label">End Date</label>
-    <input type="date" name="end_date" class="form-control" value="{{ form.end_date.value|default_if_none:'' }}" required>
+    <input type="date" name="end_date" class="form-control" value="{% if form.end_date.value %}{{ form.end_date.value|date:'Y-m-d'|default:form.end_date.value }}{% endif %}" required>
 </div>
 <div class="form-check mb-3">
     <input type="checkbox" name="is_current" class="form-check-input" id="isCurrent" {% if form.is_current.value %}checked{% endif %}>
     <label class="form-check-label" for="isCurrent">Set as current term</label>
 </div>
-<button type="submit" class="btn btn-primary">{% if form.instance.pk %}Update Term{% else %}Save Term{% endif %}</button>
+<button type="submit" class="btn btn-primary">{% if object %}Update Term{% else %}Save Term{% endif %}</button>
 <a href="{% url 'results:term_list' %}" class="btn btn-secondary ms-2">Cancel</a>
 </form>
 </div></div>

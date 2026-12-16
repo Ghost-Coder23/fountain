@@ -26,17 +26,51 @@ class AcademicYearForm(forms.ModelForm):
         ):
             self.fields['campus'].disabled = True
 
+    def _get_validation_exclusions(self):
+        # "Current" moves from the old year to this one when the form is saved
+        # (see release_current_year), so the one-current-year constraint must
+        # not reject the form first. It is the only constraint on this field,
+        # and save() still checks it once the old year has been released.
+        return super()._get_validation_exclusions() | {'education_stage'}
+
+    def release_current_year(self):
+        """Unset the year this one replaces. Call inside the saving transaction."""
+        if self.cleaned_data.get('is_current'):
+            AcademicYear.objects.filter(
+                campus=self.cleaned_data['campus'],
+                education_stage=self.cleaned_data['education_stage'],
+                is_current=True,
+            ).exclude(pk=self.instance.pk).update(is_current=False)
+
 
 class ClassLevelForm(forms.ModelForm):
     class Meta:
         model = ClassLevel
         fields = ['name', 'education_stage', 'order']
 
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get('name') and ClassLevel.objects.filter(
+            school_id=self.instance.school_id, name__iexact=cleaned['name'],
+            education_stage=cleaned.get('education_stage'),
+        ).exclude(pk=self.instance.pk).exists():
+            self.add_error('name', "A class level with this name already exists.")
+        return cleaned
+
 
 class SubjectForm(forms.ModelForm):
     class Meta:
         model = Subject
         fields = ['name', 'code', 'description']
+
+    def clean(self):
+        cleaned = super().clean()
+        others = Subject.objects.filter(school_id=self.instance.school_id).exclude(pk=self.instance.pk)
+        if cleaned.get('name') and others.filter(name__iexact=cleaned['name']).exists():
+            self.add_error('name', "A subject with this name already exists.")
+        if cleaned.get('code') and others.filter(code__iexact=cleaned['code']).exists():
+            self.add_error('code', "Another subject already uses this code.")
+        return cleaned
 
 
 class ClassSectionForm(forms.ModelForm):
@@ -240,7 +274,6 @@ class TeacherForm(forms.ModelForm):
     last_name = forms.CharField(max_length=100)
     email = forms.EmailField()
     phone = forms.CharField(max_length=20, required=False)
-    gender = forms.ChoiceField(choices=[('M', 'Male'), ('F', 'Female'), ('O', 'Other')])
     address = forms.CharField(widget=forms.Textarea(attrs={'rows': 3}), required=False)
 
     class Meta:
@@ -249,17 +282,29 @@ class TeacherForm(forms.ModelForm):
 
     def __init__(self, school=None, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if school:
+        for field in self.fields.values():
+            field.widget.attrs.setdefault('class', 'form-control')
+        # Teaching assignments of an existing teacher are edited one by one
+        # under Teacher assignments, where a class keeps its own subjects.
+        if school and self.instance._state.adding:
             self.fields['subjects'] = forms.ModelMultipleChoiceField(
                 queryset=Subject.objects.filter(school=school),
                 widget=forms.CheckboxSelectMultiple,
                 required=False
             )
             self.fields['classes'] = forms.ModelMultipleChoiceField(
-                queryset=ClassSection.objects.filter(school=school),
+                queryset=ClassSection.objects.filter(
+                    school=school
+                ).select_related('class_level', 'academic_year'),
                 widget=forms.CheckboxSelectMultiple,
                 required=False
             )
+
+    def save_profile(self, user):
+        """Keep the contact details entered with the teacher's account."""
+        user.profile.phone = self.cleaned_data.get('phone', '')
+        user.profile.address = self.cleaned_data.get('address', '')
+        user.profile.save(update_fields=['phone', 'address', 'updated_at'])
 
 
 class TeacherAssignmentForm(forms.ModelForm):

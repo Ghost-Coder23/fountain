@@ -1,0 +1,31 @@
+{% extends "base_academialink.html" %}
+{% block title %}My employment | AcademiaLink{% endblock %}
+{% block page_title %}My employment{% endblock %}
+{% block content %}
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><h2 class="h4 mb-1">{{ employee.first_name }} {{ employee.last_name }}</h2><p class="text-muted mb-0">{{ employee.employee_number }}{% if employee.position %} · {{ employee.position.title }}{% endif %}</p></div>
+    <a class="btn btn-primary" href="{% url 'hr:my_leave_request' %}">Request leave</a>
+  </div>
+  <div class="row g-3 mb-4">
+    {% for item in balances %}
+    <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">{{ item.leave_type__name }}</div><div class="fs-4 fw-semibold">{{ item.balance }} days</div></div></div></div>
+    {% empty %}<div class="col-12 text-muted small">No leave days have been recorded for you yet.</div>{% endfor %}
+  </div>
+  <h3 class="h6 mb-3">My leave requests</h3>
+  <div class="card border-0 shadow-sm mb-4"><div class="list-group list-group-flush">
+    {% for leave in leave_requests %}
+    <div class="list-group-item py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div><div class="fw-semibold">{{ leave.leave_type }} · {{ leave.requested_days }} day(s)</div><div class="small text-muted">{{ leave.start_date }} – {{ leave.end_date }} · {{ leave.get_status_display }}{% if leave.review_note %} · {{ leave.review_note }}{% endif %}</div></div>
+      {% if leave.status == "pending" %}<form method="post" action="{% url 'hr:my_leave_cancel' leave.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Cancel request</button></form>{% endif %}
+    </div>
+    {% empty %}<div class="list-group-item text-muted py-4 text-center">You have not requested leave yet.</div>{% endfor %}
+  </div></div>
+  <h3 class="h6 mb-3">My payslips</h3>
+  <div class="card border-0 shadow-sm"><div class="list-group list-group-flush">
+    {% for slip in payslips %}
+    <a class="list-group-item list-group-item-action py-3 d-flex justify-content-between" href="{% url 'hr:my_payslip' slip.pk %}"><span class="fw-semibold">{{ slip.totals_snapshot.period }}</span><span class="small text-primary">Open payslip</span></a>
+    {% empty %}<div class="list-group-item text-muted py-4 text-center">No payslips yet.</div>{% endfor %}
+  </div></div>
+</div>
+{% endblock %}

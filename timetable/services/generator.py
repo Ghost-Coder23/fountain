@@ -53,6 +53,49 @@ class GenerationOutcome:
         }
 
 
+def _class_curriculum(timetable):
+    """Subjects this class takes and who teaches them, as recorded in Academics.
+
+    Returns (subject ids, {subject id: teacher ids}) in timetable terms; both are
+    empty when Academics says nothing, and then every school subject is used.
+    """
+    from academics.models import ClassSubjectOffering, TeacherSubjectAssignment
+    from timetable.models import Subject, Teacher
+    from timetable.services.schedule import academic_section
+
+    section = academic_section(timetable.school_class, timetable.academic_year)
+    if section is None:
+        return set(), {}
+    subject_ids = dict(Subject.objects.filter(
+        school_id=timetable.school_id, academic_subject__isnull=False
+    ).values_list('academic_subject_id', 'id'))
+    wanted = {
+        subject_ids[pk] for pk in ClassSubjectOffering.objects.filter(
+            class_section=section, is_active=True
+        ).values_list('subject_id', flat=True) if pk in subject_ids
+    }
+    teacher_ids = dict(Teacher.objects.filter(
+        school_id=timetable.school_id
+    ).values_list('email', 'id'))
+    teachers = {}
+    for assignment in TeacherSubjectAssignment.objects.filter(
+        class_section=section, teacher__is_active=True
+    ).select_related('teacher__user'):
+        subject_id = subject_ids.get(assignment.subject_id)
+        if subject_id is None:
+            continue
+        wanted.add(subject_id)
+        teacher_id = teacher_ids.get(portal_email(assignment.teacher.user))
+        if teacher_id:
+            teachers.setdefault(subject_id, set()).add(teacher_id)
+    return wanted, teachers
+
+
+def portal_email(user):
+    """The address that links a timetable teacher to their school account."""
+    return (user.email or f'{user.username}@academialink.invalid').strip().lower()
+
+
 def generate_timetable(timetable_id: str) -> GenerationOutcome:
     """
     Generate timetable entries for a given Timetable record.
@@ -63,7 +106,7 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
         Timetable, TimetableEntry, Subject, Teacher,
         Classroom, Period
     )
-    from core.middleware import get_current_school
+    from timetable.services.schedule import concurrent_entries
 
     try:
         timetable = Timetable.objects.select_related('school_class').get(pk=timetable_id)
@@ -83,6 +126,9 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
         )
 
     subjects = list(Subject.objects.filter(school=school))
+    class_subjects, class_teachers = _class_curriculum(timetable)
+    if class_subjects:
+        subjects = [s for s in subjects if s.id in class_subjects]
     if not subjects:
         return GenerationOutcome(
             success=False, entries_created=0,
@@ -121,12 +167,9 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
             )
         )
 
-    # Get entries from OTHER published timetables for cross-conflict checks
-    other_entries = list(
-        TimetableEntry.objects.filter(
-            school=school, timetable__school=school, timetable__published=True
-        ).exclude(timetable_id=timetable_id)
-    )
+    # Lessons of other classes in the same term, drafts included, so that every
+    # class can be generated first and published afterwards without clashes.
+    other_entries = list(concurrent_entries(timetable))
 
     # Occupation maps: key = "day-period_id"
     teacher_occupied: dict[int, set] = {}   # teacher_id -> set of "day-period_id"
@@ -179,6 +222,9 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
 
     for subject in subject_queue:
         eligible_teachers = [t for t in teachers if subject.id in teacher_subject_ids[t.id]]
+        if class_teachers.get(subject.id):
+            # Academics already says who teaches this subject to this class.
+            eligible_teachers = [t for t in teachers if t.id in class_teachers[subject.id]]
         random.shuffle(eligible_teachers)
 
         if not eligible_teachers:
@@ -271,9 +317,14 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
     )
 
 
-def detect_conflicts(timetable_id: str) -> List[ConflictRecord]:
-    """Detect conflicts in an existing timetable without modifying it."""
-    from timetable.models import TimetableEntry
+def detect_conflicts(timetable_id: str, published_only: bool = False) -> List[ConflictRecord]:
+    """Detect conflicts in an existing timetable without modifying it.
+
+    Compares it with the other classes' timetables for the same term; with
+    published_only, only with those already in use.
+    """
+    from timetable.models import Timetable, TimetableEntry
+    from timetable.services.schedule import concurrent_entries
 
     entries = list(
         TimetableEntry.objects.filter(timetable_id=timetable_id)
@@ -281,6 +332,32 @@ def detect_conflicts(timetable_id: str) -> List[ConflictRecord]:
     )
 
     conflicts = []
+
+    timetable = Timetable.objects.filter(pk=timetable_id).first()
+    others = {}
+    if timetable and entries:
+        for other in concurrent_entries(timetable, published_only).select_related(
+            'timetable__school_class'
+        ):
+            others.setdefault((other.day_of_week, other.period_id), []).append(other)
+    for e in entries:
+        for other in others.get((e.day_of_week, e.period_id), []):
+            slot = f'{e.get_day_of_week_display()}, {e.period.label}'
+            other_class = other.timetable.school_class.class_name
+            if other.teacher_id == e.teacher_id:
+                conflicts.append(ConflictRecord(
+                    type='TEACHER_CONFLICT',
+                    description=f'{e.teacher.name} is also teaching {other_class} on {slot}',
+                    day_of_week=e.day_of_week, period_id=e.period_id,
+                    teacher_name=e.teacher.name,
+                ))
+            if other.classroom_id == e.classroom_id:
+                conflicts.append(ConflictRecord(
+                    type='CLASSROOM_CONFLICT',
+                    description=f'{e.classroom.room_name} is also used by {other_class} on {slot}',
+                    day_of_week=e.day_of_week, period_id=e.period_id,
+                    classroom_name=e.classroom.room_name,
+                ))
 
     # Teacher double-booking
     teacher_slots: dict = {}

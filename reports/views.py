@@ -4,11 +4,13 @@ Reports views - PDF report card generation
 """
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from django.utils.text import get_valid_filename
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, FileResponse
+from django.conf import settings
 from django.contrib import messages
+from django.urls import reverse
+from django.utils.text import Truncator, get_valid_filename
 import os
 import io
 from xml.sax.saxutils import escape
@@ -22,8 +24,9 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 
 from academics.models import Student, ClassSection
-from results.models import Term, StudentResult, TermSummary
-from .access import require_learner_report_access
+from results.models import Term, StudentResult
+from results.services import PUBLISHED_STATUSES, get_term_summary
+from .access import attachment_header, require_learner_report_access
 from .models import ReportCardTemplate, GeneratedReport
 from schools.models import SchoolUser, School, CampusUserAssignment
 
@@ -64,17 +67,24 @@ def generate_report_card(request, student_id, term_id):
     student = get_object_or_404(Student, id=student_id, school=school)
     term = get_object_or_404(Term, id=term_id, academic_year__school=school)
     school_user = require_learner_report_access(request, school, student, _require_report_access)
+    return build_report_card(school, student, term, school_user)
 
+
+def build_report_card(school, student, term, school_user):
+    """Return one learner's report card as a PDF download. Callers authorise access."""
     results = StudentResult.objects.filter(
         student=student,
         term=term,
         status__in=['approved', 'locked']
-    ).select_related('subject').prefetch_related('components__component').order_by('subject__name')
+    ).select_related(
+        'subject', 'class_section__class_level', 'class_section__academic_year', 'class_section__class_teacher',
+    ).prefetch_related('components__component').order_by('subject__name')
 
-    try:
-        summary = TermSummary.objects.get(student=student, term=term)
-    except TermSummary.DoesNotExist:
-        summary = None
+    summary = get_term_summary(student, term)
+    # The class the marks were earned in, which is not the current class once
+    # a student has been promoted.
+    first_result = results.first()
+    class_section = first_result.class_section if first_result else student.current_class
 
     template = ReportCardTemplate.objects.filter(school=school, is_default=True).first()
 
@@ -109,29 +119,29 @@ def generate_report_card(request, student_id, term_id):
 
     # Header
     if not template or template.show_school_name:
-        story.append(Paragraph(school.name.upper(), title_style))
+        story.append(Paragraph(escape(school.name.upper()), title_style))
     if (not template or template.show_motto) and school.motto:
-        story.append(Paragraph(f'"{school.motto}"', subtitle_style))
+        story.append(Paragraph(f'"{escape(school.motto)}"', subtitle_style))
     if (not template or template.show_address) and school.address:
-        story.append(Paragraph(school.address, subtitle_style))
+        story.append(Paragraph(escape(school.address), subtitle_style))
     story.append(HRFlowable(width="100%", thickness=2, color=theme_color))
     story.append(Spacer(1, 0.3*cm))
 
     report_title = ParagraphStyle('ReportTitle', parent=styles['Normal'],
         fontSize=13, fontName='Helvetica-Bold', alignment=TA_CENTER, spaceAfter=6)
-    story.append(Paragraph(template.report_heading if template else 'STUDENT ACADEMIC REPORT CARD', report_title))
-    story.append(Paragraph(f'{term.name} — {term.academic_year.name}', center_style))
+    story.append(Paragraph(escape(template.report_heading) if template else 'STUDENT ACADEMIC REPORT CARD', report_title))
+    story.append(Paragraph(escape(f'{term.name} — {term.academic_year.name}'), center_style))
     story.append(Spacer(1, 0.4*cm))
 
     # Student info table
-    full_name = student.user.get_full_name()
-    class_name = str(student.current_class) if student.current_class else 'N/A'
+    full_name = escape(student.user.get_full_name())
+    class_name = escape(str(class_section)) if class_section else 'N/A'
     position_str = f"{summary.class_position}" if summary and summary.class_position else 'N/A'
     average_str = f"{summary.average:.1f}%" if summary else 'N/A'
 
     info_data = [
         [Paragraph('<b>Student Name:</b>', normal_style), Paragraph(full_name, normal_style),
-         Paragraph('<b>Admission No:</b>', normal_style), Paragraph(student.admission_number, normal_style)],
+         Paragraph('<b>Admission No:</b>', normal_style), Paragraph(escape(student.admission_number), normal_style)],
         [Paragraph('<b>Class:</b>', normal_style), Paragraph(class_name, normal_style),
          Paragraph('<b>Gender:</b>', normal_style), Paragraph(student.get_gender_display(), normal_style)],
         [Paragraph('<b>Class Position:</b>', normal_style), Paragraph(position_str, normal_style),
@@ -155,21 +165,23 @@ def generate_report_card(request, student_id, term_id):
     component_grading = school.grading_system in {'multiple_components', 'subject_specific'}
     ca_weight = float(school.ca_weight) if school.grading_system == 'custom_weights' else 30.0
     exam_weight = float(school.exam_weight) if school.grading_system == 'custom_weights' else 70.0
-    result_header = [Paragraph('<b>Subject</b>', normal_style)]
+    # Paragraphs ignore the table's TEXTCOLOR, so the white has to be set here.
+    header_style = ParagraphStyle('TableHeader', parent=center_style, textColor=colors.white)
+    result_header = [Paragraph('<b>Subject</b>', ParagraphStyle('TableHeaderLeft', parent=header_style, alignment=TA_LEFT))]
     if component_grading:
-        result_header.append(Paragraph('<b>Assessment Components</b>', center_style))
+        result_header.append(Paragraph('<b>Assessment Components</b>', header_style))
     else:
         result_header.extend([
-            Paragraph(f'<b>CA ({ca_weight:g}%)</b>', center_style),
-            Paragraph(f'<b>Exam ({exam_weight:g}%)</b>', center_style),
+            Paragraph(f'<b>CA ({ca_weight:g}%)</b>', header_style),
+            Paragraph(f'<b>Exam ({exam_weight:g}%)</b>', header_style),
         ])
-    result_header.append(Paragraph('<b>Total</b>', center_style))
+    result_header.append(Paragraph('<b>Total</b>', header_style))
     if not template or template.show_grade:
-        result_header.append(Paragraph('<b>Grade</b>', center_style))
+        result_header.append(Paragraph('<b>Grade</b>', header_style))
     if not template or template.show_subject_position:
-        result_header.append(Paragraph('<b>Position</b>', center_style))
+        result_header.append(Paragraph('<b>Position</b>', header_style))
     if not template or template.show_teacher_comment_column:
-        result_header.append(Paragraph('<b>Remark</b>', center_style))
+        result_header.append(Paragraph('<b>Remark</b>', header_style))
 
     result_rows = [result_header]
     for r in results:
@@ -187,17 +199,24 @@ def generate_report_card(request, student_id, term_id):
             ])
         row.append(Paragraph(f'{r.total_score:.1f}', center_style))
         if not template or template.show_grade:
-            row.append(Paragraph(r.grade or '-', center_style))
+            row.append(Paragraph(escape(r.grade) or '-', center_style))
         if not template or template.show_subject_position:
             row.append(Paragraph(str(r.position) if r.position else '-', center_style))
         if not template or template.show_teacher_comment_column:
-            row.append(Paragraph(r.teacher_comment[:40] if r.teacher_comment else '-', normal_style))
+            row.append(Paragraph(escape(Truncator(r.teacher_comment).chars(200)) or '-', normal_style))
         result_rows.append(row)
 
     available_width = page_size[0] - doc.leftMargin - doc.rightMargin
+    column_weights = [2.2] + ([3.0] if component_grading else [1.0, 1.0]) + [0.9]
+    if not template or template.show_grade:
+        column_weights.append(0.9)
+    if not template or template.show_subject_position:
+        column_weights.append(1.1)
+    if not template or template.show_teacher_comment_column:
+        column_weights.append(2.6)
     results_table = Table(
         result_rows,
-        colWidths=[available_width / len(result_header)] * len(result_header),
+        colWidths=[available_width * weight / sum(column_weights) for weight in column_weights],
         repeatRows=1,
     )
     results_table.setStyle(TableStyle([
@@ -226,7 +245,7 @@ def generate_report_card(request, student_id, term_id):
         if not template or template.show_average:
             summary_row.extend([Paragraph('<b>Average:</b>', normal_style), Paragraph(f'{summary.average:.1f}%', normal_style)])
         if not template or template.show_overall_grade:
-            summary_row.extend([Paragraph('<b>Overall Grade:</b>', normal_style), Paragraph(summary.overall_grade or '-', normal_style)])
+            summary_row.extend([Paragraph('<b>Overall Grade:</b>', normal_style), Paragraph(escape(summary.overall_grade) or '-', normal_style)])
         summary_data = [summary_row] if summary_row else []
         if (not template or template.show_attendance) and summary.attendance_days:
             story.append(Paragraph(f'<b>Attendance:</b> {summary.attendance_days} days', normal_style))
@@ -243,7 +262,7 @@ def generate_report_card(request, student_id, term_id):
 
         if (not template or template.show_headmaster_comment) and summary.headmaster_comment:
             story.append(Paragraph('<b>Headmaster\'s Comment:</b>', heading_style))
-            story.append(Paragraph(summary.headmaster_comment, normal_style))
+            story.append(Paragraph(escape(summary.headmaster_comment), normal_style))
             story.append(Spacer(1, 0.3*cm))
 
     # Signature section
@@ -254,10 +273,10 @@ def generate_report_card(request, student_id, term_id):
     class_teacher_sig = None
     headmaster_sig = None
 
-    if student.current_class and student.current_class.class_teacher:
-        if student.current_class.class_teacher.signature:
+    if class_section and class_section.class_teacher:
+        if class_section.class_teacher.signature:
             try:
-                sig_path = student.current_class.class_teacher.signature.path
+                sig_path = class_section.class_teacher.signature.path
                 if os.path.exists(sig_path):
                     class_teacher_sig = Image(sig_path, width=2.5*cm, height=1.2*cm)
             except Exception:
@@ -283,9 +302,9 @@ def generate_report_card(request, student_id, term_id):
     ]
 
     if template and template.headmaster_name:
-        sig_data.append(['', Paragraph(f'<b>{template.headmaster_name}</b>', center_style)])
+        sig_data.append(['', Paragraph(f'<b>{escape(template.headmaster_name)}</b>', center_style)])
     elif headmaster:
-        sig_data.append(['', Paragraph(f'<b>{headmaster.user.get_full_name()}</b>', center_style)])
+        sig_data.append(['', Paragraph(f'<b>{escape(headmaster.user.get_full_name())}</b>', center_style)])
 
     sig_table = Table(sig_data, colWidths=[9*cm, 9*cm])
     sig_table.setStyle(TableStyle([
@@ -302,31 +321,28 @@ def generate_report_card(request, student_id, term_id):
     footer_style = ParagraphStyle('Footer', parent=styles['Normal'], fontSize=7,
         textColor=colors.HexColor('#9ca3af'), alignment=TA_CENTER)
     footer_text = template.footer_text if template else 'Powered by AcademiaLink'
-    story.append(Paragraph(f'Generated on {datetime.now().strftime("%d %B %Y")} | {school.name} | {footer_text}', footer_style))
+    story.append(Paragraph(f'Generated on {datetime.now().strftime("%d %B %Y")} | {escape(school.name)} | {escape(footer_text)}', footer_style))
 
     doc.build(story)
     buffer.seek(0)
 
-    # Keep one copy per learner and term. Admission numbers can contain
-    # characters such as "/", which are not allowed in a file name.
-    file_name = f"reports/{get_valid_filename(f'report_{student.admission_number}_{term.id}.pdf')}"
-    if default_storage.exists(file_name):
-        default_storage.delete(file_name)
-    file_name = default_storage.save(file_name, ContentFile(buffer.getvalue()))
+    if summary:
+        # Keep one copy per learner and term. Admission numbers can contain
+        # characters such as "/", which are not allowed in a file name.
+        file_name = f"reports/{get_valid_filename(f'report_{student.admission_number}_{term.id}.pdf')}"
+        if default_storage.exists(file_name):
+            default_storage.delete(file_name)
+        file_name = default_storage.save(file_name, ContentFile(buffer.getvalue()))
+        GeneratedReport.objects.update_or_create(
+            term_summary=summary,
+            report_type='term',
+            defaults={'pdf_file': file_name, 'generated_by': school_user},
+        )
 
-    # Track in DB
-    GeneratedReport.objects.update_or_create(
-        term_summary=summary,
-        report_type='term',
-        defaults={
-            'pdf_file': file_name,
-            'generated_by': school_user,
-        }
-    ) if summary else None
-
-    buffer.seek(0)
-    response = HttpResponse(buffer.read(), content_type='application/pdf')
-    response['Content-Disposition'] = f'attachment; filename="{student.user.get_full_name()}_{term.name}_Report.pdf"'
+    response = HttpResponse(buffer.getvalue(), content_type='application/pdf')
+    response['Content-Disposition'] = attachment_header(
+        f'{student.user.get_full_name()}_{term.name}_Report.pdf'
+    )
     return response
 
 
@@ -356,19 +372,28 @@ def generate_class_reports(request, class_id, term_id):
     school = get_default_school()
     class_section = get_object_or_404(ClassSection, id=class_id, school=school)
     term = get_object_or_404(Term, id=term_id, academic_year__school=school)
-    _require_report_access(request, school, class_section.campus)
-    students = Student.objects.filter(current_class=class_section, school=school, is_active=True)
+    school_user = _require_report_access(request, school, class_section.campus)
+    # Everyone with published marks in this class, including students who have
+    # since moved up to another one.
+    students = Student.objects.filter(
+        school=school, results__class_section=class_section, results__term=term,
+        results__status__in=PUBLISHED_STATUSES,
+    ).select_related('user').distinct().order_by('user__last_name', 'user__first_name')
+    if not students:
+        messages.warning(request, f"There are no approved results for {class_section} in {term.name} yet.")
+        return redirect(f"{reverse('results:class_results')}?class={class_section.pk}&term={term.pk}")
 
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, 'w') as zf:
         for student in students:
             # Re-use the single-student generation logic
-            fake_request = request
-            pdf_response = generate_report_card(fake_request, student.id, term_id)
-            if hasattr(pdf_response, 'content'):
-                zf.writestr(f"{student.user.get_full_name()}_{term.name}.pdf", pdf_response.content)
+            pdf_response = build_report_card(school, student, term, school_user)
+            # The admission number keeps students with the same name apart.
+            name = get_valid_filename(
+                f"{student.user.get_full_name()}_{student.admission_number}_{term.name}.pdf"
+            )
+            zf.writestr(name, pdf_response.content)
 
-    zip_buffer.seek(0)
-    response = HttpResponse(zip_buffer.read(), content_type='application/zip')
-    response['Content-Disposition'] = f'attachment; filename="{class_section}_{term.name}_Reports.zip"'
+    response = HttpResponse(zip_buffer.getvalue(), content_type='application/zip')
+    response['Content-Disposition'] = attachment_header(f'{class_section}_{term.name}_Reports.zip')
     return response

@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex justify-content-between mb-3">
 <h5 class="fw-bold mb-0">{% if 'list' in 'class_section_list' %}{% if 'year' in 'class_section_list' %}Academic Years{% elif 'level' in 'class_section_list' %}Class Levels{% elif 'subject' in 'class_section_list' %}Subjects{% elif 'section' in 'class_section_list' %}Class Sections{% elif 'assignment' in 'class_section_list' %}Teacher Assignments{% endif %}{% else %}{% if 'year' in 'class_section_list' %}Add Academic Year{% elif 'level' in 'class_section_list' %}Add Class Level{% elif 'subject' in 'class_section_list' %}Add Subject{% elif 'section' in 'class_section_list' %}Add Class Section{% elif 'assignment' in 'class_section_list' %}Add Assignment{% else %}Form{% endif %}{% endif %}</h5>
-{% if 'list' in 'class_section_list' %}<a href="{% if 'year' in 'class_section_list' %}{% url 'academics:academic_year_add' %}{% elif 'level' in 'class_section_list' %}{% url 'academics:class_level_add' %}{% elif 'subject' in 'class_section_list' %}{% url 'academics:subject_add' %}{% elif 'section' in 'class_section_list' %}{% url 'academics:class_section_add' %}{% elif 'assignment' in 'class_section_list' %}{% url 'academics:teacher_assignment_add' %}{% endif %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-circle me-1"></i>Add New</a>{% endif %}
+{% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}{% if 'list' in 'class_section_list' %}<a href="{% if 'year' in 'class_section_list' %}{% url 'academics:academic_year_add' %}{% elif 'level' in 'class_section_list' %}{% url 'academics:class_level_add' %}{% elif 'subject' in 'class_section_list' %}{% url 'academics:subject_add' %}{% elif 'section' in 'class_section_list' %}{% url 'academics:class_section_add' %}{% elif 'assignment' in 'class_section_list' %}{% url 'academics:teacher_assignment_add' %}{% endif %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-circle me-1"></i>Add New</a>{% endif %}{% endif %}
 </div>
 {% if 'list' in 'class_section_list' %}
 <form method="get" class="mb-3" style="max-width:320px;">
@@ -25,14 +25,14 @@
   <td>{{ obj.class_level.name }}</td>
   <td>{{ obj.campus.name }}</td><td>{{ obj.academic_year.name }}</td>
   <td>
-    <div class="btn-group btn-group-sm">
+    {% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}<div class="btn-group btn-group-sm">
         <a href="{% url 'academics:class_section_edit' obj.pk %}" class="btn btn-outline-primary" title="Edit">
           <i class="bi bi-pencil"></i>
         </a>
-        <a href="{% url 'academics:class_section_delete' obj.pk %}" class="btn btn-outline-danger" onclick="return confirm('Delete {{ obj }}?');" title="Delete">
+        <a href="{% url 'academics:class_section_delete' obj.pk %}" class="btn btn-outline-danger" onclick="return confirm('Delete {{ obj|escapejs }}?');" title="Delete">
           <i class="bi bi-trash"></i>
         </a>
-    </div>
+    </div>{% else %}<span class="text-muted">—</span>{% endif %}
   </td>
 </tr>
 {% empty %}<tr><td colspan="5" class="text-center py-4 text-muted">No class sections yet.</td></tr>

@@ -1,10 +1,10 @@
 {% extends "base_academialink.html" %}
-{% block title %}Transaction {{ entry.reference|default:entry.id }} · Basic Accounting{% endblock %}
+{% block title %}Transaction {{ entry.reference|default:entry.id }} · {% if full_accounting %}Full{% else %}Basic{% endif %} Accounting{% endblock %}
 {% block page_title %}Transaction details{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
   <div>
-    <a href="{% url 'finance:basic_transactions' %}" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Back to cashbook</a>
+    {% if full_accounting %}<a href="{% url 'finance:journals' %}" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Back to journal entries</a>{% else %}<a href="{% url 'finance:basic_transactions' %}" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Back to cashbook</a>{% endif %}
     <div class="d-flex align-items-center gap-2 mt-2">
       <h1 class="h3 fw-bold mb-0">{{ entry.description }}</h1>
       <span class="badge {% if entry.status == 'reversed' %}text-bg-warning{% else %}text-bg-success{% endif %}">{{ entry.get_status_display }}</span>
@@ -18,7 +18,7 @@
 </div>
 <div class="row g-3 mb-4">
   <div class="col-12 col-md-4"><div class="card h-100"><div class="card-body"><div class="small text-secondary">Campus</div><div class="fw-semibold mt-1">{{ entry.campus.name|default:"School-wide" }}</div></div></div></div>
-  <div class="col-12 col-md-4"><div class="card h-100"><div class="card-body"><div class="small text-secondary">Transaction source</div><div class="fw-semibold mt-1">{{ entry.get_source_display|default:entry.source|title }}</div></div></div></div>
+  <div class="col-12 col-md-4"><div class="card h-100"><div class="card-body"><div class="small text-secondary">Transaction source</div><div class="fw-semibold mt-1">{{ entry.source_label }}</div></div></div></div>
   <div class="col-12 col-md-4"><div class="card h-100"><div class="card-body"><div class="small text-secondary">Created</div><div class="fw-semibold mt-1">{{ entry.created_at|date:"d M Y, H:i" }}</div></div></div></div>
 </div>
 <div class="card mb-4">
@@ -31,9 +31,14 @@
     <tfoot><tr class="fw-bold"><td colspan="2">Total</td><td class="text-end">{{ entry.currency }} {{ entry.total_debit|floatformat:2 }}</td><td class="text-end">{{ entry.currency }} {{ entry.total_credit|floatformat:2 }}</td></tr></tfoot>
   </table></div>
 </div>
+{% if can_reverse %}
+<div class="card mb-4"><div class="card-body"><div class="fw-semibold mb-2">Recorded by mistake?</div><p class="small text-secondary">Posted transactions cannot be edited. Reverse this one, then record it again correctly.</p>
+  <form method="post" action="{% url 'finance:basic_transaction_reverse' entry.id %}" class="d-flex flex-wrap gap-2">{% csrf_token %}<input name="reason" class="form-control form-control-sm" style="max-width:320px" placeholder="Reason for reversal" minlength="5" required><button class="btn btn-sm btn-outline-danger">Reverse transaction</button></form>
+</div></div>
+{% endif %}
 {% if entry.status == "reversed" %}
 <div class="alert alert-warning"><div class="fw-semibold">This transaction has been reversed.</div><div class="small">It remains visible for audit history and is excluded from current posted cashbook activity.</div>
-  {% for reversal in entry.reversal_entries.all %}<div class="mt-2"><a href="{% url 'finance:basic_transaction_detail' reversal.id %}">View reversal entry #{{ reversal.id }}</a> · {{ reversal.entry_date|date:"d M Y" }}</div>{% empty %}<div class="small mt-1">No linked reversal entry is available.</div>{% endfor %}
+  {% for reversal in entry.reversal_entries.all %}<div class="mt-2"><a href="{% if full_accounting %}{% url 'finance:journal_detail' reversal.id %}{% else %}{% url 'finance:basic_transaction_detail' reversal.id %}{% endif %}">View reversal entry #{{ reversal.id }}</a> · {{ reversal.entry_date|date:"d M Y" }}</div>{% empty %}<div class="small mt-1">No linked reversal entry is available.</div>{% endfor %}
 </div>
 {% endif %}
 {% endblock %}

@@ -2,10 +2,12 @@
 {% block title %}Classes – Timetable Manager{% endblock %}
 {% block page_title %}School Classes{% endblock %}
 {% block topbar_actions %}
+  {% if can_manage %}
   <button class="btn btn-primary" onclick="openModal('modal-add-class')">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
     Add Class
   </button>
+  {% endif %}
 {% endblock %}
 
 {% block app_content %}
@@ -31,16 +33,16 @@
           <td class="text-muted text-sm">{{ c.timetables.count }} timetable{{ c.timetables.count|pluralize }}</td>
           <td>
             <div class="flex gap-2">
-              <button class="btn btn-outline btn-sm" onclick="editClass({{ c.id }},'{{ c.class_name|escapejs }}',{{ c.grade_level }},'{{ c.section|escapejs }}','{{ c.class_teacher_id|default:"" }}','{{ c.campus_id|default:"" }}')">Edit</button>
-              <button class="btn btn-danger btn-sm" onclick="deleteClass({{ c.id }}, this)">Delete</button>
+              {% if can_manage %}<button class="btn btn-outline btn-sm" onclick="editClass('{{ c.id }}','{{ c.class_name|escapejs }}',{{ c.grade_level }},'{{ c.section|escapejs }}','{{ c.class_teacher_id|default:"" }}','{{ c.campus_id|default:"" }}')">Edit</button>{% endif %}
+              {% if can_delete %}<button class="btn btn-danger btn-sm" onclick="deleteClass('{{ c.id }}', this)">Delete</button>{% endif %}
             </div>
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="6"><div class="empty-state">
+        <tr><td colspan="7"><div class="empty-state">
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
           <h3>No classes yet</h3><p>Add school classes to generate timetables for.</p>
-          <button class="btn btn-primary" onclick="openModal('modal-add-class')">Add Class</button>
+          {% if can_manage %}<button class="btn btn-primary" onclick="openModal('modal-add-class')">Add Class</button>{% endif %}
         </div></td></tr>
         {% endfor %}
       </tbody>
@@ -138,6 +140,7 @@
 
 {% block timetable_extra_js %}
 <script>
+timetableReady(() => {
 initSearch('search-input', 'classes-table');
 
 document.getElementById('btn-add-class').addEventListener('click', async function() {
@@ -152,7 +155,7 @@ document.getElementById('btn-add-class').addEventListener('click', async functio
   setLoading(this, true);
   try {
     await api('{% url "timetable:class-create" %}', { method: 'POST', body: JSON.stringify(body) });
-    toast('Class added', 'success'); closeModal('modal-add-class'); location.reload();
+    toast('Class added', 'success'); closeModal('modal-add-class'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
 });
@@ -179,7 +182,7 @@ document.getElementById('btn-edit-class').addEventListener('click', async functi
   setLoading(this, true);
   try {
     await api(`/timetable/api/classes/${id}/update/`, { method: 'PUT', body: JSON.stringify(body) });
-    toast('Class updated', 'success'); closeModal('modal-edit-class'); location.reload();
+    toast('Class updated', 'success'); closeModal('modal-edit-class'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
 });
@@ -194,5 +197,7 @@ async function deleteClass(id, btn) {
   } catch(e) { toast(e.message, 'error'); }
   setLoading(btn, false);
 }
+Object.assign(window, { editClass, deleteClass });
+});
 </script>
 {% endblock %}

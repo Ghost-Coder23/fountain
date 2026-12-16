@@ -27,17 +27,17 @@
 
 
 
+{{ structure_amounts|json_script:"fee-structure-amounts" }}
 <script>
-    // Simple auto-fill logic
-    const structureSelect = document.querySelector('select[name="fee_structure"]');
-    const amountInput = document.querySelector('input[name="amount"]');
-    const currencySelect = document.querySelector('select[name="currency"]');
-
-    structureSelect.addEventListener('change', function() {
-        const option = this.options[this.selectedIndex];
-        // We don't have the amount/currency in the option text easily, 
-        // but for a better UX in a real app we'd use an API endpoint or data attributes.
-        // For now, this is just a placeholder for the logic.
+(() => {
+    const form = document.getElementById('quickPaymentForm');
+    const amounts = JSON.parse(document.getElementById('fee-structure-amounts').textContent);
+    form.querySelector('select[name="fee_structure"]').addEventListener('change', (event) => {
+        const fee = amounts[event.target.value];
+        if (!fee) return;
+        form.querySelector('input[name="amount"]').value = fee.amount;
+        form.querySelector('select[name="currency"]').value = fee.currency;
     });
+})();
 </script>
 {% endblock %}

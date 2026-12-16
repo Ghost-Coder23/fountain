@@ -6,12 +6,13 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from academics.models import AcademicYear, ClassLevel, ClassSection, Student
 from results.models import Term
 from schools.models import Campus, School, SchoolUser
 from . import views
-from .models import FeeInvoice, FeePayment, FeeStructure, StudentCredit
+from .models import FeeInvoice, FeePayment, FeeStructure, PaymentConfig, StudentCredit
 from .periods import get_selected_billing_period
 
 
@@ -608,3 +609,273 @@ class FeePaymentReversalAndInvoiceVoidTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("Partial fee payments are disabled", json.loads(response.content)["message"])
         self.assertFalse(FeePayment.objects.filter(invoice=self.invoice).exists())
+
+
+class FeesScreenWorkflowTests(TestCase):
+    """Billing, collection, credit and correction as staff do them on screen."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        from academics.models import AcademicYear, ClassLevel, ClassSection
+        from results.models import Term
+        from core.models import ModuleDefinition, SchoolModule
+        from schools.models import Campus, CampusUserAssignment
+        cache.clear()
+        self.school = School.objects.create(
+            name="Fees Screen School", subdomain="fees-screen-school", email="fees-screen@example.test", status="active",
+        )
+        self.campus = self.school.campuses.first() or Campus.objects.create(school=self.school, name="Main", code="MAIN", is_default=True)
+        for key in ("fees", "accounting", "basic-finance"):
+            SchoolModule.objects.update_or_create(
+                school=self.school, module=ModuleDefinition.objects.get_or_create(key=key, defaults={"name": key})[0], defaults={"is_installed": True, "is_enabled": True},
+            )
+        self.year = AcademicYear.objects.create(
+            school=self.school, campus=self.campus, name="2026", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True,
+        )
+        self.term1 = Term.objects.create(academic_year=self.year, term_number=1, name="Term 1", start_date=date(2026, 1, 1), end_date=date(2026, 4, 30))
+        self.term2 = Term.objects.create(
+            academic_year=self.year, term_number=2, name="Term 2", start_date=date(2026, 5, 1), end_date=date(2026, 8, 31), is_current=True,
+        )
+        level = ClassLevel.objects.create(school=self.school, name="Form 1")
+        self.section = ClassSection.objects.create(
+            school=self.school, campus=self.campus, class_level=level, section_name="A", academic_year=self.year,
+        )
+        self.admin = self._user("fees-admin", "admin")
+        self.secretary = self._user("fees-secretary", "secretary")
+        CampusUserAssignment.objects.create(school_user=self.secretary, campus=self.campus, role="secretary", is_active=True)
+        self.student = self._student("fees-pupil", "F-001")
+        self.client.force_login(self.admin.user)
+
+    def _user(self, username, role):
+        user = get_user_model().objects.create_user(username=username, password="test")
+        return SchoolUser.objects.create(user=user, school=self.school, role=role, is_active=True)
+
+    def _student(self, username, number):
+        from academics.models import Student
+        membership = self._user(username, "student")
+        return Student.objects.create(
+            user=membership.user, school=self.school, school_user=membership, admission_number=number,
+            gender="F", address="Harare", current_class=self.section,
+        )
+
+    def _structure(self, **values):
+        data = {"school": self.school, "academic_year": self.year, "name": "Tuition", "amount": Decimal("100")}
+        data.update(values)
+        return FeeStructure.objects.create(**data)
+
+    def _invoice(self, **values):
+        data = {
+            "school": self.school, "student": self.student, "amount": Decimal("100"), "currency": "USD",
+            "invoice_number": f"SCR-{FeeInvoice.objects.count() + 1}", "term": self.term2, "academic_year": self.year,
+        }
+        data.update(values)
+        return FeeInvoice.objects.create(**data)
+
+    def _credit(self):
+        return StudentCredit.objects.get(student=self.student).balance
+
+    def _bulk(self, structure, period):
+        return self.client.post(
+            f"{reverse('fees:bulk_invoice')}?period={period}", {"fee_structure": structure.pk}, follow=True,
+        )
+
+    def _quick(self, structure, **values):
+        data = {
+            "student": self.student.pk, "fee_structure": structure.pk if structure else "", "academic_year": self.year.pk,
+            "term": self.term2.pk, "billing_month": 6, "billing_year": 2026, "amount": "40", "currency": "USD",
+            "method": "cash", "reference": "R1", "payment_date": "2026-06-10",
+        }
+        data.update(values)
+        return self.client.post(reverse("fees:quick_payment"), data)
+
+    def test_monthly_fee_can_be_billed_every_month(self):
+        structure = self._structure(billing_cycle="monthly")
+        self._bulk(structure, "2026-06")
+        self.assertContains(self._bulk(structure, "2026-06"), "already billed")
+        self._bulk(structure, "2026-07")
+        self.assertEqual(sorted(structure.feeinvoice_set.values_list("billing_month", flat=True)), [6, 7])
+
+    def test_fee_for_all_terms_can_be_billed_each_term(self):
+        structure = self._structure()
+        self._bulk(structure, "2026-02")
+        self._bulk(structure, "2026-06")
+        self.assertEqual(set(structure.feeinvoice_set.values_list("term__name", flat=True)), {"Term 1", "Term 2"})
+
+    def test_monthly_fee_needs_a_month(self):
+        self.assertContains(self._bulk(self._structure(billing_cycle="monthly"), "term"), "Choose the month to bill")
+        self.assertFalse(FeeInvoice.objects.exists())
+
+    def test_quick_payment_pays_the_invoice_already_issued(self):
+        structure = self._structure()
+        invoice = self._invoice(fee_structure=structure, billing_month=5, billing_year=2026)
+        response = self._quick(structure)
+        self.assertRedirects(response, reverse("fees:invoice_detail", args=[invoice.pk]))
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.balance, Decimal("60"))
+        self.assertEqual(FeeInvoice.objects.count(), 1)
+
+    def test_quick_payment_sent_twice_is_recorded_once(self):
+        structure = self._structure()
+        self._quick(structure)
+        self.assertContains(self._quick(structure), "identical payment")
+        self.assertEqual((FeeInvoice.objects.count(), FeePayment.objects.count()), (1, 1))
+
+    def test_quick_payment_in_the_wrong_currency_is_explained(self):
+        self.assertContains(self._quick(self._structure(currency="ZWL")), "Record the payment in ZWL")
+        self.assertFalse(FeeInvoice.objects.exists())
+
+    def test_quick_payment_for_a_settled_fee_does_not_bill_again(self):
+        structure = self._structure()
+        self._quick(structure, amount="100")
+        self.assertContains(self._quick(structure, reference="R2"), "already fully paid")
+        self.assertEqual(FeeInvoice.objects.count(), 1)
+
+    def test_payment_in_the_wrong_currency_shows_an_error(self):
+        invoice = self._invoice(currency="ZWL")
+        self.assertContains(self.client.get(reverse("fees:invoice_detail", args=[invoice.pk])), '<option value="ZWL">ZWL</option>')
+        response = self.client.post(reverse("fees:record_payment", args=[invoice.pk]), {"amount": "5", "currency": "USD", "method": "cash"}, follow=True)
+        self.assertContains(response, "Payment currency must match the invoice currency")
+
+    def test_closed_period_is_explained_on_the_invoice_and_payment_forms(self):
+        from finance.models import AccountingPeriod
+        today = timezone.localdate()
+        invoice = self._invoice()
+        AccountingPeriod.objects.create(
+            school=self.school, name="Closed", period_type="monthly", start_date=today.replace(day=1), end_date=today, status="closed",
+        )
+        response = self.client.post(reverse("fees:create_invoice"), {
+            "student": self.student.pk, "term": self.term2.pk, "billing_month": 6, "billing_year": 2026, "amount": "10", "currency": "USD",
+        })
+        self.assertContains(response, "accounting period is closed")
+        response = self.client.post(reverse("fees:record_payment", args=[invoice.pk]), {
+            "amount": "5", "currency": "USD", "method": "cash", "payment_date": today.isoformat(),
+        }, follow=True)
+        self.assertContains(response, "accounting period is closed")
+
+    def test_clearing_the_default_tax_bills_without_tax(self):
+        from finance.models import TaxConfiguration, TaxRate
+        from finance.services import ensure_finance_setup
+        accounts = ensure_finance_setup(self.school)
+        rate = TaxRate.objects.create(
+            school=self.school, name="VAT", code="VAT", rate=Decimal("15"),
+            input_tax_account=accounts["1200"], output_tax_account=accounts["2200"],
+        )
+        TaxConfiguration.objects.create(school=self.school, is_registered=True, default_sales_tax=rate)
+        data = {"student": self.student.pk, "term": self.term2.pk, "amount": "115", "currency": "USD"}
+        for choice, expected in (("", "0.00"), (rate.pk, "15.00")):
+            self.client.post(reverse("fees:create_invoice"), {**data, "tax_rate": choice})
+            self.assertEqual(FeeInvoice.objects.latest("id").tax_amount, Decimal(expected))
+
+    def test_changing_a_confirmed_amount_needs_approval_and_is_audited(self):
+        from audittrail.models import AuditEvent
+        from schools.models import SchoolRole
+        payment = FeePayment.objects.create(invoice=self._invoice(), amount=Decimal("20"), currency="USD", method="cash")
+        self.secretary.custom_role = SchoolRole.objects.create(
+            school=self.school, name="Editor", permissions={"fees": {"access": True, "read": True, "edit": True, "approve": False}},
+        )
+        self.secretary.save()
+        self.client.force_login(self.secretary.user)
+        url = reverse("fees:edit_payment", args=[payment.pk])
+        data = {"amount": "90", "currency": "USD", "method": "cash", "payment_date": timezone.localtime(payment.payment_date).date().isoformat()}
+        self.client.post(url, data)
+        payment.refresh_from_db()
+        self.assertEqual(payment.amount, Decimal("20"))
+        self.client.post(url, {**data, "amount": "20", "reference": "RC-9"})
+        payment.refresh_from_db()
+        self.assertEqual(payment.reference, "RC-9")
+        self.client.force_login(self.admin.user)
+        self.client.post(url, data)
+        payment.refresh_from_db()
+        self.assertEqual(payment.amount, Decimal("90"))
+        event = AuditEvent.objects.filter(module="fees", summary__startswith="Updated payment").order_by("-pk").first()
+        self.assertEqual(event.changes["amount"], {"before": "20.00", "after": "90"})
+
+    def test_credit_can_be_applied_and_returned(self):
+        FeePayment.objects.create(invoice=self._invoice(), amount=Decimal("130"), currency="USD", method="cash")
+        target = self._invoice(amount=Decimal("50"))
+        self.assertContains(self.client.get(reverse("fees:invoice_detail", args=[target.pk])), "Apply credit")
+        self.client.post(reverse("fees:record_credit", args=[target.pk]))
+        target.refresh_from_db()
+        self.assertEqual((target.balance, self._credit()), (Decimal("20"), Decimal("0")))
+        applied = target.payments.get()
+        self.client.post(reverse("fees:reverse_payment", args=[applied.pk]), {"reason": "Wrong invoice"})
+        target.refresh_from_db()
+        self.assertEqual((target.balance, self._credit()), (Decimal("50"), Decimal("30")))
+
+    def test_credit_is_not_spent_on_another_currency(self):
+        FeePayment.objects.create(invoice=self._invoice(currency="ZWL"), amount=Decimal("1100"), currency="ZWL", method="cash")
+        target = self._invoice(amount=Decimal("50"))
+        target.apply_student_credit()
+        target.refresh_from_db()
+        self.assertEqual((target.balance, self._credit()), (Decimal("50"), Decimal("1000")))
+
+    def test_void_can_correct_the_amount_or_cancel_outright(self):
+        invoice = self._invoice()
+        url = reverse("fees:void_and_replace_invoice", args=[invoice.pk])
+        result = self.client.post(url, {"reason": "Wrong amount", "amount": "80", "due_date": "2026-07-01"}).json()
+        replacement = FeeInvoice.objects.get(pk=result["new_invoice_id"])
+        self.assertEqual((replacement.amount, replacement.due_date), (Decimal("80"), date(2026, 7, 1)))
+        result = self.client.post(
+            reverse("fees:void_and_replace_invoice", args=[replacement.pk]), {"reason": "Billed in error", "no_replacement": "on"},
+        ).json()
+        self.assertTrue(result["ok"])
+        self.assertFalse(FeeInvoice.objects.filter(is_void=False).exists())
+        page = self.client.get(reverse("fees:invoice_detail", args=[replacement.pk]))
+        self.assertContains(page, "was voided")
+        self.assertNotContains(page, "Fully Paid")
+
+    def test_bill_this_month_now_covers_every_monthly_fee_once(self):
+        today = timezone.localdate()
+        self.year.start_date, self.year.end_date = date(today.year, 1, 1), date(today.year, 12, 31)
+        self.year.save()
+        self._structure(name="Boarding", billing_cycle="monthly")
+        self._structure(name="Sport", billing_cycle="monthly")
+        self._structure(name="Other month", billing_cycle="monthly", month=today.month % 12 + 1)
+        url = reverse("fees:run_generate_invoices")
+        self.assertIn("Processed 2 invoices", self.client.post(url).json()["output"])
+        self.assertIn("Processed 0 invoices", self.client.post(url).json()["output"])
+
+    def test_dashboard_invoice_popup_returns_filtered_rows(self):
+        self._invoice(invoice_number="POP-UNPAID", billing_month=6, billing_year=2026)
+        response = self.client.get(reverse("fees:invoice_fragment"), {"status": "unpaid", "period": "2026-06", "search": "F-001"})
+        self.assertIn("POP-UNPAID", response.json()["html"])
+        response = self.client.get(reverse("fees:invoice_fragment"), {"status": "paid", "period": "2026-06"})
+        self.assertNotIn("POP-UNPAID", response.json()["html"])
+
+    def test_parent_statement_shows_payments_without_locked_links(self):
+        from academics.models import ParentStudentLink
+        parent = self._user("fees-parent", "parent")
+        ParentStudentLink.objects.create(parent=parent, student=self.student)
+        invoice = self._invoice()
+        FeePayment.objects.create(invoice=invoice, amount=Decimal("25"), currency="USD", method="cash", reference="RCPT-77")
+        self.client.force_login(parent.user)
+        response = self.client.get(reverse("fees:student_statement", args=[self.student.pk]))
+        self.assertContains(response, "RCPT-77")
+        self.assertNotContains(response, reverse("fees:invoice_detail", args=[invoice.pk]))
+
+    def test_controls_are_shown_only_to_people_who_can_use_them(self):
+        invoice = self._invoice()
+        page = lambda: self.client.get(reverse("fees:invoice_detail", args=[invoice.pk]))
+        self.assertContains(page(), "record-payment-form")
+        self.client.force_login(self.student.user)
+        self.assertNotContains(page(), 'id="record-payment-form"')
+        self.assertNotContains(page(), reverse("fees:invoice_pdf", args=[invoice.pk]))
+        self.assertNotContains(self.client.get(reverse("fees:home")), reverse("fees:quick_payment"))
+        self.client.force_login(self.secretary.user)
+        self.assertNotContains(self.client.get(reverse("fees:structure_list")), "Create Structure")
+
+    def test_payment_settings_keep_hidden_gateway_values(self):
+        config = PaymentConfig.objects.create(school=self.school, paynow_integration_id="KEEP-ME")
+        self.client.post(reverse("fees:payment_config"), {
+            "accept_cash": "on", "accept_ecocash": "on", "ecocash_merchant_code": "12345", "invoice_generation_day": 5,
+        })
+        config.refresh_from_db()
+        self.assertEqual((config.paynow_integration_id, config.ecocash_merchant_code), ("KEEP-ME", "12345"))
+        self.assertContains(
+            self.client.post(reverse("fees:payment_config"), {"invoice_generation_day": 31}), "between 1 and 28",
+        )
+
+    def test_expense_problems_are_visible_on_the_page(self):
+        response = self.client.post(reverse("fees:expense_list"), {"add_expense": 1, "title": "Chalk", "amount": "0", "currency": "USD", "date": "2026-06-01"})
+        self.assertContains(response, "Expense amount must be greater than zero.")
+        self.assertContains(self.client.get(reverse("fees:home")), "Record Expense")

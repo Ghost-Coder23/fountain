@@ -23,7 +23,7 @@
       <div class="al-form-grid">{% include "core/_standard_form_fields.html" %}</div>
       <div class="al-form-actions">
         <button class="btn btn-primary" type="submit">Save</button>
-        <a class="btn btn-light" href="{% url back_url %}">Cancel</a>
+        <a class="btn btn-light" href="{% if back_pk %}{% url back_url back_pk %}{% else %}{% url back_url %}{% endif %}">Cancel</a>
       </div>
     </form>
   </div></div>

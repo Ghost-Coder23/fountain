@@ -1,56 +1,82 @@
+from decimal import Decimal
+
 from django import forms
 
 from schools.models import SchoolUser
 from finance.models import Account, Journal
 
-from .models import Department, Employee, EmploymentContract, JobPosition, SalaryStructure, LeaveRequest, LeaveType, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan, PayrollWorkCalendarDay, SalaryAdjustmentRequest, SalaryComponent
+from .models import Department, Employee, EmploymentContract, JobPosition, SalaryStructure, SalaryStructureLine, LeaveBalanceEntry, LeaveRequest, LeaveType, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan, PayrollWorkCalendarDay, SalaryAdjustmentRequest, SalaryComponent
 
 
-class DepartmentForm(forms.ModelForm):
+class SchoolRecordForm(forms.ModelForm):
+    """Form for a school-owned record.
+
+    The school comes from the session, not from the form, so it is set before
+    validation: the models compare related records with it and need it for
+    their "unique per school" rules.
+    """
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.school = school
+
+    def _get_validation_exclusions(self):
+        return super()._get_validation_exclusions() - {"school"}
+
+
+class DepartmentForm(SchoolRecordForm):
     class Meta:
         model = Department
         fields = ("code", "name", "campus", "parent", "description", "is_active")
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *args, school, campuses, **kwargs):
-        super().__init__(*args, **kwargs)
+        super().__init__(*args, school=school, **kwargs)
         self.fields["campus"].queryset = campuses
-        self.fields["parent"].queryset = Department.objects.filter(school=school).order_by("name")
+        self.fields["parent"].queryset = Department.objects.filter(school=school).exclude(pk=self.instance.pk).order_by("name")
 
 
-class JobPositionForm(forms.ModelForm):
+class JobPositionForm(SchoolRecordForm):
     class Meta:
         model = JobPosition
         fields = ("code", "title", "department", "campus", "grade", "approved_headcount", "description", "is_active")
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *args, school, campuses, **kwargs):
-        super().__init__(*args, **kwargs)
+        super().__init__(*args, school=school, **kwargs)
         self.fields["campus"].queryset = campuses
         self.fields["department"].queryset = Department.objects.filter(school=school, is_active=True)
 
 
-class EmployeeForm(forms.ModelForm):
+class EmployeeForm(SchoolRecordForm):
     class Meta:
         model = Employee
         fields = (
             "school_user", "employee_number", "first_name", "last_name", "preferred_name",
             "work_email", "personal_email", "phone", "date_of_birth", "hire_date",
-            "primary_campus", "department", "position", "reports_to", "status", "notes",
+            "primary_campus", "department", "position", "reports_to", "status", "termination_date", "notes",
         )
         widgets = {
             "date_of_birth": forms.DateInput(attrs={"type": "date"}),
             "hire_date": forms.DateInput(attrs={"type": "date"}),
+            "termination_date": forms.DateInput(attrs={"type": "date"}),
             "notes": forms.Textarea(attrs={"rows": 3}),
         }
 
     def __init__(self, *args, school, campuses, **kwargs):
-        super().__init__(*args, **kwargs)
+        super().__init__(*args, school=school, **kwargs)
         self.fields["school_user"].queryset = SchoolUser.objects.filter(school=school, is_active=True).select_related("user").order_by("user__last_name", "user__first_name")
         self.fields["primary_campus"].queryset = campuses
         self.fields["department"].queryset = Department.objects.filter(school=school, is_active=True)
         self.fields["position"].queryset = JobPosition.objects.filter(school=school, is_active=True)
         self.fields["reports_to"].queryset = Employee.objects.filter(school=school, status="active").exclude(pk=self.instance.pk)
+
+    def clean(self):
+        cleaned = super().clean()
+        if "school_user" in self.changed_data:
+            # The login follows the selected staff account.
+            self.instance.user = None
+        return cleaned
 
 
 class EmploymentContractForm(forms.ModelForm):
@@ -72,7 +98,11 @@ class EmploymentContractForm(forms.ModelForm):
     def __init__(self, *args, school, employees, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["employee"].queryset = employees
+        if self.instance.pk:
+            self.fields["employee"].disabled = True
         self.fields["salary_structure"].queryset = SalaryStructure.objects.filter(school=school, active=True).order_by("name")
+        self.fields["salary_structure"].help_text = "Required before payroll can be calculated. Add structures under HR & Payroll > Salary structures."
+        self.fields["status"].help_text = "Only active contracts are paid."
 
 
 
@@ -92,6 +122,76 @@ class LeaveRequestForm(forms.ModelForm):
         self.fields["leave_type"].queryset = LeaveType.objects.filter(school=school, active=True).order_by("name")
 
 
+class OwnLeaveRequestForm(LeaveRequestForm):
+    """Leave form for staff applying for themselves."""
+
+    class Meta(LeaveRequestForm.Meta):
+        fields = ("leave_type", "start_date", "end_date", "requested_days", "reason")
+
+    def __init__(self, *args, employee, **kwargs):
+        forms.ModelForm.__init__(self, *args, **kwargs)
+        self.instance.employee = employee
+        self.fields["leave_type"].queryset = LeaveType.objects.filter(
+            school_id=employee.school_id, active=True,
+        ).order_by("name")
+
+
+class LeaveTypeForm(SchoolRecordForm):
+    class Meta:
+        model = LeaveType
+        fields = ("code", "name", "paid", "requires_document", "annual_entitlement_days", "active")
+
+
+class LeaveBalanceEntryForm(forms.ModelForm):
+    class Meta:
+        model = LeaveBalanceEntry
+        fields = ("employee", "leave_type", "entry_type", "entry_date", "days", "note")
+        widgets = {"entry_date": forms.DateInput(attrs={"type": "date"})}
+
+    def __init__(self, *args, employees, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["employee"].queryset = employees
+        self.fields["leave_type"].queryset = LeaveType.objects.filter(school=school, active=True).order_by("name")
+        # "Taken" and "reversal" entries are written by leave approval and cancellation.
+        self.fields["entry_type"].choices = [
+            choice for choice in LeaveBalanceEntry._meta.get_field("entry_type").choices
+            if choice[0] in ("opening", "accrual", "adjustment")
+        ]
+        self.fields["days"].help_text = "Days to add. Use a negative number only for an adjustment that removes days."
+
+
+class SalaryComponentForm(SchoolRecordForm):
+    class Meta:
+        model = SalaryComponent
+        fields = ("code", "name", "category", "taxable", "pensionable", "description", "active")
+        widgets = {"description": forms.Textarea(attrs={"rows": 3})}
+
+
+class SalaryStructureForm(SchoolRecordForm):
+    class Meta:
+        model = SalaryStructure
+        fields = ("code", "name", "pay_frequency", "description", "active")
+        widgets = {"description": forms.Textarea(attrs={"rows": 3})}
+
+
+class SalaryStructureLineForm(forms.ModelForm):
+    class Meta:
+        model = SalaryStructureLine
+        fields = ("component", "amount_type", "amount", "currency", "effective_from", "effective_to", "sequence", "active")
+        widgets = {
+            "effective_from": forms.DateInput(attrs={"type": "date"}),
+            "effective_to": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, structure, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.structure = structure
+        self.fields["component"].queryset = SalaryComponent.objects.filter(
+            school_id=structure.school_id, active=True,
+        ).order_by("name")
+        self.fields["amount"].help_text = "Money amount, or the percentage of basic salary."
+
+
 class StaffAttendanceForm(forms.ModelForm):
     class Meta:
         model = StaffAttendance
@@ -106,6 +206,22 @@ class StaffAttendanceForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["employee"].queryset = employees
         self.fields["campus"].queryset = campuses
+        self.fields["hours_worked"].required = False
+        self.fields["hours_worked"].help_text = "Leave at 0 to use the check-in and check-out times."
+
+    def clean(self):
+        cleaned = super().clean()
+        hours = cleaned.get("hours_worked") or Decimal("0.00")
+        start, end = cleaned.get("check_in"), cleaned.get("check_out")
+        if cleaned.get("status") in ("present", "late", "remote") and not hours:
+            if start and end and end > start:
+                minutes = (end.hour * 60 + end.minute) - (start.hour * 60 + start.minute)
+                hours = (Decimal(minutes) / Decimal("60")).quantize(Decimal("0.01"))
+            else:
+                # A worked day without hours would silently be left out of payroll.
+                self.add_error("hours_worked", "Enter the hours worked, or both check-in and check-out times.")
+        cleaned["hours_worked"] = hours
+        return cleaned
 
 
 class OvertimeRequestForm(forms.ModelForm):
@@ -122,7 +238,7 @@ class OvertimeRequestForm(forms.ModelForm):
         self.fields["employee"].queryset = employees
 
 
-class PayrollPeriodForm(forms.ModelForm):
+class PayrollPeriodForm(SchoolRecordForm):
     class Meta:
         model = PayrollPeriod
         fields = ("name", "start_date", "end_date", "payment_date", "scheduled_working_days", "standard_hours_per_day")
@@ -135,14 +251,14 @@ class PayrollPeriodForm(forms.ModelForm):
         }
 
 
-class PayrollRunForm(forms.ModelForm):
+class PayrollRunForm(SchoolRecordForm):
     class Meta:
         model = PayrollRun
         fields = ("period", "run_number", "notes")
         widgets = {"notes": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *args, school, **kwargs):
-        super().__init__(*args, **kwargs)
+        super().__init__(*args, school=school, **kwargs)
         self.fields["period"].queryset = PayrollPeriod.objects.filter(school=school, status__in=("open", "processing")).order_by("-start_date")
 
 
@@ -171,7 +287,7 @@ class EmployeePayrollProfileForm(forms.ModelForm):
         return sorted({code.strip() for code in raw.split(",") if code.strip()})
 
 
-class StatutoryRuleSetForm(forms.ModelForm):
+class StatutoryRuleSetForm(SchoolRecordForm):
     class Meta:
         model = StatutoryRuleSet
         fields = (
@@ -199,7 +315,7 @@ class StatutoryRuleItemForm(forms.ModelForm):
         widgets = {"notes": forms.Textarea(attrs={"rows": 2})}
 
 
-class PayrollExchangeRateForm(forms.ModelForm):
+class PayrollExchangeRateForm(SchoolRecordForm):
     class Meta:
         model = PayrollExchangeRate
         fields = (
@@ -210,7 +326,7 @@ class PayrollExchangeRateForm(forms.ModelForm):
 
 
 
-class PayrollAccountingMappingForm(forms.ModelForm):
+class PayrollAccountingMappingForm(SchoolRecordForm):
     class Meta:
         model = PayrollAccountingMapping
         fields = (
@@ -221,7 +337,7 @@ class PayrollAccountingMappingForm(forms.ModelForm):
         )
 
     def __init__(self, *args, school, **kwargs):
-        super().__init__(*args, **kwargs)
+        super().__init__(*args, school=school, **kwargs)
         self.fields["journal"].queryset = Journal.objects.filter(school=school, is_active=True)
         self.fields["salary_expense_account"].queryset = Account.objects.filter(
             school=school, is_active=True, account_type="expense",

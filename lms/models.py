@@ -1,3 +1,4 @@
+from datetime import timedelta
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator, MinValueValidator
@@ -111,7 +112,9 @@ class Submission(models.Model):
         constraints=[models.UniqueConstraint(fields=("assignment","student"),name="unique_lms_submission_per_student")]
     def clean(self):
         course=self.assignment.course if self.assignment_id else None
-        if course and (self.student.school_id!=course.school_id or self.student.current_class_id!=course.class_section_id):
+        # Enrolment matters when the work is handed in; it may still be graded
+        # after the student has moved to another class.
+        if course and self._state.adding and (self.student.school_id!=course.school_id or self.student.current_class_id!=course.class_section_id):
             raise ValidationError({"student":"Student must be enrolled in this course's class and school."})
         if self.score is not None and (self.score<0 or self.score>self.assignment.max_score):
             raise ValidationError({"score":"Score must be between zero and the assignment maximum."})
@@ -135,6 +138,12 @@ class Quiz(models.Model):
         if self.available_from and self.due_at and self.due_at<=self.available_from: raise ValidationError({"due_at":"The deadline must be after availability."})
         if self.max_attempts<1: raise ValidationError({"max_attempts":"At least one attempt is required."})
     def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)
+    def attempt_deadline(self,attempt):
+        """When an attempt closes: the time limit or the quiz deadline, whichever is first."""
+        limits=[]
+        if self.time_limit_minutes: limits.append(attempt.started_at+timedelta(minutes=self.time_limit_minutes))
+        if self.due_at: limits.append(self.due_at)
+        return min(limits) if limits else None
     @property
     def total_marks(self): return sum((q.points for q in self.questions.all()), start=0)
 
@@ -173,7 +182,7 @@ class QuizAttempt(models.Model):
     status=models.CharField(max_length=12,choices=[("in_progress","In progress"),("submitted","Submitted"),("graded","Graded")],default="in_progress")
     class Meta: ordering=("-started_at",)
     def clean(self):
-        if self.quiz_id and self.student_id:
+        if self.quiz_id and self.student_id and self._state.adding:
             course=self.quiz.course
             if self.student.school_id!=course.school_id or self.student.current_class_id!=course.class_section_id: raise ValidationError({"student":"Student must belong to the quiz course's class."})
         if self.status!="in_progress" and not self.submitted_at: raise ValidationError("A submitted attempt requires a timestamp.")

@@ -1,7 +1,7 @@
 {% extends "base_dashboard.html" %}
 {% block title %}Attendance · AcademiaLink{% endblock %}
 {% block page_title %}Attendance{% endblock %}
-{% block extra_css %}
+{% block content %}
 <style>
 /* Attendance uses the same calm, light workspace surfaces as the main dashboard. */
 .att-hero{background:#fff;color:#26364b;border:1px solid #e7ebf1;border-radius:14px;padding:22px 24px;position:relative;overflow:hidden;box-shadow:0 3px 14px rgba(20,40,68,.03)}
@@ -19,8 +19,6 @@
 .att-progress{height:6px;border-radius:8px;background:#edf1f6;overflow:hidden}.att-progress span{display:block;height:100%;background:#4b8bc5}
 @media(prefers-reduced-motion:reduce){.att-kpi,.att-class{transition:none}.att-class:hover{transform:none}}
 </style>
-{% endblock %}
-{% block content %}
 {% include 'ai/_module_insight.html' with ai_prompt='Analyse attendance patterns, absences and class-level attendance trends using current school records.' ai_prompt_label='Review attendance patterns and identify classes needing attention.' %}
 <div class="att-hero mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 position-relative" style="z-index:1">

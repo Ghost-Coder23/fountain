@@ -1,5 +1,17 @@
+from decimal import Decimal
+
 from django import forms
 from .models import Account, Journal
+from .services import CURRENCIES, DEFAULT_ACCOUNTS
+
+CURRENCY_CHOICES = [(code, code) for code in CURRENCIES]
+SYSTEM_ACCOUNT_CODES = {row[0] for row in DEFAULT_ACCOUNTS}
+
+
+def _style(fields):
+    for field in fields.values():
+        is_checkbox = isinstance(field.widget, forms.CheckboxInput)
+        field.widget.attrs.update({"class": "form-check-input" if is_checkbox else "form-control"})
 
 
 class SimpleTransactionForm(forms.Form):
@@ -7,8 +19,8 @@ class SimpleTransactionForm(forms.Form):
     kind = forms.ChoiceField(choices=KIND)
     date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
     description = forms.CharField(max_length=240)
-    amount = forms.DecimalField(min_value="0.01", max_digits=14, decimal_places=2)
-    currency = forms.ChoiceField(choices=[("USD", "USD"), ("ZWG", "ZWG"), ("ZAR", "ZAR"), ("BWP", "BWP")])
+    amount = forms.DecimalField(min_value=Decimal("0.01"), max_digits=14, decimal_places=2)
+    currency = forms.ChoiceField(choices=CURRENCY_CHOICES)
     payment_account = forms.ModelChoiceField(queryset=Account.objects.none(), label="Received / paid through")
     category_account = forms.ModelChoiceField(queryset=Account.objects.none(), label="Category")
     reference = forms.CharField(max_length=80, required=False)
@@ -34,8 +46,7 @@ class AccountForm(forms.ModelForm):
     def __init__(self, school, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.school = school
-        for field in self.fields.values():
-            field.widget.attrs.update({"class": "form-control"})
+        _style(self.fields)
         self.fields["account_type"].widget.attrs["class"] = "form-select"
 
     def clean_code(self):
@@ -46,6 +57,23 @@ class AccountForm(forms.ModelForm):
         if qs.exists():
             raise forms.ValidationError("An account with this code already exists.")
         return code
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("is_cash_account") and cleaned.get("account_type") not in (None, "", "asset"):
+            self.add_error("is_cash_account", "Only an asset account can be a cash or bank account.")
+        if self.instance.pk:
+            original = Account.objects.get(pk=self.instance.pk)
+            is_system = original.code in SYSTEM_ACCOUNT_CODES
+            locked = ["code", "account_type"] if is_system or original.journal_lines.exists() else []
+            if is_system:
+                locked.append("is_cash_account")
+                if not cleaned.get("is_active"):
+                    self.add_error("is_active", "Automatic postings use this account, so it cannot be archived.")
+            for name in locked:
+                if name in cleaned and cleaned[name] != getattr(original, name):
+                    self.add_error(name, "This cannot be changed because the account is used by postings.")
+        return cleaned
 
     def save(self, commit=True):
         obj = super().save(commit=False)
@@ -60,7 +88,7 @@ class JournalEntryForm(forms.Form):
     journal = forms.ModelChoiceField(queryset=Journal.objects.none())
     reference = forms.CharField(max_length=80, required=False)
     description = forms.CharField(max_length=240)
-    currency = forms.ChoiceField(choices=[("USD", "USD"), ("ZWG", "ZWG"), ("ZAR", "ZAR"), ("BWP", "BWP")])
+    currency = forms.ChoiceField(choices=CURRENCY_CHOICES)
 
     def __init__(self, school, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -100,7 +128,7 @@ class BankReconciliationForm(forms.Form):
     account = forms.ModelChoiceField(queryset=Account.objects.none(), label="Bank or cash account")
     period_start = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
     period_end = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
-    currency = forms.ChoiceField(choices=[("USD", "USD"), ("ZWG", "ZWG"), ("ZAR", "ZAR"), ("BWP", "BWP")])
+    currency = forms.ChoiceField(choices=CURRENCY_CHOICES)
     opening_balance = forms.DecimalField(max_digits=16, decimal_places=2)
     statement_balance = forms.DecimalField(max_digits=16, decimal_places=2)
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
@@ -134,8 +162,7 @@ class SupplierForm(forms.ModelForm):
     def __init__(self, school, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.school = school
-        for field in self.fields.values():
-            field.widget.attrs.update({"class": "form-control"})
+        _style(self.fields)
 
     def clean_name(self):
         name = self.cleaned_data["name"]
@@ -155,6 +182,8 @@ class SupplierForm(forms.ModelForm):
 
 
 class SupplierBillForm(forms.ModelForm):
+    currency = forms.ChoiceField(choices=CURRENCY_CHOICES)
+
     class Meta:
         model = SupplierBill
         fields = ("supplier", "bill_number", "issue_date", "due_date", "currency", "description", "expense_account", "amount", "tax_rate")
@@ -166,6 +195,7 @@ class SupplierBillForm(forms.ModelForm):
     def __init__(self, school, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.school = school
+        self.instance.school = school
         self.fields["supplier"].queryset = Supplier.objects.filter(school=school, is_active=True)
         self.fields["expense_account"].queryset = Account.objects.filter(school=school, account_type="expense", is_active=True)
         from .models import TaxRate
@@ -192,6 +222,14 @@ class SupplierBillForm(forms.ModelForm):
             self.add_error("supplier", "Choose a supplier from this school.")
         if account and account.school_id != self.school.pk:
             self.add_error("expense_account", "Choose an account from this school.")
+        if supplier and cleaned.get("bill_number") and SupplierBill.objects.filter(
+            school=self.school, supplier=supplier, bill_number=cleaned["bill_number"],
+        ).exists():
+            self.add_error("bill_number", "A bill with this number is already recorded for this supplier.")
+        if cleaned.get("due_date") and cleaned.get("issue_date") and cleaned["due_date"] < cleaned["issue_date"]:
+            self.add_error("due_date", "The due date cannot be before the issue date.")
+        # The school's default is preselected, so a blank choice means "no tax".
+        self.instance.tax_declined = not cleaned.get("tax_rate")
         return cleaned
 
     def save(self, commit=True):
@@ -203,7 +241,7 @@ class SupplierBillForm(forms.ModelForm):
 
 
 class SupplierPaymentForm(forms.Form):
-    amount = forms.DecimalField(min_value="0.01", max_digits=16, decimal_places=2)
+    amount = forms.DecimalField(min_value=Decimal("0.01"), max_digits=16, decimal_places=2)
     payment_date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
     payment_account = forms.ModelChoiceField(queryset=Account.objects.none())
     reference = forms.CharField(max_length=100, required=False)

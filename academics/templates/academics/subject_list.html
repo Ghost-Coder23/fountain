@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex justify-content-between mb-3">
 <h5 class="fw-bold mb-0">{% if 'list' in 'subject_list' %}{% if 'year' in 'subject_list' %}Academic Years{% elif 'level' in 'subject_list' %}Class Levels{% elif 'subject' in 'subject_list' %}Subjects{% elif 'section' in 'subject_list' %}Class Sections{% elif 'assignment' in 'subject_list' %}Teacher Assignments{% endif %}{% else %}{% if 'year' in 'subject_list' %}Add Academic Year{% elif 'level' in 'subject_list' %}Add Class Level{% elif 'subject' in 'subject_list' %}Add Subject{% elif 'section' in 'subject_list' %}Add Class Section{% elif 'assignment' in 'subject_list' %}Add Assignment{% else %}Form{% endif %}{% endif %}</h5>
-{% if 'list' in 'subject_list' %}<a href="{% if 'year' in 'subject_list' %}{% url 'academics:academic_year_add' %}{% elif 'level' in 'subject_list' %}{% url 'academics:class_level_add' %}{% elif 'subject' in 'subject_list' %}{% url 'academics:subject_add' %}{% elif 'section' in 'subject_list' %}{% url 'academics:class_section_add' %}{% elif 'assignment' in 'subject_list' %}{% url 'academics:teacher_assignment_add' %}{% endif %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-circle me-1"></i>Add New</a>{% endif %}
+{% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}{% if 'list' in 'subject_list' %}<a href="{% if 'year' in 'subject_list' %}{% url 'academics:academic_year_add' %}{% elif 'level' in 'subject_list' %}{% url 'academics:class_level_add' %}{% elif 'subject' in 'subject_list' %}{% url 'academics:subject_add' %}{% elif 'section' in 'subject_list' %}{% url 'academics:class_section_add' %}{% elif 'assignment' in 'subject_list' %}{% url 'academics:teacher_assignment_add' %}{% endif %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-circle me-1"></i>Add New</a>{% endif %}{% endif %}
 </div>
 {% if 'list' in 'subject_list' %}
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
@@ -15,14 +15,14 @@
   <td>{{ obj.name }}</td>
   <td>{{ obj.code }}</td>
   <td>
-    <div class="btn-group btn-group-sm">
+    {% if school_role == "admin" or school_role == "headmaster" or request.user.is_superuser %}<div class="btn-group btn-group-sm">
         <a href="{% url 'academics:subject_edit' obj.pk %}" class="btn btn-outline-primary" title="Edit">
           <i class="bi bi-pencil"></i>
         </a>
-        <a href="{% url 'academics:subject_delete' obj.pk %}" class="btn btn-outline-danger" onclick="return confirm('Delete {{ obj }}?');" title="Delete">
+        <a href="{% url 'academics:subject_delete' obj.pk %}" class="btn btn-outline-danger" onclick="return confirm('Delete {{ obj|escapejs }}?');" title="Delete">
           <i class="bi bi-trash"></i>
         </a>
-    </div>
+    </div>{% else %}<span class="text-muted">—</span>{% endif %}
   </td>
 </tr>
 {% empty %}<tr><td colspan="3" class="text-center py-4 text-muted">No subjects yet.</td></tr>

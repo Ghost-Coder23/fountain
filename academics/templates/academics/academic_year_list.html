@@ -35,7 +35,7 @@
         <a href="{% url 'academics:academic_year_edit' obj.pk %}" class="btn btn-outline-primary" title="Edit">
           <i class="bi bi-pencil"></i>
         </a>
-        <a href="{% url 'academics:academic_year_delete' obj.pk %}" class="btn btn-outline-danger" onclick="return confirm('Delete {{ obj }}?');" title="Delete">
+        <a href="{% url 'academics:academic_year_delete' obj.pk %}" class="btn btn-outline-danger" onclick="return confirm('Delete {{ obj|escapejs }}?');" title="Delete">
           <i class="bi bi-trash"></i>
         </a>
     </div>

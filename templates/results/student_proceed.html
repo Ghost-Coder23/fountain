@@ -59,8 +59,8 @@
                             <div class="row g-3 align-items-end">
                                 <div class="col-md-4">
                                     <label class="form-label">Target Class (Next Year)</label>
-                                    <select name="target_class" class="form-select" required>
-                                        <option value="">-- Choose Target Class --</option>
+                                    <select name="target_class" class="form-select">
+                                        <option value="">-- Not needed for leavers --</option>
                                         {% for c in target_classes %}
                                             <option value="{{ c.id }}">{{ c.class_level.name }} {{ c.section_name }} — {{ c.academic_year.name }}</option>
                                         {% endfor %}
@@ -71,6 +71,7 @@
                                     <select name="action" class="form-select" required>
                                         <option value="proceed">Proceed to Next Level</option>
                                         <option value="repeat">Set to Repeat Level</option>
+                                        <option value="complete">Completed School (final year)</option>
                                         <option value="withdraw">Withdraw from School</option>
                                     </select>
                                 </div>
@@ -92,9 +93,11 @@
 </div>
 
 <script>
-document.getElementById('selectAll').addEventListener('change', function() {
+(function () {
+document.getElementById('selectAll')?.addEventListener('change', function() {
     const checkboxes = document.querySelectorAll('.student-checkbox');
     checkboxes.forEach(cb => cb.checked = this.checked);
 });
+})();
 </script>
 {% endblock %}

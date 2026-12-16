@@ -24,7 +24,7 @@ from finance.models import JournalEntry
 
 from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm, PayrollAccountingMappingForm, EmployeeLoanForm, PayrollWorkCalendarDayForm, PayrollCalendarImportForm, SalaryAdjustmentRequestForm)
 from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan, PayrollWorkCalendarDay, SalaryAdjustmentRequest, PayrollJournalReversalRequest)
-from .payroll_services import calculate_payroll_run, review_leave_request, record_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan, statutory_remittance_due_date, decide_salary_adjustment, cancel_salary_adjustment, request_payroll_journal_reversal, decide_payroll_journal_reversal
+from .payroll_services import calculate_payroll_run, void_payroll_run, review_leave_request, cancel_leave_request, record_staff_attendance, update_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan, statutory_remittance_due_date, decide_salary_adjustment, cancel_salary_adjustment, request_payroll_journal_reversal, decide_payroll_journal_reversal
 
 
 def _workspace(request, action="read"):
@@ -43,6 +43,29 @@ def _workspace(request, action="read"):
         ).values_list("campus_id", flat=True)
         campuses = campuses.filter(pk__in=campus_ids)
     return school, member, campuses
+
+
+def _save_form(form, **attributes):
+    """Save a validated form and show any refusal by the model on the form itself."""
+    record = form.save(commit=False)
+    for name, value in attributes.items():
+        setattr(record, name, value)
+    try:
+        with transaction.atomic():
+            record.save()
+    except ValidationError as exc:
+        form.add_error(None, exc.messages)
+        return None
+    return record
+
+
+def _posted_pk(request, name):
+    value = request.POST.get(name, "")
+    return int(value) if value.isdigit() else 0
+
+
+def _can(request, school, action):
+    return request.user.is_superuser or has_school_permission(request.user, "hr-payroll", action, school)
 
 
 def _employee_scope(school, member, campuses, user):
@@ -70,7 +93,9 @@ def dashboard(request):
         "position_count": JobPosition.objects.filter(school=school, is_active=True).count(),
         "contract_count": EmploymentContract.objects.filter(employee__in=employees, status="active").count(),
         "active_campus_count": campuses.count(),
-        "can_seed_payroll_demo": request.user.is_superuser or bool(member and member.role in {"admin", "headmaster"}),
+        "can_create": _can(request, school, "create"),
+        "can_edit": _can(request, school, "edit"),
+        "can_seed_payroll_demo": school.is_demo and (request.user.is_superuser or bool(member and member.role in {"admin", "headmaster"})),
     })
 
 
@@ -109,6 +134,7 @@ def employee_list(request):
     employees = _employee_scope(school, member, campuses, request.user)
     return render(request, "hr/employee_list.html", {
         "employees": employees, "page_heading": "Employees",
+        "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit"),
         "can_manage_payroll": request.user.is_superuser or bool(member and member.role in {"admin", "headmaster", "central_bursar"}),
     })
 
@@ -120,18 +146,16 @@ def employee_create(request):
     form = EmployeeForm(request.POST or None, school=school, campuses=campuses)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
-            employee = form.save(commit=False)
-            employee.school = school
-            employee.created_by = request.user
-            employee.save()
-            if employee.primary_campus_id:
+            employee = _save_form(form, created_by=request.user)
+            if employee and employee.primary_campus_id:
                 EmployeeCampusAssignment.objects.get_or_create(
                     employee=employee, campus=employee.primary_campus,
                     start_date=employee.hire_date,
                     defaults={"assignment_type": "primary", "is_active": True},
                 )
-        messages.success(request, "Employee record created.")
-        return redirect("hr:employee_list")
+        if employee:
+            messages.success(request, "Employee record created.")
+            return redirect("hr:employee_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Add employee"})
 
 
@@ -140,14 +164,14 @@ def employee_create(request):
 def employee_edit(request, pk):
     school, member, campuses = _workspace(request, "edit")
     employee = get_object_or_404(_employee_scope(school, member, campuses, request.user), pk=pk)
+    # Validation writes the submitted values onto the employee, so remember the
+    # campus first or a transfer is never noticed.
+    previous_campus_id = employee.primary_campus_id
     form = EmployeeForm(request.POST or None, instance=employee, school=school, campuses=campuses)
     if request.method == "POST" and form.is_valid():
-        previous_campus_id = employee.primary_campus_id
         with transaction.atomic():
-            record = form.save(commit=False)
-            record.school = school
-            record.save()
-            if record.primary_campus_id != previous_campus_id:
+            record = _save_form(form)
+            if record and record.primary_campus_id != previous_campus_id:
                 effective_date = timezone.localdate()
                 active_primary_assignments = EmployeeCampusAssignment.objects.select_for_update().filter(
                     employee=record, assignment_type="primary", is_active=True,
@@ -167,8 +191,9 @@ def employee_edit(request, pk):
                         assignment.is_active = True
                         assignment.end_date = None
                         assignment.save(update_fields=["assignment_type", "is_active", "end_date"])
-        messages.success(request, "Employee record updated.")
-        return redirect("hr:employee_list")
+        if record:
+            messages.success(request, "Employee record updated.")
+            return redirect("hr:employee_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Edit employee"})
 
 
@@ -178,7 +203,7 @@ def department_list(request):
     records = Department.objects.filter(school=school).select_related("campus", "parent")
     if member and member.role not in {"admin", "headmaster"} and not request.user.is_superuser:
         records = records.filter(Q(campus__in=campuses) | Q(campus__isnull=True))
-    return render(request, "hr/department_list.html", {"departments": records, "page_heading": "Departments"})
+    return render(request, "hr/department_list.html", {"departments": records, "page_heading": "Departments", "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit")})
 
 
 @login_required
@@ -186,10 +211,7 @@ def department_list(request):
 def department_create(request):
     school, member, campuses = _workspace(request, "create")
     form = DepartmentForm(request.POST or None, school=school, campuses=campuses)
-    if request.method == "POST" and form.is_valid():
-        record = form.save(commit=False)
-        record.school = school
-        record.save()
+    if request.method == "POST" and form.is_valid() and _save_form(form):
         messages.success(request, "Department created.")
         return redirect("hr:department_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Add department"})
@@ -201,7 +223,7 @@ def position_list(request):
     records = JobPosition.objects.filter(school=school).select_related("campus", "department")
     if member and member.role not in {"admin", "headmaster"} and not request.user.is_superuser:
         records = records.filter(Q(campus__in=campuses) | Q(campus__isnull=True))
-    return render(request, "hr/position_list.html", {"positions": records, "page_heading": "Job positions"})
+    return render(request, "hr/position_list.html", {"positions": records, "page_heading": "Job positions", "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit")})
 
 
 @login_required
@@ -209,10 +231,7 @@ def position_list(request):
 def position_create(request):
     school, member, campuses = _workspace(request, "create")
     form = JobPositionForm(request.POST or None, school=school, campuses=campuses)
-    if request.method == "POST" and form.is_valid():
-        record = form.save(commit=False)
-        record.school = school
-        record.save()
+    if request.method == "POST" and form.is_valid() and _save_form(form):
         messages.success(request, "Job position created.")
         return redirect("hr:position_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Add job position"})
@@ -223,7 +242,7 @@ def contract_list(request):
     school, member, campuses = _workspace(request)
     employees = _employee_scope(school, member, campuses, request.user)
     records = EmploymentContract.objects.filter(employee__in=employees).select_related("employee")
-    return render(request, "hr/contract_list.html", {"contracts": records, "page_heading": "Employment contracts"})
+    return render(request, "hr/contract_list.html", {"contracts": records, "page_heading": "Employment contracts", "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit")})
 
 
 @login_required
@@ -232,10 +251,7 @@ def contract_create(request):
     school, member, campuses = _workspace(request, "create")
     employees = _employee_scope(school, member, campuses, request.user)
     form = EmploymentContractForm(request.POST or None, request.FILES or None, school=school, employees=employees)
-    if request.method == "POST" and form.is_valid():
-        record = form.save(commit=False)
-        record.created_by = request.user
-        record.save()
+    if request.method == "POST" and form.is_valid() and _save_form(form, created_by=request.user):
         messages.success(request, "Employment contract created.")
         return redirect("hr:contract_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Add employment contract"})
@@ -256,6 +272,8 @@ def leave_list(request):
     employees = _employee_scope(school, member, campuses, request.user)
     records = LeaveRequest.objects.filter(employee__in=employees).select_related("employee", "leave_type", "reviewed_by")
     return render(request, "hr/operations_list.html", {
+        "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit"),
+        "can_approve": _can(request, school, "approve"),
         "records": records, "page_heading": "Leave management",
         "columns": [("Employee", "employee"), ("Leave type", "leave_type"), ("From", "start_date"), ("To", "end_date"), ("Days", "requested_days"), ("Status", "get_status_display")],
         "empty_message": "No leave requests have been submitted.", "create_url": "hr:leave_create", "create_label": "Submit leave request", "action_type": "leave",
@@ -268,6 +286,8 @@ def staff_attendance_list(request):
     employees = _employee_scope(school, member, campuses, request.user)
     records = StaffAttendance.objects.filter(employee__in=employees).select_related("employee", "campus", "recorded_by")
     return render(request, "hr/operations_list.html", {
+        "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit"),
+        "can_approve": _can(request, school, "approve"),
         "records": records, "page_heading": "Staff attendance",
         "columns": [("Employee", "employee"), ("Date", "attendance_date"), ("Campus", "campus"), ("Status", "get_status_display"), ("Hours", "hours_worked")],
         "empty_message": "No staff attendance has been recorded.", "create_url": "hr:staff_attendance_create", "create_label": "Record attendance", "action_type": "attendance",
@@ -280,6 +300,8 @@ def overtime_list(request):
     employees = _employee_scope(school, member, campuses, request.user)
     records = OvertimeRequest.objects.filter(employee__in=employees).select_related("employee", "reviewed_by")
     return render(request, "hr/operations_list.html", {
+        "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit"),
+        "can_approve": _can(request, school, "approve"),
         "records": records, "page_heading": "Overtime requests",
         "columns": [("Employee", "employee"), ("Date", "work_date"), ("Hours", "hours"), ("Status", "get_status_display"), ("Reviewed by", "reviewed_by")],
         "empty_message": "No overtime requests have been submitted.", "create_url": "hr:overtime_create", "create_label": "Submit overtime", "action_type": "overtime",
@@ -300,7 +322,7 @@ def payroll_calendar(request):
                 day.full_clean()
                 day.save()
             except ValidationError as exc:
-                form.add_error(None, exc)
+                form.add_error(None, exc.messages)
             else:
                 messages.success(request, "School payroll calendar day saved.")
                 return redirect("hr:payroll_calendar")
@@ -342,7 +364,7 @@ def payroll_calendar(request):
                             day.full_clean()
                             day.save()
                 except (UnicodeDecodeError, csv.Error, ValueError, InvalidOperation, ValidationError) as exc:
-                    import_form.add_error("file", str(exc))
+                    import_form.add_error("file", exc.messages if isinstance(exc, ValidationError) else f"Check the file: {exc}")
                 else:
                     from audittrail.services import record_event
                     record_event(
@@ -368,6 +390,8 @@ def payroll_period_list(request):
     school, member, campuses = _payroll_workspace(request)
     records = PayrollPeriod.objects.filter(school=school)
     return render(request, "hr/operations_list.html", {
+        "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit"),
+        "can_approve": _can(request, school, "approve"),
         "records": records, "page_heading": "Payroll periods",
         "columns": [("Period", "name"), ("Start", "start_date"), ("End", "end_date"), ("Payment date", "payment_date"), ("Status", "get_status_display")],
         "empty_message": "No payroll periods have been configured.", "create_url": "hr:payroll_period_create", "create_label": "Create payroll period", "action_type": "period",
@@ -379,6 +403,8 @@ def payroll_run_list(request):
     school, member, campuses = _payroll_workspace(request)
     records = PayrollRun.objects.filter(school=school).select_related("period", "calculated_by", "reviewed_by", "approved_by")
     return render(request, "hr/operations_list.html", {
+        "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit"),
+        "can_approve": _can(request, school, "approve"),
         "records": records, "page_heading": "Payroll runs",
         "columns": [("Run", "run_number"), ("Period", "period"), ("Status", "get_status_display"), ("Calculated", "calculated_at"), ("Reviewed", "reviewed_at")],
         "empty_message": "No payroll runs have been created.", "create_url": "hr:payroll_run_create", "create_label": "Create payroll run", "action_type": "run",
@@ -405,9 +431,31 @@ def leave_review(request, pk):
     school, member, campuses = _workspace(request, "approve")
     employees = _employee_scope(school, member, campuses, request.user)
     leave = get_object_or_404(LeaveRequest.objects.filter(employee__in=employees), pk=pk)
-    decision = request.POST.get("decision") == "approve"
-    review_leave_request(request=leave, reviewer=request.user, approve=decision, review_note=request.POST.get("review_note", ""))
-    messages.success(request, "Leave request reviewed.")
+    decision = request.POST.get("decision")
+    if decision not in ("approve", "reject"):
+        messages.error(request, "Choose approve or reject.")
+        return redirect("hr:leave_list")
+    try:
+        review_leave_request(request=leave, reviewer=request.user, approve=decision == "approve", review_note=request.POST.get("review_note", ""))
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+    else:
+        messages.success(request, f"Leave request {'approved' if decision == 'approve' else 'rejected'}.")
+    return redirect("hr:leave_list")
+
+
+@login_required
+@require_POST
+def leave_cancel(request, pk):
+    school, member, campuses = _workspace(request, "approve")
+    employees = _employee_scope(school, member, campuses, request.user)
+    leave = get_object_or_404(LeaveRequest.objects.filter(employee__in=employees), pk=pk)
+    try:
+        cancel_leave_request(request=leave, actor=request.user, note=request.POST.get("review_note", ""))
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+    else:
+        messages.success(request, "Leave request cancelled.")
     return redirect("hr:leave_list")
 
 
@@ -419,15 +467,92 @@ def staff_attendance_create(request):
     form = StaffAttendanceForm(request.POST or None, employees=employees, campuses=campuses)
     if request.method == "POST" and form.is_valid():
         values = form.cleaned_data
-        record_staff_attendance(
-            employee=values["employee"], attendance_date=values["attendance_date"],
-            status=values["status"], recorded_by=request.user, campus=values["campus"],
-            check_in=values["check_in"], check_out=values["check_out"],
-            hours_worked=values["hours_worked"], notes=values["notes"],
-        )
-        messages.success(request, "Staff attendance recorded.")
-        return redirect("hr:staff_attendance_list")
+        try:
+            record_staff_attendance(
+                employee=values["employee"], attendance_date=values["attendance_date"],
+                status=values["status"], recorded_by=request.user, campus=values["campus"],
+                check_in=values["check_in"], check_out=values["check_out"],
+                hours_worked=values["hours_worked"], notes=values["notes"],
+            )
+        except ValidationError as exc:
+            form.add_error(None, exc.messages)
+        else:
+            messages.success(request, "Staff attendance recorded.")
+            return redirect("hr:staff_attendance_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Record staff attendance"})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def staff_attendance_edit(request, pk):
+    school, member, campuses = _workspace(request, "edit")
+    employees = _employee_scope(school, member, campuses, request.user)
+    entry = get_object_or_404(StaffAttendance.objects.filter(employee__in=employees), pk=pk)
+    form = StaffAttendanceForm(request.POST or None, instance=entry, employees=employees, campuses=campuses)
+    form.fields["employee"].disabled = True
+    if request.method == "POST" and form.is_valid():
+        try:
+            update_staff_attendance(entry=form.save(commit=False), actor=request.user)
+        except ValidationError as exc:
+            form.add_error(None, exc.messages)
+        else:
+            messages.success(request, "Staff attendance corrected.")
+            return redirect("hr:staff_attendance_list")
+    return render(request, "hr/form.html", {"form": form, "page_heading": "Correct staff attendance"})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def staff_attendance_register(request):
+    """Record one day for all staff; payroll needs a record per person per working day."""
+    school, member, campuses = _workspace(request, "create")
+    raw_date = request.POST.get("date") or request.GET.get("date")
+    try:
+        day = date.fromisoformat(raw_date) if raw_date else timezone.localdate()
+    except ValueError:
+        messages.error(request, "Enter a valid date.")
+        return redirect("hr:staff_attendance_register")
+    recorded = StaffAttendance.objects.filter(attendance_date=day).values("employee_id")
+    employees = _employee_scope(school, member, campuses, request.user).filter(
+        status__in=("active", "on_leave"), hire_date__lte=day,
+    ).exclude(pk__in=recorded)
+    rows = [{"employee": employee, "status": "present", "hours": "8", "error": ""} for employee in employees]
+    if request.method == "POST":
+        valid_statuses = dict(StaffAttendance.STATUSES)
+        saved, failed = 0, 0
+        for row in rows:
+            employee = row["employee"]
+            row["status"] = request.POST.get(f"status_{employee.pk}", "")
+            row["hours"] = (request.POST.get(f"hours_{employee.pk}") or "0").strip()
+            if not row["status"]:
+                continue
+            try:
+                if row["status"] not in valid_statuses:
+                    raise ValidationError("Choose a valid status.")
+                worked = row["status"] in ("present", "late", "remote")
+                hours = Decimal(row["hours"]) if worked else Decimal("0.00")
+                if worked and not (Decimal("0") < hours <= Decimal("24")):
+                    raise ValidationError("Enter the hours worked.")
+                record_staff_attendance(
+                    employee=employee, attendance_date=day, status=row["status"],
+                    recorded_by=request.user, campus=employee.primary_campus, hours_worked=hours,
+                )
+            except InvalidOperation:
+                row["error"], failed = "Enter the hours as a number.", failed + 1
+            except ValidationError as exc:
+                row["error"], failed = " ".join(exc.messages), failed + 1
+            else:
+                row["saved"] = True
+                saved += 1
+        if saved:
+            messages.success(request, f"Attendance recorded for {saved} employee(s) on {day:%d %b %Y}.")
+        if not failed:
+            return redirect("hr:staff_attendance_list")
+        rows = [row for row in rows if not row.get("saved")]
+    return render(request, "hr/attendance_register.html", {
+        "rows": rows, "day": day, "statuses": StaffAttendance.STATUSES,
+        "page_heading": "Daily staff register",
+    })
 
 
 @login_required
@@ -436,10 +561,7 @@ def overtime_create(request):
     school, member, campuses = _workspace(request, "create")
     employees = _employee_scope(school, member, campuses, request.user)
     form = OvertimeRequestForm(request.POST or None, employees=employees)
-    if request.method == "POST" and form.is_valid():
-        overtime = form.save(commit=False)
-        overtime.requested_by = request.user
-        overtime.save()
+    if request.method == "POST" and form.is_valid() and _save_form(form, requested_by=request.user):
         messages.success(request, "Overtime request submitted for approval.")
         return redirect("hr:overtime_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Submit overtime request"})
@@ -451,12 +573,19 @@ def overtime_review(request, pk):
     school, member, campuses = _workspace(request, "approve")
     employees = _employee_scope(school, member, campuses, request.user)
     overtime = get_object_or_404(OvertimeRequest.objects.filter(employee__in=employees), pk=pk)
-    review_overtime_request(
-        request=overtime, reviewer=request.user,
-        approve=request.POST.get("decision") == "approve",
-        review_note=request.POST.get("review_note", ""),
-    )
-    messages.success(request, "Overtime request reviewed.")
+    decision = request.POST.get("decision")
+    if decision not in ("approve", "reject"):
+        messages.error(request, "Choose approve or reject.")
+        return redirect("hr:overtime_list")
+    try:
+        review_overtime_request(
+            request=overtime, reviewer=request.user, approve=decision == "approve",
+            review_note=request.POST.get("review_note", ""),
+        )
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+    else:
+        messages.success(request, f"Overtime request {'approved' if decision == 'approve' else 'rejected'}.")
     return redirect("hr:overtime_list")
 
 
@@ -464,11 +593,8 @@ def overtime_review(request, pk):
 @require_http_methods(["GET", "POST"])
 def payroll_period_create(request):
     school, member, campuses = _payroll_workspace(request, "create")
-    form = PayrollPeriodForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        period = form.save(commit=False)
-        period.school = school
-        period.save()
+    form = PayrollPeriodForm(request.POST or None, school=school)
+    if request.method == "POST" and form.is_valid() and _save_form(form):
         messages.success(request, "Payroll period created.")
         return redirect("hr:payroll_period_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Create payroll period"})
@@ -479,10 +605,7 @@ def payroll_period_create(request):
 def payroll_run_create(request):
     school, member, campuses = _payroll_workspace(request, "create")
     form = PayrollRunForm(request.POST or None, school=school)
-    if request.method == "POST" and form.is_valid():
-        run = form.save(commit=False)
-        run.school = school
-        run.save()
+    if request.method == "POST" and form.is_valid() and _save_form(form):
         messages.success(request, "Payroll run created in draft.")
         return redirect("hr:payroll_run_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Create payroll run"})
@@ -503,12 +626,14 @@ def payroll_run_detail(request, pk):
         "is_synthetic_demo_run": bool(getattr(school, "is_demo", False) and run.run_number.startswith("DEMO-PAY-")),
         "lines": lines,
         "currency_summary": payroll_currency_summary(run),
-        "employee_count": lines.values("employee_id").distinct().count(),
+        "employee_count": lines.order_by().values("employee_id").distinct().count(),
         "line_count": lines.count(),
         "is_final_payroll": run.status in ("approved", "posted", "paid"),
         "can_approve_reversal": request.user.is_superuser or has_school_permission(request.user, "hr-payroll", "approve", school),
         "can_edit_payroll": request.user.is_superuser or has_school_permission(request.user, "hr-payroll", "edit", school),
         "can_approve_payroll": request.user.is_superuser or has_school_permission(request.user, "hr-payroll", "approve", school),
+        "can_export_payroll": _can(request, school, "export"),
+        "can_create_payroll": _can(request, school, "create"),
         "payslips": run.payslips.select_related("employee").all(),
         "payment_batches": run.payment_batches.order_by("currency", "payment_method"),
         "journal_entries": JournalEntry.objects.filter(
@@ -537,6 +662,8 @@ def payroll_run_calculate(request, pk):
         messages.error(request, message)
         return redirect("hr:payroll_run_detail", pk=run.pk)
     message = f"Payroll snapshot calculated for {result['employee_count']} employees."
+    if result["unpaid_employees"]:
+        message += f" Left out because they earned nothing in this period: {', '.join(result['unpaid_employees'])}."
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return JsonResponse({"ok": True, "message": message, "detail_url": reverse("hr:payroll_run_detail", args=[run.pk])})
     messages.success(request, message)
@@ -585,12 +712,26 @@ def payroll_run_approve(request, pk):
 
 @login_required
 @require_POST
+def payroll_run_void(request, pk):
+    school, member, campuses = _payroll_workspace(request, "approve")
+    run = get_object_or_404(PayrollRun, school=school, pk=pk)
+    try:
+        void_payroll_run(run=run, actor=request.user, reason=request.POST.get("reason", ""))
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+    else:
+        messages.success(request, "Payroll run voided. You can create a new run for the same period.")
+    return redirect("hr:payroll_run_detail", pk=run.pk)
+
+
+@login_required
+@require_POST
 def payroll_journal_reversal_request(request, pk):
     school, member, campuses = _payroll_workspace(request, "edit")
     run = get_object_or_404(PayrollRun, school=school, pk=pk)
     from finance.models import JournalEntry
     entry = get_object_or_404(
-        JournalEntry, school=school, pk=request.POST.get("journal_entry_id"),
+        JournalEntry, school=school, pk=_posted_pk(request, "journal_entry_id"),
         source="hr_payroll", source_object_id__startswith=f"{run.pk}:",
     )
     try:
@@ -598,8 +739,8 @@ def payroll_journal_reversal_request(request, pk):
             run=run, journal_entry=entry, actor=request.user,
             reason=request.POST.get("reason", ""),
         )
-    except (ValidationError, ValueError) as exc:
-        messages.error(request, str(exc))
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
     else:
         messages.success(request, "Payroll journal reversal submitted for independent approval.")
     return redirect("hr:payroll_run_detail", pk=run.pk)
@@ -619,7 +760,7 @@ def payroll_journal_reversal_decide(request, pk):
             note=request.POST.get("decision_note", ""),
         )
     except ValidationError as exc:
-        messages.error(request, str(exc))
+        messages.error(request, " ".join(exc.messages))
     else:
         messages.success(request, "Payroll journal reversal decision recorded.")
     return redirect("hr:payroll_run_detail", pk=reversal_request.payroll_run_id)
@@ -632,13 +773,7 @@ def payroll_accounting_mapping(request):
     mapping = PayrollAccountingMapping.objects.filter(school=school).first() or PayrollAccountingMapping(school=school)
     form = PayrollAccountingMappingForm(request.POST or None, instance=mapping, school=school)
     if request.method == "POST" and form.is_valid():
-        mapping = form.save(commit=False)
-        mapping.school = school
-        try:
-            mapping.save()
-        except ValidationError as exc:
-            form.add_error(None, exc)
-        else:
+        if _save_form(form):
             messages.success(request, "Payroll accounting mappings saved.")
             return redirect("hr:dashboard")
     return render(request, "hr/form.html", {
@@ -869,7 +1004,7 @@ def payroll_payment_mark_paid(request, pk):
             actor=request.user,
         )
     except ValidationError as exc:
-        messages.error(request, str(exc))
+        messages.error(request, " ".join(exc.messages))
     else:
         messages.success(request, "Payment marked paid with the supplied external reference.")
     return redirect("hr:payroll_payment_batch_detail", pk=payment.batch_id)
@@ -885,7 +1020,9 @@ def payroll_slip_detail(request, pk):
     if member and member.role not in {"admin", "headmaster", "central_bursar"} and not request.user.is_superuser:
         if slip.employee.school_user_id != member.pk:
             raise PermissionDenied("You may only view your own payslip.")
-    return render(request, "hr/payroll_slip_detail.html", {"slip": slip})
+    return render(request, "hr/payroll_slip_detail.html", {
+        "slip": slip, "back_url": reverse("hr:payroll_run_detail", args=[slip.run_id]),
+    })
 
 
 
@@ -913,6 +1050,8 @@ def loan_list(request):
         "employee", "created_by", "approved_by",
     )
     return render(request, "hr/operations_list.html", {
+        "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit"),
+        "can_approve": _can(request, school, "approve"),
         "records": records, "page_heading": "Employee loans & advances",
         "columns": [("Employee", "employee"), ("Reference", "reference"), ("Description", "description"), ("Principal", "principal_amount"), ("Outstanding", "outstanding_balance"), ("Currency", "currency"), ("Status", "get_status_display")],
         "empty_message": "No employee loans or advances have been recorded.",
@@ -927,10 +1066,7 @@ def loan_create(request):
     school, member, campuses = _payroll_workspace(request, "create")
     employees = _employee_scope(school, member, campuses, request.user)
     form = EmployeeLoanForm(request.POST or None, employees=employees)
-    if request.method == "POST" and form.is_valid():
-        loan = form.save(commit=False)
-        loan.created_by = request.user
-        loan.save()
+    if request.method == "POST" and form.is_valid() and _save_form(form, created_by=request.user):
         messages.success(request, "Loan or advance saved as a draft. A different authorised user must approve it before payroll deduction.")
         return redirect("hr:loan_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Record employee loan / advance"})
@@ -944,7 +1080,7 @@ def loan_review(request, pk):
     try:
         approve_employee_loan(loan=loan, approver=request.user)
     except ValidationError as exc:
-        messages.error(request, str(exc))
+        messages.error(request, " ".join(exc.messages))
     else:
         messages.success(request, "Employee loan approved. Scheduled deductions will appear in payroll runs.")
     return redirect("hr:loan_list")
@@ -955,6 +1091,8 @@ def statutory_rule_list(request):
     school, member, campuses = _payroll_workspace(request)
     records = StatutoryRuleSet.objects.filter(school=school).prefetch_related("items")
     return render(request, "hr/operations_list.html", {
+        "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit"),
+        "can_approve": _can(request, school, "approve"),
         "records": records, "page_heading": "Statutory rule sets",
         "columns": [("Authority", "get_authority_display"), ("Code", "code"), ("Version", "version"), ("Currency", "get_currency_scope_display"), ("Effective from", "effective_from"), ("Status", "get_status_display")],
         "empty_message": "No statutory schedules have been configured.", "create_url": "hr:statutory_rule_create", "create_label": "Add rule set", "action_type": "statutory",
@@ -965,13 +1103,12 @@ def statutory_rule_list(request):
 @require_http_methods(["GET", "POST"])
 def statutory_rule_create(request):
     school, member, campuses = _payroll_workspace(request, "create")
-    form = StatutoryRuleSetForm(request.POST or None)
+    form = StatutoryRuleSetForm(request.POST or None, school=school)
     if request.method == "POST" and form.is_valid():
-        rule_set = form.save(commit=False)
-        rule_set.school = school
-        rule_set.save()
-        messages.success(request, "Draft statutory rule set created. Add its rule items before approval.")
-        return redirect("hr:statutory_rule_item_create", pk=rule_set.pk)
+        rule_set = _save_form(form)
+        if rule_set:
+            messages.success(request, "Draft statutory rule set created. Add its rule items before approval.")
+            return redirect("hr:statutory_rule_item_create", pk=rule_set.pk)
     return render(request, "hr/form.html", {"form": form, "page_heading": "Create statutory rule set"})
 
 
@@ -987,7 +1124,7 @@ def statutory_rule_item_create(request, pk):
         try:
             item.save()
         except ValidationError as exc:
-            form.add_error(None, exc)
+            form.add_error(None, exc.messages)
         else:
             messages.success(request, "Statutory rule item added.")
             return redirect("hr:statutory_rule_list")
@@ -1010,7 +1147,7 @@ def statutory_rule_approve(request, pk):
     try:
         rule_set.save()
     except ValidationError as exc:
-        messages.error(request, str(exc))
+        messages.error(request, " ".join(exc.messages))
     else:
         messages.success(request, "Statutory rule set approved and locked.")
     return redirect("hr:statutory_rule_list")
@@ -1021,6 +1158,8 @@ def payroll_exchange_rate_list(request):
     school, member, campuses = _payroll_workspace(request)
     records = PayrollExchangeRate.objects.filter(school=school)
     return render(request, "hr/operations_list.html", {
+        "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit"),
+        "can_approve": _can(request, school, "approve"),
         "records": records, "page_heading": "Payroll exchange rates",
         "columns": [("Pair", "base_currency"), ("Effective date", "effective_date"), ("Rate", "rate"), ("Source", "source"), ("Status", "get_status_display")],
         "empty_message": "No payroll exchange rates have been configured.", "create_url": "hr:exchange_rate_create", "create_label": "Add exchange rate", "action_type": "exchange",
@@ -1031,11 +1170,8 @@ def payroll_exchange_rate_list(request):
 @require_http_methods(["GET", "POST"])
 def exchange_rate_create(request):
     school, member, campuses = _payroll_workspace(request, "create")
-    form = PayrollExchangeRateForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        rate = form.save(commit=False)
-        rate.school = school
-        rate.save()
+    form = PayrollExchangeRateForm(request.POST or None, school=school)
+    if request.method == "POST" and form.is_valid() and _save_form(form):
         messages.success(request, "Draft exchange rate saved. It must be approved before mixed-currency payroll can use it.")
         return redirect("hr:exchange_rate_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Add payroll exchange rate"})
@@ -1051,11 +1187,8 @@ def exchange_rate_approve(request, pk):
     rate.approved_at = timezone.now()
     try:
         rate.save()
-    except Exception as exc:
-        from django.core.exceptions import ValidationError
-        if not isinstance(exc, ValidationError):
-            raise
-        messages.error(request, str(exc))
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
     else:
         messages.success(request, "Exchange rate approved and locked.")
     return redirect("hr:exchange_rate_list")
@@ -1084,10 +1217,7 @@ def salary_adjustment_create(request):
     school, member, campuses = _payroll_workspace(request, "create")
     employees = _employee_scope(school, member, campuses, request.user)
     form = SalaryAdjustmentRequestForm(request.POST or None, employees=employees, school=school)
-    if request.method == "POST" and form.is_valid():
-        record = form.save(commit=False)
-        record.requested_by = request.user
-        record.save()
+    if request.method == "POST" and form.is_valid() and _save_form(form, requested_by=request.user):
         messages.success(request, "Salary adjustment submitted for independent approval. It will not affect payroll until approved.")
         return redirect("hr:salary_adjustment_list")
     return render(request, "hr/form.html", {"form": form, "page_heading": "Request salary adjustment"})

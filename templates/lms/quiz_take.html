@@ -13,6 +13,7 @@
         {% endif %}
     </div>
     {% if quiz.instructions %}<p class="text-muted">{{ quiz.instructions }}</p>{% endif %}
+    {% if remaining_seconds != None %}<p class="small text-muted">Your answers are handed in automatically when the time runs out.</p>{% endif %}
     <form method="post" id="quiz-answer-form" class="al-form-shell mt-4">
         {% csrf_token %}
         <input type="hidden" name="attempt_id" value="{{ attempt.pk }}">
@@ -55,16 +56,19 @@
         const minutes = Math.floor(Math.max(remaining, 0) / 60);
         const seconds = Math.max(remaining, 0) % 60;
         timer.textContent = String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
-        if (remaining <= 0) {
-            submit.disabled = true;
-            timer.textContent = "00:00";
-        }
     }
     renderTime();
     const interval = window.setInterval(function () {
+        if (!document.body.contains(timer)) { window.clearInterval(interval); return; }
         remaining -= 1;
         renderTime();
-        if (remaining <= 0) window.clearInterval(interval);
+        // Hand the answers in just before the server closes the attempt;
+        // anything that arrives after the deadline is not counted.
+        if (remaining <= 3) {
+            window.clearInterval(interval);
+            submit.disabled = true;
+            document.getElementById("quiz-answer-form").submit();
+        }
     }, 1000);
 })();
 </script>

@@ -1,8 +1,9 @@
 from decimal import Decimal, InvalidOperation
-from datetime import date
+from datetime import date, timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError, PermissionDenied
+from django.core.paginator import Paginator
 from django.db.models import Sum, Q, F
 from django.db.models.functions import ExtractMonth
 from django.db import transaction
@@ -14,7 +15,7 @@ from core.utils import get_default_school
 from schools.models import SchoolUser, CampusUserAssignment
 from .models import Account, Journal, JournalEntry, JournalLine, BankReconciliation, BankReconciliationItem, Supplier, SupplierBill, SupplierPayment, AccountingPeriod, OpeningBalanceBatch, TaxConfiguration, TaxRate
 from .forms import SimpleTransactionForm, AccountForm, JournalEntryForm, JournalLineForm, BankReconciliationForm, SupplierForm, SupplierBillForm, SupplierPaymentForm
-from .services import ensure_finance_setup, post_entry, reverse_entry, post_supplier_bill, pay_supplier_bill, reverse_supplier_payment, reverse_supplier_bill, close_accounting_period, reopen_accounting_period, create_opening_balance_batch
+from .services import CURRENCIES, ensure_finance_setup, exclude_year_end_closing, post_entry, reverse_entry, post_supplier_bill, pay_supplier_bill, reverse_supplier_payment, reverse_supplier_bill, close_accounting_period, reopen_accounting_period, create_opening_balance_batch
 from fees.models import FeeInvoice
 
 
@@ -40,6 +41,31 @@ def _can_record_basic(membership, user):
     )
 
 
+def _error_text(exc):
+    return " ".join(exc.messages)
+
+
+REPEATED_ENTRY_MESSAGE = (
+    "An identical transaction was recorded a few seconds ago, so this one was not saved again. "
+    "If it is a separate transaction, wait half a minute or give it its own reference."
+)
+
+
+def _is_repeated_entry(*, school, actor, source, description, reference, currency, entry_date, lines):
+    """Catch a double-clicked or re-sent form."""
+    def signature(rows):
+        return sorted((account, debit, credit) for account, debit, credit in rows)
+    wanted = signature(
+        (line["account"].pk, Decimal(line.get("debit") or 0), Decimal(line.get("credit") or 0)) for line in lines
+    )
+    recent = JournalEntry.objects.filter(
+        school=school, created_by=actor, source=source, description=description,
+        reference=reference or "", currency=currency, entry_date=entry_date, status="posted",
+        created_at__gte=timezone.now() - timedelta(seconds=30),
+    )
+    return any(signature(entry.lines.values_list("account_id", "debit", "credit")) == wanted for entry in recent)
+
+
 def _campus_for_user(school, membership):
     if membership is None or membership.role == "central_bursar":
         return None
@@ -53,8 +79,13 @@ def opening_balances(request):
     school, membership = _context(request)
     if not _can_manage(membership, request.user):
         raise PermissionDenied("Only authorised finance managers can import opening balances.")
-    accounts = ensure_finance_setup(school)
+    ensure_finance_setup(school)
+    rows = [{"account": "", "debit": "", "credit": ""} for _ in range(8)]
     if request.method == "POST":
+        posted = [request.POST.getlist(name) for name in ("account", "debit", "credit")]
+        rows = [
+            {"account": row[0], "debit": row[1], "credit": row[2]} for row in zip(*posted)
+        ] or rows
         try:
             opening_date = date.fromisoformat(request.POST.get("opening_date", ""))
             currency = request.POST.get("currency", "USD").upper()
@@ -79,14 +110,16 @@ def opening_balances(request):
             messages.success(request, f"Opening balances imported. Journal entry #{batch.journal_entry_id} is now posted and locked.")
             return redirect("finance:opening_balances")
         except (ValueError, InvalidOperation, Account.DoesNotExist, ValidationError) as exc:
-            messages.error(request, "; ".join(exc.messages) if hasattr(exc, "messages") else "Check the date and account selections.")
+            messages.error(request, "; ".join(exc.messages) if hasattr(exc, "messages") else "Check the date, accounts and amounts.")
     batches = OpeningBalanceBatch.objects.filter(school=school).select_related(
         "journal_entry", "created_by__user"
     )
     return render(request, "finance/opening_balances.html", {
         "school": school, "accounts": Account.objects.filter(
             school=school, is_active=True, account_type__in=("asset", "liability", "equity")
-        ), "batches": batches, "today": timezone.localdate(),
+        ), "batches": batches, "rows": rows, "currencies": CURRENCIES,
+        "opening_date": request.POST.get("opening_date") or timezone.localdate().isoformat(),
+        "currency": request.POST.get("currency", "USD"), "note": request.POST.get("note", ""),
         "can_manage": _can_manage(membership, request.user),
     })
 
@@ -98,6 +131,8 @@ def tax_settings(request):
         raise PermissionDenied("Only authorised finance managers can change tax settings.")
     accounts = ensure_finance_setup(school)
     config, _ = TaxConfiguration.objects.get_or_create(school=school)
+    # Withholding tax cannot be posted on invoices or bills, so it is never a default.
+    default_rates = TaxRate.objects.filter(school=school, is_active=True).exclude(treatment="withholding")
     if request.method == "POST":
         try:
             if request.POST.get("action") == "add_rate":
@@ -115,15 +150,23 @@ def tax_settings(request):
                 )
                 messages.success(request, f"Tax treatment {code} was created.")
                 return redirect("finance:tax_settings")
+            if request.POST.get("action") == "toggle_rate":
+                rate = get_object_or_404(TaxRate, pk=request.POST.get("rate_id") or 0, school=school)
+                rate.is_active = not rate.is_active
+                rate.save()
+                messages.success(request, f"Tax treatment {rate.code} was {'reactivated' if rate.is_active else 'archived'}.")
+                return redirect("finance:tax_settings")
             config.is_registered = request.POST.get("is_registered") == "on"
             config.tax_number = request.POST.get("tax_number", "").strip()
             config.basis = request.POST.get("basis", "accrual")
             sales_id = request.POST.get("default_sales_tax") or None
             purchase_id = request.POST.get("default_purchase_tax") or None
-            config.default_sales_tax = TaxRate.objects.filter(school=school, is_active=True, pk=sales_id).first() if sales_id else None
-            config.default_purchase_tax = TaxRate.objects.filter(school=school, is_active=True, pk=purchase_id).first() if purchase_id else None
+            config.default_sales_tax = default_rates.filter(pk=sales_id).first() if sales_id else None
+            config.default_purchase_tax = default_rates.filter(pk=purchase_id).first() if purchase_id else None
             if config.basis not in {"accrual", "cash"}:
                 raise ValidationError("Choose a valid tax accounting basis.")
+            if config.basis == "cash" and (config.default_sales_tax or config.default_purchase_tax):
+                raise ValidationError("Cash-basis tax posting is not available yet, so invoices and bills using a default tax would be refused. Choose accrual, or remove the default tax treatments.")
             config.save()
             messages.success(request, "School tax settings saved.")
             return redirect("finance:tax_settings")
@@ -132,7 +175,7 @@ def tax_settings(request):
     return render(request, "finance/tax_settings.html", {
         "school": school, "config": config,
         "rates": TaxRate.objects.filter(school=school).select_related("output_tax_account", "input_tax_account"),
-        "active_rates": TaxRate.objects.filter(school=school, is_active=True),
+        "active_rates": default_rates,
         "today": timezone.localdate(),
     })
 
@@ -212,18 +255,20 @@ def basic_dashboard(request):
     school, membership = _context(request)
     ensure_finance_setup(school)
     currency = request.GET.get("currency", "USD").upper()
-    currencies = ["USD", "ZWG", "ZAR", "BWP"]
+    currencies = CURRENCIES
     if currency not in currencies:
         currency = "USD"
     entries = JournalEntry.objects.filter(school=school, currency=currency, status__in=("posted", "reversed"))
+    fee_invoices = FeeInvoice.objects.filter(school=school, currency=currency, is_void=False)
     if membership and membership.role not in {"admin", "headmaster", "central_bursar"}:
         assigned_campuses = CampusUserAssignment.objects.filter(
             school_user=membership, is_active=True, role="bursar"
         ).values_list("campus_id", flat=True)
         entries = entries.filter(campus_id__in=assigned_campuses)
+        fee_invoices = fee_invoices.filter(student__current_class__campus_id__in=assigned_campuses)
     year_start = date(timezone.localdate().year, 1, 1)
     year_entries = entries.filter(entry_date__gte=year_start)
-    lines = JournalLine.objects.filter(entry__in=year_entries)
+    lines = exclude_year_end_closing(JournalLine.objects.filter(entry__in=year_entries))
     income = lines.filter(account__account_type="income").aggregate(v=Sum("credit") - Sum("debit"))["v"] or Decimal("0")
     expenses = lines.filter(account__account_type="expense").aggregate(v=Sum("debit") - Sum("credit"))["v"] or Decimal("0")
     cash = lines.filter(account__is_cash_account=True).aggregate(v=Sum("debit")-Sum("credit"))["v"] or Decimal("0")
@@ -250,7 +295,6 @@ def basic_dashboard(request):
         item["income_width"] = float(item["income"] / chart_peak * 100) if chart_peak else 0
         item["expenses_width"] = float(item["expenses"] / chart_peak * 100) if chart_peak else 0
     recent = entries.select_related("journal", "campus").prefetch_related("lines__account").order_by("-entry_date", "-id")[:8]
-    fee_invoices = FeeInvoice.objects.filter(school=school, currency=currency, is_void=False)
     fees_outstanding = fee_invoices.aggregate(v=Sum("balance"))["v"] or Decimal("0")
     unpaid_invoices = fee_invoices.filter(status__in=("unpaid", "partial", "overdue")).count()
     return render(request, "finance/basic_dashboard.html", {
@@ -258,6 +302,7 @@ def basic_dashboard(request):
         "cash_movement": cash, "month_chart": month_chart, "recent_entries": recent, "can_manage": _can_record_basic(membership, request.user),
         "year": timezone.localdate().year, "currency": currency, "currencies": currencies,
         "fees_outstanding": fees_outstanding, "unpaid_invoices": unpaid_invoices,
+        "can_manage_finance": _can_manage(membership, request.user),
     })
 
 
@@ -281,21 +326,37 @@ def simple_transaction(request):
             lines = ([{"account": payment, "debit": amount}, {"account": category, "credit": amount}]
                      if kind == "income" else [{"account": category, "debit": amount}, {"account": payment, "credit": amount}])
             try:
-                entry = post_entry(school=school, journal=journal, description=data["description"], currency=data["currency"],
+                if _is_repeated_entry(school=school, actor=membership, source=f"basic_{kind}", description=data["description"],
+                                      reference=data["reference"], currency=data["currency"], entry_date=data["date"], lines=lines):
+                    raise ValidationError(REPEATED_ENTRY_MESSAGE)
+                post_entry(school=school, journal=journal, description=data["description"], currency=data["currency"],
                                    lines=lines, actor=membership, campus=_campus_for_user(school, membership), reference=data["reference"], source=f"basic_{kind}", entry_date=data["date"])
                 messages.success(request, "Transaction recorded and posted successfully.")
                 return redirect("finance:basic_dashboard")
             except ValidationError as exc:
-                form.add_error(None, exc.message)
+                form.add_error(None, _error_text(exc))
     return render(request, "finance/transaction_form.html", {"form": form, "school": school})
 
 
 @login_required
-def account_list(request):
+@require_POST
+def basic_transaction_reverse(request, entry_id):
+    """Correct a mistake recorded with the simple income/expense form."""
+    school, membership = _context(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only authorised finance managers can reverse transactions.")
+    entry = get_object_or_404(JournalEntry, pk=entry_id, school=school, source__in=("basic_income", "basic_expense"))
+    _reverse_with_reason(request, entry, membership)
+    return redirect("finance:basic_transaction_detail", entry_id=entry.pk)
+
+
+@login_required
+def account_list(request, account_id=None):
     school, membership = _context(request)
     ensure_finance_setup(school)
     accounts = Account.objects.filter(school=school)
-    form = AccountForm(school, request.POST or None)
+    editing = get_object_or_404(Account, pk=account_id, school=school) if account_id else None
+    form = AccountForm(school, request.POST or None, instance=editing)
     if request.method == "POST":
         if not _can_manage(membership, request.user):
             raise PermissionDenied("Only authorised finance managers can change the chart of accounts.")
@@ -303,7 +364,7 @@ def account_list(request):
             account = form.save()
             messages.success(request, f"Account {account.code} was saved.")
             return redirect("finance:accounts")
-    return render(request, "finance/accounts.html", {"accounts": accounts, "form": form, "can_manage": _can_manage(membership, request.user), "school": school})
+    return render(request, "finance/accounts.html", {"accounts": accounts, "form": form, "editing": editing, "can_manage": _can_manage(membership, request.user), "school": school})
 
 
 @login_required
@@ -313,7 +374,11 @@ def journal_list(request):
         raise PermissionDenied("Only authorised finance managers can view full accounting records.")
     ensure_finance_setup(school)
     entries = JournalEntry.objects.filter(school=school).select_related("journal", "created_by__user")
-    return render(request, "finance/journals.html", {"entries": entries[:100], "school": school, "can_manage": _can_manage(membership, request.user)})
+    query = request.GET.get("q", "").strip()
+    if query:
+        entries = entries.filter(Q(description__icontains=query) | Q(reference__icontains=query) | Q(source__icontains=query.replace(" ", "_")))
+    entries = Paginator(entries, 50).get_page(request.GET.get("page"))
+    return render(request, "finance/journals.html", {"entries": entries, "query": query, "school": school, "can_manage": _can_manage(membership, request.user)})
 
 
 @login_required
@@ -340,7 +405,10 @@ def journal_create(request):
                     "debit": debit, "credit": credit,
                 })
         try:
-            entry = post_entry(
+            if _is_repeated_entry(school=school, actor=membership, source="manual", description=d["description"],
+                                  reference=d["reference"], currency=d["currency"], entry_date=d["date"], lines=lines):
+                raise ValidationError(REPEATED_ENTRY_MESSAGE)
+            post_entry(
                 school=school, journal=d["journal"], description=d["description"],
                 currency=d["currency"], reference=d["reference"], actor=membership,
                 campus=_campus_for_user(school, membership), entry_date=d["date"],
@@ -349,7 +417,7 @@ def journal_create(request):
             messages.success(request, "Balanced journal entry posted. Posted entries are locked against editing.")
             return redirect("finance:journals")
         except ValidationError as exc:
-            form.add_error(None, exc.message)
+            form.add_error(None, _error_text(exc))
     return render(request, "finance/journal_form.html", {
         "form": form, "formset": formset, "school": school,
     })
@@ -363,7 +431,7 @@ def trial_balance(request):
         raise PermissionDenied("Only authorised finance managers can view full accounting records.")
     ensure_finance_setup(school)
     currency = request.GET.get("currency", "USD").upper()
-    if currency not in {"USD", "ZWG", "ZAR", "BWP"}:
+    if currency not in CURRENCIES:
         currency = "USD"
 
     today = timezone.localdate()
@@ -415,6 +483,7 @@ def trial_balance(request):
         "currency": currency,
         "as_at": as_at,
         "as_at_value": as_at_value,
+        "currencies": CURRENCIES,
         "date_error": date_error,
     })
 
@@ -425,7 +494,7 @@ def ledger(request, account_id):
         raise PermissionDenied("Only authorised finance managers can view full accounting records.")
     account = get_object_or_404(Account, pk=account_id, school=school)
     currency = request.GET.get("currency", "USD").upper()
-    if currency not in {"USD", "ZWG", "ZAR", "BWP"}:
+    if currency not in CURRENCIES:
         currency = "USD"
     lines = JournalLine.objects.filter(account=account, entry__currency=currency, entry__status__in=("posted", "reversed")).select_related("entry", "entry__journal").order_by("entry__entry_date", "id")
     balance = Decimal("0.00")
@@ -433,7 +502,7 @@ def ledger(request, account_id):
     for line in lines:
         balance += line.debit - line.credit
         rows.append({"line": line, "balance": balance})
-    return render(request, "finance/ledger.html", {"account": account, "rows": rows, "school": school, "currency": currency})
+    return render(request, "finance/ledger.html", {"account": account, "rows": rows, "school": school, "currency": currency, "currencies": CURRENCIES})
 
 
 @login_required
@@ -444,7 +513,7 @@ def financial_reports(request):
         raise PermissionDenied("Only authorised finance managers can view full accounting records.")
     ensure_finance_setup(school)
     currency = request.GET.get("currency", "USD").upper()
-    if currency not in {"USD", "ZWG", "ZAR", "BWP"}:
+    if currency not in CURRENCIES:
         currency = "USD"
     today = timezone.localdate()
     date_error = False
@@ -471,7 +540,7 @@ def financial_reports(request):
     total_liabilities = Decimal("0.00")
     statuses = ("posted", "reversed")
     for account in accounts:
-        period_lines = JournalLine.objects.filter(account=account, entry__school=school, entry__currency=currency, entry__status__in=statuses, entry__entry_date__gte=start_date, entry__entry_date__lte=end_date)
+        period_lines = exclude_year_end_closing(JournalLine.objects.filter(account=account, entry__school=school, entry__currency=currency, entry__status__in=statuses, entry__entry_date__gte=start_date, entry__entry_date__lte=end_date))
         totals = period_lines.aggregate(debit=Sum("debit"), credit=Sum("credit"))
         debit = totals["debit"] or Decimal("0.00")
         credit = totals["credit"] or Decimal("0.00")
@@ -511,7 +580,7 @@ def financial_reports(request):
     total_equity = equity_accounts + accumulated_results
     balance_difference = total_assets - total_liabilities - total_equity
     context = {
-        "school": school, "currency": currency, "start_date": start_date, "end_date": end_date,
+        "school": school, "currency": currency, "currencies": CURRENCIES, "start_date": start_date, "end_date": end_date,
         "date_error": date_error, "profit_loss": profit_loss, "balance_sheet": balance_sheet,
         "total_income": total_income, "total_expenses": total_expenses, "net_profit": net_profit,
         "cash_movement": cash_movement, "total_assets": total_assets, "total_liabilities": total_liabilities,
@@ -606,7 +675,7 @@ def bank_reconciliation(request):
         account = data["account"]
         candidate_lines = JournalLine.objects.filter(
             account=account, entry__school=school, entry__currency=data["currency"],
-            entry__status="posted", entry__entry_date__gte=data["period_start"],
+            entry__status__in=("posted", "reversed"), entry__entry_date__gte=data["period_start"],
             entry__entry_date__lte=data["period_end"],
         ).exclude(pk__in=BankReconciliationItem.objects.values_list("journal_line_id", flat=True)).select_related(
             "entry", "entry__journal"
@@ -658,18 +727,19 @@ def bank_reconciliation(request):
 
 
 @login_required
-def supplier_list(request):
+def supplier_list(request, supplier_id=None):
     school, membership = _context(request)
     if not _can_manage(membership, request.user):
         raise PermissionDenied("Only authorised finance managers can manage suppliers.")
     suppliers = Supplier.objects.filter(school=school)
-    form = SupplierForm(school, request.POST or None)
+    editing = get_object_or_404(Supplier, pk=supplier_id, school=school) if supplier_id else None
+    form = SupplierForm(school, request.POST or None, instance=editing)
     if request.method == "POST" and form.is_valid():
         supplier = form.save()
         messages.success(request, f"Supplier {supplier.name} saved.")
         return redirect("finance:suppliers")
     return render(request, "finance/suppliers.html", {
-        "school": school, "suppliers": suppliers, "form": form,
+        "school": school, "suppliers": suppliers, "form": form, "editing": editing,
     })
 
 
@@ -791,15 +861,14 @@ def supplier_bill_create(request):
         bill = form.save(commit=False)
         bill.created_by = membership
         try:
-            bill.full_clean()
-            bill.save()
-            post_supplier_bill(bill=bill, actor=membership, campus=_campus_for_user(school, membership))
+            with transaction.atomic():
+                bill.full_clean()
+                bill.save()
+                post_supplier_bill(bill=bill, actor=membership, campus=_campus_for_user(school, membership))
             messages.success(request, "Supplier bill posted to Accounts Payable.")
             return redirect("finance:supplier_bill_detail", bill_id=bill.pk)
         except ValidationError as exc:
-            if bill.pk and bill.status == "draft":
-                bill.delete()
-            form.add_error(None, exc.message if hasattr(exc, "message") else "; ".join(exc.messages))
+            form.add_error(None, _error_text(exc))
     return render(request, "finance/supplier_bill_form.html", {"school": school, "form": form})
 
 
@@ -830,15 +899,23 @@ def supplier_payment_create(request, bill_id):
     if form.is_valid():
         data = form.cleaned_data
         try:
+            if bill.payments.filter(
+                status="confirmed", amount=data["amount"], payment_account=data["payment_account"],
+                payment_date=data["payment_date"], reference=data["reference"],
+                created_at__gte=timezone.now() - timedelta(seconds=30),
+            ).exists():
+                raise ValidationError(REPEATED_ENTRY_MESSAGE)
             pay_supplier_bill(
                 bill=bill, amount=data["amount"], payment_account=data["payment_account"],
                 payment_date=data["payment_date"], actor=membership, reference=data["reference"],
             )
             messages.success(request, "Supplier payment recorded and posted.")
         except ValidationError as exc:
-            messages.error(request, exc.message)
+            messages.error(request, _error_text(exc))
     else:
-        messages.error(request, "Please correct the supplier payment details.")
+        messages.error(request, "Payment not recorded. " + " ".join(
+            f"{form.fields[name].label or name.replace('_', ' ').capitalize()}: {' '.join(errors)}" for name, errors in form.errors.items()
+        ))
     return redirect("finance:supplier_bill_detail", bill_id=bill.pk)
 
 
@@ -857,7 +934,7 @@ def supplier_payment_reverse(request, payment_id):
             reverse_supplier_payment(payment=payment, actor=membership, reason=reason)
             messages.success(request, "Supplier payment reversed.")
         except ValidationError as exc:
-            messages.error(request, exc.message)
+            messages.error(request, _error_text(exc))
     return redirect("finance:supplier_bill_detail", bill_id=payment.bill_id)
 
 
@@ -876,8 +953,20 @@ def supplier_bill_reverse(request, bill_id):
             reverse_supplier_bill(bill=bill, actor=membership, reason=reason)
             messages.success(request, "Supplier bill reversed.")
         except ValidationError as exc:
-            messages.error(request, exc.message)
+            messages.error(request, _error_text(exc))
     return redirect("finance:supplier_bill_detail", bill_id=bill.pk)
+
+
+def _reverse_with_reason(request, entry, membership):
+    reason = request.POST.get("reason", "").strip()
+    if len(reason) < 5:
+        messages.error(request, "Please provide a clear reason of at least five characters.")
+        return
+    try:
+        reverse_entry(entry=entry, actor=membership, reason=reason)
+        messages.success(request, "Entry reversed with a matching audit trail.")
+    except ValidationError as exc:
+        messages.error(request, _error_text(exc))
 
 
 @login_required
@@ -886,14 +975,9 @@ def reverse(request, entry_id):
     school, membership = _context(request)
     if not _can_manage(membership, request.user):
         raise PermissionDenied("Only authorised finance managers can reverse entries.")
-    entry = get_object_or_404(JournalEntry, pk=entry_id, school=school, status="posted")
-    reason = request.POST.get("reason", "").strip()
-    if len(reason) < 5:
-        messages.error(request, "Please provide a clear reason of at least five characters.")
+    entry = get_object_or_404(JournalEntry, pk=entry_id, school=school)
+    if entry.correction_hint:
+        messages.error(request, f"This entry was created by another screen. To correct it, {entry.correction_hint}.")
     else:
-        try:
-            reverse_entry(entry=entry, actor=membership, reason=reason)
-            messages.success(request, "Entry reversed with a matching audit trail.")
-        except ValidationError as exc:
-            messages.error(request, exc.message)
+        _reverse_with_reason(request, entry, membership)
     return redirect("finance:journals")

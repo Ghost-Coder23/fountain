@@ -6,6 +6,20 @@ from django.utils import timezone
 from .models import Account, Journal, JournalEntry, JournalLine, AccountingPeriod, AccountingPeriodClosing
 
 
+CURRENCIES = ("USD", "ZWG", "ZWL", "ZAR", "BWP")
+
+# Entries owned by another screen must be corrected there, otherwise the source
+# document (invoice, receipt, bill, payroll run) and the ledger stop agreeing.
+SOURCE_CORRECTIONS = {
+    "fee_invoice": "amend or void the invoice under Fees",
+    "fee_payment": "reverse the payment under Fees",
+    "supplier_bill": "reverse the bill from its supplier bill page",
+    "supplier_payment": "reverse the payment from its supplier bill page",
+    "hr_payroll": "void the payroll run under HR and payroll",
+    "year_end_close": "reopen the accounting period",
+    "reversal": "post a new entry if the original transaction was correct after all",
+}
+
 DEFAULT_ACCOUNTS = [
     ("1000", "Cash on Hand", "asset", True),
     ("1010", "Bank Account", "asset", True),
@@ -47,20 +61,25 @@ def ensure_finance_setup(school):
     return accounts
 
 
-@transaction.atomic
+def exclude_year_end_closing(lines):
+    """Drop year-end transfers so a closed year still reports its own income and expenses."""
+    return lines.exclude(entry__source="year_end_close").exclude(entry__reversed_entry__source="year_end_close")
+
+
 @transaction.atomic
 def create_opening_balance_batch(*, school, opening_date, currency, lines, actor=None, note=""):
     """Post a one-time, balanced opening trial balance for a school and currency."""
     from .models import OpeningBalanceBatch
     currency = (currency or "").upper()
-    if currency not in {"USD", "ZWG", "ZAR", "BWP"}:
+    if currency not in CURRENCIES:
         raise ValidationError("Choose a supported opening-balance currency.")
     if not lines or len(lines) < 2:
         raise ValidationError("Enter at least two opening-balance accounts.")
-    if OpeningBalanceBatch.objects.select_for_update().filter(
+    batch = OpeningBalanceBatch.objects.select_for_update().filter(
         school=school, currency=currency, opening_date=opening_date
-    ).exists():
-        raise ValidationError("An opening balance batch already exists for this school, currency and date.")
+    ).first()
+    if batch and batch.journal_entry.status != "reversed":
+        raise ValidationError("An opening balance batch already exists for this school, currency and date. Reverse its journal entry first if it was wrong.")
     resolved, seen_accounts = [], set()
     debit_total = Decimal("0.00")
     credit_total = Decimal("0.00")
@@ -90,16 +109,23 @@ def create_opening_balance_batch(*, school, opening_date, currency, lines, actor
         raise ValidationError(f"Opening balances are not balanced. Debits: {debit_total:.2f}; credits: {credit_total:.2f}. Correct the difference before importing.")
     ensure_finance_setup(school)
     journal = school.finance_journals.get(code="GEN")
+    source_object_id = f"{currency}:{opening_date.isoformat()}"
+    revisions = JournalEntry.objects.filter(
+        school=school, source="opening_balance", source_object_id__startswith=source_object_id,
+    ).count()
+    if revisions:
+        source_object_id = f"{source_object_id}:v{revisions + 1}"
     entry = post_entry(
         school=school, journal=journal, description="Opening balances import",
         currency=currency, lines=resolved, actor=actor, entry_date=opening_date,
         reference=f"OB-{opening_date:%Y%m%d}-{currency}", source="opening_balance",
-        source_object_id=f"{currency}:{opening_date.isoformat()}",
+        source_object_id=source_object_id,
     )
-    batch = OpeningBalanceBatch.objects.create(
-        school=school, currency=currency, opening_date=opening_date,
-        note=note[:240], journal_entry=entry, created_by=actor,
-    )
+    batch = batch or OpeningBalanceBatch(school=school, currency=currency, opening_date=opening_date)
+    batch.note = note[:240]
+    batch.journal_entry = entry
+    batch.created_by = actor
+    batch.save()
     try:
         from audittrail.services import record_event
         record_event(school=school, actor=actor.user if actor else None, campus=None,
@@ -111,6 +137,7 @@ def create_opening_balance_batch(*, school, opening_date, currency, lines, actor
     return batch
 
 
+@transaction.atomic
 def post_entry(*, school, journal, description, currency, lines, actor=None, campus=None, reference="", source="manual", source_object_id="", reverse_of=None, entry_date=None, allow_closed_period=False, allow_inactive_accounts=False):
     if journal.school_id != school.pk:
         raise ValidationError("Journal does not belong to this school.")
@@ -160,6 +187,8 @@ def post_entry(*, school, journal, description, currency, lines, actor=None, cam
 
 @transaction.atomic
 def reverse_entry(*, entry, actor=None, reason="", allow_closed_period=False, allow_inactive_accounts=False, entry_date=None):
+    JournalEntry.objects.select_for_update().get(pk=entry.pk)
+    entry.refresh_from_db()
     if entry.status != "posted":
         raise ValidationError("Only posted entries can be reversed.")
     if entry.reversal_entries.exists():
@@ -215,6 +244,8 @@ def post_supplier_bill(*, bill, actor=None, campus=None):
 def pay_supplier_bill(*, bill, amount, payment_account, payment_date, actor=None, reference=""):
     from .models import SupplierBill, SupplierPayment
     amount = Decimal(str(amount)).quantize(Decimal("0.01"))
+    SupplierBill.objects.select_for_update().get(pk=bill.pk)
+    bill.refresh_from_db()
     if bill.status not in ("posted", "partial") or amount <= 0 or amount > bill.balance:
         raise ValidationError("Payment must be positive and cannot exceed the outstanding bill balance.")
     if payment_account.school_id != bill.school_id or not payment_account.is_cash_account or not payment_account.is_active:
@@ -235,6 +266,7 @@ def pay_supplier_bill(*, bill, amount, payment_account, payment_date, actor=None
         currency=bill.currency, reference=reference or f"SUP-PAY-{payment.pk}",
         source="supplier_payment", source_object_id=str(payment.pk),
         entry_date=payment_date, actor=actor,
+        campus=bill.journal_entry.campus if bill.journal_entry_id else None,
         lines=[
             {"account": accounts["2000"], "debit": amount},
             {"account": payment_account, "credit": amount},
@@ -251,11 +283,12 @@ def pay_supplier_bill(*, bill, amount, payment_account, payment_date, actor=None
 @transaction.atomic
 def reverse_supplier_payment(*, payment, actor=None, reason=""):
     from .models import SupplierBill, SupplierPayment
+    bill = SupplierBill.objects.select_for_update().get(pk=payment.bill_id)
+    payment.refresh_from_db()
     if payment.status != "confirmed" or payment.journal_entry_id is None:
         raise ValidationError("Only confirmed supplier payments can be reversed.")
     reversal = reverse_entry(entry=payment.journal_entry, actor=actor, reason=reason)
     SupplierPayment.objects.filter(pk=payment.pk).update(status="reversed")
-    bill = payment.bill
     new_paid = max(bill.paid_amount - payment.amount, Decimal("0.00"))
     new_status = "posted" if new_paid == 0 else "partial"
     SupplierBill.objects.filter(pk=bill.pk).update(paid_amount=new_paid, status=new_status)
@@ -265,6 +298,8 @@ def reverse_supplier_payment(*, payment, actor=None, reason=""):
 @transaction.atomic
 def reverse_supplier_bill(*, bill, actor=None, reason=""):
     from .models import SupplierBill
+    SupplierBill.objects.select_for_update().get(pk=bill.pk)
+    bill.refresh_from_db()
     if bill.status not in ("posted",) or bill.payments.filter(status="confirmed").exists():
         raise ValidationError("Only unpaid posted bills can be reversed. Reverse supplier payments first.")
     if bill.journal_entry_id is None:
@@ -398,6 +433,14 @@ def reopen_accounting_period(*, period, actor=None, reason=""):
 
 
 
+def _fee_campus(invoice):
+    """Campus of the student billed, so campus bursars see their own fee entries."""
+    section = invoice.student.current_class
+    if section is not None:
+        return section.campus
+    return invoice.academic_year.campus if invoice.academic_year_id else None
+
+
 @transaction.atomic
 def sync_fee_invoice_to_ledger(*, invoice, actor=None, reverse_only=False, replace=False, reason=""):
     """Recognise an issued fee invoice and keep amendments/voids auditable."""
@@ -444,7 +487,7 @@ def sync_fee_invoice_to_ledger(*, invoice, actor=None, reverse_only=False, repla
         school=invoice.school, journal=journal,
         description=f"Fee invoice {invoice.invoice_number}: {invoice.student}",
         currency=invoice.currency, lines=lines, actor=actor,
-        reference=invoice.invoice_number, source="fee_invoice",
+        campus=_fee_campus(invoice), reference=invoice.invoice_number, source="fee_invoice",
         source_object_id=source_id, entry_date=invoice.issued_date,
     )
 
@@ -512,7 +555,7 @@ def sync_fee_payment_to_ledger(*, payment, actor=None, previous=None, reason="")
     return post_entry(
         school=payment.invoice.school, journal=journal,
         description=f"Fee payment for invoice {payment.invoice.invoice_number}",
-        currency=payment.currency, lines=lines, actor=actor,
+        currency=payment.currency, lines=lines, actor=actor, campus=_fee_campus(payment.invoice),
         reference=payment.reference or f"FEE-PAY-{payment.pk}",
         source="fee_payment", source_object_id=source_id,
         entry_date=payment.payment_date.date(),

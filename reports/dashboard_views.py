@@ -11,6 +11,8 @@ from django.shortcuts import render
 
 from academics.models import Student
 from attendance.models import AttendanceRecord
+from core.permissions import has_school_permission
+from core.services import user_can_access_module
 from core.utils import get_default_school
 from fees.models import FeeInvoice
 from finance.models import JournalLine, BankReconciliation, SupplierBill
@@ -19,6 +21,7 @@ from inventory.models import AssetItem
 from transport.models import StudentTransportAllocation, TransportRoute, TransportVehicle
 from results.models import StudentResult
 from schools.models import CampusUserAssignment, SchoolUser
+from .access import own_results_redirect
 
 
 def _report_scope(request):
@@ -48,6 +51,9 @@ def _report_scope(request):
 @login_required
 def dashboard(request):
     """School-scoped visual reporting overview."""
+    own_results = own_results_redirect(request, get_default_school())
+    if own_results:
+        return own_results
     school, membership, campuses, campus, assigned_ids = _report_scope(request)
     today = timezone.localdate()
 
@@ -275,4 +281,11 @@ def dashboard(request):
         "bank_reconciliation_summary": bank_reconciliation_summary,
         "bank_reconciliation_rows": bank_reconciliation_rows,
         "can_view_accounting_summary": can_view_accounting_summary,
+        "can_view_fees": has_school_permission(request.user, "fees", "read", school),
+        "can_manage_layouts": request.user.is_superuser or membership.role in {"admin", "headmaster"},
+        "open_modules": [
+            key for key in ("fees", "transport", "hostel", "inventory")
+            if user_can_access_module(user=request.user, school=school, module_key=key)
+            and has_school_permission(request.user, key, "read", school)
+        ],
     })

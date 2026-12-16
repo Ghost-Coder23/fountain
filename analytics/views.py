@@ -1,5 +1,5 @@
 from core.utils import get_default_school
-from core.permissions import school_permission_required
+from core.permissions import has_school_permission, school_permission_required
 """
 Analytics views - Role-specific dashboards with real data
 """
@@ -25,6 +25,7 @@ from fees.models import FeeInvoice, FeePayment, Expense
 from fees.periods import filter_invoices_for_period, get_selected_billing_period, period_query_string
 from notifications.models import Notification, Announcement
 from academics.models import Subject
+from reports.access import own_results_redirect
 
 
 def get_recent_announcements(school, audiences, limit=5):
@@ -49,9 +50,15 @@ def dashboard(request):
     ).first() if school else None
     if not request.user.is_superuser and membership is None:
         raise PermissionDenied("You do not have access to this school's reports.")
+    own_results = own_results_redirect(request, school)
+    if own_results:
+        return own_results
     return render(request, "analytics/overview.html", {
         "school": school,
         "membership": membership,
+        "can_manage_layouts": request.user.is_superuser or membership.role in {"admin", "headmaster"},
+        "can_view_attendance": has_school_permission(request.user, "attendance", "read", school),
+        "can_view_accounting": request.user.is_superuser or membership.role in {"admin", "headmaster", "central_bursar"},
     })
 
 
@@ -1038,10 +1045,18 @@ def _analytics_campus_scope(request, school):
     return _accessible_campus_ids(request, school)
 
 
+def _require_staff(request, school):
+    if not request.user.is_superuser and not SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).exclude(role__in=['student', 'parent']).exists():
+        raise PermissionDenied("School-wide figures are available to staff only.")
+
+
 @login_required
 def api_chart_attendance(request):
     """JSON: last 7 days attendance % within the caller's campus scope."""
     school = get_default_school()
+    _require_staff(request, school)
     campus_ids = _analytics_campus_scope(request, school)
     today = date.today()
     data = []
@@ -1062,6 +1077,9 @@ def api_chart_fees(request):
     """JSON: last six months of collections within the caller's campus scope."""
     from django.db.models import Q
     school = get_default_school()
+    _require_staff(request, school)
+    if not has_school_permission(request.user, 'fees', 'read', school):
+        raise PermissionDenied("Fee collections require fees access.")
     campus_ids = _analytics_campus_scope(request, school)
     today = date.today()
     data = []
@@ -1168,46 +1186,26 @@ def create_senior_account(request):
         return JsonResponse({'ok': False, 'error': 'Email is required'}, status=400)
 
     User = get_user_model()
+    # Never reset the password or role of an account that is already in use.
+    if User.objects.filter(email__iexact=email).exists():
+        return JsonResponse({'ok': False, 'error': 'An account with this email already exists'}, status=400)
     if not username:
         username = email
 
     # ensure uniqueness
     base = username
     i = 1
-    while User.objects.filter(username=username).exclude(email__iexact=email).exists():
+    while User.objects.filter(username=username).exists():
         username = f"{base}{i}"
         i += 1
 
     # generate a secure random password
     password = get_random_string(12)
 
-    # create or update user
-    user = User.objects.filter(email__iexact=email).first()
-    if user:
-        created = False
-    else:
-        user, created = User.objects.get_or_create(username=username, defaults={'email': email, 'first_name': first_name, 'last_name': last_name})
-    if created:
-        user.set_password(password)
-        user.email = email
-        user.first_name = first_name
-        user.last_name = last_name
-        user.is_active = True
-        user.save()
-    else:
-        # if user exists, set a new password and update fields
-        user.set_password(password)
-        user.email = email or user.email
-        if first_name: user.first_name = first_name
-        if last_name: user.last_name = last_name
-        user.is_active = True
-        user.save()
-
-    # attach SchoolUser
-    su, _ = SchoolUser.objects.get_or_create(user=user, school=school, defaults={'role': 'senior', 'is_active': True})
-    if su.role != 'senior' or not su.is_active:
-        su.role = 'senior'
-        su.is_active = True
-        su.save()
+    user = User.objects.create_user(
+        username=username, email=email, password=password,
+        first_name=first_name, last_name=last_name,
+    )
+    SchoolUser.objects.create(user=user, school=school, role='senior', is_active=True)
 
     return JsonResponse({'ok': True, 'username': user.username, 'password': password})

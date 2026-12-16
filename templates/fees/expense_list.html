@@ -18,6 +18,12 @@
     </div>
 </div>
 
+{% if exp_form.errors or cat_form.errors %}
+<div class="alert alert-danger">
+    <strong>{% if cat_form.errors %}The category{% else %}The expense{% endif %} was not saved.</strong>
+    <ul class="mb-0">{% for form in forms_with_errors %}{% for field in form %}{% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}{% endfor %}{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}{% endfor %}</ul>
+</div>
+{% endif %}
 <div class="row">
     <div class="col-lg-12">
         <div class="card border-0 shadow-sm rounded-4">
@@ -39,7 +45,7 @@
                             <tr>
                                 <td class="ps-4 text-muted small" data-label="Date">{{ exp.date }}</td>
                                 <td class="fw-bold" data-label="Expense Title">{{ exp.title }}</td>
-                                <td data-label="Category"><span class="badge bg-light text-dark">{{ exp.category.name }}</span></td>
+                                <td data-label="Category"><span class="badge bg-light text-dark">{{ exp.category.name|default:"Uncategorised" }}</span></td>
                                 <td class="text-muted small" data-label="Reference">{{ exp.reference|default:"-" }}</td>
                                 <td class="text-danger fw-bold" data-label="Amount">-{{ exp.currency }} {{ exp.amount }}</td>
                                 <td class="pe-4 text-end" data-label="Recorded By">
@@ -74,6 +80,7 @@
                 {% csrf_token %}
                 <input type="hidden" name="add_expense" value="1">
                 <div class="modal-body p-4">
+                    {% if not categories %}<div class="alert alert-info small">Add an expense category first, using the Categories button.</div>{% endif %}
                     <div class="mb-3">
                         <label class="form-label fw-bold small">Expense Title</label>
                         {{ exp_form.title }}

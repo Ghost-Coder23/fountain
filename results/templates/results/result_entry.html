@@ -1,7 +1,7 @@
 {% extends 'base_dashboard.html' %}
 {% block title %}Enter Results{% endblock %}
 {% block page_title %}Result Entry{% endblock %}
-{% block extra_css %}
+{% block content %}
 <style>
 @media (max-width: 767.98px) {
     .result-summary {
@@ -55,8 +55,6 @@
     }
 }
 </style>
-{% endblock %}
-{% block content %}
 
 <div class="card mb-3">
     <div class="card-body">
@@ -101,8 +99,9 @@
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center result-summary">
         <span><strong>{{ subject.name }}</strong> &mdash; {{ class_section }} &mdash; {{ term }}</span>
-        <span class="text-muted small">{{ result_rows|length }} student{{ result_rows|length|pluralize }}</span>
+        <span class="text-muted small">{{ result_rows|length }} student{{ result_rows|length|pluralize }} · <a href="{% url 'results:class_results' %}?class={{ class_section.pk }}&term={{ term.pk }}">Class positions</a></span>
     </div>
+    {% if not grade_scale_rules %}<div class="alert alert-warning rounded-0 border-0 small mb-0">No grade scale covers this class yet, so marks are saved without a grade. {% if school_role in 'headmaster,admin,senior' %}<a href="{% url 'results:grade_scale_add' %}">Add a grade scale</a>{% else %}Ask an administrator to add one.{% endif %}</div>{% endif %}
     <div id="results-feedback" class="px-3 pt-3 small" role="status" aria-live="polite"></div>
     <form id="result-entry-form" method="post" data-ca-weight="{{ ca_weight }}" data-exam-weight="{{ exam_weight }}" data-offline-model="student_result" data-offline-label="Results submission">
         {% csrf_token %}
@@ -207,11 +206,8 @@
 {% endif %}
 
 {{ grade_scale_rules|json_script:"result-grade-scale-rules" }}
-{% endblock %}
-
-{% block extra_js %}
 <script>
-
+(function () {
 // Submit marks inline: keep the selected class, scroll position and entered screen in place.
 document.getElementById('result-entry-form')?.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -281,12 +277,15 @@ function calcTotal(id) {
     if (gradeEl) {
         const scalesNode = document.getElementById('result-grade-scale-rules');
         const scales = scalesNode ? JSON.parse(scalesNode.textContent || '[]') : [];
-        const matched = scales.find(scale => total >= scale.min && total <= scale.max);
-        gradeEl.textContent = matched ? matched.grade : 'F';
+        // Same rule as the server: the highest band whose minimum is reached.
+        const rounded = Math.round(total * 100) / 100;
+        const matched = scales.find(scale => rounded >= scale.min);
+        gradeEl.textContent = matched ? matched.grade : (scales.length ? 'F' : '-');
     }
 }
 document.querySelectorAll('.ca-input, .exam-input').forEach(input => {
     input.addEventListener('input', () => calcTotal(input.dataset.id));
 });
+})();
 </script>
 {% endblock %}

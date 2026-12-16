@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.http import JsonResponse
 from django.utils import timezone
@@ -13,6 +14,7 @@ from django.utils import timezone
 from academics.models import ClassSection, Student
 from audittrail.services import record_event
 from configcenter.services import get_effective_setting
+from core.permissions import has_school_permission
 from core.utils import export_to_csv, export_to_excel, get_default_school
 from notifications.utils import log_activity
 from schools.campus_services import get_accessible_campuses
@@ -49,7 +51,10 @@ def classes_for_attendance(school, school_user, user=None):
         "campus", "class_level", "academic_year"
     )
     if school_user and school_user.role == "teacher":
-        classes = classes.filter(teacher_subjects__teacher=school_user).distinct()
+        # A class teacher keeps the register even when they teach the class no subject.
+        classes = classes.filter(
+            Q(teacher_subjects__teacher=school_user) | Q(class_teacher=school_user)
+        ).distinct()
     if user is not None and not user.is_superuser and school_user and school_user.role not in {"admin", "headmaster", "teacher"}:
         campus_ids = get_accessible_campuses(user, school).values_list("id", flat=True)
         classes = classes.filter(campus_id__in=campus_ids)
@@ -66,6 +71,10 @@ def attendance_home(request):
     membership = get_attendance_membership(request, school)
     today = timezone.localdate()
     classes = classes_for_attendance(school, membership, request.user)
+    # Last year's classes stay in the reports but no longer need a daily register.
+    current_classes = classes.filter(academic_year__is_current=True)
+    if current_classes.exists():
+        classes = current_classes
     sessions = AttendanceSession.objects.filter(
         school=school, date=today, class_section__in=classes
     ).select_related("class_section", "class_section__campus", "marked_by__user")
@@ -111,14 +120,24 @@ def mark_attendance(request, class_id):
         selected_date = date.fromisoformat(request.GET.get("date", str(today)))
     except (TypeError, ValueError):
         selected_date = today
-    allow_backdated = bool(_setting("attendance.allow_backdated_entry", school, class_section.campus, False))
-    if selected_date < today and not allow_backdated:
-        messages.error(request, "Backdated attendance is disabled. Ask a school administrator to enable it in Settings.")
+
+    def refuse(message):
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"ok": False, "message": message}, status=400)
+        messages.error(request, message)
         return redirect("attendance:home")
 
+    if selected_date > today:
+        return refuse("Attendance cannot be recorded for a future date.")
     session = AttendanceSession.objects.filter(
         class_section=class_section, date=selected_date
     ).first()
+    allow_backdated = bool(_setting("attendance.allow_backdated_entry", school, class_section.campus, False))
+    # Correcting a register that was already submitted is not a backdated entry.
+    correcting = bool(session and _can_correct_finalized(request.user, membership))
+    if selected_date < today and not allow_backdated and not correcting:
+        return refuse("Backdated attendance is disabled. Ask a school administrator to enable it in Settings.")
+
     if session and session.school_id != school.pk:
         raise PermissionDenied("This register does not belong to this school.")
 
@@ -138,6 +157,8 @@ def mark_attendance(request, class_id):
         if locked and not can_correct:
             raise PermissionDenied("This attendance register is locked after submission.")
         reason = request.POST.get("reason", "").strip()
+        if not students:
+            return refuse("This class has no active students, so there is no register to submit.")
         submitted = []
         for student in students:
             status = request.POST.get(f"status_{student.id}", "").strip()
@@ -224,7 +245,6 @@ def mark_attendance(request, class_id):
             except Exception:
                 logger.exception("Attendance activity logging failed for session %s", session.pk)
             success_message = f"Attendance {'updated' if was_finalized else 'submitted'} for {class_section}."
-            messages.success(request, success_message)
             if request.headers.get("X-Requested-With") == "XMLHttpRequest":
                 from django.urls import reverse
                 return JsonResponse({
@@ -233,6 +253,7 @@ def mark_attendance(request, class_id):
                     "session_id": str(session.pk),
                     "detail_url": reverse("attendance:session_detail", kwargs={"session_id": session.pk}),
                 })
+            messages.success(request, success_message)
             return redirect("attendance:session_detail", session_id=session.pk)
 
     student_records = [{"student": student, "record": existing.get(student.pk)} for student in students]
@@ -241,6 +262,7 @@ def mark_attendance(request, class_id):
         "selected_date": selected_date, "is_finalized": bool(session and session.is_finalized),
         "locked": locked and not can_correct, "correction_mode": correction_mode,
         "statuses": AttendanceRecord.STATUS_CHOICES,
+        "allow_backdated": allow_backdated, "today": today,
     }
     return render(request, "attendance/mark_attendance.html", context)
 
@@ -298,6 +320,7 @@ def attendance_report(request):
         "selected_class": selected_class.id if selected_class else None,
         "report_scope": str(selected_class) if selected_class else "All Classes",
         "month": month, "year": year, "month_choices": [(1, "January"), (2, "February"), (3, "March"), (4, "April"), (5, "May"), (6, "June"), (7, "July"), (8, "August"), (9, "September"), (10, "October"), (11, "November"), (12, "December")], "report_totals": report_totals,
+        "can_export": has_school_permission(request.user, "attendance", "export", school),
         "total_sessions": len(sessions_list), "total_students": len(students_list),
     })
 

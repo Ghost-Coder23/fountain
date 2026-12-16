@@ -1,7 +1,7 @@
 {% extends "base_dashboard.html" %}
 {% block title %}Take Attendance · AcademiaLink{% endblock %}
 {% block page_title %}Take attendance{% endblock %}
-{% block extra_css %}
+{% block content %}
 <style>
 .register-head{background:#fff;color:#182538;border:1px solid #e5eaf1;border-radius:16px;padding:22px;box-shadow:0 2px 8px rgba(20,40,68,.045)}.register-head .text-white-50{color:#718096!important}.register-head .btn-outline-light{color:#326da8;border-color:#cbd8e6}.register-head .btn-outline-light:hover{background:#edf4fb;color:#245783}
 .student-line{border:1px solid #e8edf3;border-radius:12px;padding:13px 15px;background:white}
@@ -14,9 +14,7 @@
 .status-pick input[value=late]:checked+label{background:#fff7e7;border-color:#d79a26;color:#96620c}
 @media(max-width:767px){.student-line{padding:12px}.student-controls{width:100%}.status-pick label{flex:1}}
 </style>
-{% endblock %}
-{% block content %}
-<div class="register-head mb-4"><div class="d-flex flex-wrap justify-content-between align-items-center gap-3"><div><div class="small text-white-50 text-uppercase fw-semibold mb-1" style="letter-spacing:.1em">Daily register · {{ selected_date|date:"l, d F Y" }}</div><h3 class="fw-bold mb-1">{{ class_section }}</h3><div class="text-white-50 small">{{ class_section.campus.name|default:"Main campus" }} · {{ student_records|length }} students</div></div><a href="{% url 'attendance:home' %}" class="btn btn-outline-light btn-sm"><i class="bi bi-arrow-left me-1"></i>Attendance overview</a></div></div>
+<div class="register-head mb-4"><div class="d-flex flex-wrap justify-content-between align-items-center gap-3"><div><div class="small text-white-50 text-uppercase fw-semibold mb-1" style="letter-spacing:.1em">Daily register · {{ selected_date|date:"l, d F Y" }}</div><h3 class="fw-bold mb-1">{{ class_section }}</h3><div class="text-white-50 small">{{ class_section.campus.name|default:"Main campus" }} · {{ student_records|length }} students</div></div><div class="d-flex flex-wrap gap-2 align-items-center">{% if allow_backdated %}<form method="get"><input type="date" name="date" class="form-control form-control-sm" value="{{ selected_date|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" aria-label="Register date" onchange="if(this.value)this.form.submit()"></form>{% endif %}<a href="{% url 'attendance:home' %}" class="btn btn-outline-light btn-sm"><i class="bi bi-arrow-left me-1"></i>Attendance overview</a></div></div></div>
 {% if locked %}<div class="alert alert-warning"><i class="bi bi-lock-fill me-2"></i>This register has been submitted and is locked. Contact an administrator for corrections.</div>{% endif %}
 <div id="attendance-feedback" class="mb-3" role="status" aria-live="polite"></div>
 <form class="al-form-shell" method="post" id="attendance-form">{% csrf_token %}
@@ -39,7 +37,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 sticky-bottom bg-white border rounded-3 p-3 shadow-sm"><span class="small text-muted">{% if correction_mode %}<i class="bi bi-shield-check me-1"></i>Correction will be recorded in the Audit Trail.{% else %}Submitting finalises this attendance register.{% endif %}</span><div class="d-flex gap-2"><a href="{% url 'attendance:home' %}" class="btn btn-light">Cancel</a><button class="btn btn-primary px-4" type="submit" {% if locked or not student_records %}disabled{% endif %}>{% if correction_mode %}Save correction{% else %}Submit register{% endif %}<i class="bi bi-check2 ms-1"></i></button></div></div>
 </form>
 <script>
-document.addEventListener("DOMContentLoaded",()=>{
+(()=>{
  const form=document.getElementById("attendance-form");
  document.querySelectorAll("[data-bulk]").forEach(btn=>btn.addEventListener("click",()=>{
   const value=btn.dataset.bulk;form.querySelectorAll('input[type="radio"][value="'+value+'"]').forEach(input=>{input.checked=true;});
@@ -71,6 +69,6 @@ document.addEventListener("DOMContentLoaded",()=>{
    submit.disabled=false;submit.innerHTML=original;
   }
  });
-});
+})();
 </script>
 {% endblock %}

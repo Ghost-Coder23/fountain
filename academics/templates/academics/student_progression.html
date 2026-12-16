@@ -15,6 +15,7 @@
         {% for field in form %}
         <div class="{% if field.name == 'students' %}col-12{% else %}col-md-6{% endif %}">
           <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {% if field.name == 'students' and field.field.queryset.exists %}<button type="button" class="btn btn-sm btn-link p-0 ms-2" id="select-all-students">Select all</button>{% elif field.name == 'students' %}<div class="text-muted small">Choose the current class to list its students.</div>{% endif %}
           {{ field }}
           {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
           {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
@@ -35,14 +36,17 @@
   </table></div>
 </div>
 <script>
-document.addEventListener('DOMContentLoaded', function () {
+(function () {
   const source = document.getElementById('id_source_class');
+  document.getElementById('select-all-students')?.addEventListener('click', function () {
+    document.querySelectorAll('input[name="students"]').forEach(function (box) { box.checked = true; });
+  });
   if (source) source.addEventListener('change', function () {
     const url = new URL(window.location.href);
     if (source.value) url.searchParams.set('source_class', source.value);
     else url.searchParams.delete('source_class');
-    window.location.assign(url.toString());
+    AcademiaLink.visit(url.toString());
   });
-});
+})();
 </script>
 {% endblock %}

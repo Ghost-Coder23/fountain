@@ -1,7 +1,8 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
+from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 from django.db.models import Sum, F, DecimalField, ExpressionWrapper
@@ -26,7 +27,7 @@ def _inventory_scope(request):
         ).values_list("campus_id", flat=True)
         campuses = campuses.filter(pk__in=assigned_ids)
     requested = request.GET.get("campus", request.POST.get("campus", "")).strip()
-    selected = campuses.filter(pk=requested).first() if requested else None
+    selected = campuses.filter(pk=requested).first() if requested.isdigit() else None
     if requested and selected is None:
         raise PermissionDenied("You do not have access to the selected campus.")
     return school, membership, campuses, selected
@@ -64,11 +65,9 @@ def inventory_dashboard(request):
 @login_required
 def add_asset_category(request):
     school, membership, campuses, selected = _inventory_scope(request)
-    form = AssetCategoryForm(request.POST or None)
+    form = AssetCategoryForm(request.POST or None, instance=AssetCategory(school=school))
     if request.method == 'POST' and form.is_valid():
-        category = form.save(commit=False)
-        category.school = school
-        category.save()
+        form.save()
         messages.success(request, 'Asset category added.')
         return redirect('inventory:dashboard')
     return render(request, 'inventory/add_category.html', {'form': form, 'school': school})
@@ -77,34 +76,28 @@ def add_asset_category(request):
 @login_required
 def add_asset_item(request):
     school, membership, campuses, selected = _inventory_scope(request)
-    form = AssetItemForm(request.POST or None, initial={'campus': selected.pk if selected else None})
+    form = AssetItemForm(
+        request.POST or None, instance=AssetItem(school=school),
+        initial={'campus': selected.pk if selected else None},
+    )
     form.fields['campus'].queryset = campuses
     form.fields['category'].queryset = AssetCategory.objects.filter(school=school)
     if request.method == 'POST' and form.is_valid():
-        from configcenter.services import get_effective_setting
-        require_location = bool(get_effective_setting(key="inventory.require_asset_location", school=school)[0])
-        require_condition = bool(get_effective_setting(key="inventory.require_asset_condition", school=school)[0])
-        if require_location and not form.cleaned_data.get("location", "").strip():
-            form.add_error("location", "A location is required by the Inventory settings.")
-        if require_condition and not form.cleaned_data.get("condition", "").strip():
-            form.add_error("condition", "An asset condition is required by the Inventory settings.")
-        if not form.errors:
-            with transaction.atomic():
-                asset = form.save(commit=False)
-                opening_quantity = asset.quantity
-                asset.quantity = 0
-                asset.school = school
-                asset.save()
-                if opening_quantity:
-                    AssetMovement.objects.create(
-                        school=school, campus=asset.campus, asset=asset,
-                        movement_type=AssetMovement.MovementType.OPENING,
-                        quantity=opening_quantity, created_by=request.user,
-                        notes="Opening quantity recorded when asset was created."
-                    )
-                    AssetItem.objects.filter(pk=asset.pk).update(quantity=opening_quantity)
-            messages.success(request, 'Asset item added with an opening stock record.')
-            return redirect('inventory:dashboard')
+        with transaction.atomic():
+            asset = form.save(commit=False)
+            opening_quantity = asset.quantity
+            asset.quantity = 0
+            asset.save()
+            if opening_quantity:
+                AssetMovement.objects.create(
+                    school=school, campus=asset.campus, asset=asset,
+                    movement_type=AssetMovement.MovementType.OPENING,
+                    quantity=opening_quantity, created_by=request.user,
+                    notes="Opening quantity recorded when asset was created."
+                )
+                AssetItem.objects.filter(pk=asset.pk).update(quantity=opening_quantity)
+        messages.success(request, 'Asset item added with an opening stock record.')
+        return redirect('inventory:dashboard')
     return render(request, 'inventory/add_item.html', {'form': form, 'school': school, 'campuses': campuses})
 
 
@@ -115,12 +108,35 @@ def edit_asset_item(request, pk):
     form = AssetDetailsForm(request.POST or None, instance=asset)
     form.fields['campus'].queryset = campuses
     form.fields['category'].queryset = AssetCategory.objects.filter(school=school)
+    old_campus_id = asset.campus_id
     if request.method == 'POST' and form.is_valid():
-        updated = form.save(commit=False)
-        updated.school = school
-        updated.save()
-        messages.success(request, "Asset details updated. Quantity changes must be recorded as stock movements.")
-        return redirect('inventory:dashboard')
+        moving = form.cleaned_data['campus'].pk != old_campus_id
+        with transaction.atomic():
+            # Everything but the quantity comes from the form.
+            current = AssetItem.objects.select_for_update().get(pk=asset.pk)
+            if moving and AssetStocktakeLine.objects.filter(asset=current, stocktake__status="draft").exists():
+                form.add_error("campus", "This asset is on an open stocktake. Post or cancel the stocktake before moving it.")
+            else:
+                movement = {
+                    "school": school, "asset": current, "quantity": current.quantity,
+                    "reference": "Campus transfer", "created_by": request.user,
+                }
+                if moving and current.quantity:
+                    AssetMovement.objects.create(
+                        campus=current.campus, movement_type=AssetMovement.MovementType.ADJUSTMENT_OUT,
+                        notes=f"Moved to {form.cleaned_data['campus'].name}.", **movement,
+                    )
+                updated = form.save(commit=False)
+                updated.quantity = current.quantity
+                updated.save()
+                if moving and current.quantity:
+                    movement["asset"] = updated
+                    AssetMovement.objects.create(
+                        campus=updated.campus, movement_type=AssetMovement.MovementType.ADJUSTMENT_IN,
+                        notes=f"Moved from {current.campus.name}.", **movement,
+                    )
+                messages.success(request, "Asset details updated. Quantity changes must be recorded as stock movements.")
+                return redirect('inventory:dashboard')
     return render(request, 'inventory/edit_item.html', {'form': form, 'asset': asset})
 
 
@@ -128,6 +144,9 @@ def edit_asset_item(request, pk):
 def record_asset_movement(request, pk):
     school, membership, campuses, selected = _inventory_scope(request)
     asset = _scoped_asset(request, pk, campuses)
+    if not asset.is_active:
+        messages.error(request, f"{asset.name} is archived. Mark it active again before moving stock.")
+        return redirect('inventory:dashboard')
     form = AssetMovementForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
         movement_type = form.cleaned_data['movement_type']
@@ -141,6 +160,12 @@ def record_asset_movement(request, pk):
             locked = AssetItem.objects.select_for_update().get(pk=asset.pk)
             if not inbound and quantity > locked.quantity:
                 form.add_error('quantity', f"Only {locked.quantity} unit(s) are currently available.")
+            elif locked.movements.filter(
+                movement_type=movement_type, quantity=quantity, created_by=request.user,
+                reference=form.cleaned_data['reference'], notes=form.cleaned_data['notes'],
+                created_at__gte=timezone.now() - timedelta(seconds=15),
+            ).exists():
+                form.add_error(None, "An identical movement was recorded a few seconds ago, so this one was not saved again. Give it its own reference if it is separate.")
             else:
                 movement = form.save(commit=False)
                 movement.school, movement.campus, movement.asset = school, locked.campus, locked
@@ -172,13 +197,10 @@ def stocktakes(request):
 @login_required
 def stocktake_start(request):
     school,membership,campuses,selected=_inventory_scope(request)
-    form=AssetStocktakeForm(request.POST or None,campuses=campuses,initial={"campus":selected.pk if selected else None,"stocktake_date":timezone.localdate()})
+    form=AssetStocktakeForm(request.POST or None,instance=AssetStocktake(school=school,created_by=request.user),campuses=campuses,initial={"campus":selected.pk if selected else None,"stocktake_date":timezone.localdate()})
     if request.method=="POST" and form.is_valid():
         with transaction.atomic():
-            stocktake=form.save(commit=False)
-            stocktake.school=school
-            stocktake.created_by=request.user
-            stocktake.save()
+            stocktake=form.save()
             assets=AssetItem.objects.filter(school=school,campus=stocktake.campus,is_active=True)
             AssetStocktakeLine.objects.bulk_create([
                 AssetStocktakeLine(stocktake=stocktake,asset=asset,system_quantity=asset.quantity,counted_quantity=asset.quantity)
@@ -189,25 +211,31 @@ def stocktake_start(request):
     return render(request,"inventory/stocktake_form.html",{"form":form})
 
 
+def _save_counts(request,lines):
+    """Store the submitted physical counts; returns the problems found."""
+    errors=[]
+    for line in lines:
+        raw=request.POST.get(f"counted_{line.pk}","").strip()
+        try:
+            counted=int(raw)
+            if counted<0: raise ValueError
+        except (TypeError,ValueError):
+            errors.append(f"Enter a valid non-negative count for {line.asset.name}.")
+            continue
+        line.counted_quantity=counted
+        line.notes=request.POST.get(f"notes_{line.pk}","").strip()[:240]
+        try: line.save()
+        except ValidationError as exc: errors.extend(exc.messages)
+    return errors
+
+
 @login_required
 def stocktake_detail(request,pk):
     school,membership,campuses,selected=_inventory_scope(request)
     stocktake=get_object_or_404(AssetStocktake.objects.select_related("campus"),pk=pk,school=school,campus__in=campuses)
     lines=stocktake.lines.select_related("asset","asset__category")
     if request.method=="POST" and stocktake.status=="draft":
-        errors=[]
-        for line in lines:
-            raw=request.POST.get(f"counted_{line.pk}","").strip()
-            try:
-                counted=int(raw)
-                if counted<0: raise ValueError
-            except (TypeError,ValueError):
-                errors.append(f"Enter a valid non-negative count for {line.asset.name}.")
-                continue
-            line.counted_quantity=counted
-            line.notes=request.POST.get(f"notes_{line.pk}","").strip()[:240]
-            try: line.save()
-            except ValidationError as exc: errors.extend(exc.messages)
+        errors=_save_counts(request,lines)
         if errors:
             for error in errors: messages.error(request,error)
         else:
@@ -223,6 +251,13 @@ def stocktake_post(request,pk):
     with transaction.atomic():
         stocktake=get_object_or_404(AssetStocktake.objects.select_for_update(),pk=pk,school=school,campus__in=campuses,status="draft")
         lines=list(stocktake.lines.select_related("asset").select_for_update())
+        # The page sends the counts on screen with the Post button, so typed
+        # figures are never lost because Save was not pressed first.
+        if any(key.startswith("counted_") for key in request.POST):
+            errors=_save_counts(request,lines)
+            if errors:
+                for error in errors: messages.error(request,error)
+                return redirect("inventory:stocktake_detail",pk=stocktake.pk)
         if not lines or any(line.counted_quantity is None for line in lines):
             messages.error(request,"Complete every physical count before posting this stocktake.")
             return redirect("inventory:stocktake_detail",pk=stocktake.pk)
@@ -251,3 +286,14 @@ def stocktake_post(request,pk):
         stocktake.save()
     messages.success(request,"Stocktake posted. Variances have been written to the movement ledger.")
     return redirect("inventory:stocktake_detail",pk=stocktake.pk)
+
+
+@login_required
+@require_POST
+def stocktake_cancel(request,pk):
+    """Discard a draft count. Nothing has reached the stock ledger yet."""
+    school,membership,campuses,selected=_inventory_scope(request)
+    stocktake=get_object_or_404(AssetStocktake,pk=pk,school=school,campus__in=campuses,status="draft")
+    stocktake.delete()
+    messages.success(request,"Draft stocktake cancelled. Stock quantities were not changed.")
+    return redirect("inventory:stocktakes")

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import setup_views, views
 
 app_name = "hr"
 
@@ -13,15 +13,26 @@ urlpatterns = [
     path("employees/<int:pk>/payroll-profile/", views.employee_payroll_profile, name="employee_payroll_profile"),
     path("departments/", views.department_list, name="department_list"),
     path("departments/add/", views.department_create, name="department_create"),
+    path("departments/<int:pk>/edit/", setup_views.department_edit, name="department_edit"),
     path("positions/", views.position_list, name="position_list"),
     path("positions/add/", views.position_create, name="position_create"),
+    path("positions/<int:pk>/edit/", setup_views.position_edit, name="position_edit"),
     path("contracts/", views.contract_list, name="contract_list"),
     path("contracts/add/", views.contract_create, name="contract_create"),
+    path("contracts/<int:pk>/edit/", setup_views.contract_edit, name="contract_edit"),
     path("leave/", views.leave_list, name="leave_list"),
     path("leave/add/", views.leave_create, name="leave_create"),
     path("leave/<int:pk>/review/", views.leave_review, name="leave_review"),
+    path("leave/<int:pk>/cancel/", views.leave_cancel, name="leave_cancel"),
+    path("leave/types/", setup_views.leave_type_list, name="leave_type_list"),
+    path("leave/types/add/", setup_views.leave_type_create, name="leave_type_create"),
+    path("leave/types/<int:pk>/edit/", setup_views.leave_type_edit, name="leave_type_edit"),
+    path("leave/balances/", setup_views.leave_balance_list, name="leave_balance_list"),
+    path("leave/balances/add/", setup_views.leave_balance_add, name="leave_balance_add"),
     path("staff-attendance/", views.staff_attendance_list, name="staff_attendance_list"),
     path("staff-attendance/add/", views.staff_attendance_create, name="staff_attendance_create"),
+    path("staff-attendance/register/", views.staff_attendance_register, name="staff_attendance_register"),
+    path("staff-attendance/<int:pk>/edit/", views.staff_attendance_edit, name="staff_attendance_edit"),
     path("overtime/", views.overtime_list, name="overtime_list"),
     path("overtime/add/", views.overtime_create, name="overtime_create"),
     path("overtime/<int:pk>/review/", views.overtime_review, name="overtime_review"),
@@ -31,6 +42,15 @@ urlpatterns = [
     path("loans/", views.loan_list, name="loan_list"),
     path("loans/add/", views.loan_create, name="loan_create"),
     path("loans/<int:pk>/review/", views.loan_review, name="loan_review"),
+    path("payroll/salary-components/", setup_views.salary_component_list, name="salary_component_list"),
+    path("payroll/salary-components/add/", setup_views.salary_component_create, name="salary_component_create"),
+    path("payroll/salary-components/<int:pk>/edit/", setup_views.salary_component_edit, name="salary_component_edit"),
+    path("payroll/salary-structures/", setup_views.salary_structure_list, name="salary_structure_list"),
+    path("payroll/salary-structures/add/", setup_views.salary_structure_create, name="salary_structure_create"),
+    path("payroll/salary-structures/<int:pk>/", setup_views.salary_structure_detail, name="salary_structure_detail"),
+    path("payroll/salary-structures/<int:pk>/edit/", setup_views.salary_structure_edit, name="salary_structure_edit"),
+    path("payroll/salary-structures/<int:pk>/lines/add/", setup_views.salary_structure_line_add, name="salary_structure_line_add"),
+    path("payroll/salary-structure-lines/<int:pk>/edit/", setup_views.salary_structure_line_edit, name="salary_structure_line_edit"),
     path("payroll/calendar/", views.payroll_calendar, name="payroll_calendar"),
     path("payroll/periods/", views.payroll_period_list, name="payroll_period_list"),
     path("payroll/periods/add/", views.payroll_period_create, name="payroll_period_create"),
@@ -40,6 +60,7 @@ urlpatterns = [
     path("payroll/runs/<int:pk>/calculate/", views.payroll_run_calculate, name="payroll_run_calculate"),
     path("payroll/runs/<int:pk>/review/", views.payroll_run_review, name="payroll_run_review"),
     path("payroll/runs/<int:pk>/approve/", views.payroll_run_approve, name="payroll_run_approve"),
+    path("payroll/runs/<int:pk>/void/", views.payroll_run_void, name="payroll_run_void"),
     path("payroll/accounting-mapping/", views.payroll_accounting_mapping, name="payroll_accounting_mapping"),
     path("payroll/runs/<int:pk>/post/", views.payroll_run_post, name="payroll_run_post"),
     path("payroll/runs/<int:pk>/journal-reversal/", views.payroll_journal_reversal_request, name="payroll_journal_reversal_request"),
@@ -58,4 +79,9 @@ urlpatterns = [
     path("payroll/exchange-rates/", views.payroll_exchange_rate_list, name="exchange_rate_list"),
     path("payroll/exchange-rates/add/", views.exchange_rate_create, name="exchange_rate_create"),
     path("payroll/exchange-rates/<int:pk>/approve/", views.exchange_rate_approve, name="exchange_rate_approve"),
+    # Staff self-service: each view shows only the signed-in person's record.
+    path("me/", setup_views.my_employment, name="my_employment"),
+    path("me/leave/request/", setup_views.my_leave_request, name="my_leave_request"),
+    path("me/leave/<int:pk>/cancel/", setup_views.my_leave_cancel, name="my_leave_cancel"),
+    path("me/payslips/<int:pk>/", setup_views.my_payslip, name="my_payslip"),
 ]

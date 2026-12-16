@@ -27,6 +27,7 @@ from schools.models import School, SchoolUser
 from academics.models import AcademicYear, ClassLevel, Subject, ClassSection, Student
 from attendance.models import AttendanceSession, AttendanceRecord
 from results.models import Term, GradeScale, StudentResult
+from results.services import PUBLISHED_STATUSES
 from notifications.models import Announcement
 
 from .serializers import (
@@ -193,6 +194,9 @@ class InitialSyncView(APIView):
         invoices = FeeInvoice.objects.filter(school=school, student__in=student_records)
         payments = FeePayment.objects.filter(invoice__school=school, invoice__student__in=student_records)
         results = StudentResult.objects.filter(student__in=student_records)
+        if membership and membership.role in {"parent", "student"}:
+            # Marks stay private to staff until they have been approved.
+            results = results.filter(status__in=PUBLISHED_STATUSES)
 
         academic_years = AcademicYear.objects.filter(school=school)
         terms = Term.objects.filter(academic_year__school=school)

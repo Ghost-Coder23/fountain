@@ -1,12 +1,12 @@
 {% extends 'base_dashboard.html' %}
-{% block title %}Add Teacher — {{ school.name }}{% endblock %}
-{% block page_title %}Add New Teacher{% endblock %}
+{% block title %}{% if object %}Edit{% else %}Add{% endif %} Teacher — {{ current_school.name }}{% endblock %}
+{% block page_title %}{% if object %}Edit Teacher{% else %}Add New Teacher{% endif %}{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
   <div class="col-md-8 col-lg-6">
     <div class="card">
       <div class="card-header">
-        <h5 class="card-title mb-0"><i class="bi bi-person-plus me-2"></i>New Teacher Details</h5>
+        <h5 class="card-title mb-0"><i class="bi bi-person-plus me-2"></i>{% if object %}Teacher Details{% else %}New Teacher Details{% endif %}</h5>
       </div>
       <div class="card-body">
         <form method="post">
@@ -14,32 +14,31 @@
           <div class="row">
             <div class="col-md-6 mb-3">
               <label class="form-label">First Name <span class="text-danger">*</span></label>
-              {{ form.first_name }}
+              {{ form.first_name }}{% for e in form.first_name.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
             </div>
             <div class="col-md-6 mb-3">
               <label class="form-label">Last Name <span class="text-danger">*</span></label>
-              {{ form.last_name }}
+              {{ form.last_name }}{% for e in form.last_name.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
             </div>
           </div>
           <div class="mb-3">
             <label class="form-label">Email <span class="text-danger">*</span></label>
-            {{ form.email }}
-            <div class="form-text">Teacher will receive welcome email with password reset link</div>
+            {{ form.email }}{% for e in form.email.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            {% if not object %}<div class="form-text">Teacher will receive welcome email with password reset link</div>{% endif %}
           </div>
           <div class="row">
-            <div class="col-md-6 mb-3">
+            <div class="col-md-12 mb-3">
               <label class="form-label">Phone</label>
-              {{ form.phone }}
-            </div>
-            <div class="col-md-6 mb-3">
-              <label class="form-label">Gender</label>
-              {{ form.gender }}
+              {{ form.phone }}{% for e in form.phone.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
             </div>
           </div>
           <div class="mb-3">
             <label class="form-label">Address</label>
-            {{ form.address }}
+            {{ form.address }}{% for e in form.address.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
           </div>
+          {% if object %}
+          <p class="text-muted small">Classes and subjects are managed under <a href="{% url 'academics:teacher_assignment_list' %}">Teacher assignments</a>.</p>
+          {% else %}
           <div class="row mb-4">
             <div class="col-md-6">
               <label class="form-label">Subjects to Teach</label>
@@ -50,6 +49,7 @@
               {{ form.classes }}
             </div>
           </div>
+          {% endif %}
           
           {% if form.non_field_errors %}
             <div class="alert alert-danger">
@@ -59,7 +59,7 @@
           
           <div class="d-grid gap-2 d-md-flex justify-content-md-end">
             <a href="{% url 'academics:teacher_list' %}" class="btn btn-secondary me-md-2">Cancel</a>
-            <button type="submit" class="btn btn-primary">Create Teacher & Send Email</button>
+            <button type="submit" class="btn btn-primary">{% if object %}Save Changes{% else %}Create Teacher & Send Email{% endif %}</button>
           </div>
         </form>
       </div>

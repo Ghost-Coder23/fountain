@@ -1,6 +1,8 @@
 """
 Academics views - Classes, subjects, students management
 """
+import logging
+
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.generic import ListView, CreateView, UpdateView, DetailView, DeleteView
 from django.contrib.auth.decorators import login_required
@@ -15,8 +17,10 @@ from django.views.decorators.http import require_GET, require_POST
 from django.utils.html import escape
 from django.db.models import Q, Count
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from django.utils import timezone
 
+from core.permissions import has_school_permission
 from core.utils import SchoolRoleMixin, send_welcome_email, export_to_excel, export_to_csv, get_default_school
 from .models import AcademicYear, ClassLevel, Subject, ClassSection, Student, TeacherSubjectAssignment, AdmissionApplication, AdmissionDocument, ParentStudentLink
 from .campus_services import ensure_student_campus_enrollment, transfer_student
@@ -24,7 +28,49 @@ from .forms import AcademicYearForm, ClassLevelForm, SubjectForm, ClassSectionFo
 from schools.models import Campus, SchoolUser
 from schools.campus_services import get_accessible_campuses
 from notifications.utils import log_activity
+from audittrail.services import record_event
 
+logger = logging.getLogger(__name__)
+
+
+
+class GuardedDeleteMixin:
+    """Refuse to delete a record that other school records still depend on.
+
+    Django's DeleteView handles POST through form_valid(), so the dependency
+    check has to live here: an overridden delete() is never called.
+    """
+    dependent_relations = ()
+    blocked_message = "This record is still in use and cannot be deleted."
+    success_message = "Record deleted successfully!"
+
+    def form_valid(self, form):
+        if any(getattr(self.object, name).exists() for name in self.dependent_relations):
+            messages.error(self.request, self.blocked_message)
+            return redirect(self.success_url)
+        try:
+            with transaction.atomic():
+                response = super().form_valid(form)
+        except ProtectedError:
+            messages.error(self.request, self.blocked_message)
+            return redirect(self.success_url)
+        messages.success(self.request, self.success_message)
+        return response
+
+
+def _send_account_email(request, user, school, is_new_user=True):
+    """A mail server problem must not undo, or hide, a created account."""
+    try:
+        send_welcome_email(request, user, school, is_new_user=is_new_user)
+    except Exception:
+        logger.exception("Welcome email could not be sent to user %s", user.pk)
+        messages.warning(
+            request,
+            f"The account for {user.get_full_name()} is ready, but the welcome email could not be sent. "
+            "Check the email settings, or share the sign-in details directly.",
+        )
+        return False
+    return True
 
 
 def _next_student_admission_number(school):
@@ -88,7 +134,9 @@ def _students_visible_to_request(request, campuses=None):
         assigned_classes = TeacherSubjectAssignment.objects.filter(
             teacher=membership
         ).values_list('class_section_id', flat=True)
-        return queryset.filter(current_class_id__in=assigned_classes)
+        return queryset.filter(
+            Q(current_class_id__in=assigned_classes) | Q(current_class__class_teacher=membership)
+        )
     return queryset
 
 
@@ -126,12 +174,11 @@ class AcademicYearCreateView(SchoolRoleMixin, CreateView):
 
     def form_valid(self, form):
         form.instance.school = get_default_school()
-        if form.cleaned_data.get('is_current'):
-            AcademicYear.objects.filter(
-                campus=form.cleaned_data['campus'], education_stage=form.cleaned_data['education_stage'], is_current=True
-            ).update(is_current=False)
+        with transaction.atomic():
+            form.release_current_year()
+            response = super().form_valid(form)
         messages.success(self.request, 'Academic year created successfully!')
-        return super().form_valid(form)
+        return response
 
 
 @method_decorator(login_required, name='dispatch')
@@ -153,18 +200,20 @@ class AcademicYearUpdateView(SchoolRoleMixin, UpdateView):
         return kwargs
 
     def form_valid(self, form):
-        if form.cleaned_data.get('is_current'):
-            AcademicYear.objects.filter(
-                campus=form.cleaned_data['campus'], education_stage=form.cleaned_data['education_stage'], is_current=True
-            ).exclude(pk=self.object.pk).update(is_current=False)
+        with transaction.atomic():
+            form.release_current_year()
+            response = super().form_valid(form)
         messages.success(self.request, 'Academic year updated successfully!')
-        return super().form_valid(form)
+        return response
 
 
 @method_decorator(login_required, name='dispatch')
-class AcademicYearDeleteView(SchoolRoleMixin, DeleteView):
+class AcademicYearDeleteView(GuardedDeleteMixin, SchoolRoleMixin, DeleteView):
     model = AcademicYear
     template_name = 'academics/academic_year_confirm_delete.html'
+    dependent_relations = ('sections', 'terms', 'teacher_assignments', 'yearly_results', 'fee_structures')
+    blocked_message = "This academic year contains classes, terms, assignments, fees or results. Preserve it instead of deleting historical school records."
+    success_message = 'Academic year deleted successfully!'
     success_url = reverse_lazy('academics:academic_year_list')
     required_roles = ['headmaster', 'admin']
 
@@ -172,13 +221,6 @@ class AcademicYearDeleteView(SchoolRoleMixin, DeleteView):
         campuses = get_accessible_campuses(self.request.user, get_default_school())
         return AcademicYear.objects.filter(school=get_default_school(), campus__in=campuses)
 
-    def delete(self, request, *args, **kwargs):
-        year = self.get_object()
-        if year.sections.exists() or year.terms.exists() or year.teacher_assignments.exists() or year.yearly_results.exists():
-            messages.error(request, "This academic year contains classes, terms, assignments or results. Preserve it instead of deleting historical school records.")
-            return redirect(self.success_url)
-        messages.success(request, 'Academic year deleted successfully!')
-        return super().delete(request, *args, **kwargs)
 
 
 # Class Level Views
@@ -201,8 +243,12 @@ class ClassLevelCreateView(SchoolRoleMixin, CreateView):
     success_url = reverse_lazy('academics:class_level_list')
     required_roles = ['headmaster', 'admin']
 
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['instance'] = ClassLevel(school=get_default_school())
+        return kwargs
+
     def form_valid(self, form):
-        form.instance.school = get_default_school()
         messages.success(self.request, 'Class level created successfully!')
         return super().form_valid(form)
 
@@ -224,18 +270,17 @@ class ClassLevelUpdateView(SchoolRoleMixin, UpdateView):
 
 
 @method_decorator(login_required, name='dispatch')
-class ClassLevelDeleteView(SchoolRoleMixin, DeleteView):
+class ClassLevelDeleteView(GuardedDeleteMixin, SchoolRoleMixin, DeleteView):
     model = ClassLevel
     template_name = 'academics/class_level_confirm_delete.html'
+    dependent_relations = ('sections', 'admission_applications')
+    blocked_message = "This class level still has class sections or admission applications. Remove or move those first."
+    success_message = 'Class level deleted successfully!'
     success_url = reverse_lazy('academics:class_level_list')
     required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
         return ClassLevel.objects.filter(school=get_default_school())
-
-    def delete(self, request, *args, **kwargs):
-        messages.success(request, 'Class level deleted successfully!')
-        return super().delete(request, *args, **kwargs)
 
 
 # Subject Views
@@ -250,14 +295,19 @@ class SubjectListView(ListView):
 
 
 @method_decorator(login_required, name='dispatch')
-class SubjectCreateView(CreateView):
+class SubjectCreateView(SchoolRoleMixin, CreateView):
     model = Subject
     form_class = SubjectForm
     template_name = 'academics/subject_form.html'
     success_url = reverse_lazy('academics:subject_list')
+    required_roles = ['headmaster', 'admin']
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['instance'] = Subject(school=get_default_school())
+        return kwargs
 
     def form_valid(self, form):
-        form.instance.school = get_default_school()
         messages.success(self.request, 'Subject created successfully!')
         return super().form_valid(form)
 
@@ -588,13 +638,14 @@ def enrol_admission_application(request, pk):
         )
         if email:
             transaction.on_commit(
-                lambda: send_welcome_email(
+                lambda: _send_account_email(
                     request, user, school, is_new_user=is_new_user
                 )
             )
     if is_new_user and password:
         request.session["last_student_password"] = {
             "name": user.get_full_name(),
+            "username": user.username,
             "email": user.email or "No email provided",
             "password": password,
         }
@@ -670,6 +721,9 @@ class StudentListView(ListView):
         ).select_related('class_level', 'academic_year')
         context['campuses'] = campuses
         context['selected_campus'] = selected_campus
+        context['can_export_students'] = has_school_permission(
+            self.request.user, 'students', 'export', get_default_school()
+        )
         context['selected_status'] = getattr(self, 'selected_status', 'active')
         context['search_term'] = getattr(self, 'search_term', '')
         visible_students = _students_visible_to_request(self.request, campuses).filter(is_deleted=False)
@@ -748,13 +802,14 @@ class StudentCreateView(SchoolRoleMixin, CreateView):
             )
             if email:
                 transaction.on_commit(
-                    lambda: send_welcome_email(
+                    lambda: _send_account_email(
                         self.request, user, school, is_new_user=True
                     )
                 )
 
         self.request.session["last_student_password"] = {
             "name": user.get_full_name(),
+            "username": user.username,
             "email": user.email or "No email provided",
             "password": password,
         }
@@ -857,6 +912,8 @@ def unlink_student_parent(request, pk, link_id):
     )
     return redirect("academics:student_detail", pk=student.pk)
 
+
+@method_decorator(login_required, name='dispatch')
 class StudentDetailView(DetailView):
     model = Student
     template_name = 'academics/student_detail.html'
@@ -870,7 +927,6 @@ class StudentDetailView(DetailView):
         # Fee balances are sensitive financial information. A user who can
         # view a student profile does not automatically inherit permission to
         # view that student's invoices and payments.
-        from core.permissions import has_school_permission
         can_view_fees = has_school_permission(
             self.request.user, "fees", "read", self.object.school
         )
@@ -896,6 +952,7 @@ class StudentDetailView(DetailView):
             context["student_credit_balance"] = credit.balance if credit else 0
         else:
             context["invoices"] = []
+        context['temporary_credentials'] = self.request.session.pop('last_student_password', None)
         context['campus_enrollments'] = self.object.campus_enrollments.select_related('campus').order_by('-start_date')
         context['current_campus_enrollment'] = self.object.campus_enrollments.filter(is_current=True).select_related('campus').first()
         return context
@@ -969,7 +1026,11 @@ class TeacherListView(ListView):
             school=get_default_school(),
             role='teacher',
             is_active=True
-        ).select_related('user')
+        ).select_related('user__profile').prefetch_related(
+            'subject_assignments__subject',
+            'subject_assignments__class_section__class_level',
+            'subject_assignments__class_section__academic_year',
+        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -1083,7 +1144,7 @@ def invite_parent_account(request):
         f"Invited {user.email} and linked {students.count()} student(s).",
     )
     transaction.on_commit(
-        lambda: send_welcome_email(request, user, school, is_new_user=True)
+        lambda: _send_account_email(request, user, school, is_new_user=True)
     )
     messages.success(
         request,
@@ -1110,13 +1171,13 @@ class TeacherCreateView(SchoolRoleMixin, CreateView):
         
         cleaned_data = form.cleaned_data
         email = cleaned_data['email']
-        user = User.objects.filter(email=email).first()
+        user = User.objects.filter(email__iexact=email).first()
         is_new_user = False
 
         if user:
             if SchoolUser.objects.filter(user=user, school=get_default_school()).exists():
-                messages.warning(self.request, f"User {email} is already a member of this school.")
-                return redirect('academics:teacher_list')
+                form.add_error('email', f"{email} already belongs to a member of this school.")
+                return self.form_invalid(form)
         else:
             is_new_user = True
             import string
@@ -1131,6 +1192,8 @@ class TeacherCreateView(SchoolRoleMixin, CreateView):
                 password=password
             )
         
+        form.save_profile(user)
+
         # Create SchoolUser
         school_user = form.save(commit=False)
         school_user.user = user
@@ -1140,8 +1203,8 @@ class TeacherCreateView(SchoolRoleMixin, CreateView):
         school_user.save()
         
         # Send welcome email
-        send_welcome_email(self.request, user, get_default_school(), is_new_user=is_new_user)
-        
+        emailed = _send_account_email(self.request, user, get_default_school(), is_new_user=is_new_user)
+
         # Create teacher-subject assignments
         subjects = cleaned_data.get('subjects', [])
         classes = cleaned_data.get('classes', [])
@@ -1154,8 +1217,18 @@ class TeacherCreateView(SchoolRoleMixin, CreateView):
                     academic_year=class_section.academic_year,
                 )
         
-        messages.success(self.request, f'Teacher {user.get_full_name()} created and notified!')
-        response = super().form_valid(form)
+        self.object = school_user
+        messages.success(
+            self.request,
+            f"Teacher {user.get_full_name()} created{' and notified' if emailed else ''}!",
+        )
+        if subjects and not classes or classes and not subjects:
+            messages.warning(
+                self.request,
+                "Choose both subjects and classes to give a teacher teaching assignments. "
+                "None were added; use Teacher assignments to add them.",
+            )
+        response = redirect(self.success_url)
         log_activity(get_default_school(), self.request.user, 'created teacher', 'SchoolUser', self.object.pk, f"Created teacher {user.get_full_name()}")
         return response
 
@@ -1170,7 +1243,10 @@ class TeacherAssignmentListView(ListView):
     def get_queryset(self):
         return TeacherSubjectAssignment.objects.filter(
             class_section__school=get_default_school()
-        ).select_related('teacher', 'subject', 'class_section')
+        ).select_related(
+            'teacher__user', 'subject', 'class_section__class_level',
+            'class_section__academic_year', 'academic_year',
+        )
 
 
 @method_decorator(login_required, name='dispatch')
@@ -1193,11 +1269,12 @@ class TeacherAssignmentCreateView(SchoolRoleMixin, CreateView):
 
 
 @method_decorator(login_required, name='dispatch')
-class TeacherAssignmentUpdateView(UpdateView):
+class TeacherAssignmentUpdateView(SchoolRoleMixin, UpdateView):
     model = TeacherSubjectAssignment
     form_class = TeacherAssignmentForm
     template_name = 'academics/teacher_assignment_form.html'
     success_url = reverse_lazy('academics:teacher_assignment_list')
+    required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
         return TeacherSubjectAssignment.objects.filter(class_section__school=get_default_school())
@@ -1213,17 +1290,17 @@ class TeacherAssignmentUpdateView(UpdateView):
 
 
 @method_decorator(login_required, name='dispatch')
-class TeacherAssignmentDeleteView(DeleteView):
+class TeacherAssignmentDeleteView(GuardedDeleteMixin, SchoolRoleMixin, DeleteView):
     model = TeacherSubjectAssignment
     template_name = 'academics/teacher_assignment_confirm_delete.html'
+    required_roles = ['headmaster', 'admin']
+    dependent_relations = ()
+    blocked_message = "This assignment is still in use and cannot be removed."
+    success_message = 'Assignment removed successfully!'
     success_url = reverse_lazy('academics:teacher_assignment_list')
 
     def get_queryset(self):
         return TeacherSubjectAssignment.objects.filter(class_section__school=get_default_school())
-
-    def delete(self, request, *args, **kwargs):
-        messages.success(request, 'Assignment removed successfully!')
-        return super().delete(request, *args, **kwargs)
 
 
 # Student Edit/Delete Views
@@ -1337,11 +1414,12 @@ def student_restore(request, pk):
 
 # Subject Edit/Delete Views
 @method_decorator(login_required, name='dispatch')
-class SubjectUpdateView(UpdateView):
+class SubjectUpdateView(SchoolRoleMixin, UpdateView):
     model = Subject
     form_class = SubjectForm
     template_name = 'academics/subject_form.html'
     success_url = reverse_lazy('academics:subject_list')
+    required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
         return Subject.objects.filter(school=get_default_school())
@@ -1352,17 +1430,17 @@ class SubjectUpdateView(UpdateView):
 
 
 @method_decorator(login_required, name='dispatch')
-class SubjectDeleteView(DeleteView):
+class SubjectDeleteView(GuardedDeleteMixin, SchoolRoleMixin, DeleteView):
     model = Subject
     template_name = 'academics/subject_confirm_delete.html'
+    required_roles = ['headmaster', 'admin']
+    dependent_relations = ('student_results', 'teacher_assignments', 'class_offerings', 'learning_courses', 'assessment_components')
+    blocked_message = "This subject is used by teacher assignments, class offerings, courses or results, so it cannot be deleted."
+    success_message = 'Subject deleted successfully!'
     success_url = reverse_lazy('academics:subject_list')
 
     def get_queryset(self):
         return Subject.objects.filter(school=get_default_school())
-
-    def delete(self, request, *args, **kwargs):
-        messages.success(request, 'Subject deleted successfully!')
-        return super().delete(request, *args, **kwargs)
 
 
 # Class Section Edit/Delete Views
@@ -1388,32 +1466,51 @@ class ClassSectionUpdateView(SchoolRoleMixin, UpdateView):
 
 
 @method_decorator(login_required, name='dispatch')
-class ClassSectionDeleteView(SchoolRoleMixin, DeleteView):
+class ClassSectionDeleteView(GuardedDeleteMixin, SchoolRoleMixin, DeleteView):
     model = ClassSection
     template_name = 'academics/class_section_confirm_delete.html'
+    dependent_relations = ('students', 'results', 'attendance_sessions', 'term_summaries', 'student_history', 'teacher_subjects', 'learning_courses')
+    blocked_message = "This class still has students, teachers, attendance or results. Move its students and remove its teacher assignments first; classes with historical records must be kept."
+    success_message = 'Class section deleted successfully!'
     success_url = reverse_lazy('academics:class_section_list')
     required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
         return ClassSection.objects.filter(school=get_default_school())
 
-    def delete(self, request, *args, **kwargs):
-        messages.success(request, 'Class section deleted successfully!')
-        return super().delete(request, *args, **kwargs)
-
 
 # Teacher Edit/Delete Views
 @method_decorator(login_required, name='dispatch')
-class TeacherUpdateView(UpdateView):
+class TeacherUpdateView(SchoolRoleMixin, UpdateView):
     model = SchoolUser
     form_class = TeacherForm
     template_name = 'academics/teacher_form.html'
     success_url = reverse_lazy('academics:teacher_list')
+    required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
         return SchoolUser.objects.filter(school=get_default_school(), role='teacher')
 
+    def get_initial(self):
+        initial = super().get_initial()
+        initial['first_name'] = self.object.user.first_name
+        initial['last_name'] = self.object.user.last_name
+        initial['email'] = self.object.user.email
+        initial['phone'] = self.object.user.profile.phone
+        initial['address'] = self.object.user.profile.address
+        return initial
+
     def form_valid(self, form):
+        user = self.object.user
+        email = form.cleaned_data['email'].strip()
+        if User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
+            form.add_error('email', 'This email address is already in use by another account.')
+            return self.form_invalid(form)
+        user.first_name = form.cleaned_data['first_name'].strip()
+        user.last_name = form.cleaned_data['last_name'].strip()
+        user.email = email
+        user.save(update_fields=['first_name', 'last_name', 'email'])
+        form.save_profile(user)
         messages.success(self.request, 'Teacher updated successfully!')
         response = super().form_valid(form)
         log_activity(get_default_school(), self.request.user, 'updated teacher', 'SchoolUser', self.object.pk, f"Updated teacher {self.object.user.get_full_name()}")
@@ -1421,20 +1518,35 @@ class TeacherUpdateView(UpdateView):
 
 
 @method_decorator(login_required, name='dispatch')
-class TeacherDeleteView(DeleteView):
+class TeacherDeleteView(SchoolRoleMixin, DeleteView):
     model = SchoolUser
     template_name = 'academics/teacher_confirm_delete.html'
     success_url = reverse_lazy('academics:teacher_list')
+    required_roles = ['headmaster', 'admin']
 
     def get_queryset(self):
         return SchoolUser.objects.filter(school=get_default_school(), role='teacher')
 
-    def delete(self, request, *args, **kwargs):
-        teacher = self.get_object()
-        messages.success(request, 'Teacher deleted successfully!')
-        response = super().delete(request, *args, **kwargs)
-        log_activity(get_default_school(), request.user, 'deleted teacher', 'SchoolUser', teacher.pk, f"Deleted teacher {teacher.user.get_full_name()}")
-        return response
+    def form_valid(self, form):
+        teacher = self.object
+        # Registers, marks and courses point at this membership. Close the
+        # account, as student archiving does, instead of cascading through them.
+        with transaction.atomic():
+            teacher.is_active = False
+            teacher.save(update_fields=['is_active', 'updated_at'])
+            TeacherSubjectAssignment.objects.filter(
+                teacher=teacher, academic_year__is_current=True
+            ).delete()
+            ClassSection.objects.filter(
+                class_teacher=teacher, academic_year__is_current=True
+            ).update(class_teacher=None)
+        log_activity(get_default_school(), self.request.user, 'deactivated teacher', 'SchoolUser', teacher.pk, f"Deactivated teacher {teacher.user.get_full_name()}")
+        messages.success(
+            self.request,
+            f"{teacher.user.get_full_name()} can no longer sign in and their current classes are free to reassign. "
+            "Marks and registers they recorded are kept.",
+        )
+        return redirect(self.success_url)
 
 
 # Export Views

@@ -305,17 +305,31 @@ class StudentResult(SyncBaseModel):
             ca_weight = 0.3
             exam_weight = 0.7
             self.total_score = (self.continuous_assessment * ca_weight) + (self.exam_score * exam_weight)
-        
+
+        # Two decimals, so equal marks never rank differently over float noise.
+        self.total_score = round(self.total_score, 2)
         return self.total_score
 
     def assign_grade(self, grade_scales):
         """Assign grade based on total score"""
-        for scale in grade_scales:
-            if scale.min_score <= self.total_score <= scale.max_score:
-                self.grade = scale.grade
-                return self.grade
-        self.grade = 'F'
+        self.grade = self.grade_for(self.total_score, grade_scales)
         return self.grade
+
+    @staticmethod
+    def grade_for(score, grade_scales):
+        """Return the highest band whose minimum the score reaches.
+
+        Bands are usually entered as whole numbers (0-39, 40-49), so 39.5 lies
+        between two of them and belongs to the lower one. Without any bands the
+        school has no grades to award, which is not the same as a fail.
+        """
+        scales = sorted(grade_scales, key=lambda scale: scale.min_score, reverse=True)
+        if not scales:
+            return ''
+        for scale in scales:
+            if scale.min_score <= score:
+                return scale.grade
+        return 'F'
 
 
 class TermSummary(models.Model):

@@ -2,6 +2,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.urls import reverse
 from academics.models import Student
 from schools.models import Campus,School,SchoolUser
 from .models import MenuItem,MealSale,MealAccount,MealAccountTransaction
@@ -190,3 +191,65 @@ class CanteenRefundViewTests(CanteenIntegrityTests):
   with patch("canteen.views._scope",return_value=(self.school,Campus.objects.filter(pk=self.campus.pk),teacher_member)):
    with self.assertRaises(PermissionDenied):
     views.sale_refund(request,self.sale.pk)
+
+
+class CanteenScreenTests(CanteenIntegrityTests):
+ """The menu, till, top-up and refund screens as canteen staff use them."""
+ def setUp(self):
+  super().setUp()
+  from django.core.cache import cache
+  from core.models import ModuleDefinition,SchoolModule
+  cache.clear()
+  module,_=ModuleDefinition.objects.get_or_create(key="canteen",defaults={"name":"Canteen"})
+  SchoolModule.objects.update_or_create(school=self.school,module=module,defaults={"is_installed":True,"is_enabled":True})
+  self.admin=self._staff("canteen-admin","admin")
+  self.client.force_login(self.admin)
+ def _staff(self,username,role,**values):
+  user=get_user_model().objects.create_user(username=username,password="test")
+  SchoolUser.objects.create(user=user,school=self.school,role=role,**values)
+  return user
+ def _sale(self,**values):
+  data={"campus":self.campus.pk,"student":"","payment_method":"cash","menu_item":[self.item.pk],"quantity":["2"]}
+  data.update(values)
+  return self.client.post(reverse("canteen:sale_add"),data)
+ def _top_up(self,**values):
+  data={"student":self.student.pk,"campus":self.campus.pk,"amount":"10","description":"Top-up"}
+  data.update(values)
+  return self.client.post(reverse("canteen:meal_account_top_up"),data)
+ def test_menu_item_can_be_added_and_duplicates_are_explained(self):
+  data={"campus":self.campus.pk,"name":"Sadza","price":"2","is_available":"on"}
+  self.assertRedirects(self.client.post(reverse("canteen:menu_add"),data),reverse("canteen:menu"))
+  self.assertContains(self.client.post(reverse("canteen:menu_add"),data),"already exists")
+ def test_sale_sent_twice_is_recorded_once(self):
+  self._sale(token="ABCDEF123456")
+  self._sale(token="ABCDEF123456")
+  self.assertEqual(MealSale.objects.count(),1)
+ def test_order_lines_survive_an_error(self):
+  response=self._sale(payment_method="student_account",quantity=["7"])
+  self.assertContains(response,"Select a student")
+  self.assertContains(response,f'<option value="{self.item.pk}" selected')
+  self.assertContains(response,'value="7"')
+ def test_top_up_sent_twice_is_credited_once(self):
+  self._top_up(token="ABCDEF123456")
+  self.assertContains(self._top_up(token="ABCDEF123456"),"already recorded")
+  self.assertEqual(MealAccount.objects.get().balance,Decimal("10"))
+ def test_refund_defaults_to_the_way_the_sale_was_paid(self):
+  self._top_up()
+  self._sale(student=self.student.pk,payment_method="student_account")
+  url=reverse("canteen:sale_refund",args=[MealSale.objects.get().pk])
+  self.assertContains(self.client.get(url),'<option value="student_account" selected')
+  self.client.post(url,{"amount":"7.00","reason":"Cold","refund_method":"student_account"})
+  self.assertEqual(MealAccount.objects.get().balance,Decimal("10"))
+  self.assertRedirects(self.client.get(url),reverse("canteen:sales"))
+  self.assertEqual(self.client.get(reverse("canteen:dashboard")).context["metrics"][2][1],Decimal("0.00"))
+ def test_bursar_with_canteen_access_can_top_up_but_a_cashier_cannot(self):
+  from schools.models import SchoolRole
+  role=SchoolRole.objects.create(school=self.school,name="Canteen",permissions={"canteen":{"access":True,"read":True,"create":True,"edit":True}})
+  self.client.force_login(self._staff("canteen-bursar","central_bursar",custom_role=role))
+  self._top_up()
+  self.assertEqual(MealAccount.objects.get().balance,Decimal("10"))
+  self.client.force_login(self._staff("canteen-cashier","teacher",custom_role=role))
+  self.assertEqual(self._top_up().status_code,403)
+ def test_empty_menu_offers_a_way_forward(self):
+  self.item.delete()
+  self.assertContains(self.client.get(reverse("canteen:sale_add")),reverse("canteen:menu_add"))

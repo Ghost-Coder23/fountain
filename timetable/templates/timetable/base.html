@@ -1,7 +1,8 @@
 {% extends "base_academialink.html" %}
 {% load static %}
 {% block title %}{% block app_title %}Timetable | AcademiaLink{% endblock %}{% endblock %}
-{% block extra_css %}
+{% block content %}
+{# In-page navigation only swaps the content block, so styles and scripts live in it. #}
 <style>
 .tt-app-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 22px;padding:9px 11px;background:#fff;border:1px solid #e5eaf1;border-radius:13px;box-shadow:0 4px 14px rgba(20,40,68,.035)}
 .tt-app-links{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
@@ -122,12 +123,12 @@
 @media(max-width:560px){.tt-kpi-grid{gap:9px}.tt-kpi{padding:13px}.tt-kpi-value{font-size:1.5rem}.tt-setup-grid{grid-template-columns:1fr}.tt-app-nav{align-items:stretch}.tt-app-actions{width:100%}.tt-page-heading h1{font-size:1.35rem}.tt-hero{padding:20px}}
 @media print{.tt-app-nav,.al-topbar,.al-sidebar,.tt-no-print{display:none!important}.al-main{margin:0!important}.al-page{padding:0!important}.tt-week-grid{min-width:0}.tt-week-grid td{height:65px}}
 </style>
-{% endblock %}
-{% block content %}
+{% if school_role != "student" and school_role != "parent" %}
 <div class="tt-app-nav">
   <nav class="tt-app-links" aria-label="Timetable navigation">
     <a href="{% url 'timetable:dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}"><i class="bi bi-grid-1x2"></i>Overview</a>
-    <a href="{% url 'timetable:timetables' %}" class="{% if 'timetable' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-calendar-week"></i>Schedules</a>
+    <a href="{% url 'timetable:timetables' %}" class="{% if request.resolver_match.url_name == 'timetables' or request.resolver_match.url_name == 'timetable-view' %}active{% endif %}"><i class="bi bi-calendar-week"></i>Schedules</a>
+    {% if school_role == "teacher" %}<a href="{% url 'timetable:my_timetable' %}" class="{% if request.resolver_match.url_name == 'my_timetable' %}active{% endif %}"><i class="bi bi-person-lines-fill"></i>My timetable</a>{% endif %}
     <a href="{% url 'timetable:classes' %}" class="{% if request.resolver_match.url_name == 'classes' %}active{% endif %}"><i class="bi bi-people"></i>Classes</a>
     <a href="{% url 'timetable:teachers' %}" class="{% if request.resolver_match.url_name == 'teachers' %}active{% endif %}"><i class="bi bi-person-workspace"></i>Teachers</a>
     <a href="{% url 'timetable:subjects' %}" class="{% if request.resolver_match.url_name == 'subjects' %}active{% endif %}"><i class="bi bi-journal-bookmark"></i>Subjects</a>
@@ -136,10 +137,17 @@
   </nav>
   <div class="tt-app-actions">{% block topbar_actions %}{% endblock %}</div>
 </div>
+{% endif %}
 {% block app_content %}{% endblock %}
-{% endblock %}
-{% block extra_js %}
 <div id="toast-container" aria-live="polite" aria-atomic="true"></div>
-<script src="{% static 'timetable/js/app.js' %}"></script>
+<script>
+window.timetableReady = function (run) {
+  if (window.timetableHelpersLoaded) { run(); return; }
+  var script = document.createElement('script');
+  script.src = "{% static 'timetable/js/app.js' %}";
+  script.onload = run;
+  document.head.appendChild(script);
+};
+</script>
 {% block timetable_extra_js %}{% endblock %}
 {% endblock %}

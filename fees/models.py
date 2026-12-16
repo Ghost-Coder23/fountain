@@ -146,7 +146,7 @@ class FeeInvoice(models.Model):
         return max(self.amount - (self.tax_amount or Decimal("0.00")), Decimal("0.00"))
 
     def _apply_tax(self):
-        if not self.tax_rate_id and self.school_id and self._state.adding:
+        if not self.tax_rate_id and self.school_id and self._state.adding and not getattr(self, "tax_declined", False):
             config = getattr(self.school, "tax_configuration", None)
             if config and config.is_registered and config.default_sales_tax_id and config.default_sales_tax.is_active:
                 self.tax_rate = config.default_sales_tax
@@ -230,25 +230,34 @@ class FeeInvoice(models.Model):
         """Apply available student credit to this invoice (creates fee payment entries if needed)."""
         try:
             sc = StudentCredit.objects.filter(student=self.student, school=self.school).first()
-            if not sc or sc.balance <= Decimal('0'):
+            if self.is_void or not sc or sc.balance <= Decimal('0'):
+                return
+            # Credit comes from overpayments and carries no currency of its own,
+            # so never settle an invoice with credit earned in another currency.
+            if FeePayment.objects.filter(
+                invoice__student=self.student, invoice__school=self.school, status='confirmed',
+                amount__gt=models.F('applied_amount'),
+            ).exclude(currency=self.currency).exists():
                 return
             to_apply = min(sc.balance, self.balance)
-            if to_apply <= Decimal('0'):                return
+            if to_apply <= Decimal('0'):
+                return
             # Create a payment using credit
             with transaction.atomic():
-                pay = FeePayment.objects.create(
+                FeePayment.objects.create(
                     invoice=self,
                     amount=to_apply,
                     currency=self.currency,
                     method='other',
                     status='confirmed',
-                    reference='Applied student credit',
+                    reference=FeePayment.CREDIT_REFERENCE,
                     received_by=None,
                 )
                 # reduce credit balance
                 sc.balance = sc.balance - to_apply
                 sc.save(update_fields=['balance'])
-                # invoice.update_balance() will be triggered by FeePayment.save()
+                # FeePayment.save() updated the stored totals; show them here too.
+                self.refresh_from_db(fields=['amount_paid', 'balance', 'status'])
         except Exception:
             return
 
@@ -256,15 +265,19 @@ class FeeInvoice(models.Model):
         import random, string
         return ''.join(random.choices(string.digits, k=8))
 
-    def void_and_replace(self, user, reason=''):
+    def void_and_replace(self, user, reason='', *, replace=True, amount=None, due_date=None):
         """Mark this invoice as void and create a replacement invoice linked to it.
-        Returns the new invoice instance.
+
+        ``amount`` and ``due_date`` correct the replacement. With ``replace=False``
+        the invoice is only voided. Returns the new invoice, or None.
         """
         from django.utils import timezone as dj_tz
         # create activity record after operation
         from notifications.models import Activity
         if len((reason or "").strip()) < 5:
             raise ValidationError("Enter a reason of at least 5 characters before voiding an invoice.")
+        if replace and amount is not None and Decimal(amount) <= 0:
+            raise ValidationError("The corrected amount must be greater than zero.")
         with transaction.atomic():
             invoice = FeeInvoice.objects.select_for_update().get(pk=self.pk)
             if invoice.is_void:
@@ -283,7 +296,10 @@ class FeeInvoice(models.Model):
             self.status = 'waived'
             self.save(update_fields=['is_void', 'void_reason', 'voided_at', 'voided_by', 'status'])
 
-            # create replacement invoice with same details but new number and unpaid state
+            if not replace:
+                return None
+
+            # create replacement invoice with the corrected details, a new number and unpaid state
             new_invoice = FeeInvoice.objects.create(
                 school=self.school,
                 student=self.student,
@@ -294,14 +310,12 @@ class FeeInvoice(models.Model):
                 billing_year=self.billing_year,
                 billing_period_start=self.billing_period_start,
                 invoice_number=str(uuid.uuid4().int)[:8],
-                amount=self.amount,
+                amount=Decimal(amount) if amount is not None else self.amount,
                 tax_rate=self.tax_rate,
-                tax_amount=self.tax_amount,
                 currency=self.currency,
                 amount_paid=Decimal('0'),
-                balance=self.amount,
                 status='unpaid',
-                due_date=self.due_date,
+                due_date=due_date or self.due_date,
                 issued_date=timezone.now().date(),
                 notes=f"Replacement for voided invoice {self.invoice_number}. Reason: {reason}\nOriginal notes: {self.notes}",
                 created_by=user,
@@ -353,6 +367,8 @@ class StudentCredit(models.Model):
 
 class FeePayment(models.Model):
     """Record of a payment made against an invoice"""
+    CREDIT_REFERENCE = 'Applied student credit'
+
     METHOD_CHOICES = [
         ('cash', 'Cash'),
         ('paynow', 'Paynow'),
@@ -395,6 +411,11 @@ class FeePayment(models.Model):
 
     def __str__(self):
         return f"Payment {self.amount} for {self.invoice.invoice_number}"
+
+    @property
+    def is_credit_application(self):
+        """True when this settles an invoice from stored credit rather than new money."""
+        return (self.reference or '').strip().lower() == self.CREDIT_REFERENCE.lower()
 
     def save(self, *args, **kwargs):
         """Save payment and reconcile pooled student credit without allowing negative balances."""
@@ -452,6 +473,14 @@ class FeePayment(models.Model):
                 if self.status == 'confirmed' else Decimal('0')
             )
             delta_over = new_over - prev_over
+            if previous_status == 'confirmed' and old.is_credit_application:
+                if self.status == 'confirmed' and (
+                    Decimal(self.amount) != previous_amount or not self.is_credit_application
+                ):
+                    raise ValidationError("Applied student credit cannot be edited. Reverse it instead.")
+                if self.status != 'confirmed':
+                    # The credit was spent on this invoice, so give it back.
+                    delta_over += previous_amount
 
             # Check the credit movement before persisting the payment. If credit was
             # already spent on another invoice, reversal/reduction must be rejected.
@@ -460,7 +489,8 @@ class FeePayment(models.Model):
                 credit, _ = StudentCredit.objects.select_for_update().get_or_create(
                     school=invoice.school,
                     student=invoice.student,
-                    defaults={'balance': Decimal('0')},                )
+                    defaults={'balance': Decimal('0')},
+                )
                 if delta_over < 0 and credit.balance < -delta_over:
                     raise ValidationError(
                         "This payment's overpayment credit has already been used. "

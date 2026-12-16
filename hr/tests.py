@@ -13,6 +13,13 @@ from schools.models import Campus, School, SchoolUser
 from .models import Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition
 
 
+# /hr/me/ is staff self-service: the module gate must let it through, and each
+# view limits the person to their own record.
+SELF_SERVICE_ROUTE = patch(
+    "core.module_access_middleware.MODULE_ROUTE_PREFIXES", (("/hr/me/", None), ("/hr/", "hr-payroll")),
+)
+
+
 class HRFoundationTests(TestCase):
     def setUp(self):
         self.school = School.objects.create(name="HR Test School", subdomain="hr-test-school", email="hr@example.test", status="active")
@@ -25,6 +32,11 @@ class HRFoundationTests(TestCase):
             school=self.school, school_user=self.membership, employee_number="EMP-001",
             first_name="Tariro", last_name="Moyo", hire_date=date(2024, 1, 8),
             primary_campus=self.campus, department=self.department, position=self.position,
+        )
+        from core.models import ModuleDefinition, SchoolModule
+        module, _ = ModuleDefinition.objects.get_or_create(key="hr-payroll", defaults={"name": "HR & Payroll"})
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=module, defaults={"is_installed": True, "is_enabled": True},
         )
 
     def test_employee_links_existing_school_user(self):
@@ -86,7 +98,7 @@ class HRFoundationTests(TestCase):
     def test_campus_assignment_is_school_scoped_and_date_validated(self):
         assignment = EmployeeCampusAssignment.objects.create(
             employee=self.employee, campus=self.campus, assignment_type="primary",
-            start_date=date(2024, 1, 8),
+            start_date=date(2024, 1, 9),
         )
         self.assertTrue(assignment.is_active)
         other = School.objects.create(name="Third HR School", subdomain="third-hr-school", email="third@example.test", status="active")
@@ -414,7 +426,7 @@ class PayrollRunWorkflowTests(PayrollConfigurationTests):
         self.run.refresh_from_db()
         self.assertEqual(self.run.status, "calculated")
         self.assertEqual(result["employee_count"], 1)
-        self.assertEqual(self.run.lines.filter(employee=self.employee).count(), 2)
+        self.assertEqual(self.run.lines.filter(employee=self.employee).exclude(source="statutory").count(), 2)
         summary = payroll_currency_summary(self.run)
         self.assertEqual(summary["USD"]["gross_earnings"], Decimal("1100.00"))
         self.assertEqual(summary["USD"]["employee_deductions"], Decimal("166.80"))
@@ -976,6 +988,8 @@ class HRPayrollConfigurationViewTests(HRFoundationTests):
                 "effective_from": "2026-01-01", "effective_to": "",
                 "source_title": "Test only", "source_reference": "TEST",
                 "source_url": "", "publication_date": "",
+                "remittance_frequency": "monthly", "remittance_due_day": "10",
+                "remittance_month_offset": "1",
             },
         )
         self.assertEqual(response.status_code, 302)
@@ -1048,6 +1062,11 @@ class HRPayrollRolePermissionTests(TestCase):
 
 
 class PayrollCalendarImportViewTests(HRFoundationTests):
+    def setUp(self):
+        super().setUp()
+        self.membership.role = "admin"
+        self.membership.save(update_fields=["role"])
+
     def test_calendar_csv_import_creates_working_weekend_and_holiday_days(self):
         upload = SimpleUploadedFile(
             "school-calendar.csv",
@@ -1196,6 +1215,13 @@ class PayrollRunDetailViewTests(HRFoundationTests):
         rule_set.approved_by = approver
         rule_set.approved_at = timezone.now()
         rule_set.save()
+        PayrollLine.objects.create(
+            run=self.run, employee=self.employee, component_code="PAYE",
+            component_label="PAYE", category="deduction",
+            amount=Decimal("65.00"), currency="USD",
+            taxable=False, pensionable=False, source="statutory",
+            source_reference="ZIMRA PAYE TEST-USD-1",
+        )
         self.run.status = "reviewed"
         self.run.reviewed_by = self.user
         self.run.reviewed_at = timezone.now()
@@ -1204,23 +1230,16 @@ class PayrollRunDetailViewTests(HRFoundationTests):
         self.run.approved_by = approver
         self.run.approved_at = timezone.now()
         self.run.save()
-        PayrollLine.objects.create(
-            run=self.run, employee=self.employee, component_code="PAYE",
-            component_label="PAYE", category="deduction",
-            amount=Decimal("65.00"), currency="USD",
-            taxable=False, pensionable=False, source="statutory",
-            source_reference="ZIMRA PAYE TEST-USD-1",
-        )
         response = self.client.post(
             reverse("hr:payroll_remittance_export", kwargs={"pk": self.run.pk})
         )
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"2026-03-10", response.content)
+        self.assertIn(b"2027-01-10", response.content)
         self.assertIn(b"Monthly", response.content)
 
     def test_calendar_day_is_locked_after_payroll_approval(self):
         day = PayrollWorkCalendarDay.objects.create(
-            school=self.school, calendar_date=date(2026, 2, 2),
+            school=self.school, calendar_date=date(2026, 12, 2),
             day_type="working", standard_hours=Decimal("8.00"),
         )
         reviewer = get_user_model().objects.create_user(username="calendar-reviewer")
@@ -1239,6 +1258,13 @@ class PayrollRunDetailViewTests(HRFoundationTests):
 
     def test_approved_run_exports_statutory_register(self):
         approver = get_user_model().objects.create_user(username="statutory-export-approver")
+        PayrollLine.objects.create(
+            run=self.run, employee=self.employee, component_code="PAYE",
+            component_label="PAYE", category="deduction",
+            amount=Decimal("65.00"), currency="USD",
+            taxable=False, pensionable=False, source="statutory",
+            source_reference="ZIMRA PAYE TEST-1",
+        )
         self.run.status = "reviewed"
         self.run.reviewed_by = self.user
         self.run.reviewed_at = timezone.now()
@@ -1247,13 +1273,6 @@ class PayrollRunDetailViewTests(HRFoundationTests):
         self.run.approved_by = approver
         self.run.approved_at = timezone.now()
         self.run.save()
-        PayrollLine.objects.create(
-            run=self.run, employee=self.employee, component_code="PAYE",
-            component_label="PAYE", category="deduction",
-            amount=Decimal("65.00"), currency="USD",
-            taxable=False, pensionable=False, source="statutory",
-            source_reference="ZIMRA PAYE TEST-1",
-        )
         response = self.client.post(
             reverse("hr:payroll_statutory_export", kwargs={"pk": self.run.pk})
         )
@@ -1275,11 +1294,24 @@ class PayrollRunDetailViewTests(HRFoundationTests):
         self.run.save()
         slip = PayrollSlip.objects.create(
             run=self.run, employee=self.employee,
-            lines_snapshot=[], totals_snapshot={"employee_name": self.employee.display_name},
+            lines_snapshot=[{"code": "BASIC", "label": "Basic salary", "category": "earning", "amount": "650.00", "currency": "USD"}],
+            totals_snapshot={"employee_name": self.employee.display_name},
         )
-        with patch("hr.views._workspace", return_value=(self.school, self.membership, self.school.campuses.all())):
-            response = self.client.get(reverse("hr:payroll_slip_detail", kwargs={"pk": slip.pk}))
-        self.assertEqual(response.status_code, 200)
+        # The payroll screens stay closed to staff without the HR permission.
+        self.assertEqual(
+            self.client.get(reverse("hr:payroll_slip_detail", kwargs={"pk": slip.pk})).status_code, 403,
+        )
+        url = reverse("hr:my_payslip", kwargs={"pk": slip.pk})
+        with SELF_SERVICE_ROUTE:
+            self.assertContains(self.client.get(url), "Basic salary")
+            colleague = get_user_model().objects.create_user(username="slip-colleague")
+            colleague_member = SchoolUser.objects.create(user=colleague, school=self.school, role="teacher")
+            Employee.objects.create(
+                school=self.school, school_user=colleague_member, employee_number="EMP-COLLEAGUE",
+                first_name="Other", last_name="Colleague", hire_date=date(2024, 1, 8),
+            )
+            self.client.force_login(colleague)
+            self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_reviewed_payroll_run_and_lines_cannot_be_changed_or_deleted(self):
         line = self.run.lines.get()
@@ -1311,6 +1343,8 @@ class PayrollRunDetailViewTests(HRFoundationTests):
             name="Other Payroll Detail School", subdomain="other-payroll-detail",
             email="other-payroll-detail@example.test", status="active",
         )
+        # The newest school is the default one; keep the tested school current.
+        School.objects.filter(pk=other.pk).update(created_at=self.school.created_at - timedelta(days=1))
         other_period = PayrollPeriod.objects.create(
             school=other, name="Other December",
             start_date=date(2026, 12, 1), end_date=date(2026, 12, 31),
@@ -1818,11 +1852,242 @@ class PayrollDemoDashboardActionTests(HRFoundationTests):
         self.assertEqual(response.json()["detail_url"], reverse("hr:payroll_run_list"))
 
     def test_non_admin_cannot_load_synthetic_payroll_data(self):
-        from django.core.exceptions import PermissionDenied
         from django.test import Client
 
         client = Client()
         client.force_login(self.user)
         with patch("hr.views._payroll_workspace", return_value=(self.school, self.membership, self.school.campuses.all())):
-            with self.assertRaises(PermissionDenied):
-                client.post(reverse("hr:seed_payroll_demo_data"))
+            response = client.post(reverse("hr:seed_payroll_demo_data"))
+        self.assertEqual(response.status_code, 403)
+
+
+class HRRecordScreenTests(HRFoundationTests):
+    """Records that HR staff create, correct and cancel through the screens."""
+
+    def setUp(self):
+        super().setUp()
+        self.membership.role = "admin"
+        self.membership.save(update_fields=["role"])
+        self.client.force_login(self.user)
+
+    def test_department_position_and_employee_can_be_created_with_a_campus(self):
+        response = self.client.post(reverse("hr:department_create"), {
+            "code": "SCI", "name": "Science", "campus": self.campus.pk, "is_active": "on",
+        })
+        self.assertRedirects(response, reverse("hr:department_list"))
+        department = Department.objects.get(code="SCI")
+        response = self.client.post(reverse("hr:position_create"), {
+            "code": "LAB", "title": "Laboratory technician", "department": department.pk,
+            "campus": self.campus.pk, "approved_headcount": 1, "is_active": "on",
+        })
+        self.assertRedirects(response, reverse("hr:position_list"))
+        response = self.client.post(reverse("hr:employee_create"), {
+            "employee_number": "EMP-050", "first_name": "Rudo", "last_name": "Dube",
+            "hire_date": "2025-01-06", "primary_campus": self.campus.pk,
+            "department": department.pk, "position": JobPosition.objects.get(code="LAB").pk, "status": "active",
+        })
+        self.assertRedirects(response, reverse("hr:employee_list"))
+        employee = Employee.objects.get(employee_number="EMP-050")
+        self.assertEqual(employee.campus_assignments.get().campus, self.campus)
+
+    def test_duplicate_codes_show_an_error_on_the_form(self):
+        response = self.client.post(reverse("hr:department_create"), {"code": "ACA", "name": "Again", "is_active": "on"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "already exists")
+        response = self.client.post(reverse("hr:employee_create"), {
+            "employee_number": "EMP-001", "first_name": "A", "last_name": "B", "hire_date": "2025-01-06", "status": "active",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "already exists")
+
+    def test_blank_dates_show_required_errors(self):
+        for name in ("leave_create", "contract_create", "loan_create", "salary_adjustment_create", "statutory_rule_create"):
+            with self.subTest(name=name):
+                response = self.client.post(reverse(f"hr:{name}"), {"csrfmiddlewaretoken": "sent-by-the-browser"})
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "This field is required.")
+
+    def test_overlapping_payroll_period_shows_an_error_on_the_form(self):
+        data = {"name": "March", "start_date": "2026-03-01", "end_date": "2026-03-31", "payment_date": "2026-03-25"}
+        self.assertEqual(self.client.post(reverse("hr:payroll_period_create"), data).status_code, 302)
+        response = self.client.post(reverse("hr:payroll_period_create"), {**data, "name": "March again"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "cannot overlap")
+        self.assertContains(self.client.get(reverse("hr:payroll_run_create")), ">March</option>")
+
+    def test_draft_contract_can_be_activated_and_structure_created_from_the_screens(self):
+        self.client.post(reverse("hr:salary_structure_create"), {
+            "code": "STD", "name": "Standard", "pay_frequency": "monthly", "active": "on",
+        })
+        structure = SalaryStructure.objects.get(school=self.school, code="STD")
+        self.client.post(reverse("hr:salary_component_create"), {
+            "code": "HOUSE", "name": "Housing", "category": "earning", "taxable": "on", "active": "on",
+        })
+        self.client.post(reverse("hr:salary_structure_line_add", args=[structure.pk]), {
+            "component": SalaryComponent.objects.get(code="HOUSE").pk, "amount_type": "fixed", "amount": "80",
+            "currency": "USD", "effective_from": "2026-01-01", "sequence": 10, "active": "on",
+        })
+        self.assertEqual(structure.lines.get().amount, Decimal("80"))
+        contract = EmploymentContract.objects.create(
+            employee=self.employee, contract_number="CON-D", start_date=date(2025, 1, 1), base_salary=Decimal("500"),
+        )
+        response = self.client.post(reverse("hr:contract_edit", args=[contract.pk]), {
+            "contract_number": "CON-D", "contract_type": "permanent", "status": "active", "start_date": "2025-01-01",
+            "pay_frequency": "monthly", "base_salary": "500", "currency": "USD", "salary_structure": structure.pk,
+        })
+        self.assertRedirects(response, reverse("hr:contract_list"))
+        contract.refresh_from_db()
+        self.assertEqual((contract.status, contract.salary_structure, contract.employee), ("active", structure, self.employee))
+
+    def _leave(self, **values):
+        leave_type, _ = LeaveType.objects.get_or_create(school=self.school, code="ANN", defaults={"name": "Annual"})
+        data = {
+            "employee": self.employee, "leave_type": leave_type, "start_date": date(2026, 4, 6),
+            "end_date": date(2026, 4, 7), "requested_days": Decimal("2"),
+        }
+        data.update(values)
+        return LeaveRequest.objects.create(**data)
+
+    def test_leave_without_balance_is_refused_then_approved_and_cancelled(self):
+        leave = self._leave()
+        review = reverse("hr:leave_review", args=[leave.pk])
+        response = self.client.post(review, {"decision": "approve"}, follow=True)
+        self.assertContains(response, "Insufficient leave balance")
+        self.client.post(reverse("hr:leave_balance_add"), {
+            "employee": self.employee.pk, "leave_type": leave.leave_type_id, "entry_type": "opening",
+            "entry_date": "2026-01-01", "days": "10",
+        })
+        self.client.post(review, {"decision": "approve"})
+        leave.refresh_from_db()
+        self.assertEqual(leave.status, "approved")
+        balance = lambda: sum(entry.days for entry in LeaveBalanceEntry.objects.filter(employee=self.employee))
+        self.assertEqual(balance(), Decimal("8"))
+        self.assertTrue(WorkEntry.objects.filter(source="leave").exists())
+        self.client.post(reverse("hr:leave_cancel", args=[leave.pk]))
+        leave.refresh_from_db()
+        self.assertEqual(leave.status, "cancelled")
+        self.assertEqual(balance(), Decimal("10"))
+        self.assertFalse(WorkEntry.objects.filter(source="leave").exists())
+
+    def test_leave_dates_cannot_overlap_or_exceed_the_period(self):
+        leave = self._leave()
+        data = {"employee": self.employee.pk, "leave_type": leave.leave_type_id, "start_date": "2026-04-07", "end_date": "2026-04-08", "requested_days": "2"}
+        self.assertContains(self.client.post(reverse("hr:leave_create"), data), "already has a leave request")
+        data.update(start_date="2026-05-04", end_date="2026-05-05", requested_days="9")
+        self.assertContains(self.client.post(reverse("hr:leave_create"), data), "cannot exceed")
+
+    def test_worked_day_needs_hours_and_can_be_corrected(self):
+        data = {"employee": self.employee.pk, "campus": self.campus.pk, "attendance_date": "2026-04-01", "status": "present", "hours_worked": "0"}
+        url = reverse("hr:staff_attendance_create")
+        self.assertContains(self.client.post(url, data), "Enter the hours worked")
+        self.client.post(url, {**data, "check_in": "08:00", "check_out": "16:30"})
+        entry = StaffAttendance.objects.get()
+        self.assertEqual(entry.hours_worked, Decimal("8.50"))
+        self.assertEqual(WorkEntry.objects.get().regular_hours, Decimal("8.50"))
+        self.client.post(reverse("hr:staff_attendance_edit", args=[entry.pk]), {**data, "status": "absent"})
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, "absent")
+        self.assertFalse(WorkEntry.objects.exists())
+
+    def test_daily_register_records_everyone_once(self):
+        url = reverse("hr:staff_attendance_register")
+        data = {"date": "2026-04-01", f"status_{self.employee.pk}": "present", f"hours_{self.employee.pk}": "8"}
+        self.assertContains(self.client.get(url, {"date": "2026-04-01"}), "Tariro Moyo")
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.client.post(url, data)
+        self.assertEqual(StaffAttendance.objects.count(), 1)
+        self.assertEqual(WorkEntry.objects.get().paid_days, Decimal("1.00"))
+
+    def test_staff_self_service_is_limited_to_the_signed_in_employee(self):
+        self.membership.role = "teacher"
+        self.membership.save(update_fields=["role"])
+        other = Employee.objects.create(
+            school=self.school, employee_number="EMP-OTHER", first_name="Other", last_name="Person", hire_date=date(2024, 1, 8),
+        )
+        theirs = self._leave(employee=other)
+        with SELF_SERVICE_ROUTE:
+            self.client.post(reverse("hr:my_leave_request"), {
+                "leave_type": theirs.leave_type_id, "start_date": "2026-06-01", "end_date": "2026-06-02",
+                "requested_days": "2", "employee": other.pk,
+            })
+            mine = LeaveRequest.objects.exclude(pk=theirs.pk).get()
+            self.assertEqual(mine.employee, self.employee)
+            self.assertEqual(self.client.post(reverse("hr:my_leave_cancel", args=[theirs.pk])).status_code, 404)
+            self.assertEqual(self.client.post(reverse("hr:my_leave_cancel", args=[mine.pk])).status_code, 302)
+            self.assertEqual(self.client.get(reverse("hr:employee_list")).status_code, 403)
+        mine.refresh_from_db()
+        self.assertEqual(mine.status, "cancelled")
+
+
+class PayrollCorrectionTests(PayrollRunWorkflowTests):
+    """Payment, void and one-off rules that decide who is paid and how often."""
+
+    def _approved_run(self):
+        calculate_payroll_run(run=self.run, actor=self.user)
+        mark_payroll_run_reviewed(run=self.run, actor=self.user)
+        self.approver = get_user_model().objects.create_user(username="correction-approver")
+        return approve_payroll_run(run=self.run, actor=self.approver)
+
+    def test_approval_creates_one_payslip_for_an_employee_with_many_lines(self):
+        run = self._approved_run()
+        self.assertGreater(run.lines.filter(employee=self.employee).count(), 1)
+        self.assertEqual(run.payslips.count(), 1)
+
+    def test_changing_the_payment_method_does_not_pay_employees_twice(self):
+        run = self._approved_run()
+        bank = prepare_payroll_payment_batch(run=run, currency="USD", payment_method="bank", actor=self.user)
+        cash = prepare_payroll_payment_batch(run=run, currency="USD", payment_method="cash", actor=self.user)
+        self.assertEqual(cash.pk, bank.pk)
+        self.assertEqual(cash.payment_method, "cash")
+        self.assertEqual(cash.payments.count(), 1)
+        mark_payroll_payment_paid(payment=cash.payments.get(), reference="CASH-1", actor=self.user)
+        with self.assertRaisesMessage(ValidationError, "already being paid"):
+            prepare_payroll_payment_batch(run=run, currency="USD", payment_method="bank", actor=self.user)
+
+    def test_second_run_for_a_period_is_refused_until_the_first_is_voided(self):
+        from .payroll_services import void_payroll_run
+        run = self._approved_run()
+        second = PayrollRun.objects.create(school=self.school, period=self.period, run_number="PAY-2026-02-B")
+        with self.assertRaisesMessage(ValidationError, "already approved for this period"):
+            calculate_payroll_run(run=second, actor=self.user)
+        with self.assertRaisesMessage(ValidationError, "reason"):
+            void_payroll_run(run=run, actor=self.approver, reason="")
+        void_payroll_run(run=run, actor=self.approver, reason="Wrong allowance")
+        with self.assertRaises(ValidationError):
+            prepare_payroll_payment_batch(run=run, currency="USD", actor=self.user)
+        calculate_payroll_run(run=second, actor=self.user)
+        second.refresh_from_db()
+        self.assertEqual(second.status, "calculated")
+
+    def test_paid_run_cannot_be_voided(self):
+        from .payroll_services import void_payroll_run
+        run = self._approved_run()
+        batch = prepare_payroll_payment_batch(run=run, currency="USD", actor=self.user)
+        mark_payroll_payment_paid(payment=batch.payments.get(), reference="BANK-1", actor=self.user)
+        with self.assertRaisesMessage(ValidationError, "already been paid"):
+            void_payroll_run(run=run, actor=self.approver, reason="Too late")
+
+    def test_one_off_amount_is_paid_in_one_period_only(self):
+        EmployeePayItem.objects.create(
+            employee=self.employee, component=self.component, amount=Decimal("50"), currency="USD",
+            start_date=date(2026, 2, 10), is_recurring=False, reference="ADJ-1",
+        )
+        run = self._approved_run()
+        self.assertTrue(run.lines.filter(source="employee_pay_item").exists())
+        codes = [line["source"] for line in build_employee_pay_lines(contract=self.contract, on_date=date(2026, 3, 31))]
+        self.assertNotIn("employee_pay_item", codes)
+
+    def test_employee_without_earnings_does_not_stop_payroll(self):
+        absent = Employee.objects.create(
+            school=self.school, employee_number="EMP-ABSENT", first_name="No", last_name="Pay", hire_date=date(2024, 1, 8),
+        )
+        EmploymentContract.objects.create(
+            employee=absent, contract_number="CON-ABSENT", status="active", start_date=date(2024, 1, 8),
+            base_salary=Decimal("500"), salary_structure=self.structure,
+        )
+        record_staff_attendance(
+            employee=absent, attendance_date=date(2026, 2, 2), status="absent", recorded_by=self.user,
+        )
+        result = calculate_payroll_run(run=self.run, actor=self.user)
+        self.assertEqual(result["unpaid_employees"], ["EMP-ABSENT"])
+        self.assertEqual(result["employee_count"], 1)

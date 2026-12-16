@@ -55,9 +55,9 @@
     <div class="d-flex flex-wrap gap-2">
       {% if can_edit_payroll and run.status == "draft" or can_edit_payroll and run.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_calculate' run.pk %}" data-payroll-action>{% csrf_token %}<button type="submit" class="btn btn-primary"><i class="bi bi-calculator me-1"></i>{% if run.status == "calculated" %}Recalculate{% else %}Calculate payroll{% endif %}</button></form>{% endif %}
       {% if can_approve_payroll and run.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_review' run.pk %}" data-payroll-action>{% csrf_token %}<button type="submit" class="btn btn-outline-primary">Mark reviewed</button></form>{% endif %}
-      {% if can_approve_payroll and run.status == "reviewed" %}<form method="post" action="{% url 'hr:payroll_run_approve' run.pk %}" data-payroll-action>{% csrf_token %}<button type="submit" class="btn btn-success">Approve & generate payslips</button></form>{% endif %}
-      {% if run.status == "approved" %}<form method="post" action="{% url 'hr:payroll_run_post' run.pk %}" data-payroll-action>{% csrf_token %}<button type="submit" class="btn btn-success">Post to Accounting</button></form>{% endif %}
-      {% if is_final_payroll %}<form method="post" action="{% url 'hr:payroll_statutory_export' run.pk %}">{% csrf_token %}<button class="btn btn-outline-primary">Export statutory register</button></form>{% endif %}{% if is_final_payroll %}<form method="post" action="{% url 'hr:payroll_remittance_export' run.pk %}">{% csrf_token %}<button class="btn btn-outline-primary">Export remittance schedule</button></form>{% endif %}
+      {% if can_approve_payroll and run.status == "reviewed" and run.reviewed_by_id != request.user.id %}<form method="post" action="{% url 'hr:payroll_run_approve' run.pk %}" data-payroll-action>{% csrf_token %}<button type="submit" class="btn btn-success">Approve & generate payslips</button></form>{% endif %}
+      {% if can_approve_payroll and run.status == "approved" %}<form method="post" action="{% url 'hr:payroll_run_post' run.pk %}" data-payroll-action>{% csrf_token %}<button type="submit" class="btn btn-success">Post to Accounting</button></form>{% endif %}
+      {% if is_final_payroll and can_export_payroll %}<form method="post" action="{% url 'hr:payroll_statutory_export' run.pk %}">{% csrf_token %}<button class="btn btn-outline-primary">Export statutory register</button></form>{% endif %}{% if is_final_payroll and can_export_payroll %}<form method="post" action="{% url 'hr:payroll_remittance_export' run.pk %}">{% csrf_token %}<button class="btn btn-outline-primary">Export remittance schedule</button></form>{% endif %}
       <a class="btn btn-outline-secondary" href="{% url 'hr:payroll_run_list' %}">Back to payroll runs</a>
     </div>
   </div>
@@ -66,7 +66,9 @@
   <div class="alert alert-warning" role="alert"><strong>DEMO TEST RUN — NOT FOR PAYMENTS.</strong> This run uses synthetic test percentages and sample employees. Do not use its payslips, exports or accounting entries for real payroll, statutory returns or staff payments.</div>
   {% endif %}
 
-  {% if is_final_payroll %}
+  {% if run.status == "void" %}
+  <div class="alert alert-secondary" role="status"><strong>Voided.</strong> This run pays nobody. Create a new run for the same period if payroll is still due.{% if run.notes %}<div class="small mt-1">{{ run.notes|linebreaksbr }}</div>{% endif %}</div>
+  {% elif is_final_payroll %}
   <div class="alert alert-success" role="status">
     <strong>Approved payroll snapshot.</strong>
     Net pay and statutory components have been approved with immutable employee payslips.
@@ -74,7 +76,7 @@
   {% elif run.status == "reviewed" %}
   <div class="alert alert-info" role="status">
     <strong>Awaiting independent approval.</strong>
-    A different authorised user must approve this reviewed payroll run.
+    A different authorised user must approve this reviewed payroll run{% if run.reviewed_by %} (reviewed by {{ run.reviewed_by.get_full_name|default:run.reviewed_by.username }}){% endif %}.
   </div>
   {% else %}
   <div class="alert alert-warning" role="alert">
@@ -126,7 +128,7 @@
   <div class="card border-0 shadow-sm mb-4">
     <div class="card-body">
       <div class="d-flex flex-wrap gap-2 mb-3">
-        {% for currency, totals in currency_summary.items %}
+        {% for currency, totals in currency_summary.items %}{% if can_create_payroll and run.status != "paid" %}
         <form method="post" action="{% url 'hr:payroll_payment_batch_create' run.pk %}" class="d-flex gap-2 align-items-center" data-payroll-action>{% csrf_token %}
           <input type="hidden" name="currency" value="{{ currency }}">
           <select name="payment_method" class="form-select form-select-sm" aria-label="Payment method">
@@ -134,7 +136,7 @@
           </select>
           <button type="submit" class="btn btn-sm btn-outline-primary">Prepare {{ currency }} register</button>
         </form>
-        {% endfor %}
+        {% endif %}{% endfor %}
       </div>
       {% for batch in payment_batches %}
       <a class="d-flex justify-content-between align-items-center border-top py-2 text-decoration-none" href="{% url 'hr:payroll_payment_batch_detail' batch.pk %}">
@@ -152,7 +154,7 @@
     <div class="card border-0 shadow-sm mb-3">
       <div class="card-body">
         <p class="small text-muted mb-3">A reversal creates a separate, balanced journal entry. The original payroll journal and payslips are retained. Reversing this accrual does not reverse a payment already made to an employee.</p>
-        {% if run.status == "posted" %}
+        {% if run.status == "posted" and can_edit_payroll %}
         {% for entry in journal_entries %}
         <form method="post" action="{% url 'hr:payroll_journal_reversal_request' run.pk %}" class="border-top py-3">
           {% csrf_token %}
@@ -193,6 +195,17 @@
     </div>
     {% endfor %}
   </section>
+  {% endif %}
+
+  {% if can_approve_payroll and run.status != "paid" and run.status != "void" %}
+  <details class="mb-4">
+    <summary class="text-danger small">Void this payroll run</summary>
+    <form method="post" action="{% url 'hr:payroll_run_void' run.pk %}" class="d-flex flex-wrap gap-2 mt-2">{% csrf_token %}
+      <input class="form-control form-control-sm" style="max-width:420px" name="reason" required maxlength="240" placeholder="Why is this run wrong?" aria-label="Reason for voiding">
+      <button class="btn btn-sm btn-outline-danger">Void run</button>
+    </form>
+    <div class="small text-muted mt-1">The run and any payslips stay on record but are no longer valid. A posted run needs its journals reversed first.</div>
+  </details>
   {% endif %}
 
   <h3 class="h6 mb-3">Employee component lines</h3>

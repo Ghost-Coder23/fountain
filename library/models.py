@@ -73,7 +73,7 @@ class LibraryLoan(models.Model):
     def clean(self):
         if self.copy_id and (self.copy.school_id != self.school_id or self.copy.campus_id != self.campus_id): raise ValidationError({"copy":"Copy must belong to this school and campus."})
         if self.student_id and self.student.school_id != self.school_id: raise ValidationError({"student":"Student must belong to this school."})
-        if self.student_id and self.student.current_class_id and self.student.current_class.campus_id != self.campus_id: raise ValidationError({"student":"Loan campus must match the student's current campus."})
+        if self._state.adding and self.student_id and self.student.current_class_id and self.student.current_class.campus_id != self.campus_id: raise ValidationError({"student":"Loan campus must match the student's current campus."})
         if self.student_id and not self.student.is_active and self.status == "issued": raise ValidationError({"student":"Inactive students cannot receive an active library loan."})
         if self.due_at and self.issued_at and self.due_at < timezone.localdate(self.issued_at): raise ValidationError({"due_at":"Due date cannot be before issue date."})
         if self.status == "returned" and not self.returned_at: raise ValidationError({"returned_at":"Returned loans need a return timestamp."})
@@ -85,10 +85,12 @@ class LibraryLoan(models.Model):
     def is_overdue(self): return self.status == "issued" and self.due_at < timezone.localdate()
     @property
     def overdue_days(self):
-        return max((timezone.localdate() - self.due_at).days, 0) if self.is_overdue else 0
+        """Days late so far, or on the day the book came back."""
+        until = timezone.localdate(self.returned_at) if self.returned_at else timezone.localdate()
+        return max((until - self.due_at).days, 0)
     @property
     def estimated_fine(self):
-        policy = LibraryPolicy.objects.filter(school=self.school).first()
+        policy = getattr(self.school, "library_policy", None)
         if not policy or not policy.fines_enabled: return 0
         return self.overdue_days * policy.fine_per_day
 
@@ -125,7 +127,7 @@ class LibraryReservation(models.Model):
         if self.campus_id and self.campus.school_id!=self.school_id: raise ValidationError({"campus":"Campus must belong to this school."})
         if self.book_id and self.book.school_id!=self.school_id: raise ValidationError({"book":"Book must belong to this school."})
         if self.student_id and self.student.school_id!=self.school_id: raise ValidationError({"student":"Student must belong to this school."})
-        if self.student_id and self.student.current_class_id and self.student.current_class.campus_id!=self.campus_id: raise ValidationError({"student":"Reservation campus must match the student current campus."})
+        if self._state.adding and self.student_id and self.student.current_class_id and self.student.current_class.campus_id!=self.campus_id: raise ValidationError({"student":"Reservation campus must match the student current campus."})
         if self.copy_id and (self.copy.school_id!=self.school_id or self.copy.campus_id!=self.campus_id or self.copy.book_id!=self.book_id): raise ValidationError({"copy":"Reserved copy must match the book, school and campus."})
         if self.status in {"ready","fulfilled"} and not self.copy_id: raise ValidationError({"copy":"A ready or fulfilled reservation must reference a physical copy."})
         if self.status=="fulfilled" and not self.fulfilled_at: raise ValidationError({"fulfilled_at":"Collected reservations need a collection timestamp."})
@@ -179,7 +181,7 @@ class LibraryPurchaseOrderLine(models.Model):
     def remaining_quantity(self): return max(self.quantity-self.received_quantity,0)
     def clean(self):
         if self.purchase_order_id and self.book_id and self.book.school_id!=self.purchase_order.school_id: raise ValidationError({"book":"Book must belong to this school."})
-        if self.quantity<1: raise ValidationError({"quantity":"Order at least one copy."})
-        if self.received_quantity>self.quantity: raise ValidationError({"received_quantity":"Received quantity cannot exceed ordered quantity."})
-        if self.unit_cost<0: raise ValidationError({"unit_cost":"Unit cost cannot be negative."})
+        if self.quantity is not None and self.quantity<1: raise ValidationError({"quantity":"Order at least one copy."})
+        if self.quantity is not None and self.received_quantity>self.quantity: raise ValidationError({"received_quantity":"Received quantity cannot exceed ordered quantity."})
+        if self.unit_cost is not None and self.unit_cost<0: raise ValidationError({"unit_cost":"Unit cost cannot be negative."})
     def save(self,*args,**kwargs): self.full_clean(); return super().save(*args,**kwargs)

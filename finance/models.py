@@ -80,6 +80,16 @@ class JournalEntry(models.Model):
         return super().delete(*args, **kwargs)
 
     @property
+    def source_label(self):
+        return self.source.replace("_", " ").capitalize()
+
+    @property
+    def correction_hint(self):
+        """Where an entry created by another screen must be corrected; blank if it can be reversed here."""
+        from .services import SOURCE_CORRECTIONS
+        return SOURCE_CORRECTIONS.get(self.source, "")
+
+    @property
     def total_debit(self):
         return self.lines.aggregate(total=models.Sum("debit"))["total"] or Decimal("0.00")
 
@@ -264,7 +274,7 @@ class BankReconciliationItem(models.Model):
             raise ValidationError("The transaction currency must match the reconciliation currency.")
         if not (reconciliation.period_start <= entry.entry_date <= reconciliation.period_end):
             raise ValidationError("The transaction date must fall within the reconciliation period.")
-        if entry.status != "posted":
+        if entry.status not in ("posted", "reversed"):
             raise ValidationError("Only posted transactions can be reconciled.")
 
     def save(self, *args, **kwargs):
@@ -320,7 +330,7 @@ class SupplierBill(models.Model):
         return max(self.amount - (self.tax_amount or Decimal("0.00")), Decimal("0.00"))
 
     def _apply_tax(self):
-        if not self.tax_rate_id and self.school_id and self._state.adding:
+        if not self.tax_rate_id and self.school_id and self._state.adding and not getattr(self, "tax_declined", False):
             config = getattr(self.school, "tax_configuration", None)
             if config and config.is_registered and config.default_purchase_tax_id and config.default_purchase_tax.is_active:
                 self.tax_rate = config.default_purchase_tax

@@ -2,7 +2,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from schools.models import School
-from .models import JournalEntry, JournalLine
+from .models import Account, BankReconciliation, JournalEntry, JournalLine
 from .services import ensure_finance_setup, post_entry, reverse_entry
 
 
@@ -93,6 +93,29 @@ class FeeLedgerIntegrationTests(TestCase):
         )
         self.assertEqual(payment_entry.total_debit, Decimal("40.00"))
         self.assertEqual(payment_entry.total_credit, Decimal("40.00"))
+
+    def test_fee_entries_carry_the_students_campus(self):
+        from datetime import date
+        from academics.models import AcademicYear, ClassLevel, ClassSection
+        from fees.models import FeeInvoice, FeePayment
+        campus = self.school.campuses.get(is_default=True)
+        year = AcademicYear.objects.create(
+            school=self.school, campus=campus, name="2026", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+        )
+        level = ClassLevel.objects.create(school=self.school, name="Form 1")
+        self.student.current_class = ClassSection.objects.create(
+            school=self.school, campus=campus, class_level=level, academic_year=year, section_name="A",
+        )
+        self.student.save()
+        invoice = FeeInvoice.objects.create(
+            school=self.school, student=self.student, invoice_number="SYNC-INV-002", amount=Decimal("30.00"), currency="USD",
+        )
+        payment = FeePayment.objects.create(
+            invoice=invoice, amount=Decimal("30.00"), currency="USD", method="cash", status="confirmed",
+        )
+        for source, pk in (("fee_invoice", invoice.pk), ("fee_payment", payment.pk)):
+            entry = JournalEntry.objects.get(school=self.school, source=source, source_object_id=str(pk))
+            self.assertEqual(entry.campus, campus)
 
     def test_reversed_fee_payment_posts_counter_entry_with_supplied_reason(self):
         from fees.models import FeePayment
@@ -1457,3 +1480,257 @@ class TaxReportViewTests(TestCase):
         )
         with self.assertRaisesMessage(ValidationError, "active asset control account"):
             bill.full_clean()
+
+
+class FinanceWorkflowTests(TestCase):
+    """Drive the finance screens the way staff use them."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from django.core.cache import cache
+        from django.utils import timezone
+        from core.services import install_module, activate_module
+        from schools.models import CampusUserAssignment, SchoolUser
+        cache.clear()
+        self.school = School.objects.create(
+            name="Finance Workflow School", subdomain="finance-workflow",
+            email="workflow@example.test", status="active",
+        )
+        for key in ("basic-finance", "accounting"):
+            install_module(school=self.school, module_key=key)
+            activate_module(school=self.school, module_key=key)
+        self.accounts = ensure_finance_setup(self.school)
+        self.journal = self.school.finance_journals.get(code="GEN")
+        self.today = timezone.localdate()
+        self.campus = self.school.campuses.get(is_default=True)
+        User = get_user_model()
+        self.members = {}
+        for username, role in (("wf-admin", "admin"), ("wf-central", "central_bursar"), ("wf-campus", "teacher")):
+            self.members[username] = SchoolUser.objects.create(
+                user=User.objects.create_user(username=username, password="test"), school=self.school, role=role,
+            )
+        CampusUserAssignment.objects.create(
+            school_user=self.members["wf-campus"], campus=self.campus, role="bursar", is_active=True,
+        )
+        self.as_user("wf-central")
+
+    def as_user(self, username):
+        self.client.force_login(self.members[username].user)
+
+    def url(self, name, *args):
+        from django.urls import reverse
+        return reverse(f"finance:{name}", args=args)
+
+    def message(self, response):
+        from django.contrib.messages import get_messages
+        return " ".join(str(item) for item in get_messages(response.wsgi_request))
+
+    def simple(self, **changes):
+        data = {
+            "kind": "income", "date": self.today.isoformat(), "description": "Uniform sales", "amount": "100.00",
+            "currency": "USD", "payment_account": self.accounts["1000"].pk,
+            "category_account": self.accounts["4100"].pk, "reference": "",
+        }
+        data.update(changes)
+        return self.client.post(self.url("simple_transaction"), data)
+
+    def post_journal(self, source="manual", **extra):
+        return post_entry(
+            school=self.school, journal=self.journal, description="Entry", currency=extra.pop("currency", "USD"),
+            source=source, lines=[
+                {"account": self.accounts["1000"], "debit": "50"}, {"account": self.accounts["4100"], "credit": "50"},
+            ], **extra,
+        )
+
+    def make_bill(self, **changes):
+        from .models import Supplier
+        supplier, _ = Supplier.objects.get_or_create(school=self.school, name="Paper Co")
+        data = {
+            "supplier": supplier.pk, "bill_number": "B1", "issue_date": self.today.isoformat(), "due_date": "",
+            "currency": "USD", "description": "Paper", "expense_account": self.accounts["5100"].pk,
+            "amount": "115.00", "tax_rate": "",
+        }
+        data.update(changes)
+        return self.client.post(self.url("supplier_bill_create"), data)
+
+    def test_campus_bursar_records_income_once(self):
+        self.as_user("wf-campus")
+        self.assertRedirects(self.simple(), self.url("basic_dashboard"))
+        repeated = self.simple()
+        self.assertContains(repeated, "identical transaction was recorded")
+        entry = JournalEntry.objects.get(source="basic_income")
+        self.assertEqual(entry.total_debit, Decimal("100.00"))
+        self.assertEqual(entry.campus, self.campus)
+        self.assertRedirects(self.simple(reference="second sale"), self.url("basic_dashboard"))
+
+    def test_invalid_simple_transaction_is_explained(self):
+        self.assertContains(self.simple(amount="0"), "greater than or equal to 0.01")
+        self.assertContains(self.simple(kind="expense"), "category matching the transaction type")
+        self.assertFalse(JournalEntry.objects.exists())
+
+    def test_simple_transaction_can_be_reversed_by_a_manager_only(self):
+        self.as_user("wf-campus")
+        self.simple()
+        self.as_user("wf-central")
+        entry = JournalEntry.objects.get(source="basic_income")
+        detail = self.url("basic_transaction_detail", entry.pk)
+        reverse_url = self.url("basic_transaction_reverse", entry.pk)
+        self.assertContains(self.client.get(detail), reverse_url)
+        self.as_user("wf-campus")
+        self.assertNotContains(self.client.get(detail), reverse_url)
+        self.assertEqual(self.client.post(reverse_url, {"reason": "wrong amount"}).status_code, 403)
+        self.as_user("wf-central")
+        self.client.post(reverse_url, {"reason": "wrong amount"})
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, "reversed")
+        self.assertNotContains(self.client.get(detail), reverse_url)
+
+    def test_entries_owned_by_another_screen_cannot_be_reversed_from_the_journal(self):
+        entry = self.post_journal(source="fee_invoice", source_object_id="9")
+        response = self.client.post(self.url("reverse", entry.pk), {"reason": "tidy up please"})
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, "posted")
+        self.assertIn("under Fees", self.message(response))
+        self.assertNotContains(self.client.get(self.url("journals")), self.url("reverse", entry.pk))
+
+    def test_journal_register_links_to_detail_and_pages(self):
+        for _ in range(51):
+            entry = self.post_journal()
+        response = self.client.get(self.url("journals"))
+        self.assertEqual(response.context["entries"].paginator.num_pages, 2)
+        self.assertContains(response, self.url("journal_detail", entry.pk))
+        self.assertContains(self.client.get(self.url("journal_detail", entry.pk)), "Accounting breakdown")
+        self.as_user("wf-campus")
+        self.assertEqual(self.client.get(self.url("journal_detail", entry.pk)).status_code, 403)
+
+    def test_wrong_opening_balances_can_be_reversed_and_imported_again(self):
+        from .models import OpeningBalanceBatch
+        def load(debit, credit):
+            return self.client.post(self.url("opening_balances"), {
+                "opening_date": self.today.isoformat(), "currency": "USD", "note": "Migration",
+                "account": [self.accounts["1010"].pk, self.accounts["3000"].pk],
+                "debit": [debit, ""], "credit": ["", credit],
+            })
+        unbalanced = load("4321.50", "1")
+        self.assertIn("not balanced", self.message(unbalanced))
+        self.assertContains(unbalanced, 'value="4321.50"')
+        for amount in ("400", "500", "600"):
+            self.assertEqual(load(amount, amount).status_code, 302)
+            self.assertIn("already exists", self.message(load("1", "1")))
+            batch = OpeningBalanceBatch.objects.get()
+            self.assertEqual(batch.journal_entry.total_debit, Decimal(amount))
+            self.client.post(self.url("reverse", batch.journal_entry_id), {"reason": "wrong figures"})
+
+    def test_closed_year_still_reports_its_income_and_expenses(self):
+        from datetime import date
+        from .models import AccountingPeriod
+        from .services import close_accounting_period, reopen_accounting_period
+        self.post_journal()
+        period = AccountingPeriod.objects.create(
+            school=self.school, name="FY", period_type="annual",
+            start_date=date(self.today.year, 1, 1), end_date=date(self.today.year, 12, 31),
+        )
+        def check():
+            report = self.client.get(self.url("financial_reports"), {"end": f"{self.today.year}-12-31"}).context
+            self.assertEqual(report["total_income"], Decimal("50.00"))
+            self.assertTrue(report["balance_sheet_balanced"])
+            self.assertEqual(self.client.get(self.url("basic_dashboard")).context["income"], Decimal("50.00"))
+            self.assertEqual(self.client.get(self.url("accounting_dashboard")).context["income"], Decimal("50.00"))
+        close_accounting_period(period=period)
+        check()
+        self.assertContains(self.simple(), "accounting period is closed")
+        reopen_accounting_period(period=period, reason="correction")
+        check()
+
+    def test_reports_accept_every_currency_fees_can_post(self):
+        self.post_journal(currency="ZWL")
+        for name in ("trial_balance", "financial_reports", "basic_dashboard"):
+            self.assertEqual(self.client.get(self.url(name), {"currency": "ZWL"}).context["currency"], "ZWL")
+        ledger = self.client.get(self.url("ledger", self.accounts["1000"].pk), {"currency": "ZWL"})
+        self.assertEqual(len(ledger.context["rows"]), 1)
+
+    def test_accounts_can_be_edited_but_posting_accounts_are_protected(self):
+        data = {"code": "5200", "name": "Transport", "account_type": "expense", "is_active": "on"}
+        self.client.post(self.url("accounts"), data)
+        account = Account.objects.get(school=self.school, code="5200")
+        self.client.post(self.url("account_edit", account.pk), {**data, "name": "Transport costs", "is_active": ""})
+        account.refresh_from_db()
+        self.assertEqual((account.name, account.is_active), ("Transport costs", False))
+        cash = {"code": "1000", "name": "Cash", "account_type": "asset", "is_cash_account": "on"}
+        self.assertContains(self.client.post(self.url("account_edit", self.accounts["1000"].pk), cash), "cannot be archived")
+        self.assertContains(
+            self.client.post(self.url("account_edit", self.accounts["4100"].pk), {**data, "code": "4100"}),
+            "used by postings",
+        )
+
+    def test_supplier_bill_payment_and_reversal(self):
+        from .models import SupplierBill, SupplierPayment
+        self.assertEqual(self.make_bill().status_code, 302)
+        self.assertContains(self.make_bill(), "already recorded for this supplier")
+        bill = SupplierBill.objects.get()
+        def pay(amount):
+            return self.client.post(self.url("supplier_payment_create", bill.pk), {
+                "amount": amount, "payment_date": self.today.isoformat(),
+                "payment_account": self.accounts["1010"].pk, "reference": "",
+            })
+        self.assertIn("recorded and posted", self.message(pay("50.00")))
+        self.assertIn("identical", self.message(pay("50.00")))
+        self.assertIn("cannot exceed", self.message(pay("70.00")))
+        self.assertIn("Amount", self.message(pay("")))
+        payment = SupplierPayment.objects.get()
+        self.assertEqual(payment.journal_entry.campus, bill.journal_entry.campus)
+        bill.refresh_from_db()
+        self.assertEqual((bill.status, bill.balance), ("partial", Decimal("65.00")))
+        self.client.post(self.url("supplier_payment_reverse", payment.pk), {"reason": "bounced"})
+        self.client.post(self.url("supplier_bill_reverse", bill.pk), {"reason": "wrong supplier"})
+        bill.refresh_from_db()
+        self.assertEqual((bill.status, bill.paid_amount), ("reversed", Decimal("0.00")))
+
+    def test_stale_bill_cannot_be_overpaid(self):
+        from .models import SupplierBill
+        from .services import pay_supplier_bill
+        self.make_bill()
+        first, stale = SupplierBill.objects.get(), SupplierBill.objects.get()
+        args = {"amount": "100", "payment_account": self.accounts["1010"], "payment_date": self.today}
+        pay_supplier_bill(bill=first, **args)
+        with self.assertRaises(ValidationError):
+            pay_supplier_bill(bill=stale, **args)
+
+    def test_taxed_bill_can_be_entered_and_default_tax_can_be_declined(self):
+        from .models import SupplierBill, TaxConfiguration, TaxRate
+        rate = TaxRate.objects.create(
+            school=self.school, name="VAT", code="VAT", rate=Decimal("15"),
+            input_tax_account=self.accounts["1200"], output_tax_account=self.accounts["2200"],
+        )
+        TaxConfiguration.objects.create(school=self.school, is_registered=True, default_purchase_tax=rate)
+        self.assertEqual(self.make_bill(tax_rate=rate.pk).status_code, 302)
+        self.assertEqual(self.make_bill(bill_number="B2").status_code, 302)
+        self.assertEqual(
+            dict(SupplierBill.objects.values_list("bill_number", "tax_amount")),
+            {"B1": Decimal("15.00"), "B2": Decimal("0.00")},
+        )
+
+    def test_tax_rates_can_be_archived_and_unusable_defaults_are_refused(self):
+        from .models import TaxConfiguration, TaxRate
+        rate = TaxRate.objects.create(school=self.school, name="Zero", code="Z", rate=0, treatment="zero")
+        withholding = TaxRate.objects.create(school=self.school, name="WHT", code="W", rate=10, treatment="withholding")
+        page = self.url("tax_settings")
+        self.client.post(page, {"basis": "accrual", "is_registered": "on", "default_sales_tax": withholding.pk})
+        self.assertIsNone(TaxConfiguration.objects.get(school=self.school).default_sales_tax)
+        refused = self.client.post(page, {"basis": "cash", "is_registered": "on", "default_sales_tax": rate.pk})
+        self.assertIn("not available yet", self.message(refused))
+        self.client.post(page, {"action": "toggle_rate", "rate_id": rate.pk})
+        rate.refresh_from_db()
+        self.assertFalse(rate.is_active)
+
+    def test_reversed_receipt_and_its_reversal_can_both_be_reconciled(self):
+        entry = self.post_journal()
+        reversal = reverse_entry(entry=entry, reason="Cheque returned unpaid")
+        lines = [item.lines.get(account=self.accounts["1000"]).pk for item in (entry, reversal)]
+        response = self.client.post(self.url("bank_reconciliation"), {
+            "account": self.accounts["1000"].pk, "period_start": self.today.isoformat(),
+            "period_end": self.today.isoformat(), "currency": "USD", "opening_balance": "10",
+            "statement_balance": "10", "notes": "", "line_ids": lines,
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(BankReconciliation.objects.get().items.count(), 2)

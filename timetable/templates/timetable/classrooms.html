@@ -2,10 +2,12 @@
 {% block title %}Classrooms – Timetable Manager{% endblock %}
 {% block page_title %}Classrooms{% endblock %}
 {% block topbar_actions %}
+  {% if can_manage %}
   <button class="btn btn-primary" onclick="openModal('modal-add-classroom')">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
     Add Classroom
   </button>
+  {% endif %}
 {% endblock %}
 
 {% block app_content %}
@@ -29,16 +31,16 @@
           <td>{{ c.capacity }}</td>
           <td>
             <div class="flex gap-2">
-              <button class="btn btn-outline btn-sm" onclick="editClassroom({{ c.id }},'{{ c.room_name|escapejs }}',{{ c.capacity }},'{{ c.room_type }}','{{ c.campus_id|default:"" }}')">Edit</button>
-              <button class="btn btn-danger btn-sm" onclick="deleteClassroom({{ c.id }}, this)">Delete</button>
+              {% if can_manage %}<button class="btn btn-outline btn-sm" onclick="editClassroom('{{ c.id }}','{{ c.room_name|escapejs }}',{{ c.capacity }},'{{ c.room_type }}','{{ c.campus_id|default:"" }}')">Edit</button>{% endif %}
+              {% if can_delete %}<button class="btn btn-danger btn-sm" onclick="deleteClassroom('{{ c.id }}', this)">Delete</button>{% endif %}
             </div>
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="4"><div class="empty-state">
+        <tr><td colspan="5"><div class="empty-state">
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           <h3>No classrooms yet</h3><p>Add classrooms where lessons will take place.</p>
-          <button class="btn btn-primary" onclick="openModal('modal-add-classroom')">Add Classroom</button>
+          {% if can_manage %}<button class="btn btn-primary" onclick="openModal('modal-add-classroom')">Add Classroom</button>{% endif %}
         </div></td></tr>
         {% endfor %}
       </tbody>
@@ -136,6 +138,7 @@
 
 {% block timetable_extra_js %}
 <script>
+timetableReady(() => {
 initSearch('search-input', 'classrooms-table');
 
 document.getElementById('btn-add-classroom').addEventListener('click', async function() {
@@ -149,7 +152,7 @@ document.getElementById('btn-add-classroom').addEventListener('click', async fun
   setLoading(this, true);
   try {
     await api('{% url "timetable:classroom-create" %}', { method: 'POST', body: JSON.stringify(body) });
-    toast('Classroom added', 'success'); closeModal('modal-add-classroom'); location.reload();
+    toast('Classroom added', 'success'); closeModal('modal-add-classroom'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
 });
@@ -174,13 +177,13 @@ document.getElementById('btn-edit-classroom').addEventListener('click', async fu
   setLoading(this, true);
   try {
     await api(`/timetable/api/classrooms/${id}/update/`, { method: 'PUT', body: JSON.stringify(body) });
-    toast('Classroom updated', 'success'); closeModal('modal-edit-classroom'); location.reload();
+    toast('Classroom updated', 'success'); closeModal('modal-edit-classroom'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
 });
 
 async function deleteClassroom(id, btn) {
-  if (!confirmDelete('Delete this classroom?')) return;
+  if (!confirmDelete('Delete this classroom? Lessons scheduled in it will also be removed.')) return;
   setLoading(btn, true);
   try {
     await api(`/timetable/api/classrooms/${id}/delete/`, { method: 'DELETE' });
@@ -189,5 +192,7 @@ async function deleteClassroom(id, btn) {
   } catch(e) { toast(e.message, 'error'); }
   setLoading(btn, false);
 }
+Object.assign(window, { editClassroom, deleteClassroom });
+});
 </script>
 {% endblock %}

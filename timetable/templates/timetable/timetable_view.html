@@ -4,15 +4,19 @@
 {% block page_title %}{{ timetable.school_class.class_name }} – {{ timetable.academic_year }} {{ timetable.get_term_display }}{% endblock %}
 
 {% block topbar_actions %}
-  {% if not timetable.published %}
-  <button class="btn btn-primary btn-sm" onclick="generateTimetable()">
+  {% if timetable.published %}<span class="badge badge-success" style="padding:6px 14px">Published</span>{% endif %}
+  {% if can_manage and not timetable.published %}
+  <button class="btn btn-primary btn-sm" id="btn-generate" onclick="generateTimetable()">
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-    Re-generate
+    {% if timetable.entry_count %}Re-generate{% else %}Generate{% endif %}
   </button>
+  {% endif %}
+  {% if can_publish %}
+  {% if not timetable.published %}
   <button class="btn btn-success btn-sm" onclick="publishTimetable()">Publish</button>
   {% else %}
-  <span class="badge badge-success" style="padding:6px 14px">Published</span>
   <button class="btn btn-warning btn-sm" onclick="unpublishTimetable()">Unpublish</button>
+  {% endif %}
   {% endif %}
   <button class="btn btn-secondary btn-sm" onclick="checkConflicts()">Check Conflicts</button>
   <button class="btn btn-outline btn-sm" onclick="window.print()">
@@ -22,6 +26,7 @@
 {% endblock %}
 
 {% block app_content %}
+<style>@media print { .btn, #conflicts-panel { display: none !important; } }</style>
 <div style="display:flex;gap:12px;align-items:center;margin-bottom:20px;flex-wrap:wrap">
   <div class="text-sm text-muted">
     <strong>Class:</strong> {{ timetable.school_class.class_name }} &nbsp;|&nbsp;
@@ -36,7 +41,7 @@
 <div class="card mb-6" id="timetable-card">
   <div class="card-header">
     <span class="card-title">Weekly Schedule</span>
-    {% if not timetable.published %}
+    {% if can_manage and not timetable.published %}
     <button class="btn btn-outline btn-sm" onclick="openModal('modal-add-entry')">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       Add Entry
@@ -73,15 +78,15 @@
                   {% with cell=entry|get_item:period.id %}
                   <td>
                     {% if cell %}
-                    <div class="tt-cell" onclick="openEditEntry({{ cell.id }})">
+                    <div class="tt-cell" onclick="openEditEntry('{{ cell.id }}')">
                       <div class="tt-subject">
                         <span class="tt-cell-chip" style="background:{{ cell.subject.color }}"></span>{{ cell.subject.name }}
                       </div>
                       <div class="tt-detail">👤 {{ cell.teacher.name }}</div>
                       <div class="tt-detail">🚪 {{ cell.classroom.room_name }}</div>
                     </div>
-                    {% else %}
-                    <div class="tt-cell empty" onclick="openAddEntryForSlot({{ day_num }}, {{ period.id }})">
+                    {% elif can_manage and not timetable.published %}
+                    <div class="tt-cell empty" onclick="openAddEntryForSlot({{ day_num }}, '{{ period.id }}')">
                       <div style="height:100%;display:flex;align-items:center;justify-content:center;color:var(--border);font-size:1.3rem">+</div>
                     </div>
                     {% endif %}
@@ -194,8 +199,9 @@
 
 {% block timetable_extra_js %}
 <script>
-const TIMETABLE_ID = {{ timetable.id }};
-const IS_PUBLISHED = {{ timetable.published|lower }};
+timetableReady(() => {
+const TIMETABLE_ID = '{{ timetable.id }}';
+const READ_ONLY = {% if can_manage and not timetable.published %}false{% else %}true{% endif %};
 let subjectsData = [], teachersData = [], classroomsData = [];
 
 // Load data
@@ -223,11 +229,11 @@ function populateSelect(id, items, labelField, placeholder) {
   });
 }
 
-loadData();
+if (!READ_ONLY) loadData().catch(e => toast(e.message, 'error'));
 
 // Add entry
 function openAddEntryForSlot(day, periodId) {
-  if (IS_PUBLISHED) return;
+  if (READ_ONLY) return;
   document.getElementById('entry-day').value = day;
   document.getElementById('entry-period').value = periodId;
   openModal('modal-add-entry');
@@ -237,23 +243,23 @@ document.getElementById('btn-save-entry').addEventListener('click', async functi
   const body = {
     timetable_id: TIMETABLE_ID,
     day_of_week: parseInt(document.getElementById('entry-day').value),
-    period_id: parseInt(document.getElementById('entry-period').value),
-    subject_id: parseInt(document.getElementById('entry-subject').value),
-    teacher_id: parseInt(document.getElementById('entry-teacher').value),
-    classroom_id: parseInt(document.getElementById('entry-classroom').value),
+    period_id: document.getElementById('entry-period').value,
+    subject_id: document.getElementById('entry-subject').value,
+    teacher_id: document.getElementById('entry-teacher').value,
+    classroom_id: document.getElementById('entry-classroom').value,
   };
   if (!body.subject_id || !body.teacher_id || !body.classroom_id) { toast('All fields are required', 'error'); return; }
   setLoading(this, true);
   try {
     await api('{% url "timetable:entry-create" %}', { method: 'POST', body: JSON.stringify(body) });
-    toast('Entry added', 'success'); closeModal('modal-add-entry'); location.reload();
+    toast('Entry added', 'success'); closeModal('modal-add-entry'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
 });
 
 // Edit entry
 async function openEditEntry(id) {
-  if (IS_PUBLISHED) return;
+  if (READ_ONLY) return;
   try {
     const entries = await api(`/timetable/api/timetables/${TIMETABLE_ID}/entries/`);
     const entry = entries.entries.find(e => e.id === id);
@@ -270,14 +276,14 @@ async function openEditEntry(id) {
 document.getElementById('btn-update-entry').addEventListener('click', async function() {
   const id = document.getElementById('edit-entry-id').value;
   const body = {
-    subject_id: parseInt(document.getElementById('edit-entry-subject').value),
-    teacher_id: parseInt(document.getElementById('edit-entry-teacher').value),
-    classroom_id: parseInt(document.getElementById('edit-entry-classroom').value),
+    subject_id: document.getElementById('edit-entry-subject').value,
+    teacher_id: document.getElementById('edit-entry-teacher').value,
+    classroom_id: document.getElementById('edit-entry-classroom').value,
   };
   setLoading(this, true);
   try {
     await api(`/timetable/api/entries/${id}/update/`, { method: 'PUT', body: JSON.stringify(body) });
-    toast('Entry updated', 'success'); closeModal('modal-edit-entry'); location.reload();
+    toast('Entry updated', 'success'); closeModal('modal-edit-entry'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
 });
@@ -288,37 +294,53 @@ document.getElementById('btn-delete-entry').addEventListener('click', async func
   setLoading(this, true);
   try {
     await api(`/timetable/api/entries/${id}/delete/`, { method: 'DELETE' });
-    toast('Entry deleted', 'success'); closeModal('modal-edit-entry'); location.reload();
+    toast('Entry deleted', 'success'); closeModal('modal-edit-entry'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
 });
 
 // Generate
 async function generateTimetable() {
-  const btn = document.querySelector('[onclick="generateTimetable()"]');
+  if ({{ timetable.entry_count }} && !confirm('Replace the lessons already in this timetable?')) return;
+  const btn = document.getElementById('btn-generate');
   setLoading(btn, true);
   try {
     const result = await api(`/timetable/api/timetables/${TIMETABLE_ID}/generate/`, { method: 'POST' });
     toast(result.message || 'Generated!', result.success ? 'success' : 'warning');
-    setTimeout(() => location.reload(), 1000);
+    if (result.conflicts.length) {
+      showConflicts(result.conflicts);
+      setLoading(btn, false);
+    } else if (result.success) setTimeout(() => AcademiaLink.reload(), 1000);
+    else setLoading(btn, false);
   } catch(e) { toast(e.message, 'error'); setLoading(btn, false); }
 }
 
 async function publishTimetable() {
   try {
     await api(`/timetable/api/timetables/${TIMETABLE_ID}/publish/`, { method: 'POST' });
-    toast('Timetable published!', 'success'); location.reload();
+    toast('Timetable published!', 'success'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); }
 }
 
 async function unpublishTimetable() {
   try {
     await api(`/timetable/api/timetables/${TIMETABLE_ID}/unpublish/`, { method: 'POST' });
-    toast('Timetable unpublished', 'success'); location.reload();
+    toast('Timetable unpublished', 'success'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); }
 }
 
 // Check conflicts
+function showConflicts(conflicts) {
+  const body = document.getElementById('conflicts-body');
+  document.getElementById('conflicts-panel').style.display = 'block';
+  body.innerHTML = conflicts.map(c => `
+    <div class="conflict-item">
+      <div class="conflict-type">${conflictLabel(c.type)}</div>
+      <div class="conflict-desc">${escapeHtml(c.description)}</div>
+    </div>
+  `).join('') + '<button class="btn btn-outline btn-sm" onclick="AcademiaLink.reload()">Refresh schedule</button>';
+}
+
 async function checkConflicts() {
   const panel = document.getElementById('conflicts-panel');
   const body = document.getElementById('conflicts-body');
@@ -329,19 +351,12 @@ async function checkConflicts() {
     if (data.conflicts.length === 0) {
       body.innerHTML = '<div style="color:var(--success);text-align:center;padding:12px">✓ No conflicts detected!</div>';
     } else {
-      body.innerHTML = data.conflicts.map(c => `
-        <div class="conflict-item">
-          <div class="conflict-type">${c.type}</div>
-          <div class="conflict-desc">${c.description}</div>
-        </div>
-      `).join('');
+      showConflicts(data.conflicts);
     }
-  } catch(e) { body.innerHTML = `<div style="color:var(--danger)">${e.message}</div>`; }
+  } catch(e) { body.innerHTML = `<div style="color:var(--danger)">${escapeHtml(e.message)}</div>`; }
 }
 
-// Print styles
-const style = document.createElement('style');
-style.textContent = '@media print { .sidebar, .topbar, .btn, #conflicts-panel { display: none !important; } .main { margin: 0 !important; } .content { padding: 0 !important; } }';
-document.head.appendChild(style);
+Object.assign(window, { openAddEntryForSlot, openEditEntry, generateTimetable, publishTimetable, unpublishTimetable, checkConflicts });
+});
 </script>
 {% endblock %}
