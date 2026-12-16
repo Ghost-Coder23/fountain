@@ -474,6 +474,76 @@ class WorkspaceModuleVisibilityTests(TestCase):
         )
 
 
+    def test_parent_workspace_lists_only_explicitly_linked_children(self):
+        from academics.models import ParentStudentLink, Student
+        parent = get_user_model().objects.create_user(
+            username="portal-parent", first_name="Parent", password="test-password"
+        )
+        parent_membership = SchoolUser.objects.create(
+            user=parent, school=self.school, role="parent", is_active=True
+        )
+        linked_user = get_user_model().objects.create_user(
+            username="portal-linked-child", first_name="Linked", last_name="Child"
+        )
+        linked_membership = SchoolUser.objects.create(
+            user=linked_user, school=self.school, role="student", is_active=True
+        )
+        linked_student = Student.objects.create(
+            user=linked_user, school=self.school, school_user=linked_membership,
+            admission_number="PORTAL-LINKED", gender="F", address="Harare",
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=parent_membership, student=linked_student,
+        )
+        other_user = get_user_model().objects.create_user(
+            username="portal-unlinked-child", first_name="Unlinked", last_name="Child"
+        )
+        other_membership = SchoolUser.objects.create(
+            user=other_user, school=self.school, role="student", is_active=True
+        )
+        Student.objects.create(
+            user=other_user, school=self.school, school_user=other_membership,
+            admission_number="PORTAL-UNLINKED", gender="M", address="Harare",
+        )
+        self.client.force_login(parent)
+        with patch("core.platform_views.get_default_school", return_value=self.school):
+            response = self.client.get("/workspace/")
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn("Linked Child", html)
+        self.assertNotIn("Unlinked Child", html)
+
+    def test_student_workspace_shows_only_the_authenticated_students_profile(self):
+        from academics.models import Student
+        student_user = get_user_model().objects.create_user(
+            username="portal-own-student", first_name="Own", last_name="Student"
+        )
+        student_membership = SchoolUser.objects.create(
+            user=student_user, school=self.school, role="student", is_active=True
+        )
+        Student.objects.create(
+            user=student_user, school=self.school, school_user=student_membership,
+            admission_number="PORTAL-OWN", gender="F", address="Harare",
+        )
+        other_user = get_user_model().objects.create_user(
+            username="portal-other-student", first_name="Other", last_name="Student"
+        )
+        other_membership = SchoolUser.objects.create(
+            user=other_user, school=self.school, role="student", is_active=True
+        )
+        Student.objects.create(
+            user=other_user, school=self.school, school_user=other_membership,
+            admission_number="PORTAL-OTHER", gender="M", address="Harare",
+        )
+        self.client.force_login(student_user)
+        with patch("core.platform_views.get_default_school", return_value=self.school):
+            response = self.client.get("/workspace/")
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn("PORTAL-OWN", html)
+        self.assertNotIn("PORTAL-OTHER", html)
+
+
 
 class HRPayrollDemoAvailabilityTests(TestCase):
     def setUp(self):
