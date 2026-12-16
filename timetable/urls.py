@@ -14,8 +14,10 @@ urlpatterns = [
     path('api/subjects/<uuid:pk>/update/', views.subject_update, name='subject-update'),
     path('api/subjects/<uuid:pk>/delete/', views.subject_delete, name='subject-delete'),
 
-    # Personal portal timetable (read-only)
+    # Personal portal timetables (read-only and role scoped)
     path('my/', views.my_timetable, name='my_timetable'),
+    path('my/student/', views.student_timetable, name='student_timetable'),
+    path('my/parent/<uuid:student_id>/', views.parent_timetable, name='parent_timetable'),
 
     # Teachers
     path('teachers/', views.teacher_list, name='teachers'),
