@@ -162,3 +162,105 @@ def get_messages_ajax(request, conversation_id):
 
     new_messages.exclude(sender=request.user).update(is_read=True)
     return JsonResponse({"messages": data})
+
+
+def _communication_admin(request, school):
+    membership = _active_school_membership(request.user, school)
+    if not request.user.is_superuser and membership.role not in {"admin", "headmaster"}:
+        raise PermissionDenied("Only school administrators can manage communication settings.")
+
+
+@login_required
+@require_POST
+def save_channel_configuration(request, channel):
+    if channel not in {"whatsapp", "sms", "email"}:
+        raise Http404("Unknown communication channel.")
+    school = get_default_school()
+    _communication_admin(request, school)
+    provider = request.POST.get("provider", "").strip()[:80]
+    sender = request.POST.get("sender_identity", "").strip()[:180]
+    secret = request.POST.get("credentials", "").strip()
+    enabled = request.POST.get("is_enabled") == "on"
+    if enabled and (not provider or not secret):
+        messages.error(request, "Enter a provider and credentials before enabling this channel.")
+        return redirect("messaging:list")
+    config, _ = ChannelConfiguration.objects.get_or_create(school=school, channel=channel)
+    config.provider = provider
+    config.sender_identity = sender
+    config.is_enabled = enabled
+    config.updated_by = request.user
+    if secret:
+        config.set_credentials(secret)
+    config.save()
+    from audittrail.services import record_event
+    record_event(school=school, actor=request.user, action="update", module="communication",
+        summary="Updated " + config.get_channel_display() + " channel configuration",
+        obj=config, request=request,
+        changes={"provider": provider, "sender_identity": sender, "enabled": enabled,
+                 "credentials_updated": bool(secret)})
+    messages.success(request, "Channel settings saved. The external delivery connector is not yet activated.")
+    return redirect("messaging:list")
+
+
+@login_required
+@require_POST
+def create_message_template(request):
+    school = get_default_school()
+    _communication_admin(request, school)
+    name = request.POST.get("name", "").strip()
+    channel = request.POST.get("channel", "").strip()
+    subject = request.POST.get("subject", "").strip()
+    body = request.POST.get("body", "").strip()
+    if channel not in {"whatsapp", "sms", "email"} or not name or not body:
+        messages.error(request, "Choose a channel and enter a template name and body.")
+        return redirect("messaging:list")
+    if len(name) > 120 or len(body) > 10000 or len(subject) > 180:
+        messages.error(request, "The template exceeds the allowed length.")
+        return redirect("messaging:list")
+    if channel == "email" and not subject:
+        messages.error(request, "Email templates require a subject.")
+        return redirect("messaging:list")
+    template, created = MessageTemplate.objects.get_or_create(
+        school=school, name=name, channel=channel,
+        defaults={"subject": subject, "body": body, "created_by": request.user})
+    if not created:
+        template.subject = subject
+        template.body = body
+        template.is_active = True
+        template.save(update_fields=["subject", "body", "is_active", "updated_at"])
+    messages.success(request, "Message template saved.")
+    return redirect("messaging:list")
+
+
+@login_required
+@require_POST
+def create_campaign(request):
+    school = get_default_school()
+    _communication_admin(request, school)
+    try:
+        template = MessageTemplate.objects.get(
+            pk=request.POST.get("template"), school=school, is_active=True)
+    except (MessageTemplate.DoesNotExist, ValueError, TypeError):
+        messages.error(request, "Choose an active template belonging to this school.")
+        return redirect("messaging:list")
+    title = request.POST.get("title", "").strip()[:160]
+    recipients = list(dict.fromkeys(
+        line.strip() for line in request.POST.get("recipients", "").splitlines()
+        if line.strip()))
+    if not title or not recipients or len(recipients) > 500:
+        messages.error(request, "Enter a title and between 1 and 500 recipient addresses.")
+        return redirect("messaging:list")
+    if any(len(item) > 254 or "\r" in item or "\n" in item for item in recipients):
+        messages.error(request, "One or more recipient addresses are invalid or too long.")
+        return redirect("messaging:list")
+    campaign = MessageCampaign.objects.create(
+        school=school, title=title, channel=template.channel, template=template,
+        recipients=recipients, created_by=request.user, status="blocked")
+    from audittrail.services import record_event
+    record_event(school=school, actor=request.user, action="create", module="communication",
+        summary="Prepared " + template.get_channel_display() + " campaign: " + title,
+        obj=campaign, request=request,
+        changes={"channel": template.channel, "recipient_count": len(recipients),
+                 "status": "blocked", "reason": "Provider dispatch connector is not yet enabled."})
+    messages.warning(request, "Campaign saved, but delivery is blocked until a verified provider connector is available. No messages were sent.")
+    return redirect("messaging:list")
