@@ -1,105 +1,98 @@
 {% extends 'base_dashboard.html' %}
 
-{% block title %}Messages | {{ current_school.name }}{% endblock %}
+{% block title %}Communication Centre | {{ current_school.name }}{% endblock %}
 
 {% block extra_css %}
 <style>
-    .conversation-card {
-        transition: all 0.2s ease;
-        border: 1px solid #f1f5f9;
-        cursor: pointer;
-    }
-    .conversation-card:hover {
-        background: #f8fafc;
-        transform: translateY(-2px);
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-    }
-    .unread-badge {
-        width: 10px;
-        height: 10px;
-        background: var(--primary);
-        border-radius: 50%;
-        display: inline-block;
-    }
-    .avatar-placeholder {
-        width: 45px;
-        height: 45px;
-        background: #e2e8f0;
-        border-radius: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: 700;
-        color: #64748b;
-    }
+    .communication-channel{height:100%;border:1px solid #e8edf3;border-radius:16px;background:#fff;transition:transform .18s ease,box-shadow .18s ease}
+    .communication-channel:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(15,35,65,.07)}
+    .communication-icon{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:#eef3f9;color:#24466c;font-size:1.2rem}
+    .channel-state{font-size:.72rem;font-weight:700;letter-spacing:.02em}
+    .channel-note{font-size:.82rem;line-height:1.5;color:#64748b}
+    .conversation-card{transition:all .2s ease;border:1px solid #f1f5f9;cursor:pointer}
+    .conversation-card:hover{background:#f8fafc;transform:translateY(-2px);box-shadow:0 4px 6px -1px rgba(0,0,0,.05)}
+    .unread-badge{width:10px;height:10px;background:var(--primary);border-radius:50%;display:inline-block}
+    .avatar-placeholder{width:45px;height:45px;background:#e2e8f0;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#64748b}
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
     <div>
-        <h4 class="fw-bold mb-0">Messages</h4>
-        <p class="text-muted small">Connect with teachers and parents directly.</p>
+        <h4 class="fw-bold mb-1">Communication Centre</h4>
+        <p class="text-muted small mb-0">Manage school conversations and, as providers are connected, reach families through their preferred channels.</p>
+    </div>
+    <span class="badge rounded-pill text-bg-light border px-3 py-2">One communication workspace</span>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-6 col-xl-3">
+        <section class="communication-channel p-3">
+            <div class="d-flex align-items-center gap-2 mb-3"><div class="communication-icon"><i class="bi bi-chat-dots"></i></div><div><div class="fw-bold">Internal messages</div><span class="channel-state text-success">AVAILABLE</span></div></div>
+            <p class="channel-note mb-0">School-member conversations with school-scoped access and message history.</p>
+            <a href="#conversations" class="small fw-semibold text-decoration-none d-inline-block mt-3">View conversations <i class="bi bi-arrow-down-short"></i></a>
+        </section>
+    </div>
+    <div class="col-12 col-md-6 col-xl-3">
+        <section class="communication-channel p-3">
+            <div class="d-flex align-items-center gap-2 mb-3"><div class="communication-icon"><i class="bi bi-whatsapp"></i></div><div><div class="fw-bold">WhatsApp</div><span class="channel-state text-warning">PROVIDER SETUP REQUIRED</span></div></div>
+            <p class="channel-note mb-0">Planned WhatsApp Business messaging for approved templates, alerts and parent communication. No provider is connected yet.</p>
+        </section>
+    </div>
+    <div class="col-12 col-md-6 col-xl-3">
+        <section class="communication-channel p-3">
+            <div class="d-flex align-items-center gap-2 mb-3"><div class="communication-icon"><i class="bi bi-chat-square-text"></i></div><div><div class="fw-bold">SMS</div><span class="channel-state text-warning">PROVIDER SETUP REQUIRED</span></div></div>
+            <p class="channel-note mb-0">Planned SMS delivery for urgent notices and families without WhatsApp. No SMS gateway is connected yet.</p>
+        </section>
+    </div>
+    <div class="col-12 col-md-6 col-xl-3">
+        <section class="communication-channel p-3">
+            <div class="d-flex align-items-center gap-2 mb-3"><div class="communication-icon"><i class="bi bi-envelope"></i></div><div><div class="fw-bold">Email</div><span class="channel-state text-warning">PROVIDER SETUP REQUIRED</span></div></div>
+            <p class="channel-note mb-0">Planned email delivery for formal notices, statements and documents. Delivery configuration is not yet connected here.</p>
+        </section>
     </div>
 </div>
 
-<div class="row">
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" id="conversations">
+    <div><h5 class="fw-bold mb-0">Internal conversations</h5><p class="text-muted small mb-0">Direct messages between active members of this school.</p></div>
+</div>
+
+<div class="row g-3">
     <div class="col-lg-8">
         {% if conversations %}
             {% for conv in conversations %}
                 <div class="card conversation-card mb-3" onclick="location.href='{% url 'messaging:chat' conv.id %}'">
-                    <div class="card-body p-3">
-                        <div class="d-flex align-items-center">
-                            <div class="avatar-placeholder me-3">
-                                {{ conv.other_participant.username|slice:":1"|upper }}
+                    <div class="card-body p-3"><div class="d-flex align-items-center">
+                        <div class="avatar-placeholder me-3">{{ conv.other_participant.username|slice:":1"|upper }}</div>
+                        <div class="flex-grow-1 min-width-0">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <h6 class="fw-bold mb-0">{{ conv.other_participant.get_full_name|default:conv.other_participant.username }}{% if conv.has_unread %}<span class="unread-badge ms-1"></span>{% endif %}</h6>
+                                <small class="text-muted">{{ conv.updated_at|date:"D, H:i" }}</small>
                             </div>
-                            <div class="flex-grow-1">
-                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <h6 class="fw-bold mb-0">
-                                        {{ conv.other_participant.get_full_name|default:conv.other_participant.username }}
-                                        {% if conv.has_unread %}
-                                            <span class="unread-badge ms-1"></span>
-                                        {% endif %}
-                                    </h6>
-                                    <small class="text-muted">{{ conv.updated_at|date:"D, H:i" }}</small>
-                                </div>
-                                <p class="text-muted small mb-0 text-truncate" style="max-width: 400px;">
-                                    {% if conv.get_last_message %}
-                                        {{ conv.get_last_message.body }}
-                                    {% else %}
-                                        No messages yet.
-                                    {% endif %}
-                                </p>
-                            </div>
-                            <div class="ms-3">
-                                <i class="bi bi-chevron-right text-muted"></i>
-                            </div>
+                            <p class="text-muted small mb-0 text-truncate" style="max-width:400px">{% if conv.get_last_message %}{{ conv.get_last_message.body }}{% else %}No messages yet.{% endif %}</p>
                         </div>
-                    </div>
+                        <i class="bi bi-chevron-right text-muted ms-3"></i>
+                    </div></div>
                 </div>
             {% endfor %}
         {% else %}
-            <div class="text-center py-5">
-                <i class="bi bi-chat-dots display-1 text-muted opacity-25 mb-3 d-block"></i>
-                <h5>No conversations yet</h5>
-                <p class="text-muted">You haven't started any messages. Find a teacher or parent to start chatting!</p>
-            </div>
+            <div class="card border-0 bg-light"><div class="card-body text-center py-5">
+                <i class="bi bi-chat-dots display-5 text-muted opacity-50 mb-3 d-block"></i>
+                <h6 class="fw-bold">No conversations yet</h6>
+                <p class="text-muted small mb-0">Start a conversation from a student, parent or staff profile where messaging is available.</p>
+            </div></div>
         {% endif %}
     </div>
-    
     <div class="col-lg-4">
-        <div class="card border-0 shadow-sm rounded-4">
-            <div class="card-body p-4">
-                <h6 class="fw-bold mb-3">Directory</h6>
-                <p class="text-muted small mb-4">Quickly find people to message.</p>
-                
-                {# In a real scenario, we'd list relevant people here. For now, a placeholder #}
-                <div class="alert alert-info border-0 small">
-                    <i class="bi bi-info-circle me-2"></i>
-                    You can start a conversation from a student's profile or teacher's list.
-                </div>
-            </div>
-        </div>
+        <div class="card border-0 shadow-sm rounded-4"><div class="card-body p-4">
+            <h6 class="fw-bold mb-2">Channel rollout</h6>
+            <p class="text-muted small mb-3">All channels are managed from this application. External delivery will be enabled only after the school connects and verifies its provider account.</p>
+            <ul class="small text-muted ps-3 mb-0">
+                <li class="mb-2">WhatsApp Business integration</li>
+                <li class="mb-2">SMS gateway integration</li>
+                <li>Email delivery configuration</li>
+            </ul>
+        </div></div>
     </div>
 </div>
 {% endblock %}
