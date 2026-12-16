@@ -339,6 +339,51 @@ class ResultApprovalAccessTests(TestCase):
         self.assertEqual(result.status, "submitted")
 
 
+    def test_ajax_selected_result_approval_returns_ids_without_redirect(self):
+        result = StudentResult.objects.create(
+            student=self.student, subject=self.subject, term=self.term,
+            class_section=self.class_section, status="submitted",
+        )
+        with patch("core.module_access_middleware.get_default_school", return_value=self.school), patch(
+            "core.module_access_middleware.user_can_access_module", return_value=True,
+        ), patch("results.views.get_default_school", return_value=self.school), patch(
+            "results.views.get_accessible_campuses",
+            return_value=Campus.objects.filter(pk=self.campus.pk),
+        ), patch("results.views.log_activity"):
+            response = self.client.post(
+                reverse("results:pending_approvals"),
+                {"action": "approve", "result_ids": [str(result.pk)]},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        self.assertEqual(response.json()["result_ids"], [str(result.pk)])
+        result.refresh_from_db()
+        self.assertEqual(result.status, "approved")
+
+    def test_ajax_approve_all_returns_updated_result_ids_without_redirect(self):
+        result = StudentResult.objects.create(
+            student=self.student, subject=self.subject, term=self.term,
+            class_section=self.class_section, status="submitted",
+        )
+        with patch("core.module_access_middleware.get_default_school", return_value=self.school), patch(
+            "core.module_access_middleware.user_can_access_module", return_value=True,
+        ), patch("results.views.get_default_school", return_value=self.school), patch(
+            "results.views.get_accessible_campuses",
+            return_value=Campus.objects.filter(pk=self.campus.pk),
+        ), patch("results.views.log_activity"):
+            response = self.client.post(
+                reverse("results:approve_all"), {},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        self.assertEqual(response.json()["result_ids"], [str(result.pk)])
+        result.refresh_from_db()
+        self.assertEqual(result.status, "approved")
+
     def test_student_cannot_open_staff_result_entry_or_approval_screens(self):
         self.client.force_login(self.student_user)
         with patch("core.utils.get_default_school", return_value=self.school), patch(
