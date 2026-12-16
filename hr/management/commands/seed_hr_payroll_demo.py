@@ -7,7 +7,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from schools.models import School, SchoolUser
-from .models import (
+from hr.models import (
     Department, Employee, EmploymentContract, EmployeePayrollProfile,
     SalaryComponent, SalaryStructure, SalaryStructureLine,
     StatutoryRuleSet, StatutoryRuleItem, PayrollPeriod, PayrollRun,
@@ -141,7 +141,7 @@ class Command(BaseCommand):
                 },
             )
             employees.append(employee)
-            self._ensure_demo_rules(school, actor, spec["currency"], today)
+        self._ensure_demo_rules(school, actor, today)
 
         run, created = PayrollRun.objects.get_or_create(
             school=school, run_number=f"DEMO-PAY-{today:%Y%m}",
@@ -166,47 +166,63 @@ class Command(BaseCommand):
             "These are synthetic values for exercising screens and workflows, not current legal rates."
         ))
 
-    def _ensure_demo_rules(self, school, actor, currency, effective_date):
-        definitions = [
-            ("zimra", "PAYE", currency, [{
-                "code": f"DEMO-PAYE-{currency}", "label": "Synthetic demo PAYE band",
-                "rule_type": "tax_band", "currency": currency,
-                "threshold_from": Decimal("0.00"), "rate_percent": Decimal("10.00"),
-            }]),
-            ("zimra", "AIDS_LEVY", currency, [{
-                "code": f"DEMO-AIDS-{currency}", "label": "Synthetic demo AIDS levy",
-                "rule_type": "levy", "currency": currency,
-                "rate_percent": Decimal("3.00"),
-            }]),
-            ("nssa", "PENSION", "BOTH", [{
-                "code": f"DEMO-NSSA-{currency}", "label": "Synthetic demo pension",
-                "rule_type": "contribution", "currency": currency,
-                "employee_rate_percent": Decimal("4.50"),
-                "employer_rate_percent": Decimal("4.50"),
-                "ceiling_amount": Decimal("999999999.00"),
-            }]),
-            ("nec", "LEVY", "BOTH", [{
-                "code": f"DEMO-NEC-{currency}", "label": "Synthetic demo education levy",
-                "rule_type": "levy", "currency": currency,
-                "employee_rate_percent": Decimal("2.00"),
-                "employer_rate_percent": Decimal("2.00"),
-                "institution_classification": "DEMO-EDUCATION", "grade": "TEST",
-            }]),
-            ("apwcs", "APWCS", "BOTH", [{
-                "code": f"DEMO-APWCS-{currency}", "label": "Synthetic demo employer contribution",
-                "rule_type": "contribution", "currency": currency,
-                "employee_rate_percent": Decimal("0.00"),
-                "employer_rate_percent": Decimal("1.00"),
-                "institution_classification": "DEMO-EDUCATION",
-            }]),
-        ]
+    def _ensure_demo_rules(self, school, actor, effective_date):
+        currencies = ("USD", "ZWG")
+        definitions = []
+        for currency in currencies:
+            definitions.extend([
+                ("zimra", "PAYE", currency, [{
+                    "code": f"DEMO-PAYE-{currency}", "label": "Synthetic demo PAYE band",
+                    "rule_type": "tax_band", "currency": currency,
+                    "threshold_from": Decimal("0.00"), "rate_percent": Decimal("10.00"),
+                }]),
+                ("zimra", "AIDS_LEVY", currency, [{
+                    "code": f"DEMO-AIDS-{currency}", "label": "Synthetic demo AIDS levy",
+                    "rule_type": "levy", "currency": currency,
+                    "rate_percent": Decimal("3.00"),
+                }]),
+            ])
+        for authority, code, scope in (
+            ("nssa", "PENSION", "BOTH"),
+            ("nec", "LEVY", "BOTH"),
+            ("apwcs", "APWCS", "BOTH"),
+        ):
+            items = []
+            for currency in currencies:
+                if code == "PENSION":
+                    item = {
+                        "code": f"DEMO-NSSA-{currency}", "label": "Synthetic demo pension",
+                        "rule_type": "contribution", "currency": currency,
+                        "employee_rate_percent": Decimal("4.50"),
+                        "employer_rate_percent": Decimal("4.50"),
+                        "ceiling_amount": Decimal("999999999.00"),
+                    }
+                elif code == "LEVY":
+                    item = {
+                        "code": f"DEMO-NEC-{currency}", "label": "Synthetic demo education levy",
+                        "rule_type": "levy", "currency": currency,
+                        "employee_rate_percent": Decimal("2.00"),
+                        "employer_rate_percent": Decimal("2.00"),
+                        "institution_classification": "DEMO-EDUCATION", "grade": "TEST",
+                    }
+                else:
+                    item = {
+                        "code": f"DEMO-APWCS-{currency}", "label": "Synthetic demo employer contribution",
+                        "rule_type": "contribution", "currency": currency,
+                        "employee_rate_percent": Decimal("0.00"),
+                        "employer_rate_percent": Decimal("1.00"),
+                        "institution_classification": "DEMO-EDUCATION",
+                    }
+                items.append(item)
+            definitions.append((authority, code, scope, items))
+
         for authority, code, scope, items in definitions:
-            version = f"DEMO-ONLY-{effective_date:%Y%m}-{currency}"
+            version = f"DEMO-ONLY-{effective_date:%Y%m}-{scope}"
             rule_set, _ = StatutoryRuleSet.objects.get_or_create(
                 school=school, authority=authority, code=code,
                 version=version, currency_scope=scope,
                 defaults={
-                    "name": f"DEMO ONLY · {authority.upper()} {code} ({currency})",
+                    "name": f"DEMO ONLY · {authority.upper()} {code}",
                     "effective_from": effective_date.replace(day=1),
                     "source_title": "Synthetic AcademiaLink test data — not an official source",
                     "source_reference": "DEMO-ONLY-NOT-STATUTORY",
