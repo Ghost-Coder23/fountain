@@ -112,6 +112,12 @@ class FeePaymentForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields['payment_date'].required = False
 
+    def clean_amount(self):
+        amount = self.cleaned_data.get('amount')
+        if amount is not None and amount <= 0:
+            raise forms.ValidationError("Payment amount must be greater than zero.")
+        return amount
+
     def clean_payment_date(self):
         date_obj = self.cleaned_data.get('payment_date')
         if date_obj:
