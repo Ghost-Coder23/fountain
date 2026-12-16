@@ -1,3 +1,4 @@
+import json
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.contrib.auth.models import User
@@ -74,7 +75,7 @@ class TimetableSchoolIntegrityTests(TestCase):
         request.school = self.school
         response = api_subjects(request)
         self.assertEqual(response.status_code, 200)
-        payload = response.json()
+        payload = json.loads(response.content)
         self.assertEqual(len(payload), 1)
         synced = Subject.objects.get(academic_subject=academic_subject)
         self.assertEqual(payload[0]['id'], str(synced.pk))
