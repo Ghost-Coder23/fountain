@@ -98,3 +98,124 @@ def test_provider_connection(config):
         return "Twilio account authentication succeeded. No SMS was sent."
 
     raise ProviderConfigurationError("Unsupported communication channel.")
+
+def send_provider_message(config, recipient, template):
+    """Send one explicitly authorised delivery and return its provider reference.
+
+    This function is intentionally not called by campaign creation or connection
+    tests. A caller must first obtain explicit administrator confirmation.
+    """
+    credentials = _credentials(config)
+    provider = (config.provider or "").strip().lower()
+    recipient = str(recipient or "").strip()
+    if not recipient or len(recipient) > 254 or "\\r" in recipient or "\\n" in recipient:
+        raise ProviderConfigurationError("The recipient address is invalid.")
+
+    if config.channel == "email":
+        if provider not in {"smtp", "email"}:
+            raise ProviderConfigurationError("Email provider must be set to SMTP.")
+        required = ("host", "username", "password")
+        if any(not credentials.get(key) for key in required):
+            raise ProviderConfigurationError("SMTP credentials are incomplete.")
+        from_email = (config.sender_identity or credentials.get("from_email") or credentials.get("username") or "").strip()
+        if not from_email:
+            raise ProviderConfigurationError("Set a verified sender email address.")
+        if not template.subject:
+            raise ProviderConfigurationError("The email template requires a subject.")
+        try:
+            backend = EmailBackend(
+                host=str(credentials["host"]),
+                port=int(credentials.get("port", 587)),
+                username=str(credentials["username"]),
+                password=str(credentials["password"]),
+                use_tls=bool(credentials.get("use_tls", True)),
+                use_ssl=bool(credentials.get("use_ssl", False)),
+                timeout=15,
+            )
+            from django.core.mail import EmailMessage
+            message = EmailMessage(
+                subject=template.subject,
+                body=template.body,
+                from_email=from_email,
+                to=[recipient],
+                connection=backend,
+            )
+            sent = message.send(fail_silently=False)
+            if sent != 1:
+                raise ProviderConfigurationError("The SMTP server did not accept the email.")
+            return ""
+        except ProviderConfigurationError:
+            raise
+        except Exception as exc:
+            raise ProviderConfigurationError("Email delivery failed. Check the SMTP settings and sender identity.") from exc
+
+    if config.channel == "sms":
+        if provider != "twilio":
+            raise ProviderConfigurationError("The first SMS connector supports Twilio only.")
+        account_sid = credentials.get("account_sid")
+        auth_token = credentials.get("auth_token")
+        from_number = (config.sender_identity or credentials.get("from_number") or "").strip()
+        if not account_sid or not auth_token or not from_number:
+            raise ProviderConfigurationError("Twilio requires account_sid, auth_token and a sender number in E.164 format.")
+        if not re.fullmatch(r"AC[0-9a-fA-F]{32}", str(account_sid)):
+            raise ProviderConfigurationError("Twilio account_sid must be a valid AC-prefixed account identifier.")
+        if not re.fullmatch(r"\\+[1-9][0-9]{7,14}", from_number):
+            raise ProviderConfigurationError("The Twilio sender number must be in E.164 format.")
+        try:
+            response = requests.post(
+                f"https://api.twilio.com/2010-04-01/Accounts/{account_sid}/Messages.json",
+                data={"To": recipient, "From": from_number, "Body": template.body},
+                auth=(account_sid, auth_token),
+                timeout=15,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            return str(payload.get("sid", ""))[:180]
+        except requests.RequestException as exc:
+            raise ProviderConfigurationError("Twilio rejected the SMS request. Check the sender number, recipient and account permissions.") from exc
+        except (TypeError, ValueError):
+            raise ProviderConfigurationError("Twilio returned an unreadable delivery response.")
+
+    if config.channel == "whatsapp":
+        if provider not in {"meta", "meta_whatsapp", "whatsapp_cloud"}:
+            raise ProviderConfigurationError("WhatsApp provider must be Meta WhatsApp Cloud API.")
+        token = credentials.get("access_token")
+        phone_number_id = credentials.get("phone_number_id")
+        template_name = credentials.get("template_name")
+        language_code = credentials.get("language_code", "en")
+        version = str(credentials.get("api_version", "v23.0"))
+        if not token or not phone_number_id or not template_name:
+            raise ProviderConfigurationError("WhatsApp requires access_token, phone_number_id and an approved Meta template_name.")
+        if not re.fullmatch(r"[0-9]{5,30}", str(phone_number_id)):
+            raise ProviderConfigurationError("WhatsApp phone_number_id must contain only its numeric Meta ID.")
+        if not re.fullmatch(r"[a-z0-9_]{1,512}", str(template_name)):
+            raise ProviderConfigurationError("WhatsApp template_name must match the approved Meta template name.")
+        if not re.fullmatch(r"[a-z]{2,3}(?:_[A-Z]{2})?", str(language_code)):
+            raise ProviderConfigurationError("WhatsApp language_code is invalid.")
+        if not version.startswith("v") or not version[1:].replace(".", "").isdigit():
+            raise ProviderConfigurationError("WhatsApp api_version must look like v23.0.")
+        payload = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": recipient,
+            "type": "template",
+            "template": {"name": template_name, "language": {"code": language_code}},
+        }
+        try:
+            response = requests.post(
+                f"https://graph.facebook.com/{version}/{phone_number_id}/messages",
+                json=payload,
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=15,
+            )
+            response.raise_for_status()
+            data = response.json()
+            messages = data.get("messages") or []
+            return str(messages[0].get("id", ""))[:180] if messages else ""
+        except requests.RequestException as exc:
+            raise ProviderConfigurationError("Meta rejected the WhatsApp message. Check the approved template, recipient consent and account permissions.") from exc
+        except (TypeError, ValueError, IndexError):
+            raise ProviderConfigurationError("Meta returned an unreadable WhatsApp delivery response.")
+
+    raise ProviderConfigurationError("Unsupported communication channel.")
+
