@@ -22,11 +22,18 @@ class Command(BaseCommand):
     )
 
     def add_arguments(self, parser):
-        parser.add_argument("--school-subdomain", required=True)
+        parser.add_argument("--school-subdomain", required=False)
 
     @transaction.atomic
     def handle(self, *args, **options):
-        school = School.objects.filter(subdomain=options["school_subdomain"]).first()
+        subdomain = options.get("school_subdomain")
+        if subdomain:
+            school = School.objects.filter(subdomain=subdomain).first()
+        else:
+            demo_schools = School.objects.filter(is_demo=True).order_by("id")
+            if demo_schools.count() != 1:
+                raise CommandError("Specify --school-subdomain when there is not exactly one demo school.")
+            school = demo_schools.first()
         if school is None:
             raise CommandError("School not found.")
         if not getattr(school, "is_demo", False):
