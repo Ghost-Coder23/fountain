@@ -71,6 +71,22 @@
     </div>
     {% else %}<div class="al-app-empty"><i class="bi bi-person-plus"></i>No students are linked to your parent account yet. Please contact the school office.</div>{% endif %}
   </section>
+  {% elif school_role == "teacher" %}
+  <section class="al-home-heading">
+    <div><div class="al-home-eyebrow">{{ school.name }}</div><h1 class="al-home-title">Welcome, {{ request.user.first_name|default:request.user.username }}</h1><p class="al-home-subtitle">Your teaching workspace and assigned lessons.</p></div>
+  </section>
+  {% if teacher_timetable_url %}
+  <section class="al-home-section">
+    <div class="parent-child-card">
+      <div class="parent-child-top"><span class="parent-child-avatar"><i class="bi bi-calendar-week"></i></span><span class="parent-child-status">Published schedule</span></div>
+      <h3>My teaching timetable</h3>
+      <p class="parent-child-admission">View your assigned subjects, classes, periods and classrooms.</p>
+      <div class="parent-child-actions"><a class="dash-btn primary" href="{{ teacher_timetable_url }}"><i class="bi bi-calendar-week"></i>Open my timetable</a></div>
+    </div>
+  </section>
+  {% else %}
+  <div class="al-app-empty"><i class="bi bi-calendar-x"></i>Your school has not enabled the Timetable application for your account.</div>
+  {% endif %}
   {% elif school_role == "student" %}
   <section class="al-home-heading">
     <div><div class="al-home-eyebrow">{{ school.name }}</div><h1 class="al-home-title">Welcome, {{ request.user.first_name|default:request.user.username }}</h1><p class="al-home-subtitle">Your personal learning portal and school information.</p></div>
