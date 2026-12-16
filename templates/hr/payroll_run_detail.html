@@ -123,7 +123,7 @@
     <div class="card-body">
       <div class="d-flex flex-wrap gap-2 mb-3">
         {% for currency, totals in currency_summary.items %}
-        <form method="post" action="{% url 'hr:payroll_payment_batch_create' run.pk %}" class="d-flex gap-2 align-items-center">{% csrf_token %}
+        <form method="post" action="{% url 'hr:payroll_payment_batch_create' run.pk %}" class="d-flex gap-2 align-items-center" data-payroll-action>{% csrf_token %}
           <input type="hidden" name="currency" value="{{ currency }}">
           <select name="payment_method" class="form-select form-select-sm" aria-label="Payment method">
             <option value="bank">Bank transfer register</option><option value="cash">Cash</option><option value="mobile">Mobile money</option>
