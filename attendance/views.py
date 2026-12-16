@@ -7,6 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.http import JsonResponse
 from django.utils import timezone
 
 from academics.models import ClassSection, Student
@@ -141,11 +142,17 @@ def mark_attendance(request, class_id):
         for student in students:
             status = request.POST.get(f"status_{student.id}", "").strip()
             if status not in VALID_STATUSES:
-                messages.error(request, f"Select a valid attendance status for {student.user.get_full_name()}.")
+                error = f"Select a valid attendance status for {student.user.get_full_name()}."
+                if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                    return JsonResponse({"ok": False, "message": error}, status=400)
+                messages.error(request, error)
                 return redirect(request.get_full_path())
             submitted.append((student, status, request.POST.get(f"notes_{student.id}", "").strip()[:200]))
         if correction_mode and len(reason) < 5:
-            messages.error(request, "Please provide a reason (at least 5 characters) for correcting a submitted register.")
+            error = "Please provide a reason (at least 5 characters) for correcting a submitted register."
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return JsonResponse({"ok": False, "message": error}, status=400)
+            messages.error(request, error)
         else:
             absent_students = []
             changes = {}
@@ -169,7 +176,10 @@ def mark_attendance(request, class_id):
                 if locked_now and not can_correct:
                     raise PermissionDenied("This attendance register is locked after submission.")
                 if correction_mode_now and len(reason) < 5:
-                    messages.error(request, "Please provide a reason (at least 5 characters) for correcting a submitted register.")
+                    error = "Please provide a reason (at least 5 characters) for correcting a submitted register."
+                    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                        return JsonResponse({"ok": False, "message": error}, status=400)
+                    messages.error(request, error)
                     return redirect(request.get_full_path())
 
                 existing = {record.student_id: record for record in session.records.all()}
@@ -213,7 +223,16 @@ def mark_attendance(request, class_id):
                              "AttendanceSession", session.pk, f"{class_section} · {selected_date}")
             except Exception:
                 logger.exception("Attendance activity logging failed for session %s", session.pk)
-            messages.success(request, f"Attendance {'updated' if was_finalized else 'submitted'} for {class_section}.")
+            success_message = f"Attendance {'updated' if was_finalized else 'submitted'} for {class_section}."
+            messages.success(request, success_message)
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                from django.urls import reverse
+                return JsonResponse({
+                    "ok": True,
+                    "message": success_message,
+                    "session_id": str(session.pk),
+                    "detail_url": reverse("attendance:session_detail", kwargs={"session_id": session.pk}),
+                })
             return redirect("attendance:session_detail", session_id=session.pk)
 
     student_records = [{"student": student, "record": existing.get(student.pk)} for student in students]
