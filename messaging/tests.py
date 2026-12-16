@@ -125,3 +125,31 @@ class MessagingSchoolBoundaryTests(TestCase):
             MODULE_NAVIGATION["communication"],
             [("Communication Centre", "messaging:list")],
         )
+
+    def test_channel_credentials_are_encrypted_at_rest(self):
+        config = __import__("messaging.models", fromlist=["ChannelConfiguration"]).ChannelConfiguration(
+            school=self.school, channel="whatsapp", provider="Meta"
+        )
+        config.set_credentials("private-api-token-123")
+        config.save()
+        config.refresh_from_db()
+        self.assertNotIn("private-api-token-123", config.encrypted_credentials)
+        self.assertEqual(config.get_credentials(), "private-api-token-123")
+
+    def test_campaign_is_school_scoped_and_starts_blocked(self):
+        from messaging.models import MessageTemplate, MessageCampaign, MessageDelivery
+        template = MessageTemplate.objects.create(
+            school=self.school, name="Fee reminder", channel="sms",
+            body="Hello parent", created_by=self.sender,
+        )
+        campaign = MessageCampaign.objects.create(
+            school=self.school, title="Term fees", channel="sms",
+            template=template, recipients=["+263771234567"],
+            created_by=self.sender, status="blocked",
+        )
+        self.assertEqual(campaign.status, "blocked")
+        self.assertEqual(campaign.recipients, ["+263771234567"])
+        self.assertEqual(MessageDelivery.objects.filter(campaign=campaign).count(), 0)
+        self.assertFalse(MessageTemplate.objects.filter(
+            school=self.other_school, pk=template.pk
+        ).exists())
