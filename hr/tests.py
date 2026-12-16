@@ -1791,3 +1791,38 @@ class PayrollRunAjaxActionTests(HRFoundationTests):
         self.assertIn('id="payroll-run-content"', html)
         self.assertIn("data-payroll-action", html)
         self.assertIn("replaceWith(replacement)", html)
+
+
+
+class PayrollDemoDashboardActionTests(HRFoundationTests):
+    def test_admin_can_load_synthetic_payroll_data_without_page_redirect(self):
+        from unittest.mock import patch
+
+        self.membership.role = "admin"
+        self.membership.save(update_fields=["role"])
+        client = __import__("django.test", fromlist=["Client"]).Client()
+        client.force_login(self.user)
+
+        def fake_seed(*args, **kwargs):
+            kwargs["stdout"].write("Synthetic USD and ZWG payroll test records are ready.")
+
+        with patch("hr.views._payroll_workspace", return_value=(self.school, self.membership, self.school.campuses.all())), patch("hr.views.call_command", side_effect=fake_seed):
+            response = client.post(
+                reverse("hr:seed_payroll_demo_data"),
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        self.assertIn("Synthetic USD and ZWG", response.json()["message"])
+        self.assertEqual(response.json()["detail_url"], reverse("hr:payroll_run_list"))
+
+    def test_non_admin_cannot_load_synthetic_payroll_data(self):
+        from django.core.exceptions import PermissionDenied
+        from django.test import Client
+
+        client = Client()
+        client.force_login(self.user)
+        with patch("hr.views._payroll_workspace", return_value=(self.school, self.membership, self.school.campuses.all())):
+            with self.assertRaises(PermissionDenied):
+                client.post(reverse("hr:seed_payroll_demo_data"))
