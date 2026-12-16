@@ -727,17 +727,32 @@ class StudentProceedView(TemplateView):
     def post(self, request, *args, **kwargs):
         school = get_default_school()
         student_ids = request.POST.getlist('student_ids')
+        source_class_id = request.POST.get('source_class')
         target_class_id = request.POST.get('target_class')
         action = request.POST.get('action')
 
-        if not student_ids or not target_class_id:
-            messages.error(request, "Please select students and a target class.")
+        if not student_ids or not source_class_id or not target_class_id:
+            messages.error(request, "Select a source class, students and a target class.")
             return redirect('results:student_promotion')
 
         campuses = get_accessible_campuses(request.user, school)
+        source_class = get_object_or_404(
+            ClassSection, id=source_class_id, school=school, campus__in=campuses
+        )
         target_class = get_object_or_404(
             ClassSection, id=target_class_id, school=school, campus__in=campuses
         )
+        if source_class.campus_id != target_class.campus_id:
+            messages.error(request, "Promotion must stay within the source campus. Use the campus transfer process for cross-campus moves.")
+            return redirect('results:student_proceed')
+
+        eligible_students = Student.objects.filter(
+            id__in=set(student_ids), school=school, current_class=source_class,
+            is_active=True,
+        )
+        if eligible_students.count() != len(set(student_ids)):
+            messages.error(request, "The selected students no longer belong to the chosen source class. Reload the class and try again.")
+            return redirect('results:student_proceed')
 
         from configcenter.services import get_effective_setting
         require_fee_clearance = (
@@ -747,9 +762,7 @@ class StudentProceedView(TemplateView):
         )
         from fees.models import FeeInvoice
         with transaction.atomic():
-            students = Student.objects.filter(
-                id__in=student_ids, school=school
-            ).select_related('current_class')
+            students = eligible_students.select_related('current_class')
             moved = 0
             skipped = 0
             fee_blocked = 0
