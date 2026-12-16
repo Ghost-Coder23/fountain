@@ -653,3 +653,71 @@ class ContextualAssistantRequestTests(TestCase):
         self.assertIn("not automatically visible", provider_messages[0]["content"])
         self.assertIn("embedded=1", response.json()["conversation_url"])
         self.assertIn("module=fees", response.json()["conversation_url"])
+
+
+class AIProviderSettingsWorkflowTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from schools.models import SchoolUser
+
+        self.school = School.objects.create(
+            name="AI Provider Setup School",
+            subdomain="ai-provider-setup",
+            email="ai-provider-setup@example.test",
+            status="active",
+        )
+        self.user = get_user_model().objects.create_user(
+            username="ai-provider-admin", password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=self.user, school=self.school, role="admin", is_active=True,
+        )
+        from django.test import Client
+        self.client = Client()
+        self.client.force_login(self.user)
+
+    @override_settings(ACADEMIALINK_AI_ENCRYPTION_KEY="stable-ai-test-secret")
+    @patch("ai.views.request_completion")
+    @patch("ai.views.get_default_school")
+    def test_successful_provider_test_saves_key_and_opens_assistant(
+        self, get_school, completion,
+    ):
+        get_school.return_value = self.school
+        completion.return_value = ("OK", {"total_tokens": 1}, "gpt-4o-mini")
+
+        response = self.client.post("/ai/settings/save/", {
+            "provider_name": "openai",
+            "provider_api_key": "sk-test-provider-key-123456789",
+            "provider_model": "gpt-4o-mini",
+        })
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "/ai/")
+        access = AIWorkspaceAccess.objects.get(school=self.school)
+        self.assertTrue(access.provider_is_configured)
+        self.assertEqual(access.get_provider_api_key(), "sk-test-provider-key-123456789")
+        self.assertEqual(access.provider_name, "openai")
+        self.assertEqual(access.status, "approved")
+        completion.assert_called_once()
+
+    @override_settings(ACADEMIALINK_AI_ENCRYPTION_KEY="stable-ai-test-secret")
+    @patch("ai.views.request_completion")
+    @patch("ai.views.get_default_school")
+    def test_failed_provider_test_does_not_save_key_or_change_provider(
+        self, get_school, completion,
+    ):
+        get_school.return_value = self.school
+        completion.side_effect = RuntimeError("The openai provider returned HTTP 401. Invalid API key.")
+
+        response = self.client.post("/ai/settings/save/", {
+            "provider_name": "openai",
+            "provider_api_key": "sk-test-provider-key-123456789",
+            "provider_model": "gpt-4o-mini",
+        })
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "/ai/settings/")
+        access = AIWorkspaceAccess.objects.get(school=self.school)
+        self.assertFalse(access.provider_is_configured)
+        self.assertEqual(access.provider_name, "openrouter")
+        completion.assert_called_once()
