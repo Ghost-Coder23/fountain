@@ -310,6 +310,10 @@ class CommunicationConsentTests(TestCase):
             created_by=self.admin,
         )
         self.client.force_login(self.admin)
+        from core.services import ensure_core_modules, install_module, activate_module
+        ensure_core_modules(self.school)
+        install_module(school=self.school, module_key="communication", actor=self.admin)
+        activate_module(school=self.school, module_key="communication", actor=self.admin)
 
     @patch("audittrail.services.record_event")
     @patch("messaging.views.get_default_school")
