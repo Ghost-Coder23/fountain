@@ -270,9 +270,9 @@ class CommunicationProviderConnectionTests(TestCase):
         self.assertEqual(payload["type"], "template")
         self.assertEqual(payload["template"]["name"], "school_notice")
 
-    @patch("django.core.mail.EmailMessage.send", return_value=1)
+    @patch("django.core.mail.EmailMessage")
     @patch("messaging.providers.EmailBackend")
-    def test_smtp_delivery_uses_saved_sender_and_template(self, backend_class, send):
+    def test_smtp_delivery_uses_saved_sender_and_template(self, backend_class, email_class):
         from messaging.providers import send_provider_message
         config = self._config("email", "smtp", {
             "host": "smtp.example.test", "username": "school@example.test",
@@ -281,11 +281,14 @@ class CommunicationProviderConnectionTests(TestCase):
         config.sender_identity = "notices@example.test"
         from messaging.models import MessageTemplate
         template = MessageTemplate(school=self.school, name="Email", channel="email", subject="School notice", body="Notice")
+        email_class.return_value.send.return_value = 1
         self.assertEqual(send_provider_message(config, "parent@example.test", template), "")
-        send.assert_called_once()
-        email = send.call_args.args[0]
-        self.assertEqual(email.to, ["parent@example.test"])
-        self.assertEqual(email.from_email, "notices@example.test")
+        email_class.assert_called_once_with(
+            subject="School notice", body="Notice",
+            from_email="notices@example.test", to=["parent@example.test"],
+            connection=backend_class.return_value,
+        )
+        email_class.return_value.send.assert_called_once_with(fail_silently=False)
 
 
 class CommunicationConsentTests(TestCase):
