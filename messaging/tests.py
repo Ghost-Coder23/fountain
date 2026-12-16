@@ -168,6 +168,7 @@ class CommunicationProviderConnectionTests(TestCase):
             user=self.admin, school=self.school, role="admin", is_active=True
         )
         self.ChannelConfiguration = ChannelConfiguration
+        self.factory = RequestFactory()
 
     def _config(self, channel, provider, credentials):
         config = self.ChannelConfiguration(
