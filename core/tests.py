@@ -499,6 +499,8 @@ class HRPayrollDemoAvailabilityTests(TestCase):
     def test_hr_payroll_can_be_installed_only_in_a_demo_school(self):
         self.school.is_demo = True
         self.school.save(update_fields=["is_demo"])
+        install_module(school=self.school, module_key="accounting", actor=self.user)
+        activate_module(school=self.school, module_key="accounting", actor=self.user)
         install_module(school=self.school, module_key="hr-payroll", actor=self.user)
         record = activate_module(
             school=self.school, module_key="hr-payroll", actor=self.user,
