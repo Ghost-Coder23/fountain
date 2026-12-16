@@ -2,13 +2,14 @@ import json
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.test import RequestFactory, TestCase
 from unittest.mock import patch
 
 from schools.models import School, SchoolUser
 from .models import Conversation, Message
 from . import views
+from core.platform_views import MODULE_NAVIGATION
 
 
 class MessagingSchoolBoundaryTests(TestCase):
@@ -108,3 +109,19 @@ class MessagingSchoolBoundaryTests(TestCase):
         )
         response = views.start_conversation(request, self.recipient.pk)
         self.assertEqual(response.status_code, 405)
+
+    def test_communication_landing_renders_unified_centre(self):
+        request = self._request(self.sender)
+        with patch("messaging.views.get_default_school", return_value=self.school), \
+             patch("messaging.views.render", return_value=HttpResponse("ok")) as render_page:
+            response = views.conversation_list(request)
+        self.assertEqual(response.status_code, 200)
+        render_page.assert_called_once()
+        self.assertEqual(render_page.call_args.args[1], "messaging/list.html")
+        self.assertIn("conversations", render_page.call_args.args[2])
+
+    def test_communication_has_one_centre_entry_in_app_navigation(self):
+        self.assertEqual(
+            MODULE_NAVIGATION["communication"],
+            [("Communication Centre", "messaging:list")],
+        )
