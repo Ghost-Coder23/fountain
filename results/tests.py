@@ -269,6 +269,40 @@ class ResultEntryWorkflowTests(TestCase):
         self.assertEqual(response["Content-Type"], "application/pdf")
         self.assertTrue(response.content.startswith(b"%PDF"))
 
+    def test_component_based_excel_export_includes_assessment_components(self):
+        from io import BytesIO
+        from openpyxl import load_workbook
+        from reports import export_views
+
+        self.school.grading_system = "multiple_components"
+        self.school.save(update_fields=["grading_system"])
+        component = AssessmentComponent.objects.create(
+            school=self.school, subject=self.subject, name="Coursework",
+            weight=100, order=1,
+        )
+        result = StudentResult.objects.create(
+            student=self.student, subject=self.subject, term=self.term,
+            class_section=self.class_section, total_score=88, grade="A",
+            status="approved",
+        )
+        StudentResultComponent.objects.create(
+            student_result=result, component=component, score=88,
+        )
+        request = RequestFactory().get(
+            f"/reports/student/{self.student.pk}/{self.term.pk}/excel/"
+        )
+        request.user = self.admin
+        with patch("reports.export_views.get_default_school", return_value=self.school):
+            response = export_views.export_student_results_excel(
+                request, student_id=self.student.pk, term_id=self.term.pk,
+            )
+
+        workbook = load_workbook(BytesIO(response.content), read_only=True)
+        sheet = workbook.active
+        self.assertEqual(sheet["A6"].value, "Subject")
+        self.assertEqual(sheet["B6"].value, "Assessment Components")
+        self.assertIn("Coursework: 88 (100%)", sheet["B7"].value)
+
     def test_result_entry_template_submits_inline_and_preserves_workspace(self):
         school_patch, campus_patch = self._workspace_patches()
         with school_patch, campus_patch:
