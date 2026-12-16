@@ -482,10 +482,15 @@ class HRPayrollDemoAvailabilityTests(TestCase):
             name="Ordinary School", subdomain="hr-demo-gate",
             email="hr-demo-gate@example.test", status="active",
         )
-        self.module = ModuleDefinition.objects.create(
-            key="hr-payroll", name="HR & Payroll", app_label="hr",
-            category="operations", availability_status="in_development",
+        self.module, _ = ModuleDefinition.objects.get_or_create(
+            key="hr-payroll",
+            defaults={
+                "name": "HR & Payroll", "app_label": "hr",
+                "category": "operations", "availability_status": "in_development",
+            },
         )
+        self.module.availability_status = "in_development"
+        self.module.save(update_fields=["availability_status"])
 
     def test_hr_payroll_cannot_be_installed_in_a_live_school(self):
         with self.assertRaises(ValidationError):
