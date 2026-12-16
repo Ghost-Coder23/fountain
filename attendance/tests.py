@@ -133,3 +133,44 @@ class AttendanceRegisterWorkflowTests(TestCase):
         self.assertFalse(AttendanceSession.objects.filter(
             school=self.school, class_section=self.section, date=date.today()
         ).exists())
+
+    def test_ajax_submission_returns_inline_success_without_redirect(self):
+        import json
+        from attendance import views
+        request = self.factory.post(
+            f"/attendance/mark/{self.section.pk}/",
+            {f"status_{self.student.pk}": "present"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            HTTP_ACCEPT="application/json",
+        )
+        request.user = self.admin
+        request.session = SessionStore()
+        request._messages = FallbackStorage(request)
+        with patch("attendance.views.get_default_school", return_value=self.school):
+            with patch("attendance.views.record_event"):
+                with patch("attendance.views.log_activity"):
+                    with patch("notifications.utils.notify_absences"):
+                        response = views.mark_attendance(request, self.section.pk)
+        payload = json.loads(response.content)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(payload["ok"])
+        self.assertIn("detail_url", payload)
+        self.assertEqual(AttendanceRecord.objects.filter(session__class_section=self.section).count(), 1)
+
+    def test_ajax_invalid_status_returns_validation_without_redirect(self):
+        import json
+        from attendance import views
+        request = self.factory.post(
+            f"/attendance/mark/{self.section.pk}/",
+            {f"status_{self.student.pk}": "invalid"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            HTTP_ACCEPT="application/json",
+        )
+        request.user = self.admin
+        request.session = SessionStore()
+        request._messages = FallbackStorage(request)
+        with patch("attendance.views.get_default_school", return_value=self.school):
+            response = views.mark_attendance(request, self.section.pk)
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(json.loads(response.content)["ok"])
+        self.assertFalse(AttendanceSession.objects.filter(class_section=self.section).exists())
