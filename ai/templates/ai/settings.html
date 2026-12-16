@@ -1,52 +1,51 @@
 {% extends "base_academialink.html" %}
-{% block title %}AI Settings | AcademiaLink
-{% endblock %}
-{% block page_title %}AI Settings{% endblock %}
+{% block title %}AI Provider Settings | AcademiaLink{% endblock %}
+{% block page_title %}AI Provider Settings{% endblock %}
 {% block extra_css %}
 <style>
-.ai-settings{max-width:850px;margin:0 auto}.ai-settings-card{background:#fff;border:1px solid #e5eaf1;border-radius:16px;box-shadow:0 3px 14px rgba(20,40,68,.035)}.ai-settings-card .form-control{min-height:46px}.ai-key-status{display:flex;align-items:center;gap:10px;padding:13px 15px;border-radius:11px;background:#f5f8fc}
+.ai-settings{max-width:980px;margin:0 auto}.ai-settings-card{background:#fff;border:1px solid #e5eaf1;border-radius:16px;box-shadow:0 3px 14px rgba(20,40,68,.035)}.ai-settings-card .form-control,.ai-settings-card .form-select{min-height:44px}.provider-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid #edf1f5}.provider-row:last-child{border-bottom:0}
 </style>
 {% endblock %}
 {% block content %}
 <div class="ai-settings">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
-    <div><h1 class="h3 fw-bold mb-1">AI provider settings</h1><p class="text-secondary mb-0">Connect your school's own AI provider. AcademiaLink will test the key and selected model before saving them.</p></div>
-    <a class="btn btn-outline-secondary btn-sm" href="{% url 'ai:assistant' %}"><i class="bi bi-arrow-left me-1"></i>Back to AI Assistant</a>
+    <div><h1 class="h3 fw-bold mb-1">AI Provider Settings</h1><p class="text-secondary mb-0">Manage multiple provider accounts. AcademiaLink tests each key before saving it and automatically falls back to the next active key when a provider fails.</p></div>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'ai:assistant' %}"><i class="bi bi-chat-dots me-1"></i>Return to AI chat</a>
   </div>
-  <section class="ai-settings-card p-4">
-    <div class="ai-key-status mb-4">
-      <i class="bi bi-shield-lock fs-4 text-primary"></i>
-      <div><div class="fw-semibold">{% if access.provider_is_configured %}{{ access.get_provider_name_display }} key connected{% else %}No provider key connected{% endif %}</div><div class="small text-secondary">{% if access.provider_is_configured %}Your key is encrypted at rest and is never displayed after saving.{% else %}Add an API key from the provider you want this school to use.{% endif %}</div></div>
+  <section class="ai-settings-card p-4 mb-4">
+    <h2 class="h5 fw-bold mb-1">Connected provider keys</h2>
+    <p class="small text-secondary mb-3">Keys are encrypted at rest. The full key is never displayed again.</p>
+    {% for credential in provider_credentials %}
+    <div class="provider-row">
+      <div><div class="fw-semibold">{{ credential.get_provider_display }} · {{ credential.model }}</div><div class="small text-secondary">Fallback priority {{ credential.priority }} · {% if credential.is_active %}Active{% else %}Disabled{% endif %}</div></div>
+      <form method="post" action="{% url 'ai:remove_provider_credential' credential.id %}" onsubmit="return confirm('Remove this provider key?')">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Remove</button></form>
     </div>
-    <form method="post" action="{% url 'ai:save_settings' %}">
+    {% empty %}<div class="text-secondary small py-3">No additional provider keys have been added yet.</div>{% endfor %}
+    {% if access.provider_is_configured %}<div class="alert alert-info small mt-3 mb-0">A legacy {{ access.get_provider_name_display }} key is also configured and remains available until you replace or remove it.</div>{% endif %}
+  </section>
+  <section class="ai-settings-card p-4">
+    <h2 class="h5 fw-bold mb-1">Add a provider key</h2>
+    <p class="small text-secondary mb-4">Add as many accounts as needed, including multiple keys from the same provider. Keys are tried in priority order.</p>
+    <form method="post" action="{% url 'ai:add_provider_credential' %}">
       {% csrf_token %}
-      <div class="mb-3"><label class="form-label fw-semibold" for="provider_name">AI provider</label>
-        <select class="form-select" id="provider_name" name="provider_name">
-          <option value="openrouter" {% if access.provider_name == "openrouter" %}selected{% endif %}>OpenRouter (many models)</option>
-          <option value="openai" {% if access.provider_name == "openai" %}selected{% endif %}>OpenAI</option>
-          <option value="groq" {% if access.provider_name == "groq" %}selected{% endif %}>Groq (fast inference)</option>
-          <option value="anthropic" {% if access.provider_name == "anthropic" %}selected{% endif %}>Anthropic (Claude)</option>
-          <option value="gemini" {% if access.provider_name == "gemini" %}selected{% endif %}>Google Gemini</option>
-        </select><div class="form-text">Changing providers requires the API key issued by that provider.</div>
+      <div class="row g-3">
+        <div class="col-md-6"><label class="form-label fw-semibold" for="provider">Provider</label><select class="form-select" name="provider" id="provider" required>
+          <option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="deepseek">DeepSeek</option><option value="groq">Groq</option><option value="anthropic">Anthropic (Claude)</option><option value="gemini">Google Gemini</option>
+        </select></div>
+        <div class="col-md-6"><label class="form-label fw-semibold" for="model">Model identifier</label><input class="form-control" name="model" id="model" value="openai/gpt-4o-mini" maxlength="120" required></div>
+        <div class="col-12"><label class="form-label fw-semibold" for="api_key">API key</label><input class="form-control" name="api_key" id="api_key" type="password" autocomplete="new-password" minlength="20" required placeholder="Paste the provider API key"></div>
       </div>
-      <div class="mb-3"><label class="form-label fw-semibold" for="provider_api_key">Provider API key</label><input class="form-control" id="provider_api_key" name="provider_api_key" type="password" autocomplete="new-password" placeholder="{% if access.provider_is_configured %}Enter a new key to replace the saved key{% else %}Paste your provider API key{% endif %}"><div class="form-text">Keys are encrypted before they are stored in the school database. They are sent only to the selected provider to test the connection and answer your AI requests; they are never sent to BC Labs.</div></div>
-      <div class="mb-4"><label class="form-label fw-semibold" for="provider_model">Model identifier</label><input class="form-control" id="provider_model" name="provider_model" maxlength="120" value="{{ provider_model }}" required><div class="form-text" id="provider-model-help">Use a model identifier enabled for your provider account.</div></div>
-      {% if access.provider_is_configured %}<div class="form-check mb-4"><input class="form-check-input" type="checkbox" name="clear_provider_key" id="clear_provider_key"><label class="form-check-label" for="clear_provider_key">Remove the saved provider key</label></div>{% endif %}
-      <div class="d-flex justify-content-end gap-2"><a class="btn btn-light" href="{% url 'ai:assistant' %}">Cancel</a><button class="btn btn-primary" type="submit">Test connection &amp; connect AI</button></div>
+      <div class="small text-secondary mt-3"><i class="bi bi-shield-lock me-1"></i>AcademiaLink sends a short test request to the selected provider before saving. Provider charges are billed by that provider. Keys are never sent to BC Labs.</div>
+      <div class="d-flex justify-content-end mt-4"><button class="btn btn-primary" type="submit"><i class="bi bi-plug me-1"></i>Test &amp; add to fallback pool</button></div>
     </form>
   </section>
-  <div class="small text-secondary mt-3"><i class="bi bi-info-circle me-1"></i>Provider charges are billed directly by the selected provider to the account that owns the key. AcademiaLink records token usage for school-level monitoring and applies the configured monthly token limit.</div>
 </div>
 <script>
 (function(){
- const provider=document.getElementById("provider_name");
- const model=document.getElementById("provider_model");
- const help=document.getElementById("provider-model-help");
- const defaults={openrouter:"openai/gpt-4o-mini",openai:"gpt-4o-mini",groq:"openai/gpt-oss-20b",anthropic:"claude-3-5-haiku-latest",gemini:"gemini-2.0-flash"};
- const descriptions={openrouter:"Use a model slug available through OpenRouter, for example openai/gpt-4o-mini.",openai:"Use an OpenAI model ID, for example gpt-4o-mini.",groq:"Use a model ID available in your Groq account, for example openai/gpt-oss-20b. Groq API keys are separate from OpenAI keys.",anthropic:"Use an Anthropic model ID, for example claude-3-5-haiku-latest.",gemini:"Use a Gemini model ID, for example gemini-2.0-flash."};
+ const provider=document.getElementById("provider"),model=document.getElementById("model");
+ const defaults={openrouter:"openai/gpt-4o-mini",openai:"gpt-4o-mini",deepseek:"deepseek-chat",groq:"openai/gpt-oss-20b",anthropic:"claude-3-5-haiku-latest",gemini:"gemini-2.0-flash"};
  let previous=provider.value;
- provider.addEventListener("change",function(){if(model.value===defaults[previous]||!model.value)model.value=defaults[provider.value];help.textContent=descriptions[provider.value];previous=provider.value;});
- help.textContent=descriptions[provider.value];
+ provider.addEventListener("change",function(){if(model.value===defaults[previous]||!model.value)model.value=defaults[provider.value];previous=provider.value;});
 })();
 </script>
 {% endblock %}
