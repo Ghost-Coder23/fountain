@@ -428,36 +428,83 @@ def confirm_import(request, batch_id):
 def save_ai_settings(request):
     school, access = _owner_context(request)
     provider = (request.POST.get('provider_name') or 'openrouter').strip().lower()
-    provider_models = {'openrouter': 'openai/gpt-4o-mini', 'openai': 'gpt-4o-mini', 'groq': 'openai/gpt-oss-20b', 'anthropic': 'claude-3-5-haiku-latest', 'gemini': 'gemini-2.0-flash'}
+    provider_models = {
+        'openrouter': 'openai/gpt-4o-mini',
+        'openai': 'gpt-4o-mini',
+        'groq': 'openai/gpt-oss-20b',
+        'anthropic': 'claude-3-5-haiku-latest',
+        'gemini': 'gemini-2.0-flash',
+    }
     if provider not in provider_models:
         messages.error(request, 'Choose a supported AI provider.')
         return redirect('ai:settings')
+
     raw_key = (request.POST.get('provider_api_key') or '').strip()
     model = (request.POST.get('provider_model') or provider_models[provider]).strip()
+    clearing_key = request.POST.get('clear_provider_key') == 'on'
     if len(model) > 120 or not model:
         messages.error(request, 'Enter a valid model identifier (maximum 120 characters).')
         return redirect('ai:settings')
+    if clearing_key:
+        access.set_provider_api_key('')
+        access.status = 'not_requested'
+        access.provider_name = provider
+        access.provider_model = model
+        access.requested_by = None
+        access.requested_at = None
+        access.approved_by = None
+        access.approved_at = None
+        access.review_note = ''
+        access.save()
+        messages.success(request, 'The saved AI provider key was removed.')
+        return redirect('ai:settings')
+
     if provider != access.provider_name and not raw_key:
         messages.error(request, 'Enter an API key for the provider you selected. Keys are not shared between providers.')
         return redirect('ai:settings')
-    if request.POST.get('clear_provider_key') == 'on':
-        access.set_provider_api_key('')
-    elif raw_key:
-        if len(raw_key) < 20:
-            messages.error(request, 'That API key looks too short. Check it and try again.')
+    if raw_key and len(raw_key) < 20:
+        messages.error(request, 'That API key looks too short. Check it and try again.')
+        return redirect('ai:settings')
+
+    # Test proposed credentials and model before replacing a working saved key.
+    candidate_key = raw_key
+    if not candidate_key:
+        try:
+            candidate_key = access.get_provider_api_key()
+        except ValueError as exc:
+            messages.error(request, str(exc))
             return redirect('ai:settings')
+    if not candidate_key:
+        messages.error(request, 'Enter an API key before connecting your AI provider.')
+        return redirect('ai:settings')
+
+    candidate = AIWorkspaceAccess(provider_name=provider, provider_model=model)
+    candidate.set_provider_api_key(candidate_key)
+    try:
+        request_completion([{"role": "user", "content": "Reply with OK only."}], candidate)
+    except RuntimeError as exc:
+        messages.error(
+            request,
+            f'AI connection failed. Your saved settings were not changed. {str(exc)[:500]}',
+        )
+        return redirect('ai:settings')
+
+    if raw_key:
         access.set_provider_api_key(raw_key)
     access.provider_name = provider
     access.provider_model = model
-    access.status = 'approved' if access.provider_is_configured else 'not_requested'
+    access.status = 'approved'
     access.requested_by = None
     access.requested_at = None
     access.approved_by = None
     access.approved_at = None
     access.review_note = ''
     access.save()
-    messages.success(request, 'AI settings saved. Your provider key is encrypted and will not be shown again.' if access.provider_is_configured else 'AI provider key removed. Add a key whenever you want to reconnect AI.')
-    return redirect('ai:settings')
+    messages.success(
+        request,
+        'AI provider connected successfully. Your encrypted key is saved; opening AI Assistant.',
+    )
+    return redirect('ai:assistant')
 
 
 @login_required
