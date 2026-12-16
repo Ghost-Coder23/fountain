@@ -507,3 +507,33 @@ class HRPayrollDemoAvailabilityTests(TestCase):
         )
         self.assertTrue(record.is_installed)
         self.assertTrue(record.is_enabled)
+
+
+
+class HRPayrollDemoCommandTests(TestCase):
+    def test_demo_seeder_produces_a_two_currency_calculation(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from hr.models import Employee, PayrollRun
+        from hr.payroll_services import calculate_payroll_run, payroll_currency_summary
+
+        school = School.objects.create(
+            name="Payroll Seed Acceptance School",
+            subdomain="payroll-seed-acceptance",
+            email="payroll-seed-acceptance@example.test",
+            status="active",
+            is_demo=True,
+        )
+        user = get_user_model().objects.create_user(username="payroll-seed-acceptance-admin")
+        SchoolUser.objects.create(user=user, school=school, role="admin", is_active=True)
+        call_command(
+            "seed_hr_payroll_demo", school_subdomain=school.subdomain,
+            stdout=StringIO(),
+        )
+        self.assertEqual(Employee.objects.filter(school=school).count(), 2)
+        run = PayrollRun.objects.get(school=school, run_number__startswith="DEMO-PAY-")
+        result = calculate_payroll_run(run=run, actor=user)
+        totals = payroll_currency_summary(result["run"])
+        self.assertEqual(result["employee_count"], 2)
+        self.assertGreater(totals["USD"]["gross_earnings"], 0)
+        self.assertGreater(totals["ZWG"]["gross_earnings"], 0)
