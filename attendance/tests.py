@@ -132,6 +132,10 @@ class AttendanceRegisterWorkflowTests(TestCase):
         AttendanceRecord.objects.create(
             session=session, student=self.student, status="present",
         )
+        from core.services import ensure_core_modules, install_module, activate_module
+        ensure_core_modules(self.school)
+        install_module(school=self.school, module_key="attendance", actor=self.admin)
+        activate_module(school=self.school, module_key="attendance", actor=self.admin)
         client = Client()
         client.force_login(self.student_user)
         with patch("attendance.views.get_default_school", return_value=self.school):
