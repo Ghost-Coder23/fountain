@@ -18,19 +18,32 @@
 
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
- <div><h4 class="fw-bold mb-1">Communication Centre</h4><p class="text-muted small mb-0">One workspace for school conversations, WhatsApp, SMS and email.</p></div>
- <span class="badge rounded-pill text-bg-light border px-3 py-2">School communication</span>
+ <div><h4 class="fw-bold mb-1">Communication Centre</h4><p class="text-muted small mb-0">Message people in your school{% if can_manage_communication %} and prepare WhatsApp, SMS and email{% endif %}.</p></div>
 </div>
 
+<div id="conversations" class="comm-section p-3 p-lg-4 mb-4">
+ <div class="mb-3"><h5 class="fw-bold mb-1">Conversations</h5><p class="comm-muted mb-0">Direct messages between active members of this school.</p></div>
+ {% if can_compose %}
+ <form method="get" action="{% url 'messaging:list' %}#conversations" class="row g-2 align-items-end comm-form mb-3">
+  <div class="col-12 col-md-6"><label class="form-label small" for="recipient-search">Start a new conversation</label><input class="form-control" id="recipient-search" name="to" value="{{ recipient_search }}" maxlength="80" required placeholder="{% if school_role == 'parent' or school_role == 'student' %}Search school staff by name{% else %}Search staff, parents or students by name{% endif %}"></div>
+  <div class="col-auto"><button class="btn btn-primary btn-sm" type="submit">Find person</button></div>
+ </form>
+ {% if recipient_search %}<div class="mb-4">{% for person in recipients %}
+  <form method="post" action="{% url 'messaging:start' person.user_id %}" class="d-flex align-items-center justify-content-between gap-2 border-bottom py-2">{% csrf_token %}<div><strong class="small">{{ person.user.get_full_name|default:person.user.username }}</strong> <span class="comm-muted">{{ person.get_role_display }}</span></div><button class="btn btn-outline-primary btn-sm" type="submit">Message</button></form>
+ {% empty %}<p class="comm-muted mb-0">Nobody you can message matches "{{ recipient_search }}".</p>{% endfor %}</div>{% endif %}
+ {% endif %}
+ {% if conversations %}{% for conv in conversations %}
+ <div class="conversation-card rounded-3 p-3 mb-2" onclick="AcademiaLink.visit('{% url 'messaging:chat' conv.id %}')"><div class="d-flex align-items-center gap-3">
+  <div class="avatar-placeholder">{{ conv.other_participant.username|slice:":1"|upper }}</div><div class="flex-grow-1 min-width-0"><div class="d-flex justify-content-between gap-2"><strong class="small">{{ conv.other_participant.get_full_name|default:conv.other_participant.username }}</strong><small class="text-muted">{{ conv.updated_at|date:"D, H:i" }}</small></div><p class="comm-muted text-truncate mb-0">{% if conv.get_last_message %}{{ conv.get_last_message.body }}{% else %}No messages yet.{% endif %}</p></div>
+  {% if conv.has_unread %}<span class="badge text-bg-primary">New</span>{% endif %}<i class="bi bi-chevron-right text-muted"></i>
+ </div></div>{% endfor %}{% else %}<div class="text-center py-4"><i class="bi bi-chat-dots display-6 text-muted opacity-50"></i><h6 class="fw-bold mt-2">No conversations yet</h6><p class="comm-muted mb-0">{% if can_compose %}Search for a person above to send the first message.{% else %}Messages sent to you by the school will appear here.{% endif %}</p></div>{% endif %}
+</div>
+
+{% if can_manage_communication %}
+<h5 class="fw-bold mb-3">External channels</h5>
 <div class="row g-3 mb-4">
- {% for channel,label,icon in channel_cards %}
- {% endfor %}
- <div class="col-12 col-md-6 col-xl-3"><div class="comm-card p-3">
-  <div class="d-flex align-items-center gap-2 mb-2"><div class="comm-icon"><i class="bi bi-chat-dots"></i></div><div><div class="fw-bold">Internal messages</div><span class="small text-success">AVAILABLE</span></div></div>
-  <p class="comm-muted mb-0">Private conversations between active members of this school.</p><a href="#conversations" class="small fw-semibold text-decoration-none d-inline-block mt-3">View conversations</a>
- </div></div>
  {% for key,label,icon in external_channels %}
- <div class="col-12 col-md-6 col-xl-3"><div class="comm-card p-3">
+ <div class="col-12 col-md-4"><div class="comm-card p-3">
   <div class="d-flex align-items-center gap-2 mb-2"><div class="comm-icon"><i class="bi {{ icon }}"></i></div><div><div class="fw-bold">{{ label }}</div>
    {% with config=channels|get_item:key %}{% if config and config.is_enabled %}<span class="small text-warning">CONFIGURED · CONNECTOR PENDING</span>{% else %}<span class="small text-muted">NOT CONNECTED</span>{% endif %}{% endwith %}
   </div></div>
@@ -39,7 +52,6 @@
  {% endfor %}
 </div>
 
-{% if can_manage_communication %}
 <div class="comm-section p-3 p-lg-4 mb-4">
  <div class="d-flex justify-content-between align-items-start gap-2 mb-3"><div><h5 class="fw-bold mb-1">Channel configuration</h5><p class="comm-muted mb-0">Credentials are stored encrypted and never displayed after saving. Saving credentials does not activate sending until a provider connector is verified.</p></div><span class="badge text-bg-light border">Administrators</span></div>
  <div class="row g-3">
@@ -50,7 +62,7 @@
   <label class="form-label small">Provider</label><input class="form-control mb-2" name="provider" maxlength="80" value="{{ config.provider|default:'' }}" placeholder="{{ placeholder }}">
   <label class="form-label small">Sender identity</label><input class="form-control mb-2" name="sender_identity" maxlength="180" value="{{ config.sender_identity|default:'' }}" placeholder="Sender name or verified address">
   <label class="form-label small">Provider credentials (JSON)</label><input class="form-control mb-2" type="password" name="credentials" autocomplete="new-password" placeholder="{% if config.credentials_updated_at %}Saved securely · enter only to replace{% else %}Paste JSON credentials{% endif %}">
-  <div class="comm-muted mb-2">{% if key == "whatsapp" %}Meta Cloud API: {"access_token":"…","phone_number_id":"…","api_version":"v23.0"}{% elif key == "sms" %}Twilio: {"account_sid":"…","auth_token":"…"}{% else %}SMTP: {"host":"smtp.example.com","port":587,"username":"…","password":"…","use_tls":true}{% endif %}</div>
+  <div class="comm-muted text-break mb-2">{% if key == "whatsapp" %}Meta Cloud API: {"access_token":"…","phone_number_id":"…","api_version":"v23.0"}{% elif key == "sms" %}Twilio: {"account_sid":"…","auth_token":"…"}{% else %}SMTP: {"host":"smtp.example.com","port":587,"username":"…","password":"…","use_tls":true}{% endif %}</div>
   <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="is_enabled" id="enable-{{ key }}" {% if config.is_enabled %}checked{% endif %}><label class="form-check-label small" for="enable-{{ key }}">Enable configuration</label></div>
   {% endwith %}
   <div class="d-flex flex-wrap align-items-center gap-2"><button class="btn btn-sm btn-outline-primary" type="submit">Save channel settings</button><button class="btn btn-sm btn-outline-secondary" type="button" data-channel-test="{{ key }}" {% if not config.credentials_updated_at %}disabled{% endif %}>Test connection</button></div><div class="small mt-2" data-channel-feedback="{{ key }}" role="status" aria-live="polite"></div>
@@ -103,27 +115,7 @@
  {% for campaign in campaigns %}<tr><td class="fw-semibold">{{ campaign.title }}</td><td>{{ campaign.get_channel_display }}</td><td>{{ campaign.recipients|length }}</td><td><span class="badge text-bg-warning">Blocked · not sent</span></td><td class="small text-muted">{{ campaign.created_at|date:"d M Y H:i" }}</td></tr>{% endfor %}
  </tbody></table></div>{% else %}<p class="comm-muted mb-0">No campaigns prepared yet.</p>{% endif %}
 </div>
-{% else %}
-<div class="alert alert-info small">You can view internal conversations. Channel settings, templates and campaigns are available to school administrators.</div>
 {% endif %}
-
-<div id="conversations" class="comm-section p-3 p-lg-4">
- <div class="mb-3"><h5 class="fw-bold mb-1">Internal conversations</h5><p class="comm-muted mb-0">Direct messages between active members of this school.</p></div>
- {% if can_compose %}
- <form method="get" action="{% url 'messaging:list' %}#conversations" class="row g-2 align-items-end comm-form mb-3">
-  <div class="col-12 col-md-6"><label class="form-label small" for="recipient-search">Start a new conversation</label><input class="form-control" id="recipient-search" name="to" value="{{ recipient_search }}" maxlength="80" required placeholder="{% if school_role == 'parent' or school_role == 'student' %}Search school staff by name{% else %}Search staff, parents or students by name{% endif %}"></div>
-  <div class="col-auto"><button class="btn btn-primary btn-sm" type="submit">Find person</button></div>
- </form>
- {% if recipient_search %}<div class="mb-4">{% for person in recipients %}
-  <form method="post" action="{% url 'messaging:start' person.user_id %}" class="d-flex align-items-center justify-content-between gap-2 border-bottom py-2">{% csrf_token %}<div><strong class="small">{{ person.user.get_full_name|default:person.user.username }}</strong> <span class="comm-muted">{{ person.get_role_display }}</span></div><button class="btn btn-outline-primary btn-sm" type="submit">Message</button></form>
- {% empty %}<p class="comm-muted mb-0">Nobody you can message matches "{{ recipient_search }}".</p>{% endfor %}</div>{% endif %}
- {% endif %}
- {% if conversations %}{% for conv in conversations %}
- <div class="conversation-card rounded-3 p-3 mb-2" onclick="AcademiaLink.visit('{% url 'messaging:chat' conv.id %}')"><div class="d-flex align-items-center gap-3">
-  <div class="avatar-placeholder">{{ conv.other_participant.username|slice:":1"|upper }}</div><div class="flex-grow-1 min-width-0"><div class="d-flex justify-content-between gap-2"><strong class="small">{{ conv.other_participant.get_full_name|default:conv.other_participant.username }}</strong><small class="text-muted">{{ conv.updated_at|date:"D, H:i" }}</small></div><p class="comm-muted text-truncate mb-0">{% if conv.get_last_message %}{{ conv.get_last_message.body }}{% else %}No messages yet.{% endif %}</p></div>
-  {% if conv.has_unread %}<span class="badge text-bg-primary">New</span>{% endif %}<i class="bi bi-chevron-right text-muted"></i>
- </div></div>{% endfor %}{% else %}<div class="text-center py-4"><i class="bi bi-chat-dots display-6 text-muted opacity-50"></i><h6 class="fw-bold mt-2">No conversations yet</h6><p class="comm-muted mb-0">{% if can_compose %}Search for a person above to send the first message.{% else %}Messages sent to you by the school will appear here.{% endif %}</p></div>{% endif %}
-</div>
 {% endblock %}
 
 {% block extra_js %}

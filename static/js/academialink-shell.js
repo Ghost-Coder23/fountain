@@ -481,33 +481,40 @@
     visit(url.href);
   });
 
-  native.winAdd("submit", function (event) {
-    const form = event.target;
-    if (event.defaultPrevented || form.hasAttribute("data-al-native")) return;
-    const button = event.submitter;
+  /** Send a form without refreshing. Returns false when the browser should send it. */
+  function sendForm(form, button) {
+    if (form.hasAttribute("data-al-native")) return false;
     const attribute = function (name) {
       return (button && button.getAttribute("form" + name)) || form.getAttribute(name) || "";
     };
     const target = attribute("target");
     const method = (attribute("method") || "get").toUpperCase();
-    if ((target && target !== "_self") || method === "DIALOG") return;
+    if ((target && target !== "_self") || method === "DIALOG") return false;
     const url = new URL(attribute("action") || stripHash(location.href), location.href);
-    if (url.origin !== location.origin || nativePaths.test(url.pathname)) return;
-    event.preventDefault();
+    if (url.origin !== location.origin || nativePaths.test(url.pathname)) return false;
     const data = new FormData(form);
     if (button && button.name) data.append(button.name, button.value);
     if (method === "GET") {
       url.search = new URLSearchParams(Array.from(data).filter(function (pair) { return typeof pair[1] === "string"; })).toString();
       visit(url.href);
-      return;
+      return true;
     }
-    if (submitting) return;
+    if (submitting) return true;
     if (button) { button.classList.add("al-busy"); button.setAttribute("aria-busy", "true"); button.disabled = true; }
     rememberScroll();
     request(url.href, { method: method, body: data, history: "push" }).finally(function () {
       if (button) { button.classList.remove("al-busy"); button.removeAttribute("aria-busy"); button.disabled = false; }
     });
+    return true;
+  }
+  native.winAdd("submit", function (event) {
+    if (!event.defaultPrevented && sendForm(event.target, event.submitter)) event.preventDefault();
   });
+  // Filters call form.submit() from a script, which never fires a submit event.
+  const nativeSubmit = HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit = function () {
+    if (!sendForm(this)) nativeSubmit.call(this);
+  };
 
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   native.winAdd("popstate", function (event) {

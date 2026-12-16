@@ -1,10 +1,21 @@
 /* Loading feedback and account menu for the AcademiaLink shell (academialink-shell.js). */
+
+/* Colour names used by individual pages, and Bootstrap's blue matched to the product. */
+:root{
+  --primary:#326da8;--primary-dark:#245783;--success:#16866b;--warning:#b7791f;--danger:#c8353f;
+  --border:#dfe6ef;--text-muted:#64748b;--bg3:#f1f5f9;
+  --bs-primary:#326da8;--bs-primary-rgb:50,109,168;
+  --bs-link-color:#2b6099;--bs-link-color-rgb:43,96,153;--bs-link-hover-color:#1f4a78;--bs-link-hover-color-rgb:31,74,120;
+}
+.btn-outline-primary{--bs-btn-color:#2b6099;--bs-btn-border-color:#9dbddd;--bs-btn-hover-bg:#326da8;--bs-btn-hover-border-color:#326da8;--bs-btn-active-bg:#245783;--bs-btn-active-border-color:#245783;--bs-btn-disabled-color:#7d99b8;--bs-btn-disabled-border-color:#c9d8e8}
+
 .al-progress{position:fixed;inset:0 0 auto 0;z-index:1300;height:3px;background:linear-gradient(90deg,#3978c5,#5fb3f0);transform:scaleX(0);transform-origin:left;opacity:0;pointer-events:none;transition:transform .25s ease-out,opacity .25s ease .1s}
 .al-progress.is-active{opacity:1;transition:transform .25s ease-out,opacity .05s}
 
 .al-page#al-page-content{outline:none;transition:opacity .18s ease .12s}
 html[data-al-loading] #al-page-content{opacity:.6}
 #al-page-content[hidden]{display:none}
+#al-page-content [id]{scroll-margin-top:84px}
 
 .al-sk{position:relative;overflow:hidden;border-radius:12px;background:#e8edf3}
 .al-sk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent);transform:translateX(-100%);animation:al-shimmer 1.25s ease-in-out infinite}

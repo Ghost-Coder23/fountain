@@ -91,14 +91,11 @@ class CorePageSmokeTests(TestCase):
                 self.assertEqual(self.client.get(url).status_code, 200)
 
     def test_only_administrators_see_channel_configuration(self):
-        notice = "Channel settings, templates and campaigns are available to school administrators."
         self.client.force_login(self.users["admin"])
         response = self.client.get("/messages/")
         self.assertContains(response, "Channel configuration")
-        self.assertNotContains(response, notice)
 
         self.client.force_login(self.users["teacher"])
         response = self.client.get("/messages/")
-        self.assertContains(response, notice)
-        self.assertContains(response, "Internal conversations")
+        self.assertContains(response, "Start a new conversation")
         self.assertNotContains(response, "Channel configuration")

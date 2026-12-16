@@ -5,13 +5,12 @@
 {% include 'ai/_module_insight.html' with ai_prompt='Analyse fee invoices, outstanding balances and payment collection trends using current school records.' ai_prompt_label='Review fee balances and collection trends.' %}
 <div class="d-flex justify-content-between align-items-center mb-4">
   <div>
-    <h4 class="fw-bold mb-0"></h4>
     <p class="text-muted small">Track fee billing, collections and outstanding balances for {{ billing_period.label }}.</p>
   </div>
   <div class="d-flex gap-2">
-    {% if show_expenses %}<a href="{% url 'fees:expense_list' %}" class="btn btn-outline-danger"><i class="bi bi-dash-circle me-1"></i>Record Expense</a>{% endif %}
-    {% if can_bill %}<a href="{% url 'fees:quick_payment' %}?{{ period_query }}" class="btn btn-outline-primary"><i class="bi bi-lightning-charge me-1"></i>Quick Payment</a>
-    <a href="{% url 'fees:create_invoice' %}?{{ period_query }}" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i>New Invoice</a>{% endif %}
+    {% if show_expenses %}<a href="{% url 'fees:expense_list' %}" class="btn btn-outline-danger text-nowrap"><i class="bi bi-dash-circle me-1"></i>Record Expense</a>{% endif %}
+    {% if can_bill %}<a href="{% url 'fees:quick_payment' %}?{{ period_query }}" class="btn btn-outline-primary text-nowrap"><i class="bi bi-lightning-charge me-1"></i>Quick Payment</a>
+    <a href="{% url 'fees:create_invoice' %}?{{ period_query }}" class="btn btn-primary text-nowrap"><i class="bi bi-plus-circle me-1"></i>New Invoice</a>{% endif %}
   </div>
 </div>
 
@@ -38,7 +37,7 @@
 <div class="alert alert-light border small">Also billed in {{ row.currency }}: invoiced {{ row.invoiced|floatformat:2 }}, collected {{ row.paid|floatformat:2 }}, outstanding {{ row.outstanding|floatformat:2 }}. Currencies are not added together.</div>
 {% endfor %}
 <div class="row g-3 mb-4">
-  <div class="col-md-3">
+  <div class="col-sm-6 col-lg-4">
     <div class="card border-0 shadow-sm rounded-4 h-100">
       <div class="card-body">
         <div class="text-muted small fw-bold text-uppercase mb-2">Total Collected</div>
@@ -48,7 +47,7 @@
     </div>
   </div>
   {% if show_expenses %}
-  <div class="col-md-3">
+  <div class="col-sm-6 col-lg-4">
     <div class="card border-0 shadow-sm rounded-4 h-100">
       <div class="card-body">
         <div class="text-muted small fw-bold text-uppercase mb-2">Total Expenses</div>
@@ -57,7 +56,7 @@
       </div>
     </div>
   </div>
-  <div class="col-md-3">
+  <div class="col-sm-6 col-lg-4">
     <div class="card border-0 shadow-sm rounded-4 h-100 bg-primary text-white">
       <div class="card-body">
         <div class="text-white-50 small fw-bold text-uppercase mb-2">Net Position</div>
@@ -67,7 +66,7 @@
     </div>
   </div>
   {% endif %}
-  <div class="col-md-3">
+  <div class="col-sm-6 col-lg-4">
     <div class="card border-0 shadow-sm rounded-4 h-100">
       <div class="card-body">
         <div class="text-muted small fw-bold text-uppercase mb-2">Outstanding Fees</div>
@@ -76,7 +75,7 @@
       </div>
     </div>
   </div>
-  <div class="col-md-3">
+  <div class="col-sm-6 col-lg-4">
     <div class="card border-0 shadow-sm rounded-4 h-100">
       <div class="card-body">
         <div class="text-muted small fw-bold text-uppercase mb-2">Available Student Credit</div>
