@@ -1,3 +1,4 @@
+import json
 from datetime import date
 from decimal import Decimal
 from unittest.mock import patch
@@ -574,7 +575,7 @@ class FeePaymentReversalAndInvoiceVoidTests(TestCase):
             response = views.record_payment(request, invoice_pk=self.invoice.pk)
 
         self.assertEqual(response.status_code, 200)
-        payload = response.json()
+        payload = json.loads(response.content)
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["amount_paid"], "40.00")
         self.assertEqual(payload["balance"], "60.00")
@@ -590,8 +591,8 @@ class FeePaymentReversalAndInvoiceVoidTests(TestCase):
             response = views.record_payment(request, invoice_pk=self.invoice.pk)
 
         self.assertEqual(response.status_code, 400)
-        self.assertFalse(response.json()["ok"])
-        self.assertIn("amount", response.json()["message"])
+        self.assertFalse(json.loads(response.content)["ok"])
+        self.assertIn("amount", json.loads(response.content)["message"])
         self.assertFalse(FeePayment.objects.filter(invoice=self.invoice).exists())
 
     def test_ajax_payment_respects_disabled_partial_payment_setting(self):
@@ -605,5 +606,5 @@ class FeePaymentReversalAndInvoiceVoidTests(TestCase):
             response = views.record_payment(request, invoice_pk=self.invoice.pk)
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn("Partial fee payments are disabled", response.json()["message"])
+        self.assertIn("Partial fee payments are disabled", json.loads(response.content)["message"])
         self.assertFalse(FeePayment.objects.filter(invoice=self.invoice).exists())
