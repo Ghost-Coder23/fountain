@@ -325,6 +325,20 @@ def workspace_dashboard(request):
                 except NoReverseMatch:
                     pass
             parent_children.append(child_item)
+    student_portal = None
+    if role == "student" and membership:
+        student_record = Student.all_objects.filter(
+            school=school, school_user=membership,
+            is_active=True, is_deleted=False,
+        ).select_related("user", "current_class", "current_class__campus").first()
+        if student_record:
+            student_portal = {
+                "student": student_record,
+                "attendance_url": reverse("attendance:student_attendance", args=[student_record.pk]) if "attendance" in active_keys else None,
+                "results_url": reverse("results:student_results", args=[student_record.pk]) if "examinations" in active_keys else None,
+                "fee_url": reverse("fees:student_statement", args=[student_record.pk]) if "fees" in active_keys else None,
+            }
+
     role_titles = {
         "admin": ("School administration", "Manage your school's daily operations from one place."),
         "headmaster": ("Headmaster overview", "Monitor academic progress and the daily running of your school."),
@@ -386,6 +400,7 @@ def workspace_dashboard(request):
         "dashboard_role_description": role_description,
         "dashboard_quick_actions": dashboard_quick_actions,
         "parent_children": parent_children,
+        "student_portal": student_portal,
         "sidebar_modules": sidebar_modules,
         "active_modules": active_modules,
         "active_module_keys": sorted(active_keys),
