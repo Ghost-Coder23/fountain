@@ -282,10 +282,9 @@ def my_timetable(request):
         "timetable__school_class", "timetable__school_class__campus",
     ).order_by("day_of_week", "period__order", "period__start_time")
 
-    campuses = _campuses_for_request(request, school)
-    if campuses is not None:
-        entries = entries.filter(timetable__school_class__campus__in=campuses)
-
+    # A teacher may teach across campuses. Their own teacher assignment is
+    # the access boundary here; do not hide lessons merely because a separate
+    # campus-user assignment has not been configured.
     day_names = dict(TimetableEntry.DAY_CHOICES)
     entries_by_day = []
     for day_number, day_name in TimetableEntry.DAY_CHOICES:
