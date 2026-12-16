@@ -2,6 +2,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.contrib.auth.models import User
 from schools.models import School, Campus, CampusUserAssignment, SchoolUser
+from academics.models import Subject as AcademicSubject
 from .models import Subject, Teacher, Classroom, SchoolClass, Period, Timetable, TimetableEntry
 
 
@@ -45,6 +46,39 @@ class TimetableSchoolIntegrityTests(TestCase):
         foreign_subject = Subject.objects.create(school=self.other_school, name='Physics', code='PHY', periods_per_week=3)
         with self.assertRaises(ValidationError):
             self.teacher.subjects.add(foreign_subject)
+
+    def test_timetable_subject_must_link_to_academic_subject_from_same_school(self):
+        academic_subject = AcademicSubject.objects.create(
+            school=self.school, name='Mathematics', code='MATH'
+        )
+        self.subject.academic_subject = academic_subject
+        self.subject.save()
+        foreign_academic_subject = AcademicSubject.objects.create(
+            school=self.other_school, name='Physics', code='PHY'
+        )
+        self.subject.academic_subject = foreign_academic_subject
+        with self.assertRaises(ValidationError):
+            self.subject.save()
+
+    def test_timetable_subject_api_uses_only_school_academic_catalogue(self):
+        from django.test import RequestFactory
+        from .views import api_subjects
+        academic_subject = AcademicSubject.objects.create(
+            school=self.school, name='English', code='ENG'
+        )
+        membership = SchoolUser.objects.create(
+            user=self.user, school=self.school, role='admin', is_active=True
+        )
+        request = RequestFactory().get('/timetable/api/subjects/')
+        request.user = self.user
+        request.school = self.school
+        response = api_subjects(request)
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(len(payload), 1)
+        synced = Subject.objects.get(academic_subject=academic_subject)
+        self.assertEqual(payload[0]['id'], str(synced.pk))
+        self.assertEqual(payload[0]['name'], 'English')
 
 
 class TimetableCampusScopeTests(TestCase):
