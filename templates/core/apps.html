@@ -64,7 +64,7 @@
 
   <section class="al-marketplace-grid" id="app-grid" aria-label="Available applications">
     {% for item in modules %}
-      <article class="al-marketplace-card" data-category="{{ item.module.category }}" data-state="{% if item.module.availability_status != 'available' %}planned{% elif item.can_access %}active{% elif item.installation and item.installation.is_installed %}installed{% else %}available{% endif %}" data-search="{{ item.module.name|lower }} {{ item.module.description|lower }} {{ item.module.get_category_display|lower }} {{ item.module.tagline|lower }}">
+      <article class="al-marketplace-card" data-category="{{ item.module.category }}" data-state="{% if not item.can_install %}planned{% elif item.can_access %}active{% elif item.installation and item.installation.is_installed %}installed{% else %}available{% endif %}" data-search="{{ item.module.name|lower }} {{ item.module.description|lower }} {{ item.module.get_category_display|lower }} {{ item.module.tagline|lower }}">
         {% url 'core:app_detail' item.module.key as app_detail_url %}
         {% include "core/_app_tile.html" with module=item.module item=item href=app_detail_url subtitle=item.status show_drag=False show_controls=True %}
       </article>
