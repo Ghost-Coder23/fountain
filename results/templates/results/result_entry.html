@@ -104,7 +104,7 @@
         <span class="text-muted small">{{ result_rows|length }} student{{ result_rows|length|pluralize }}</span>
     </div>
     <div id="results-feedback" class="px-3 pt-3 small" role="status" aria-live="polite"></div>
-    <form id="result-entry-form" method="post" data-offline-model="student_result" data-offline-label="Results submission">
+    <form id="result-entry-form" method="post" data-ca-weight="{{ ca_weight }}" data-exam-weight="{{ exam_weight }}" data-offline-model="student_result" data-offline-label="Results submission">
         {% csrf_token %}
         <input type="hidden" name="class" value="{{ class_section.id }}">
         <input type="hidden" name="subject" value="{{ subject.id }}">
@@ -205,6 +205,7 @@
 </div></div>
 {% endif %}
 
+{{ grade_scale_rules|json_script:"result-grade-scale-rules" }}
 {% endblock %}
 
 {% block extra_js %}
@@ -259,17 +260,18 @@ document.getElementById('result-entry-form')?.addEventListener('submit', async (
 function calcTotal(id) {
     const ca = parseFloat(document.querySelector(`.ca-input[data-id="${id}"]`)?.value || 0);
     const exam = parseFloat(document.querySelector(`.exam-input[data-id="${id}"]`)?.value || 0);
-    const total = (ca * 0.3) + (exam * 0.7);
+    const form = document.getElementById('result-entry-form');
+    const caWeight = Number(form?.dataset.caWeight || 30) / 100;
+    const examWeight = Number(form?.dataset.examWeight || 70) / 100;
+    const total = (ca * caWeight) + (exam * examWeight);
     const totalEl = document.querySelector(`.total-${id}`);
     if (totalEl) totalEl.textContent = total.toFixed(1);
     const gradeEl = document.querySelector(`.grade-${id}`);
     if (gradeEl) {
-        let grade = 'F';
-        if (total >= 80) grade = 'A';
-        else if (total >= 65) grade = 'B';
-        else if (total >= 50) grade = 'C';
-        else if (total >= 40) grade = 'D';
-        gradeEl.textContent = grade;
+        const scalesNode = document.getElementById('result-grade-scale-rules');
+        const scales = scalesNode ? JSON.parse(scalesNode.textContent || '[]') : [];
+        const matched = scales.find(scale => total >= scale.min && total <= scale.max);
+        gradeEl.textContent = matched ? matched.grade : 'F';
     }
 }
 document.querySelectorAll('.ca-input, .exam-input').forEach(input => {
