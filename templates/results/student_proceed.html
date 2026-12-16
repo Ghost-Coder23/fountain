@@ -61,7 +61,7 @@
                                     <label class="form-label">Target Class (Next Year)</label>
                                     <select name="target_class" class="form-select" required>
                                         <option value="">-- Choose Target Class --</option>
-                                        {% for c in classes %}
+                                        {% for c in target_classes %}
                                             <option value="{{ c.id }}">{{ c.class_level.name }} {{ c.section_name }} — {{ c.academic_year.name }}</option>
                                         {% endfor %}
                                     </select>
