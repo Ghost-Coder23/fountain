@@ -23,13 +23,14 @@ These are not statements of Zimbabwe law, not accountant-approved values, and mu
 
 ## Test workflow
 
-1. Open **HR & Payroll → Employees** and inspect the two demo employee records.
-2. Open each employee payroll profile and contract; confirm the currencies remain separate.
-3. Open **Payroll → Periods** and inspect the current-month demo period.
-4. Open **Payroll → Runs** and open the `DEMO-PAY-YYYYMM` run.
-5. Select **Calculate**. The run should show one employee in USD and one in ZWG, with separate gross, deduction and employer-cost totals.
-6. Have a different authorised user mark the run reviewed and approve it. The reviewer and approver must be different accounts.
-7. Inspect the immutable payslips and payment batches. Use only synthetic demo records for exports and reconciliation testing.
+1. If HR & Payroll is installed but inactive, activate **Full Accounting** first; payroll posting depends on it. Then activate HR & Payroll.
+2. Open **HR & Payroll → Employees** and inspect the two demo employee records.
+3. Open each employee payroll profile and contract; confirm the currencies remain separate.
+4. Open **Payroll → Periods** and inspect the current-month demo period.
+5. Open **Payroll → Runs** and open the `DEMO-PAY-YYYYMM` run.
+6. Select **Calculate**. The run should show one employee in USD and one in ZWG, with separate gross, deduction and employer-cost totals.
+7. Have a different authorised user mark the run reviewed and approve it. The reviewer and approver must be different accounts.
+8. Inspect the immutable payslips and payment batches. Use only synthetic demo records for exports and reconciliation testing.
 
 ## Important limitations
 
