@@ -317,10 +317,12 @@ def workspace_dashboard(request):
             child_item = {
                 "student": child,
                 "relationship": link.get_relationship_display(),
-                "profile_url": reverse("academics:student_detail", args=[child.pk]),
+                "attendance_url": None,
                 "fee_url": None,
                 "results_url": None,
             }
+            if "attendance" in active_keys:
+                child_item["attendance_url"] = reverse("attendance:parent_attendance", args=[child.pk])
             if "fees" in active_keys:
                 try:
                     child_item["fee_url"] = reverse("fees:student_statement", args=[child.pk])
