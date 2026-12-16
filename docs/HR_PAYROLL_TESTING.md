@@ -2,38 +2,13 @@
 
 This is a controlled workflow test, not a payroll compliance certification.
 
-## Prepare the isolated staging school
+## Load sample data from the HR dashboard
 
-If the staging demo school/admin has not yet been created, run this from the staging service shell. It uses the staging-only bootstrap flag and test-admin environment variables; it refuses to use a school that is not already marked as a demo school:
-
-```bash
-python manage.py bootstrap_academialink
-```
-
-## Seed synthetic test records
-
-Run this only against an isolated school marked `is_demo=True`:
-
-```bash
-python manage.py seed_hr_payroll_demo
-# If more than one demo school exists, specify its subdomain:
-python manage.py seed_hr_payroll_demo --school-subdomain <demo-school-subdomain>
-```
-
-The command refuses ordinary schools. It creates two synthetic employees and monthly contracts (one USD, one ZWG), a payroll period, a dated attendance/work entry for each employee, payroll profiles, and approved **synthetic-only** rule versions.
-
-The demo percentages are intentionally invented so that the calculation and approval screens can be exercised:
-- PAYE: 10%
-- AIDS Levy: 3%
-- NSSA: 4.5% employee and 4.5% employer
-- Education NEC: 2% employee and 2% employer
-- APWCS: 1% employer, 0% employee
-
-These are not statements of Zimbabwe law, not accountant-approved values, and must never be copied to a real school. The rule source register identifies them as synthetic. The seeder never modifies existing approved rule sets.
+No server shell is needed. Open **HR & Payroll → Human Resources** as a school administrator and select **Load sample payroll data**. Confirm the prompt. AcademiaLink creates two clearly labelled synthetic employees, one paid in USD and one in ZWG, a current-month payroll period, attendance/work entries, and synthetic-only approved calculation rules. The action is school-scoped and can be repeated safely while the demo run remains in draft/calculated state.
 
 ## Test workflow
 
-1. If HR & Payroll is installed but inactive, activate **Full Accounting** first; payroll posting depends on it. Then activate HR & Payroll.
+1. Install and activate **Full Accounting** first if you want to test journal posting; payroll calculation and payslips can be tested without posting. Then install and activate HR & Payroll.
 2. Open **HR & Payroll → Employees** and inspect the two demo employee records.
 3. Open each employee payroll profile and contract; confirm the currencies remain separate.
 4. Open **Payroll → Periods** and inspect the current-month demo period.
