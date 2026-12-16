@@ -53,10 +53,10 @@
       {% if run.journal_reference %}<div class="small text-muted">Accounting reference: {{ run.journal_reference }}</div>{% endif %}
     </div>
     <div class="d-flex flex-wrap gap-2">
-      {% if can_edit_payroll and run.status == "draft" or can_edit_payroll and run.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_calculate' run.pk %}" data-payroll-action>{% csrf_token %}<button class="btn btn-primary"><i class="bi bi-calculator me-1"></i>{% if run.status == "calculated" %}Recalculate{% else %}Calculate payroll{% endif %}</button></form>{% endif %}
-      {% if can_approve_payroll and run.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_review' run.pk %}" data-payroll-action>{% csrf_token %}<button class="btn btn-outline-primary">Mark reviewed</button></form>{% endif %}
-      {% if can_approve_payroll and run.status == "reviewed" %}<form method="post" action="{% url 'hr:payroll_run_approve' run.pk %}" data-payroll-action>{% csrf_token %}<button class="btn btn-success">Approve & generate payslips</button></form>{% endif %}
-      {% if run.status == "approved" %}<form method="post" action="{% url 'hr:payroll_run_post' run.pk %}" data-payroll-action>{% csrf_token %}<button class="btn btn-success">Post to Accounting</button></form>{% endif %}
+      {% if can_edit_payroll and run.status == "draft" or can_edit_payroll and run.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_calculate' run.pk %}" data-payroll-action>{% csrf_token %}<button type="submit" class="btn btn-primary"><i class="bi bi-calculator me-1"></i>{% if run.status == "calculated" %}Recalculate{% else %}Calculate payroll{% endif %}</button></form>{% endif %}
+      {% if can_approve_payroll and run.status == "calculated" %}<form method="post" action="{% url 'hr:payroll_run_review' run.pk %}" data-payroll-action>{% csrf_token %}<button type="submit" class="btn btn-outline-primary">Mark reviewed</button></form>{% endif %}
+      {% if can_approve_payroll and run.status == "reviewed" %}<form method="post" action="{% url 'hr:payroll_run_approve' run.pk %}" data-payroll-action>{% csrf_token %}<button type="submit" class="btn btn-success">Approve & generate payslips</button></form>{% endif %}
+      {% if run.status == "approved" %}<form method="post" action="{% url 'hr:payroll_run_post' run.pk %}" data-payroll-action>{% csrf_token %}<button type="submit" class="btn btn-success">Post to Accounting</button></form>{% endif %}
       {% if is_final_payroll %}<form method="post" action="{% url 'hr:payroll_statutory_export' run.pk %}">{% csrf_token %}<button class="btn btn-outline-primary">Export statutory register</button></form>{% endif %}{% if is_final_payroll %}<form method="post" action="{% url 'hr:payroll_remittance_export' run.pk %}">{% csrf_token %}<button class="btn btn-outline-primary">Export remittance schedule</button></form>{% endif %}
       <a class="btn btn-outline-secondary" href="{% url 'hr:payroll_run_list' %}">Back to payroll runs</a>
     </div>
@@ -132,7 +132,7 @@
           <select name="payment_method" class="form-select form-select-sm" aria-label="Payment method">
             <option value="bank">Bank transfer register</option><option value="cash">Cash</option><option value="mobile">Mobile money</option>
           </select>
-          <button class="btn btn-sm btn-outline-primary">Prepare {{ currency }} register</button>
+          <button type="submit" class="btn btn-sm btn-outline-primary">Prepare {{ currency }} register</button>
         </form>
         {% endfor %}
       </div>
