@@ -9,6 +9,7 @@ FIXED:
     was served live or from cache.
 """
 from django.shortcuts import render, redirect, get_object_or_404
+from django.http import JsonResponse
 from django.views.generic import ListView, CreateView, UpdateView, DeleteView, DetailView, TemplateView
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST
@@ -339,6 +340,7 @@ class ResultEntryView(TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
+        is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
         school = get_default_school()
         school_user = request.user.school_memberships.filter(
             school=school, is_active=True
@@ -346,9 +348,15 @@ class ResultEntryView(TemplateView):
         class_id = request.POST.get('class')
         subject_id = request.POST.get('subject')
         term_id = request.POST.get('term')
+        result_url = f"{request.path}?class={class_id}&subject={subject_id}&term={term_id}"
+        def submission_error(message, status=400):
+            if is_ajax:
+                return JsonResponse({"ok": False, "message": message}, status=status)
+            messages.error(request, message)
+            return redirect(result_url if all((class_id, subject_id, term_id)) else 'results:result_entry')
+
         if not school or not all((class_id, subject_id, term_id)):
-            messages.error(request, "Select a class, subject and term before submitting results.")
-            return redirect('results:result_entry')
+            return submission_error("Select a class, subject and term before submitting results.")
 
         campuses = get_accessible_campuses(request.user, school)
         class_section = get_object_or_404(
@@ -381,11 +389,7 @@ class ResultEntryView(TemplateView):
                 ).order_by('order', 'name'))
             weight_total = sum(item.weight for item in components)
             if not components or abs(weight_total - 100.0) > 0.01:
-                messages.error(
-                    request,
-                    "Configure assessment components whose weights total 100% before entering results."
-                )
-                return redirect(f"{request.path}?class={class_id}&subject={subject_id}&term={term_id}")
+                return submission_error("Configure assessment components whose weights total 100% before entering results.")
 
         validated_rows = []
         for student in students:
@@ -393,11 +397,7 @@ class ResultEntryView(TemplateView):
             if current and current.status == 'locked':
                 continue
             if current and current.class_section_id != class_section.pk:
-                messages.error(
-                    request,
-                    f"{student.user.get_full_name()} already has a result recorded against another class for this term."
-                )
-                return redirect(f"{request.path}?class={class_id}&subject={subject_id}&term={term_id}")
+                return submission_error(f"{student.user.get_full_name()} already has a result recorded against another class for this term.")
             try:
                 if component_grading:
                     scores = {}
@@ -423,15 +423,10 @@ class ResultEntryView(TemplateView):
                     comment = request.POST.get(f"comment_{student.pk}", "").strip()[:2000]
                     validated_rows.append((student, current, {'ca': ca, 'exam': exam, 'comment': comment}))
             except (TypeError, ValueError):
-                messages.error(
-                    request,
-                    f"Enter valid scores from 0 to 100 for {student.user.get_full_name()}."
-                )
-                return redirect(f"{request.path}?class={class_id}&subject={subject_id}&term={term_id}")
+                return submission_error(f"Enter valid scores from 0 to 100 for {student.user.get_full_name()}.")
 
         if not validated_rows:
-            messages.warning(request, "There are no editable student results to submit.")
-            return redirect(f"{request.path}?class={class_id}&subject={subject_id}&term={term_id}")
+            return submission_error("There are no editable student results to submit.", status=400)
 
         from configcenter.services import get_effective_setting
         require_approval = bool(get_effective_setting(
@@ -483,8 +478,7 @@ class ResultEntryView(TemplateView):
                 result.position = position
                 result.save(update_fields=['position'])
 
-        messages.success(
-            request,
+        success_message = (
             "Results submitted for headmaster approval." if require_approval
             else "Results submitted and approved automatically under the school policy."
         )
@@ -492,7 +486,25 @@ class ResultEntryView(TemplateView):
             school, request.user, 'submitted results', 'StudentResult', '',
             f"Submitted results for {subject.name} - {class_section}"
         )
-        return redirect(f"{request.path}?class={class_id}&subject={subject_id}&term={term_id}")
+        if is_ajax:
+            saved_results = StudentResult.objects.filter(
+                student__in=students, subject=subject, term=term
+            ).select_related("student__user").order_by("student__user__last_name", "student__user__first_name")
+            return JsonResponse({
+                "ok": True,
+                "message": success_message,
+                "submitted_count": len(validated_rows),
+                "status": final_status,
+                "results": [{
+                    "student_id": result.student_id,
+                    "total": float(result.total_score or 0),
+                    "grade": result.grade or "-",
+                    "position": result.position,
+                    "status": result.get_status_display(),
+                } for result in saved_results],
+            })
+        messages.success(request, success_message)
+        return redirect(result_url)
 
 
 @method_decorator(login_required, name='dispatch')
