@@ -4,6 +4,7 @@ These checks authenticate with the configured provider but never send a message.
 Credentials are JSON stored encrypted on the school's ChannelConfiguration.
 """
 import json
+import re
 
 import requests
 from django.conf import settings
@@ -60,6 +61,8 @@ def test_provider_connection(config):
         version = str(credentials.get("api_version", "v23.0"))
         if not token or not phone_number_id:
             raise ProviderConfigurationError("WhatsApp credentials require access_token and phone_number_id.")
+        if not re.fullmatch(r"[0-9]{5,30}", str(phone_number_id)):
+            raise ProviderConfigurationError("WhatsApp phone_number_id must contain only its numeric Meta ID.")
         if not version.startswith("v") or not version[1:].replace(".", "").isdigit():
             raise ProviderConfigurationError("WhatsApp api_version must look like v23.0.")
         try:
@@ -81,6 +84,8 @@ def test_provider_connection(config):
         auth_token = credentials.get("auth_token")
         if not account_sid or not auth_token:
             raise ProviderConfigurationError("Twilio credentials require account_sid and auth_token.")
+        if not re.fullmatch(r"AC[0-9a-fA-F]{32}", str(account_sid)):
+            raise ProviderConfigurationError("Twilio account_sid must be a valid AC-prefixed account identifier.")
         try:
             response = requests.get(
                 f"https://api.twilio.com/2010-04-01/Accounts/{account_sid}.json",
