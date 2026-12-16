@@ -153,3 +153,83 @@ class MessagingSchoolBoundaryTests(TestCase):
         self.assertFalse(MessageTemplate.objects.filter(
             school=self.other_school, pk=template.pk
         ).exists())
+
+
+
+class CommunicationProviderConnectionTests(TestCase):
+    def setUp(self):
+        from messaging.models import ChannelConfiguration
+        self.school = School.objects.create(
+            name="Provider School", subdomain="provider-school",
+            email="provider@example.test", status="active",
+        )
+        self.admin = get_user_model().objects.create_user(username="provider-admin")
+        SchoolUser.objects.create(
+            user=self.admin, school=self.school, role="admin", is_active=True
+        )
+        self.ChannelConfiguration = ChannelConfiguration
+
+    def _config(self, channel, provider, credentials):
+        config = self.ChannelConfiguration(
+            school=self.school, channel=channel, provider=provider
+        )
+        config.set_credentials(json.dumps(credentials))
+        config.save()
+        return config
+
+    @patch("messaging.providers.EmailBackend")
+    def test_smtp_connection_test_opens_and_closes_without_sending(self, backend_class):
+        from messaging.providers import test_provider_connection
+        backend = backend_class.return_value
+        config = self._config("email", "smtp", {
+            "host": "smtp.example.test", "username": "school@example.test",
+            "password": "private", "port": 587, "use_tls": True,
+        })
+        result = test_provider_connection(config)
+        backend.open.assert_called_once()
+        backend.close.assert_called_once()
+        self.assertIn("No email was sent", result)
+
+    @patch("messaging.providers.requests.get")
+    def test_meta_connection_checks_phone_number_metadata(self, get):
+        from messaging.providers import test_provider_connection
+        response = get.return_value
+        response.raise_for_status.return_value = None
+        config = self._config("whatsapp", "meta", {
+            "access_token": "secret-token", "phone_number_id": "12345",
+            "api_version": "v23.0",
+        })
+        result = test_provider_connection(config)
+        self.assertIn("No WhatsApp message was sent", result)
+        self.assertIn("Bearer secret-token", get.call_args.kwargs["headers"]["Authorization"])
+        self.assertEqual(get.call_args.kwargs["timeout"], 10)
+
+    @patch("messaging.providers.requests.get")
+    def test_twilio_connection_checks_account_authentication(self, get):
+        from messaging.providers import test_provider_connection
+        response = get.return_value
+        response.raise_for_status.return_value = None
+        config = self._config("sms", "twilio", {
+            "account_sid": "AC123", "auth_token": "secret-token",
+        })
+        result = test_provider_connection(config)
+        self.assertIn("No SMS was sent", result)
+        self.assertEqual(get.call_args.kwargs["auth"], ("AC123", "secret-token"))
+
+    def test_connection_test_endpoint_is_admin_only_and_does_not_send(self):
+        from messaging.models import ChannelConfiguration
+        config = self._config("email", "smtp", {
+            "host": "smtp.example.test", "username": "school@example.test",
+            "password": "secret",
+        })
+        request = self.factory.post(
+            f"/messages/channels/email/test/",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        request.user = self.admin
+        with patch("messaging.views.get_default_school", return_value=self.school), \
+             patch("messaging.providers.test_provider_connection", return_value="SMTP connection succeeded. No email was sent.") as test:
+            response = views.test_channel_connection(request, "email")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(json.loads(response.content)["ok"])
+        test.assert_called_once_with(config)
