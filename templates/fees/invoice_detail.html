@@ -28,9 +28,9 @@
           {% if invoice.term %}<dt class="col-5">Term</dt><dd class="col-7">{{ invoice.term.name }}</dd>{% endif %}
           {% if invoice.tax_rate %}<dt class="col-5">Net fees</dt><dd class="col-7">{{ invoice.currency }} {{ invoice.net_amount|floatformat:2 }}</dd><dt class="col-5">Tax · {{ invoice.tax_rate.code }} ({{ invoice.tax_rate.rate }}%)</dt><dd class="col-7">{{ invoice.currency }} {{ invoice.tax_amount|floatformat:2 }}</dd>{% endif %}
           <dt class="col-5">Invoice total</dt><dd class="col-7 fw-bold"><span class="money-amount">{{ invoice.currency }} {{ invoice.amount }}</span></dd>
-          <dt class="col-5">Paid</dt><dd class="col-7 text-success fw-bold"><span class="money-amount">{{ invoice.currency }} {{ invoice.amount_paid }}</span></dd>
-          <dt class="col-5">Balance</dt><dd class="col-7 {% if invoice.balance > 0 %}text-danger{% else %}text-success{% endif %} fw-bold"><span class="money-amount">{{ invoice.currency }} {{ invoice.balance }}</span></dd>
-          <dt class="col-5">Status</dt><dd class="col-7"><span class="badge {% if invoice.status == 'paid' %}bg-success{% elif invoice.status == 'partial' %}bg-warning text-dark{% elif invoice.status == 'unpaid' or invoice.status == 'overdue' %}bg-danger{% else %}bg-secondary{% endif %}">{{ invoice.get_status_display }}</span></dd>
+          <dt class="col-5">Paid</dt><dd class="col-7 text-success fw-bold"><span id="invoice-amount-paid" class="money-amount">{{ invoice.currency }} {{ invoice.amount_paid }}</span></dd>
+          <dt class="col-5">Balance</dt><dd class="col-7 {% if invoice.balance > 0 %}text-danger{% else %}text-success{% endif %} fw-bold"><span id="invoice-balance" class="money-amount">{{ invoice.currency }} {{ invoice.balance }}</span></dd>
+          <dt class="col-5">Status</dt><dd class="col-7"><span id="invoice-status" class="badge {% if invoice.status == 'paid' %}bg-success{% elif invoice.status == 'partial' %}bg-warning text-dark{% elif invoice.status == 'unpaid' or invoice.status == 'overdue' %}bg-danger{% else %}bg-secondary{% endif %}">{{ invoice.get_status_display }}</span></dd>
           <dt class="col-5">Issued</dt><dd class="col-7">{{ invoice.issued_date }}</dd>
           <dt class="col-5">Due Date</dt><dd class="col-7">{{ invoice.due_date|default:"Not set" }}</dd>
           {% if invoice.notes %}<dt class="col-5">Notes</dt><dd class="col-7">{{ invoice.notes }}</dd>{% endif %}
@@ -42,7 +42,7 @@
       <div class="card-body p-0">
         <table class="table table-hover mb-0 table-mobile-cards">
           <thead><tr><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
-          <tbody>
+          <tbody id="fee-payment-history">
             {% for p in payments %}
             <tr>
               <td data-label="Date">{{ p.payment_date|date:"d M Y" }}</td>
@@ -75,10 +75,11 @@
   </div>
   <div class="col-md-5">
     {% if not invoice.is_void and invoice.status != 'paid' %}
-    <div class="card">
+    <div class="card" id="record-payment-card">
       <div class="card-header"><i class="bi bi-cash-coin me-2"></i>Record Payment</div>
       <div class="card-body">
-        <form method="post" action="{% url 'fees:record_payment' invoice.pk %}" data-offline-model="fee_payment">
+        <div id="payment-feedback" class="small mb-2" role="status" aria-live="polite"></div>
+        <form id="record-payment-form" method="post" action="{% url 'fees:record_payment' invoice.pk %}" data-offline-model="fee_payment">
           <input type="hidden" name="invoice" value="{{ invoice.pk }}">
           {% csrf_token %}
           <div class="mb-2">
@@ -171,6 +172,87 @@ document.getElementById('void-form')?.addEventListener('submit', async (e) => {
     window.location.href = `{% url 'fees:invoice_detail' 0 %}`.replace('/0/', `/${j.new_invoice_id}/`);
   } else {
     alert('Error: ' + (j.error || 'Unknown'));
+  }
+});
+
+
+// Record payments inline without reloading the invoice.
+document.getElementById('record-payment-form')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  const feedback = document.getElementById('payment-feedback');
+  const originalLabel = button.innerHTML;
+  button.disabled = true;
+  button.textContent = 'Saving…';
+  feedback.className = 'small mb-2 text-muted';
+  feedback.textContent = 'Recording payment…';
+  try {
+    const response = await fetch(form.action, {
+      method: 'POST', body: new FormData(form),
+      headers: {'X-Requested-With': 'XMLHttpRequest'}
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.message || 'Payment could not be recorded.');
+    const payment = result.payment;
+    const tbody = document.getElementById('fee-payment-history');
+    const row = document.createElement('tr');
+    const values = [
+      [payment.date, 'Date'], [payment.method, 'Method'],
+      [payment.reference, 'Reference'], [payment.currency + ' ' + payment.amount, 'Amount'],
+      ['Applied: ' + payment.currency + ' ' + payment.applied_amount, 'Applied'],
+      [payment.status, 'Status']
+    ];
+    values.forEach((item, index) => {
+      const cell = document.createElement('td');
+      cell.dataset.label = item[1];
+      cell.textContent = item[0];
+      if (index === 2) cell.className = 'text-muted';
+      if (index === 3) cell.className = 'text-success fw-semibold';
+      if (index === 4) cell.className = 'text-muted small';
+      if (index === 5) {
+        const badge = document.createElement('span');
+        badge.className = 'badge bg-success';
+        badge.textContent = item[0];
+        cell.textContent = '';
+        cell.appendChild(badge);
+      }
+      row.appendChild(cell);
+    });
+    const actions = document.createElement('td');
+    actions.dataset.label = 'Actions';
+    actions.textContent = '—';
+    row.appendChild(actions);
+    tbody.querySelector('[colspan]')?.remove();
+    tbody.prepend(row);
+    document.getElementById('invoice-amount-paid').textContent = payment.currency + ' ' + result.amount_paid;
+    const balance = document.getElementById('invoice-balance');
+    balance.textContent = payment.currency + ' ' + result.balance;
+    balance.parentElement.classList.toggle('text-danger', Number(result.balance) > 0);
+    balance.parentElement.classList.toggle('text-success', Number(result.balance) <= 0);
+    const status = document.getElementById('invoice-status');
+    status.textContent = result.invoice_status;
+    status.className = 'badge ' + (result.invoice_status_code === 'paid' ? 'bg-success' : result.invoice_status_code === 'partial' ? 'bg-warning text-dark' : result.invoice_status_code === 'overdue' || result.invoice_status_code === 'unpaid' ? 'bg-danger' : 'bg-secondary');
+    feedback.className = 'small mb-2 text-success';
+    feedback.textContent = result.message;
+    if (result.invoice_status_code === 'paid') {
+      form.remove();
+      const settled = document.createElement('div');
+      settled.className = 'text-success fw-semibold mt-2';
+      settled.textContent = 'Invoice fully paid.';
+      document.getElementById('record-payment-card').querySelector('.card-body').appendChild(settled);
+    } else {
+      form.reset();
+      form.querySelector('[name="amount"]').value = result.balance;
+    }
+  } catch (error) {
+    feedback.className = 'small mb-2 text-danger';
+    feedback.textContent = error.message || 'An unexpected error occurred.';
+  } finally {
+    if (button.isConnected) {
+      button.disabled = false;
+      button.innerHTML = originalLabel;
+    }
   }
 });
 
