@@ -719,6 +719,10 @@ class StudentProceedView(TemplateView):
         context['classes'] = ClassSection.objects.filter(
             school=school, campus__in=campuses
         ).select_related('class_level', 'academic_year', 'campus')
+        context['target_classes'] = (
+            context['classes'].filter(campus_id=source_class.campus_id)
+            if class_id else context['classes']
+        )
         context['academic_years'] = AcademicYear.objects.filter(
             school=school, campus__in=campuses
         )
