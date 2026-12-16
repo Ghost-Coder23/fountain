@@ -65,6 +65,8 @@ def conversation_list(request):
         "templates": templates,
         "campaigns": campaigns,
         "can_manage_communication": request.user.is_superuser or membership.role in {"admin", "headmaster"},
+        "external_channels": [("whatsapp", "WhatsApp", "bi-whatsapp"), ("sms", "SMS", "bi-chat-square-text"), ("email", "Email", "bi-envelope")],
+        "channel_settings": [("whatsapp", "WhatsApp Business", "e.g. Meta WhatsApp Cloud API"), ("sms", "SMS gateway", "e.g. configured SMS provider"), ("email", "Email provider", "e.g. SMTP provider")],
     })
 
 
