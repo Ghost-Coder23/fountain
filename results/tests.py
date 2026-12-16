@@ -232,6 +232,43 @@ class ResultEntryWorkflowTests(TestCase):
             student=self.student, subject=self.subject, term=self.term
         ).exists())
 
+    def test_component_based_report_card_generates_a_pdf(self):
+        from reports import views as report_views
+
+        self.school.grading_system = "multiple_components"
+        self.school.save(update_fields=["grading_system"])
+        coursework = AssessmentComponent.objects.create(
+            school=self.school, subject=self.subject, name="Coursework",
+            weight=40, order=1,
+        )
+        examination = AssessmentComponent.objects.create(
+            school=self.school, subject=self.subject, name="Final Examination",
+            weight=60, order=2,
+        )
+        result = StudentResult.objects.create(
+            student=self.student, subject=self.subject, term=self.term,
+            class_section=self.class_section, total_score=82, grade="A",
+            status="approved",
+        )
+        StudentResultComponent.objects.create(
+            student_result=result, component=coursework, score=90,
+        )
+        StudentResultComponent.objects.create(
+            student_result=result, component=examination, score=76.67,
+        )
+        request = RequestFactory().get(
+            f"/reports/student/{self.student.pk}/{self.term.pk}/"
+        )
+        request.user = self.admin
+        with patch("reports.views.get_default_school", return_value=self.school):
+            response = report_views.generate_report_card(
+                request, student_id=self.student.pk, term_id=self.term.pk,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertTrue(response.content.startswith(b"%PDF"))
+
     def test_result_entry_template_submits_inline_and_preserves_workspace(self):
         school_patch, campus_patch = self._workspace_patches()
         with school_patch, campus_patch:
