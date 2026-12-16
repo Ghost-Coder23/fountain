@@ -29,6 +29,7 @@
                 {% if students %}
                 <form method="post">
                     {% csrf_token %}
+                    <input type="hidden" name="source_class" value="{{ source_class.id }}">
                     <div class="table-responsive">
                         <table class="table table-hover table-mobile-cards">
                             <thead class="table-light">
