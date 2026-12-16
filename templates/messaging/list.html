@@ -4,95 +4,98 @@
 
 {% block extra_css %}
 <style>
-    .communication-channel{height:100%;border:1px solid #e8edf3;border-radius:16px;background:#fff;transition:transform .18s ease,box-shadow .18s ease}
-    .communication-channel:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(15,35,65,.07)}
-    .communication-icon{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:#eef3f9;color:#24466c;font-size:1.2rem}
-    .channel-state{font-size:.72rem;font-weight:700;letter-spacing:.02em}
-    .channel-note{font-size:.82rem;line-height:1.5;color:#64748b}
-    .conversation-card{transition:all .2s ease;border:1px solid #f1f5f9;cursor:pointer}
-    .conversation-card:hover{background:#f8fafc;transform:translateY(-2px);box-shadow:0 4px 6px -1px rgba(0,0,0,.05)}
-    .unread-badge{width:10px;height:10px;background:var(--primary);border-radius:50%;display:inline-block}
-    .avatar-placeholder{width:45px;height:45px;background:#e2e8f0;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#64748b}
+.comm-card{height:100%;border:1px solid #e8edf3;border-radius:15px;background:#fff}
+.comm-icon{width:40px;height:40px;border-radius:12px;background:#eef3f9;display:grid;place-items:center;color:#24466c;font-size:1.15rem}
+.comm-muted{font-size:.82rem;line-height:1.5;color:#64748b}
+.comm-section{border:1px solid #e8edf3;border-radius:15px;background:#fff}
+.comm-form .form-control,.comm-form .form-select{font-size:.88rem}
+.conversation-card{border:1px solid #edf0f4;cursor:pointer;transition:background .15s ease}
+.conversation-card:hover{background:#f8fafc}
+.avatar-placeholder{width:40px;height:40px;border-radius:12px;background:#e2e8f0;display:grid;place-items:center;font-weight:700;color:#64748b}
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
-    <div>
-        <h4 class="fw-bold mb-1">Communication Centre</h4>
-        <p class="text-muted small mb-0">Manage school conversations and, as providers are connected, reach families through their preferred channels.</p>
-    </div>
-    <span class="badge rounded-pill text-bg-light border px-3 py-2">One communication workspace</span>
+ <div><h4 class="fw-bold mb-1">Communication Centre</h4><p class="text-muted small mb-0">One workspace for school conversations, WhatsApp, SMS and email.</p></div>
+ <span class="badge rounded-pill text-bg-light border px-3 py-2">School communication</span>
 </div>
 
 <div class="row g-3 mb-4">
-    <div class="col-12 col-md-6 col-xl-3">
-        <section class="communication-channel p-3">
-            <div class="d-flex align-items-center gap-2 mb-3"><div class="communication-icon"><i class="bi bi-chat-dots"></i></div><div><div class="fw-bold">Internal messages</div><span class="channel-state text-success">AVAILABLE</span></div></div>
-            <p class="channel-note mb-0">School-member conversations with school-scoped access and message history.</p>
-            <a href="#conversations" class="small fw-semibold text-decoration-none d-inline-block mt-3">View conversations <i class="bi bi-arrow-down-short"></i></a>
-        </section>
-    </div>
-    <div class="col-12 col-md-6 col-xl-3">
-        <section class="communication-channel p-3">
-            <div class="d-flex align-items-center gap-2 mb-3"><div class="communication-icon"><i class="bi bi-whatsapp"></i></div><div><div class="fw-bold">WhatsApp</div><span class="channel-state text-warning">PROVIDER SETUP REQUIRED</span></div></div>
-            <p class="channel-note mb-0">Planned WhatsApp Business messaging for approved templates, alerts and parent communication. No provider is connected yet.</p>
-        </section>
-    </div>
-    <div class="col-12 col-md-6 col-xl-3">
-        <section class="communication-channel p-3">
-            <div class="d-flex align-items-center gap-2 mb-3"><div class="communication-icon"><i class="bi bi-chat-square-text"></i></div><div><div class="fw-bold">SMS</div><span class="channel-state text-warning">PROVIDER SETUP REQUIRED</span></div></div>
-            <p class="channel-note mb-0">Planned SMS delivery for urgent notices and families without WhatsApp. No SMS gateway is connected yet.</p>
-        </section>
-    </div>
-    <div class="col-12 col-md-6 col-xl-3">
-        <section class="communication-channel p-3">
-            <div class="d-flex align-items-center gap-2 mb-3"><div class="communication-icon"><i class="bi bi-envelope"></i></div><div><div class="fw-bold">Email</div><span class="channel-state text-warning">PROVIDER SETUP REQUIRED</span></div></div>
-            <p class="channel-note mb-0">Planned email delivery for formal notices, statements and documents. Delivery configuration is not yet connected here.</p>
-        </section>
-    </div>
+ {% for channel,label,icon in channel_cards %}
+ {% endfor %}
+ <div class="col-12 col-md-6 col-xl-3"><div class="comm-card p-3">
+  <div class="d-flex align-items-center gap-2 mb-2"><div class="comm-icon"><i class="bi bi-chat-dots"></i></div><div><div class="fw-bold">Internal messages</div><span class="small text-success">AVAILABLE</span></div></div>
+  <p class="comm-muted mb-0">Private conversations between active members of this school.</p><a href="#conversations" class="small fw-semibold text-decoration-none d-inline-block mt-3">View conversations</a>
+ </div></div>
+ {% for key,label,icon in external_channels %}
+ <div class="col-12 col-md-6 col-xl-3"><div class="comm-card p-3">
+  <div class="d-flex align-items-center gap-2 mb-2"><div class="comm-icon"><i class="bi {{ icon }}"></i></div><div><div class="fw-bold">{{ label }}</div>
+   {% with config=channels|get_item:key %}{% if config and config.is_enabled %}<span class="small text-warning">CONFIGURED · CONNECTOR PENDING</span>{% else %}<span class="small text-muted">NOT CONNECTED</span>{% endif %}{% endwith %}
+  </div></div>
+  <p class="comm-muted mb-0">{% if key == "whatsapp" %}WhatsApp Business parent and student messaging.{% elif key == "sms" %}SMS notices for urgent school updates.{% else %}Email for formal notices and documents.{% endif %}</p>
+ </div></div>
+ {% endfor %}
 </div>
 
-<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" id="conversations">
-    <div><h5 class="fw-bold mb-0">Internal conversations</h5><p class="text-muted small mb-0">Direct messages between active members of this school.</p></div>
+{% if can_manage_communication %}
+<div class="comm-section p-3 p-lg-4 mb-4">
+ <div class="d-flex justify-content-between align-items-start gap-2 mb-3"><div><h5 class="fw-bold mb-1">Channel configuration</h5><p class="comm-muted mb-0">Credentials are stored encrypted and never displayed after saving. Saving credentials does not activate sending until a provider connector is verified.</p></div><span class="badge text-bg-light border">Administrators</span></div>
+ <div class="row g-3">
+ {% for key,label,placeholder in channel_settings %}
+ <div class="col-12 col-lg-4"><form class="comm-card p-3 comm-form" method="post" action="{% url 'messaging:save_channel' key %}">
+  {% csrf_token %}<h6 class="fw-bold">{{ label }}</h6>
+  {% with config=channels|get_item:key %}
+  <label class="form-label small">Provider</label><input class="form-control mb-2" name="provider" maxlength="80" value="{{ config.provider|default:'' }}" placeholder="{{ placeholder }}">
+  <label class="form-label small">Sender identity</label><input class="form-control mb-2" name="sender_identity" maxlength="180" value="{{ config.sender_identity|default:'' }}" placeholder="Sender name or verified address">
+  <label class="form-label small">API credentials / secret</label><input class="form-control mb-2" type="password" name="credentials" autocomplete="new-password" placeholder="{% if config.credentials_updated_at %}Saved securely · enter only to replace{% else %}Paste provider credentials{% endif %}">
+  <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="is_enabled" id="enable-{{ key }}" {% if config.is_enabled %}checked{% endif %}><label class="form-check-label small" for="enable-{{ key }}">Enable configuration</label></div>
+  {% endwith %}
+  <button class="btn btn-sm btn-outline-primary" type="submit">Save channel settings</button>
+ </form></div>
+ {% endfor %}
+ </div>
 </div>
 
-<div class="row g-3">
-    <div class="col-lg-8">
-        {% if conversations %}
-            {% for conv in conversations %}
-                <div class="card conversation-card mb-3" onclick="location.href='{% url 'messaging:chat' conv.id %}'">
-                    <div class="card-body p-3"><div class="d-flex align-items-center">
-                        <div class="avatar-placeholder me-3">{{ conv.other_participant.username|slice:":1"|upper }}</div>
-                        <div class="flex-grow-1 min-width-0">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <h6 class="fw-bold mb-0">{{ conv.other_participant.get_full_name|default:conv.other_participant.username }}{% if conv.has_unread %}<span class="unread-badge ms-1"></span>{% endif %}</h6>
-                                <small class="text-muted">{{ conv.updated_at|date:"D, H:i" }}</small>
-                            </div>
-                            <p class="text-muted small mb-0 text-truncate" style="max-width:400px">{% if conv.get_last_message %}{{ conv.get_last_message.body }}{% else %}No messages yet.{% endif %}</p>
-                        </div>
-                        <i class="bi bi-chevron-right text-muted ms-3"></i>
-                    </div></div>
-                </div>
-            {% endfor %}
-        {% else %}
-            <div class="card border-0 bg-light"><div class="card-body text-center py-5">
-                <i class="bi bi-chat-dots display-5 text-muted opacity-50 mb-3 d-block"></i>
-                <h6 class="fw-bold">No conversations yet</h6>
-                <p class="text-muted small mb-0">Start a conversation from a student, parent or staff profile where messaging is available.</p>
-            </div></div>
-        {% endif %}
-    </div>
-    <div class="col-lg-4">
-        <div class="card border-0 shadow-sm rounded-4"><div class="card-body p-4">
-            <h6 class="fw-bold mb-2">Channel rollout</h6>
-            <p class="text-muted small mb-3">All channels are managed from this application. External delivery will be enabled only after the school connects and verifies its provider account.</p>
-            <ul class="small text-muted ps-3 mb-0">
-                <li class="mb-2">WhatsApp Business integration</li>
-                <li class="mb-2">SMS gateway integration</li>
-                <li>Email delivery configuration</li>
-            </ul>
-        </div></div>
-    </div>
+<div class="row g-3 mb-4">
+ <div class="col-lg-5"><div class="comm-section p-3 h-100">
+  <h5 class="fw-bold mb-1">Message templates</h5><p class="comm-muted mb-3">Create reusable content for each external channel. Use placeholders such as {{ '{' }}student_name{{ '}' }} as plain text for now.</p>
+  <form method="post" action="{% url 'messaging:create_template' %}" class="comm-form">
+   {% csrf_token %}<label class="form-label small">Template name</label><input class="form-control mb-2" name="name" maxlength="120" required>
+   <label class="form-label small">Channel</label><select class="form-select mb-2" name="channel" required><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Email</option></select>
+   <label class="form-label small">Email subject (required for email)</label><input class="form-control mb-2" name="subject" maxlength="180">
+   <label class="form-label small">Message body</label><textarea class="form-control mb-3" name="body" rows="4" maxlength="10000" required></textarea>
+   <button class="btn btn-primary btn-sm" type="submit">Save template</button>
+  </form>
+ </div></div>
+ <div class="col-lg-7"><div class="comm-section p-3 h-100">
+  <h5 class="fw-bold mb-1">Prepare a campaign</h5><p class="comm-muted mb-3">Choose a saved template and paste one recipient address per line. Campaigns are saved for review; delivery is currently blocked until provider connectors are implemented.</p>
+  <form method="post" action="{% url 'messaging:create_campaign' %}" class="comm-form">
+   {% csrf_token %}<label class="form-label small">Campaign title</label><input class="form-control mb-2" name="title" maxlength="160" required>
+   <label class="form-label small">Message template</label><select class="form-select mb-2" name="template" required><option value="">Choose a template</option>{% for item in templates %}<option value="{{ item.pk }}">{{ item.get_channel_display }} · {{ item.name }}</option>{% endfor %}</select>
+   <label class="form-label small">Recipients (one phone number or email per line)</label><textarea class="form-control mb-3" name="recipients" rows="4" required placeholder="+263... or parent@example.com"></textarea>
+   <button class="btn btn-outline-primary btn-sm" type="submit" {% if not templates %}disabled{% endif %}>Save campaign for review</button>
+  </form>
+ </div></div>
 </div>
+
+<div class="comm-section p-3 mb-4">
+ <h5 class="fw-bold mb-1">Campaign history</h5><p class="comm-muted mb-3">A campaign marked blocked has not sent any messages.</p>
+ {% if campaigns %}<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Campaign</th><th>Channel</th><th>Recipients</th><th>Status</th><th>Created</th></tr></thead><tbody>
+ {% for campaign in campaigns %}<tr><td class="fw-semibold">{{ campaign.title }}</td><td>{{ campaign.get_channel_display }}</td><td>{{ campaign.recipients|length }}</td><td><span class="badge text-bg-warning">Blocked · not sent</span></td><td class="small text-muted">{{ campaign.created_at|date:"d M Y H:i" }}</td></tr>{% endfor %}
+ </tbody></table></div>{% else %}<p class="comm-muted mb-0">No campaigns prepared yet.</p>{% endif %}
+</div>
+{% endif %}
+
+<div id="conversations" class="comm-section p-3 p-lg-4">
+ <div class="mb-3"><h5 class="fw-bold mb-1">Internal conversations</h5><p class="comm-muted mb-0">Direct messages between active members of this school.</p></div>
+ {% if conversations %}{% for conv in conversations %}
+ <div class="conversation-card rounded-3 p-3 mb-2" onclick="location.href='{% url 'messaging:chat' conv.id %}'"><div class="d-flex align-items-center gap-3">
+  <div class="avatar-placeholder">{{ conv.other_participant.username|slice:":1"|upper }}</div><div class="flex-grow-1 min-width-0"><div class="d-flex justify-content-between gap-2"><strong class="small">{{ conv.other_participant.get_full_name|default:conv.other_participant.username }}</strong><small class="text-muted">{{ conv.updated_at|date:"D, H:i" }}</small></div><p class="comm-muted text-truncate mb-0">{% if conv.get_last_message %}{{ conv.get_last_message.body }}{% else %}No messages yet.{% endif %}</p></div>
+  {% if conv.has_unread %}<span class="badge text-bg-primary">New</span>{% endif %}<i class="bi bi-chevron-right text-muted"></i>
+ </div></div>{% endfor %}{% else %}<div class="text-center py-4"><i class="bi bi-chat-dots display-6 text-muted opacity-50"></i><h6 class="fw-bold mt-2">No conversations yet</h6><p class="comm-muted mb-0">Start a conversation from a student, parent or staff profile where messaging is available.</p></div>{% endif %}
+</div>
+{% else %}
+<div class="alert alert-info small">You can view internal conversations. Channel settings, templates and campaigns are available to school administrators.</div>
+{% endif %}
 {% endblock %}
