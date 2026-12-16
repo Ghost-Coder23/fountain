@@ -468,6 +468,7 @@ def payroll_run_detail(request, pk):
     )
     return render(request, "hr/payroll_run_detail.html", {
         "run": run,
+        "is_synthetic_demo_run": bool(getattr(school, "is_demo", False) and run.run_number.startswith("DEMO-PAY-")),
         "lines": lines,
         "currency_summary": payroll_currency_summary(run),
         "employee_count": lines.values("employee_id").distinct().count(),
