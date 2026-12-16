@@ -266,3 +266,20 @@ def create_campaign(request):
                  "status": "blocked", "reason": "Provider dispatch connector is not yet enabled."})
     messages.warning(request, "Campaign saved, but delivery is blocked until a verified provider connector is available. No messages were sent.")
     return redirect("messaging:list")
+
+
+@login_required
+@require_POST
+def test_channel_connection(request, channel):
+    """Authenticate with the configured provider without sending a message."""
+    if channel not in {"whatsapp", "sms", "email"}:
+        raise Http404("Unknown communication channel.")
+    school = get_default_school()
+    _communication_admin(request, school)
+    config = get_object_or_404(ChannelConfiguration, school=school, channel=channel)
+    from .providers import ProviderConfigurationError, test_provider_connection
+    try:
+        message = test_provider_connection(config)
+    except ProviderConfigurationError as exc:
+        return JsonResponse({"ok": False, "message": str(exc)}, status=400)
+    return JsonResponse({"ok": True, "message": message})
