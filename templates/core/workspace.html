@@ -17,8 +17,8 @@
 .al-home-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid #e8edf2}
 .al-home-section-head h2{margin:0;color:#40536b;font-size:.9rem;font-weight:750}
 .al-home-count{color:#98a3b1;font-size:.74rem}
-.workspace-app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(154px,1fr));gap:15px;align-items:stretch}
-.workspace-app-grid .al-app-tile-wrap{min-width:0}
+.workspace-app-grid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))!important;gap:14px;align-items:stretch;width:100%}
+.workspace-app-grid>[data-app-search-item]{display:block;min-width:0;width:100%}.workspace-app-grid .al-app-tile-wrap{display:block;min-width:0;width:100%}
 .workspace-app-grid .al-app-tile{height:100%;min-height:154px;padding:18px 16px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:14px;border:1px solid #e6ebf1;border-radius:13px;background:#fff;box-shadow:0 2px 8px rgba(24,43,69,.025);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
 .workspace-app-grid .al-app-tile:hover{transform:translateY(-4px);border-color:#c9d9e9;box-shadow:0 12px 25px rgba(24,43,69,.08)}
 .workspace-app-grid .al-app-tile-icon{width:52px;height:52px;flex:0 0 52px;display:grid;place-items:center;border-radius:13px;font-size:1.55rem;filter:none}
@@ -45,8 +45,8 @@
 .al-home .dash-btn{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;border:1px solid #dce5ef;border-radius:8px;color:#315779;text-decoration:none;font-size:.72rem;font-weight:700}
 .al-home .dash-btn.primary{background:#326da8;border-color:#326da8;color:#fff}
 .al-home [hidden]{display:none!important}
-@media(max-width:700px){.al-home{gap:19px}.al-home-heading{align-items:stretch;flex-direction:column}.al-home-tools{min-width:0;width:100%}.workspace-app-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.workspace-app-grid .al-app-tile{min-height:132px;padding:14px}.workspace-app-grid .al-app-tile-icon{width:44px;height:44px;flex-basis:44px;font-size:1.3rem}}
-@media(max-width:360px){.workspace-app-grid{grid-template-columns:1fr}}
+@media(max-width:700px){.al-home{gap:19px}.al-home-heading{align-items:stretch;flex-direction:column}.al-home-tools{min-width:0;width:100%}.workspace-app-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}.workspace-app-grid .al-app-tile{min-height:132px;padding:14px}.workspace-app-grid .al-app-tile-icon{width:44px;height:44px;flex-basis:44px;font-size:1.3rem}}
+@media(max-width:360px){.workspace-app-grid{grid-template-columns:1fr!important}}
 @media(prefers-reduced-motion:reduce){.workspace-app-grid .al-app-tile,.al-home .parent-child-card{transition:none!important}.workspace-app-grid .al-app-tile:hover,.al-home .parent-child-card:hover{transform:none}}
 
 {% endblock %}
