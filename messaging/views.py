@@ -6,7 +6,7 @@ from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.http import JsonResponse, Http404
 from django.contrib import messages
-from .models import Conversation, Message
+from .models import Conversation, Message, ChannelConfiguration, MessageTemplate, MessageCampaign
 from schools.models import SchoolUser
 
 
@@ -55,8 +55,16 @@ def conversation_list(request):
         conv.has_unread = conv.messages.filter(is_read=False).exclude(sender=request.user).exists()
         visible_conversations.append(conv)
 
+    channels = {item.channel: item for item in ChannelConfiguration.objects.filter(school=school)}
+    templates = MessageTemplate.objects.filter(school=school)
+    campaigns = MessageCampaign.objects.filter(school=school).select_related("template", "created_by")[:20]
+    membership = _active_school_membership(request.user, school)
     return render(request, "messaging/list.html", {
-        "conversations": visible_conversations
+        "conversations": visible_conversations,
+        "channels": channels,
+        "templates": templates,
+        "campaigns": campaigns,
+        "can_manage_communication": request.user.is_superuser or membership.role in {"admin", "headmaster"},
     })
 
 
