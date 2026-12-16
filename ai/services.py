@@ -549,7 +549,7 @@ def get_max_response_tokens():
     return max(128, min(configured, 900))
 
 
-def request_completion(messages, access):
+def _request_completion_single(messages, access):
     """Send a chat completion to the school selected, encrypted-key provider."""
     try:
         api_key = access.get_provider_api_key()
@@ -562,10 +562,13 @@ def request_completion(messages, access):
     if not model:
         raise RuntimeError("No AI model is configured. Open AI Settings and select a model.")
     headers = {"Content-Type": "application/json"}
-    if provider in {"openrouter", "openai", "groq"}:
+    if provider in {"openrouter", "openai", "groq", "deepseek"}:
         if provider == "openrouter":
             url = "https://openrouter.ai/api/v1/chat/completions"
             headers.update({"Authorization": f"Bearer {api_key}", "HTTP-Referer": os.environ.get("ACADEMIALINK_PUBLIC_URL", "https://academialink-staging.onrender.com"), "X-Title": "AcademiaLink AI"})
+        elif provider == "deepseek":
+            url = "https://api.deepseek.com/chat/completions"
+            headers["Authorization"] = f"Bearer {api_key}"
         elif provider == "groq":
             url = "https://api.groq.com/openai/v1/chat/completions"
             headers.update({
@@ -593,7 +596,7 @@ def request_completion(messages, access):
         if system_parts:
             payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_parts)}]}
     else:
-        raise RuntimeError("Unsupported AI provider. Choose OpenRouter, OpenAI, Groq, Anthropic or Google Gemini.")
+        raise RuntimeError("Unsupported AI provider. Choose OpenRouter, OpenAI, Groq, Anthropic, Google Gemini or DeepSeek.")
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=35) as response:
@@ -625,3 +628,23 @@ def request_completion(messages, access):
     if not answer:
         raise RuntimeError(f"The {provider} provider returned an empty response.")
     return answer, usage, model
+
+
+def request_completion(messages, access):
+    """Try active school credentials in priority order, then the legacy single key."""
+    credentials = []
+    if getattr(access, "pk", None):
+        credentials = list(access.provider_credentials.filter(is_active=True).order_by("priority", "created_at"))
+    if not credentials:
+        return _request_completion_single(messages, access)
+
+    failures = []
+    from .models import AIWorkspaceAccess
+    for credential in credentials:
+        candidate = AIWorkspaceAccess(provider_name=credential.provider, provider_model=credential.model)
+        try:
+            candidate.set_provider_api_key(credential.get_api_key())
+            return _request_completion_single(messages, candidate)
+        except (RuntimeError, ValueError) as exc:
+            failures.append(f"{credential.provider} ({credential.model}): {str(exc)[:240]}")
+    raise RuntimeError("All configured AI provider keys were tried, but none succeeded. " + " | ".join(failures[:5]))
