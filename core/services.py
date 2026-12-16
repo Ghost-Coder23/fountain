@@ -169,6 +169,16 @@ def user_can_access_module(*, user, school, module_key):
         return False
     if membership.role in {"admin", "headmaster"}:
         return True
+    # Parents receive a narrow linked-child read-only exception. Evaluate it
+    # before the module's staff role allow-list, which commonly excludes parents.
+    if membership.role == "parent":
+        if module_key not in {"students", "fees", "examinations", "attendance"}:
+            return False
+        from academics.models import ParentStudentLink
+        return ParentStudentLink.objects.filter(
+            school=school, parent=membership, student__school=school,
+            student__is_active=True, student__is_deleted=False,
+        ).exists()
     # The school's app-level role allow-list is a hard gate for every
     # non-administrator, including parents and custom-role members. A campus
     # bursar is a campus assignment overlay rather than a SchoolUser role, so
@@ -183,14 +193,6 @@ def user_can_access_module(*, user, school, module_key):
         )
         if not campus_bursar_allowed:
             return False
-    if membership.role == "parent":
-        if module_key not in {"students", "fees", "examinations", "attendance"}:
-            return False
-        from academics.models import ParentStudentLink
-        return ParentStudentLink.objects.filter(
-            school=school, parent=membership, student__school=school,
-            student__is_active=True, student__is_deleted=False,
-        ).exists()
     # Full double-entry accounting is a central finance workspace. Campus
     # bursars use Basic Accounting and cannot open school-wide ledgers.
     if module_key == "accounting" and membership.role != "central_bursar":
