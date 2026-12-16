@@ -1672,3 +1672,56 @@ class PayrollJournalReversalWorkflowTests(PayrollConfigurationTests):
                 reason="Attempt to reverse after employee payment.",
             )
 
+
+
+
+class HRPayrollDemoSeederWorkflowTests(TestCase):
+    def test_demo_seeder_builds_calculable_usd_and_zig_payroll(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from schools.models import School, SchoolUser
+        from .models import Employee, PayrollRun
+        from .payroll_services import calculate_payroll_run, payroll_currency_summary
+
+        school = School.objects.create(
+            name="Payroll Demo Seeder School",
+            subdomain="payroll-demo-seeder",
+            email="payroll-demo-seeder@example.test",
+            status="active",
+            is_demo=True,
+        )
+        user = get_user_model().objects.create_user(username="payroll-demo-seeder-admin")
+        SchoolUser.objects.create(user=user, school=school, role="admin", is_active=True)
+        call_command(
+            "seed_hr_payroll_demo",
+            school_subdomain=school.subdomain,
+            stdout=StringIO(),
+        )
+        self.assertEqual(
+            Employee.objects.filter(school=school, employee_number__startswith="DEMO-").count(),
+            2,
+        )
+        run = PayrollRun.objects.get(school=school, run_number__startswith="DEMO-PAY-")
+        result = calculate_payroll_run(run=run, actor=user)
+        run.refresh_from_db()
+        self.assertEqual(run.status, "calculated")
+        self.assertEqual(result["employee_count"], 2)
+        totals = payroll_currency_summary(run)
+        self.assertGreater(totals["USD"]["gross_earnings"], Decimal("0"))
+        self.assertGreater(totals["ZWG"]["gross_earnings"], Decimal("0"))
+
+    def test_demo_seeder_refuses_to_write_to_a_live_school(self):
+        from io import StringIO
+        from django.core.management import call_command, CommandError
+        from schools.models import School
+
+        school = School.objects.create(
+            name="Live School", subdomain="live-school-payroll",
+            email="live-school-payroll@example.test", status="active", is_demo=False,
+        )
+        with self.assertRaises(CommandError):
+            call_command(
+                "seed_hr_payroll_demo",
+                school_subdomain=school.subdomain,
+                stdout=StringIO(),
+            )
