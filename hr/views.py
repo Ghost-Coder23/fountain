@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -498,9 +498,15 @@ def payroll_run_calculate(request, pk):
     try:
         result = calculate_payroll_run(run=run, actor=request.user)
     except ValidationError as exc:
-        messages.error(request, str(exc))
+        message = " ".join(exc.messages)
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"ok": False, "message": message}, status=400)
+        messages.error(request, message)
         return redirect("hr:payroll_run_detail", pk=run.pk)
-    messages.success(request, f"Statutory payroll snapshot calculated for {result['employee_count']} employees.")
+    message = f"Payroll snapshot calculated for {result['employee_count']} employees."
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return JsonResponse({"ok": True, "message": message, "detail_url": reverse("hr:payroll_run_detail", args=[run.pk])})
+    messages.success(request, message)
     return redirect("hr:payroll_run_detail", pk=run.pk)
 
 
@@ -512,9 +518,15 @@ def payroll_run_review(request, pk):
     try:
         mark_payroll_run_reviewed(run=run, actor=request.user)
     except ValidationError as exc:
-        messages.error(request, str(exc))
+        message = " ".join(exc.messages)
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"ok": False, "message": message}, status=400)
+        messages.error(request, message)
         return redirect("hr:payroll_run_detail", pk=run.pk)
-    messages.success(request, "Payroll run marked reviewed. A different authorised user must approve it.")
+    message = "Payroll run marked reviewed. A different authorised user must approve it."
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return JsonResponse({"ok": True, "message": message, "detail_url": reverse("hr:payroll_run_detail", args=[run.pk])})
+    messages.success(request, message)
     return redirect("hr:payroll_run_detail", pk=run.pk)
 
 
@@ -526,9 +538,15 @@ def payroll_run_approve(request, pk):
     try:
         approve_payroll_run(run=run, actor=request.user)
     except ValidationError as exc:
-        messages.error(request, str(exc))
+        message = " ".join(exc.messages)
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"ok": False, "message": message}, status=400)
+        messages.error(request, message)
         return redirect("hr:payroll_run_detail", pk=run.pk)
-    messages.success(request, "Payroll approved and immutable employee payslips generated.")
+    message = "Payroll approved and immutable employee payslips generated."
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return JsonResponse({"ok": True, "message": message, "detail_url": reverse("hr:payroll_run_detail", args=[run.pk])})
+    messages.success(request, message)
     return redirect("hr:payroll_run_detail", pk=run.pk)
 
 
