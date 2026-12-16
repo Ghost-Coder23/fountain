@@ -183,10 +183,10 @@ def save_channel_configuration(request, channel):
     sender = request.POST.get("sender_identity", "").strip()[:180]
     secret = request.POST.get("credentials", "").strip()
     enabled = request.POST.get("is_enabled") == "on"
-    if enabled and (not provider or not secret):
+    config, _ = ChannelConfiguration.objects.get_or_create(school=school, channel=channel)
+    if enabled and (not provider or not (secret or config.encrypted_credentials)):
         messages.error(request, "Enter a provider and credentials before enabling this channel.")
         return redirect("messaging:list")
-    config, _ = ChannelConfiguration.objects.get_or_create(school=school, channel=channel)
     config.provider = provider
     config.sender_identity = sender
     config.is_enabled = enabled
