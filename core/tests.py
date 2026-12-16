@@ -20,8 +20,8 @@ class ModuleLifecycleTests(TestCase):
         self.client.force_login(self.user)
 
         for path, selector in (
-            ("/workspace/", ".workspace-app-grid{display:grid;"),
-            ("/apps/", ".al-marketplace-grid{display:grid;"),
+            ("/workspace/", ".workspace-app-grid{display:grid!important;"),
+            ("/apps/", ".al-marketplace-grid{display:grid!important;"),
         ):
             response = self.client.get(path)
             self.assertEqual(response.status_code, 200)
