@@ -549,3 +549,61 @@ class FeePaymentReversalAndInvoiceVoidTests(TestCase):
                 invoice=self.invoice, amount=Decimal("25.00"), currency="USD",
                 method="cash", status="confirmed",
             )
+
+    def _payment_ajax_request(self, data):
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.contrib.sessions.middleware import SessionMiddleware
+        request = RequestFactory().post(
+            f"/fees/invoices/{self.invoice.pk}/payment/", data,
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        request.user = self.admin_user
+        SessionMiddleware(lambda req: None).process_request(request)
+        request.session.save()
+        request._messages = FallbackStorage(request)
+        return request
+
+    def test_ajax_payment_returns_updated_invoice_totals_without_redirect(self):
+        request = self._payment_ajax_request({
+            "amount": "40.00", "currency": "USD", "method": "cash",
+            "reference": "RCT-100", "payment_date": "2026-12-15", "notes": "",
+        })
+        with patch("fees.views.get_default_school", return_value=self.school), patch(
+            "configcenter.services.get_effective_setting", return_value=(True, None)
+        ), patch("fees.views.record_event"), patch("fees.views.log_activity"):
+            response = views.record_payment(request, invoice_pk=self.invoice.pk)
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["amount_paid"], "40.00")
+        self.assertEqual(payload["balance"], "60.00")
+        self.assertEqual(payload["invoice_status_code"], "partial")
+        self.assertEqual(FeePayment.objects.filter(invoice=self.invoice).count(), 1)
+
+    def test_ajax_invalid_payment_returns_field_errors_without_redirect(self):
+        request = self._payment_ajax_request({
+            "amount": "0", "currency": "USD", "method": "cash",
+            "reference": "", "payment_date": "", "notes": "",
+        })
+        with patch("fees.views.get_default_school", return_value=self.school):
+            response = views.record_payment(request, invoice_pk=self.invoice.pk)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["ok"])
+        self.assertIn("amount", response.json()["message"])
+        self.assertFalse(FeePayment.objects.filter(invoice=self.invoice).exists())
+
+    def test_ajax_payment_respects_disabled_partial_payment_setting(self):
+        request = self._payment_ajax_request({
+            "amount": "40.00", "currency": "USD", "method": "cash",
+            "reference": "", "payment_date": "", "notes": "",
+        })
+        with patch("fees.views.get_default_school", return_value=self.school), patch(
+            "configcenter.services.get_effective_setting", return_value=(False, None)
+        ):
+            response = views.record_payment(request, invoice_pk=self.invoice.pk)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Partial fee payments are disabled", response.json()["message"])
+        self.assertFalse(FeePayment.objects.filter(invoice=self.invoice).exists())
