@@ -2,11 +2,21 @@
 
 This is a controlled workflow test, not a payroll compliance certification.
 
+## Prepare the isolated staging school
+
+If the staging demo school/admin has not yet been created, run this from the staging service shell. It uses the staging-only bootstrap flag and test-admin environment variables; it refuses to use a school that is not already marked as a demo school:
+
+```bash
+python manage.py bootstrap_academialink
+```
+
 ## Seed synthetic test records
 
 Run this only against an isolated school marked `is_demo=True`:
 
 ```bash
+python manage.py seed_hr_payroll_demo
+# If more than one demo school exists, specify its subdomain:
 python manage.py seed_hr_payroll_demo --school-subdomain <demo-school-subdomain>
 ```
 
