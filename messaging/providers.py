@@ -114,10 +114,12 @@ def send_provider_message(config, recipient, template):
     credentials = _credentials(config)
     provider = (config.provider or "").strip().lower()
     recipient = str(recipient or "").strip()
-    if not recipient or len(recipient) > 254 or "\\r" in recipient or "\\n" in recipient:
+    if not recipient or len(recipient) > 254 or any(ord(character) < 32 for character in recipient):
         raise ProviderConfigurationError("The recipient address is invalid.")
 
     if config.channel == "email":
+        if recipient.count("@") != 1 or "." not in recipient.rsplit("@", 1)[-1] or any(character.isspace() for character in recipient):
+            raise ProviderConfigurationError("Enter a valid email recipient address.")
         if provider not in {"smtp", "email"}:
             raise ProviderConfigurationError("Email provider must be set to SMTP.")
         required = ("host", "username", "password")
@@ -156,6 +158,8 @@ def send_provider_message(config, recipient, template):
             raise ProviderConfigurationError("Email delivery failed. Check the SMTP settings and sender identity.") from exc
 
     if config.channel == "sms":
+        if not re.fullmatch(r"[+][1-9][0-9]{7,14}", recipient):
+            raise ProviderConfigurationError("SMS recipients must use E.164 international phone format.")
         if provider != "twilio":
             raise ProviderConfigurationError("The first SMS connector supports Twilio only.")
         account_sid = credentials.get("account_sid")
@@ -165,7 +169,7 @@ def send_provider_message(config, recipient, template):
             raise ProviderConfigurationError("Twilio requires account_sid, auth_token and a sender number in E.164 format.")
         if not re.fullmatch(r"AC[0-9a-fA-F]{32}", str(account_sid)):
             raise ProviderConfigurationError("Twilio account_sid must be a valid AC-prefixed account identifier.")
-        if not re.fullmatch(r"\\+[1-9][0-9]{7,14}", from_number):
+        if not re.fullmatch(r"[+][1-9][0-9]{7,14}", from_number):
             raise ProviderConfigurationError("The Twilio sender number must be in E.164 format.")
         try:
             response = requests.post(
@@ -183,6 +187,8 @@ def send_provider_message(config, recipient, template):
             raise ProviderConfigurationError("Twilio returned an unreadable delivery response.")
 
     if config.channel == "whatsapp":
+        if not re.fullmatch(r"[1-9][0-9]{7,14}", recipient):
+            raise ProviderConfigurationError("WhatsApp recipients must use international digits without a plus sign.")
         if provider not in {"meta", "meta_whatsapp", "whatsapp_cloud"}:
             raise ProviderConfigurationError("WhatsApp provider must be Meta WhatsApp Cloud API.")
         token = credentials.get("access_token")
