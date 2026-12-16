@@ -234,3 +234,20 @@ class CommunicationProviderConnectionTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(json.loads(response.content)["ok"])
         test.assert_called_once_with(config)
+
+    @patch("messaging.providers.requests.post")
+    def test_twilio_delivery_posts_message_and_returns_provider_sid(self, post):
+        from messaging.providers import send_provider_message
+        response = post.return_value
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"sid": "SM" + "2" * 32}
+        config = self._config("sms", "twilio", {
+            "account_sid": "AC" + "1" * 32, "auth_token": "test-token",
+        })
+        config.sender_identity = "+263771111111"
+        from messaging.models import MessageTemplate
+        template = MessageTemplate(school=self.school, name="SMS", channel="sms", body="Notice")
+        result = send_provider_message(config, "+263772222222", template)
+        self.assertEqual(result, "SM" + "2" * 32)
+        self.assertEqual(post.call_args.kwargs["data"]["To"], "+263772222222")
+
