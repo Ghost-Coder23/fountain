@@ -3,28 +3,29 @@
 {% block page_title %}Pending Approvals{% endblock %}
 {% block content %}
 {% if pending_results %}
-<div class="card">
+<div class="card" id="pending-approvals-card">
 <div class="card-header d-flex justify-content-between align-items-center">
-<span>Results Awaiting Approval <span class="badge bg-warning text-dark ms-1">{{ pending_results|length }}</span></span>
+<span>Results Awaiting Approval <span id="pending-result-count" class="badge bg-warning text-dark ms-1">{{ pending_results|length }}</span></span>
 {% if can_approve_results %}
-<form method="post" action="{% url 'results:approve_all' %}" class="d-inline">
+<form method="post" action="{% url 'results:approve_all' %}" class="d-inline" data-approval-form="all">
 {% csrf_token %}
 <input type="hidden" name="term_id" value="">
-<button type="submit" class="btn btn-success btn-sm" onclick="return confirm('Approve all pending results?')">
+<button type="submit" class="btn btn-success btn-sm">
 <i class="bi bi-check2-all me-1"></i>Approve All
 </button>
 </form>
 {% endif %}
 </div>
-<form method="post">{% csrf_token %}
+<div id="approval-feedback" class="px-3 pt-3 small" role="status" aria-live="polite"></div>
+<form method="post" id="selected-approval-form" data-approval-form="selected">{% csrf_token %}
 <div class="table-responsive"><table class="table table-hover mb-0">
 <thead class="table-light"><tr>
 {% if can_approve_results %}<th><input type="checkbox" id="selectAll" class="form-check-input"></th>{% endif %}
 <th>Student</th><th>Subject</th><th>Term</th><th>CA</th><th>Exam</th><th>Total</th><th>Grade</th>
 </tr></thead>
-<tbody>
+<tbody id="pending-results-body">
 {% for result in pending_results %}
-<tr>
+<tr data-result-id="{{ result.id }}">
 {% if can_approve_results %}<td><input type="checkbox" name="result_ids" value="{{ result.id }}" class="form-check-input result-cb"></td>{% endif %}
 <td>{{ result.student.user.get_full_name }}</td>
 <td>{{ result.subject.name }}</td>
@@ -54,8 +55,65 @@
 {% endblock %}
 {% block extra_js %}
 <script>
-document.getElementById('selectAll')?.addEventListener('change', function() {
-    document.querySelectorAll('.result-cb').forEach(cb => cb.checked = this.checked);
+
+document.getElementById("selectAll")?.addEventListener("change", function() {
+    document.querySelectorAll(".result-cb").forEach(cb => cb.checked = this.checked);
+});
+document.querySelectorAll("[data-approval-form]").forEach(form => {
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        const mode = form.dataset.approvalForm;
+        if (mode === "all" && !window.confirm("Approve all pending results?")) return;
+        const selected = mode === "selected" ? Array.from(form.querySelectorAll(".result-cb:checked")) : [];
+        const feedback = document.getElementById("approval-feedback");
+        if (mode === "selected" && !selected.length) {
+            feedback.className = "px-3 pt-3 small text-danger";
+            feedback.textContent = "Select at least one result first.";
+            return;
+        }
+        const button = event.submitter || form.querySelector("button[type=submit]");
+        const originalLabel = button?.textContent || "";
+        if (button) { button.disabled = true; button.textContent = "Saving…"; }
+        feedback.className = "px-3 pt-3 small text-muted";
+        feedback.textContent = "Updating result approvals…";
+        try {
+            const data = new FormData(form);
+            if (mode === "selected") data.set("action", button?.value || "approve");
+            const response = await fetch(form.action || window.location.href, {
+                method: "POST", body: data,
+                headers: {"X-Requested-With": "XMLHttpRequest"}
+            });
+            const result = await response.json();
+            if (!response.ok || !result.ok) throw new Error(result.message || "Approval could not be saved.");
+            result.result_ids.forEach(id => {
+                const row = document.querySelector("#pending-results-body tr[data-result-id="" + id + ""]");
+                if (row) row.remove();
+            });
+            const count = document.querySelectorAll("#pending-results-body tr[data-result-id]").length;
+            const countBadge = document.getElementById("pending-result-count");
+            if (countBadge) countBadge.textContent = count;
+            feedback.className = "px-3 pt-3 small text-success";
+            feedback.textContent = result.message;
+            if (!count) {
+                document.getElementById("pending-approvals-card")?.remove();
+                const empty = document.createElement("div");
+                empty.className = "card";
+                const body = document.createElement("div");
+                body.className = "card-body text-center py-5 text-muted";
+                const heading = document.createElement("h5");
+                heading.textContent = "All caught up!";
+                body.append(heading, document.createTextNode("No results pending approval."));
+                empty.appendChild(body);
+                const main = document.querySelector("main .container-fluid") || document.querySelector("main");
+                if (main) main.appendChild(empty);
+            }
+        } catch (error) {
+            feedback.className = "px-3 pt-3 small text-danger";
+            feedback.textContent = error.message || "An unexpected error occurred.";
+        } finally {
+            if (button) { button.disabled = false; button.textContent = originalLabel; }
+        }
+    });
 });
 </script>
 {% endblock %}
