@@ -474,6 +474,8 @@ def payroll_run_detail(request, pk):
         "line_count": lines.count(),
         "is_final_payroll": run.status in ("approved", "posted", "paid"),
         "can_approve_reversal": request.user.is_superuser or has_school_permission(request.user, "hr-payroll", "approve", school),
+        "can_edit_payroll": request.user.is_superuser or has_school_permission(request.user, "hr-payroll", "edit", school),
+        "can_approve_payroll": request.user.is_superuser or has_school_permission(request.user, "hr-payroll", "approve", school),
         "payslips": run.payslips.select_related("employee").all(),
         "payment_batches": run.payment_batches.order_by("currency", "payment_method"),
         "journal_entries": JournalEntry.objects.filter(
