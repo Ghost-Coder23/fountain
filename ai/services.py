@@ -647,4 +647,9 @@ def request_completion(messages, access):
             return _request_completion_single(messages, candidate)
         except (RuntimeError, ValueError) as exc:
             failures.append(f"{credential.provider} ({credential.model}): {str(exc)[:240]}")
+    if access.provider_is_configured:
+        try:
+            return _request_completion_single(messages, access)
+        except (RuntimeError, ValueError) as exc:
+            failures.append(f"{access.provider_name} (legacy key): {str(exc)[:240]}")
     raise RuntimeError("All configured AI provider keys were tried, but none succeeded. " + " | ".join(failures[:5]))
