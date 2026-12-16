@@ -733,7 +733,7 @@ class StudentProceedView(TemplateView):
 
         if not student_ids or not source_class_id or not target_class_id:
             messages.error(request, "Select a source class, students and a target class.")
-            return redirect('results:student_promotion')
+            return redirect('results:student_proceed')
 
         campuses = get_accessible_campuses(request.user, school)
         source_class = get_object_or_404(
