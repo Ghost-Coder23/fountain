@@ -53,7 +53,8 @@ def require_learner_report_access(request, school, student, staff_check):
 
 def attachment_header(filename):
     """A download header that survives quotes, slashes and line breaks in names."""
-    return f'attachment; filename="{re.sub(r"[^\w .()-]+", "-", filename).strip()}"'
+    safe_name = re.sub(r"[^\w .()-]+", "-", filename).strip()
+    return f'attachment; filename="{safe_name}"'
 
 
 def own_results_redirect(request, school):
