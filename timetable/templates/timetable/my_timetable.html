@@ -1,0 +1,26 @@
+{% extends "timetable/base.html" %}
+{% block title %}My Teaching Timetable | AcademiaLink{% endblock %}
+{% block page_title %}My Teaching Timetable{% endblock %}
+{% block app_content %}
+<style>
+.my-tt-wrap{display:grid;gap:18px}.my-tt-hero{padding:22px 24px;border-radius:16px;background:linear-gradient(120deg,#172f50,#326da8);color:#fff}.my-tt-hero h2{margin:0 0 5px;font-size:1.25rem;font-weight:800}.my-tt-hero p{margin:0;color:#e4edf7;font-size:.86rem}.my-tt-day{background:#fff;border:1px solid #e5eaf1;border-radius:14px;overflow:hidden}.my-tt-day h3{margin:0;padding:13px 17px;background:#f6f8fb;color:#263b55;font-size:.9rem;font-weight:800;border-bottom:1px solid #e5eaf1}.my-tt-entry{display:grid;grid-template-columns:130px minmax(0,1fr) minmax(120px,.6fr);gap:14px;align-items:center;padding:14px 17px;border-bottom:1px solid #edf1f5}.my-tt-entry:last-child{border-bottom:0}.my-tt-time{font-size:.78rem;color:#64748b;font-weight:750}.my-tt-subject{font-size:.9rem;color:#263b55;font-weight:800}.my-tt-meta{font-size:.76rem;color:#718096;margin-top:3px}.my-tt-room{text-align:right;font-size:.78rem;color:#52657c}.my-tt-empty{padding:42px 20px;text-align:center;background:#fff;border:1px dashed #d5dfeb;border-radius:14px;color:#718096}.my-tt-empty i{font-size:2rem;color:#8aa5c3}.my-tt-empty h3{font-size:1rem;color:#263b55;margin:10px 0 5px}@media(max-width:620px){.my-tt-entry{grid-template-columns:1fr;gap:5px}.my-tt-room{text-align:left}}
+</style>
+<div class="my-tt-wrap">
+  <section class="my-tt-hero"><h2>Hello{% if teacher %}, {{ teacher.name }}{% endif %}</h2><p>Your assigned lessons from the school's published timetable. Draft schedules are not shown here.</p></section>
+  {% if no_assignment %}
+  <div class="my-tt-empty"><i class="bi bi-calendar-x"></i><h3>No published lessons yet</h3><p>Your timetable will appear here once the school publishes a schedule and assigns lessons to your teacher account.</p></div>
+  {% else %}
+    {% for day in entries_by_day %}
+    <section class="my-tt-day"><h3>{{ day.day_name }}</h3>
+      {% for entry in day.entries %}
+      <article class="my-tt-entry">
+        <div class="my-tt-time">{{ entry.period.start_time|time:"H:i" }} – {{ entry.period.end_time|time:"H:i" }}<div class="my-tt-meta">{{ entry.period.label }}</div></div>
+        <div><div class="my-tt-subject"><span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:{{ entry.subject.color }};margin-right:7px"></span>{{ entry.subject.name }}</div><div class="my-tt-meta">{{ entry.timetable.school_class.class_name }}{% if entry.timetable.school_class.campus %} · {{ entry.timetable.school_class.campus.name }}{% endif %}</div></div>
+        <div class="my-tt-room"><i class="bi bi-door-open"></i> {{ entry.classroom.room_name }}</div>
+      </article>
+      {% endfor %}
+    </section>
+    {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}
