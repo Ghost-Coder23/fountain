@@ -43,14 +43,21 @@ def ensure_core_modules(school):
         )
 
 
+def _module_available_to_school(module, school):
+    """Allow the unfinished HR module only inside explicitly isolated demo schools."""
+    return module.availability_status == "available" or (
+        module.key == "hr-payroll" and bool(getattr(school, "is_demo", False))
+    )
+
+
 @transaction.atomic
 def install_module(*, school, module_key, actor=None):
     """Record installation only when the catalogue and subscription allow it."""
     module = ModuleDefinition.objects.select_for_update().get(key=module_key)
     if not module.is_listed and not module.is_core:
         raise ValidationError("This module is not currently available to this school.")
-    if module.availability_status != "available":
-        raise ValidationError("This application is listed on the roadmap and cannot be installed yet.")
+    if not _module_available_to_school(module, school):
+        raise ValidationError("This application is not available to this school.")
 
     record = _school_module(school, module)
     if module.requires_subscription and not record.has_valid_entitlement:
@@ -67,8 +74,8 @@ def install_module(*, school, module_key, actor=None):
 def activate_module(*, school, module_key, actor=None):
     """Activate an installed module after checking entitlement and dependencies."""
     module = ModuleDefinition.objects.select_for_update().get(key=module_key)
-    if module.availability_status != "available":
-        raise ValidationError("This application is listed on the roadmap and cannot be activated yet.")
+    if not _module_available_to_school(module, school):
+        raise ValidationError("This application is not available to this school.")
     record = SchoolModule.objects.select_for_update().filter(
         school=school, module=module, is_installed=True
     ).first()
