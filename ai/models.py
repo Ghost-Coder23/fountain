@@ -24,7 +24,7 @@ class AIWorkspaceAccess(models.Model):
     monthly_token_limit = models.PositiveIntegerField(default=200000, help_text="Maximum AI tokens for this school per calendar month. Set to 0 for unlimited use.")
     provider_api_key_encrypted = models.TextField(blank=True, editable=False)
     provider_model = models.CharField(max_length=120, default="openai/gpt-4o-mini")
-    provider_name = models.CharField(max_length=40, choices=[("openrouter", "OpenRouter"), ("openai", "OpenAI"), ("groq", "Groq"), ("anthropic", "Anthropic"), ("gemini", "Google Gemini")], default="openrouter")
+    provider_name = models.CharField(max_length=40, choices=[("openrouter", "OpenRouter"), ("openai", "OpenAI"), ("groq", "Groq"), ("anthropic", "Anthropic"), ("gemini", "Google Gemini"), ("deepseek", "DeepSeek")], default="openrouter")
     updated_at = models.DateTimeField(auto_now=True)
 
     @property
@@ -58,6 +58,37 @@ class AIWorkspaceAccess(models.Model):
 
     def __str__(self):
         return f"{self.school} — {self.get_status_display()}"
+
+
+class AIProviderCredential(models.Model):
+    """One encrypted provider key in a school's ordered AI fallback pool."""
+    PROVIDER_CHOICES = [
+        ("openrouter", "OpenRouter"), ("openai", "OpenAI"), ("groq", "Groq"),
+        ("anthropic", "Anthropic"), ("gemini", "Google Gemini"), ("deepseek", "DeepSeek"),
+    ]
+    workspace = models.ForeignKey(AIWorkspaceAccess, on_delete=models.CASCADE, related_name="provider_credentials")
+    provider = models.CharField(max_length=40, choices=PROVIDER_CHOICES)
+    model = models.CharField(max_length=120)
+    api_key_encrypted = models.TextField(blank=True, editable=False)
+    priority = models.PositiveIntegerField(default=100)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def set_api_key(self, raw_key):
+        raw_key = (raw_key or "").strip()
+        self.api_key_encrypted = AIWorkspaceAccess._token_cipher().encrypt(raw_key.encode("utf-8")).decode("ascii") if raw_key else ""
+
+    def get_api_key(self):
+        if not self.api_key_encrypted:
+            return ""
+        try:
+            return AIWorkspaceAccess._token_cipher().decrypt(self.api_key_encrypted.encode("ascii")).decode("utf-8")
+        except (InvalidToken, ValueError, UnicodeDecodeError) as exc:
+            raise ValueError("This saved provider key cannot be decrypted. Remove it and add it again.") from exc
+
+    class Meta:
+        ordering = ("priority", "created_at")
 
 
 class AIConversation(models.Model):
