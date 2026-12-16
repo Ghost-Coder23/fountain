@@ -300,6 +300,15 @@ def workspace_dashboard(request):
         stats["fees_progress"] = round((total_collected / denominator) * 100) if denominator and len(currency_totals) == 1 else None
 
     role = membership.role if membership else "admin"
+    from core.models import SchoolModule
+    portal_timetable_installation = SchoolModule.objects.filter(
+        school=school, module__key="timetable", is_installed=True, is_enabled=True
+    ).select_related("module").first()
+    portal_timetable_enabled = bool(
+        portal_timetable_installation
+        and portal_timetable_installation.has_valid_entitlement
+        and (not portal_timetable_installation.allowed_roles or role in portal_timetable_installation.allowed_roles)
+    )
     parent_children = []
     if role == "parent" and membership:
         linked_children = ParentStudentLink.objects.filter(
@@ -334,11 +343,8 @@ def workspace_dashboard(request):
                     child_item["results_url"] = reverse("results:student_results", args=[child.pk])
                 except NoReverseMatch:
                     pass
-            if "timetable" in active_keys:
-                try:
-                    child_item["timetable_url"] = reverse("timetable:parent_timetable", args=[child.pk])
-                except NoReverseMatch:
-                    pass
+            if portal_timetable_enabled and role == "parent":
+                child_item["timetable_url"] = reverse("timetable:parent_timetable", args=[child.pk])
             parent_children.append(child_item)
     student_portal = None
     if role == "student" and membership:
@@ -353,7 +359,7 @@ def workspace_dashboard(request):
                 "results_url": reverse("results:student_results", args=[student_record.pk]) if "examinations" in active_keys else None,
                 "fee_url": reverse("fees:student_statement", args=[student_record.pk]) if "fees" in active_keys else None,
                 "lms_url": reverse("lms:dashboard") if "lms" in active_keys else None,
-                "timetable_url": reverse("timetable:student_timetable") if "timetable" in active_keys else None,
+                "timetable_url": reverse("timetable:student_timetable") if portal_timetable_enabled else None,
             }
 
     teacher_timetable_url = None
