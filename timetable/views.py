@@ -74,6 +74,7 @@ def _render(request, template, context):
         'can_manage': allowed('create') and allowed('edit'),
         'can_delete': allowed('delete'),
         'can_publish': allowed('approve'),
+        'can_ai_review': has_school_permission(request.user, 'ai', 'access', _school_for_request(request)),
     })
 
 
