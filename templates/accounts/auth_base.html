@@ -1,0 +1,48 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142b49">
+  <title>{% block title %}Account help | AcademiaLink{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'bootstrap/css/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'bootstrap-icons/bootstrap-icons-1.11.0/font/bootstrap-icons.css' %}">
+  <style>
+    :root{color-scheme:light;--auth-navy:#142b49;--auth-blue:#2f69a5;--auth-ink:#182538;--auth-muted:#65758a;--auth-line:#dce5ef}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;min-height:100dvh;background:linear-gradient(145deg,#f4f7fb 0%,#eef3f9 55%,#f8fafc 100%);color:var(--auth-ink);font-family:Inter,"Segoe UI",system-ui,sans-serif}
+    .auth-shell{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:36px 20px}
+    .auth-card{width:min(100%,480px);overflow:hidden;border:1px solid rgba(220,229,239,.9);border-radius:22px;background:#fff;box-shadow:0 22px 60px rgba(22,44,72,.10)}
+    .auth-brand{display:flex;align-items:center;gap:11px;padding:25px 30px 0;color:var(--auth-navy);font-size:1rem;font-weight:800;letter-spacing:-.02em}
+    .auth-brand-mark{width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:var(--auth-navy);color:#fff;font-weight:900}
+    .auth-content{padding:28px 34px 34px}
+    .auth-icon{width:54px;height:54px;display:grid;place-items:center;margin-bottom:20px;border-radius:16px;background:#edf4fc;color:var(--auth-blue);font-size:1.45rem}
+    .auth-content h1{margin:0 0 8px;color:var(--auth-navy);font-size:1.65rem;font-weight:800;letter-spacing:-.04em}
+    .auth-lead{margin:0 0 25px;color:var(--auth-muted);font-size:.94rem;line-height:1.6}
+    .auth-content .form-label{margin-bottom:8px;color:#34465d;font-size:.84rem;font-weight:700}
+    .auth-content .form-control{min-height:49px;border:1px solid var(--auth-line);border-radius:11px;padding:11px 13px;font-size:1rem}
+    .auth-content .form-control:focus{border-color:var(--auth-blue);box-shadow:0 0 0 4px rgba(47,105,165,.13)}
+    .auth-content .btn-primary{min-height:49px;border:0;border-radius:11px;background:var(--auth-blue);font-weight:750}
+    .auth-content .btn-primary:hover{background:#26588d}
+    .auth-back{display:inline-flex;align-items:center;gap:7px;margin-top:22px;color:var(--auth-blue);font-size:.88rem;font-weight:700;text-decoration:none}
+    .auth-back:hover{color:#214e7e;text-decoration:underline}
+    .auth-foot{padding:0 30px 25px;color:#8492a4;font-size:.75rem;text-align:center}
+    .auth-content .invalid-feedback{display:block}
+    .auth-content ul.errorlist{margin:7px 0 0;padding-left:18px;color:#b42318;font-size:.8rem}
+    @media(max-width:560px){.auth-shell{padding:16px 12px;align-items:start;padding-top:max(22px,env(safe-area-inset-top))}.auth-card{border-radius:17px}.auth-brand{padding:20px 20px 0}.auth-content{padding:24px 20px 25px}.auth-content h1{font-size:1.45rem}.auth-foot{padding:0 20px 20px}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+  </style>
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+  <main class="auth-shell">
+    <section class="auth-card">
+      <div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">AL</span><span>AcademiaLink</span></div>
+      {% block content %}{% endblock %}
+      <div class="auth-foot">Secure school access · BC Labs</div>
+    </section>
+  </main>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>
