@@ -148,6 +148,35 @@ class TimetableSchoolIntegrityTests(TestCase):
         blockers = _timetable_publish_blockers(self.timetable)
         self.assertTrue(any("above the daily limit of 1" in item for item in blockers))
 
+    def test_publish_validation_counts_teacher_lessons_in_other_published_classes(self):
+        from .views import _timetable_publish_blockers
+
+        self.teacher.max_periods_per_day = 1
+        self.teacher.save()
+        other_class = SchoolClass.objects.create(
+            school=self.school, class_name="Grade 6 A", grade_level=6,
+            section="A", class_teacher=self.teacher,
+        )
+        other_timetable = Timetable.objects.create(
+            school=self.school, school_class=other_class,
+            academic_year="2026", term="term1", published=True,
+        )
+        other_room = Classroom.objects.create(
+            school=self.school, room_name="Room 2", capacity=30,
+        )
+        TimetableEntry.objects.create(
+            school=self.school, timetable=other_timetable, day_of_week=1,
+            period=self.period, subject=self.subject, teacher=self.teacher,
+            classroom=other_room,
+        )
+        TimetableEntry.objects.create(
+            school=self.school, timetable=self.timetable, day_of_week=1,
+            period=self.period, subject=self.subject, teacher=self.teacher,
+            classroom=self.classroom,
+        )
+        blockers = _timetable_publish_blockers(self.timetable)
+        self.assertTrue(any("above the daily limit of 1" in item for item in blockers))
+
     def test_publish_validation_accepts_valid_basic_timetable(self):
         from .views import _timetable_publish_blockers
 
