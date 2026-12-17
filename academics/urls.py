@@ -29,6 +29,7 @@ urlpatterns = [
     path('sections/add/', views.ClassSectionCreateView.as_view(), name='class_section_add'),
     path('sections/<uuid:pk>/edit/', views.ClassSectionUpdateView.as_view(), name='class_section_edit'),
     path('sections/<uuid:pk>/delete/', views.ClassSectionDeleteView.as_view(), name='class_section_delete'),
+    path('admissions/portal/toggle/', views.toggle_public_admission_portal, name='toggle_public_admission_portal'),
     path('public/<slug:school_slug>/apply/', views.public_admission_apply, name='public_admission_apply'),
     path('public/<slug:school_slug>/submitted/<uuid:tracking_token>/', views.public_admission_submitted, name='public_admission_submitted'),
     path('public/<slug:school_slug>/status/<uuid:tracking_token>/', views.public_admission_status, name='public_admission_status'),
