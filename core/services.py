@@ -198,7 +198,7 @@ def user_can_access_module(*, user, school, module_key):
         # the family; the middleware still limits each of them to own records.
         if module_key not in {
             "students", "fees", "examinations", "attendance",
-            "timetable", "communication", "notifications",
+            "timetable", "communication", "notifications", "ai",
         }:
             return False
         from academics.models import ParentStudentLink
