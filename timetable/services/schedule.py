@@ -75,7 +75,12 @@ def timetables_in_force(school, school_class=None):
 
 
 def slot_clash(timetable, *, day, period_id, teacher_id=None, classroom_id=None, published_only=False):
-    """The lesson of another class that already uses this teacher or room."""
+    """Find another class using a teacher or room during any overlapping time."""
+    from timetable.models import Period
+
+    period = Period.objects.filter(school_id=timetable.school_id, pk=period_id).first()
+    if period is None:
+        return None
     taken = Q()
     if teacher_id:
         taken |= Q(teacher_id=teacher_id)
@@ -84,5 +89,8 @@ def slot_clash(timetable, *, day, period_id, teacher_id=None, classroom_id=None,
     if not taken:
         return None
     return concurrent_entries(timetable, published_only).filter(
-        taken, day_of_week=day, period_id=period_id
-    ).select_related('teacher', 'classroom', 'timetable__school_class').first()
+        taken,
+        day_of_week=day,
+        period__start_time__lt=period.end_time,
+        period__end_time__gt=period.start_time,
+    ).select_related('teacher', 'classroom', 'period', 'timetable__school_class').first()
