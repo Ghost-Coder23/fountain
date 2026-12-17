@@ -64,6 +64,24 @@ class AIReportIntentTests(SimpleTestCase):
         self.assertIn("{% if can_manage_ai %}", source)
         self.assertIn("or not can_manage_ai", source)
 
+    def test_contextual_ai_launcher_opens_a_drawer_without_leaving_module(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parent.parent
+        base = (root / "templates" / "base_academialink.html").read_text()
+        drawer_js = (root / "static" / "js" / "academialink-ai-drawer.js").read_text()
+        self.assertIn('id="al-ai-launcher"', base)
+        self.assertIn('id="al-ai-frame"', base)
+        self.assertIn('data-ai-module=', base)
+        self.assertIn("url.searchParams.set('embedded','1')", drawer_js)
+        self.assertIn("event.preventDefault();open(url.href);", drawer_js)
+
+    def test_embedded_ai_keeps_context_when_starting_or_switching_conversations(self):
+        from pathlib import Path
+        template_path = Path(__file__).parent / "templates" / "ai" / "assistant.html"
+        source = template_path.read_text()
+        self.assertIn("request.GET.embedded == '1'", source)
+        self.assertIn("module={{ context_module|urlencode }}", source)
+
     def test_contextual_assistant_resolves_module_names_and_legacy_aliases(self):
         self.assertEqual(_resolve_ai_module_context("fees"), ("fees", "Fees"))
         self.assertEqual(_resolve_ai_module_context("results"), ("examinations", "Examinations"))
