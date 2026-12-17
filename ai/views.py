@@ -181,6 +181,9 @@ def _resolve_ai_module_context(module_key):
 @login_required
 def assistant(request):
     school, access = _assistant_context(request)
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
     context_module, context_module_label = _resolve_ai_module_context(
         request.POST.get("context_module") or request.GET.get("module")
     )
@@ -200,6 +203,8 @@ def assistant(request):
             messages.error(request, "AI is not connected yet. An authorised administrator can add provider keys in the separate Provider Settings tab.")
             return redirect("ai:assistant")
         uploaded = request.FILES.get('data_file')
+        if uploaded and membership and membership.role in {"student", "parent"}:
+            raise PermissionDenied("File imports are available only to authorised school staff.")
         prompt = (request.POST.get("message") or "").strip()
         if uploaded and not prompt:
             prompt = 'Please analyse this uploaded school data file and recommend the correct destination and any data-quality issues.'
@@ -233,7 +238,7 @@ def assistant(request):
                 return redirect('ai:assistant')
         user_content = prompt + (f"\n[Uploaded file: {uploaded.name}]" if uploaded else "")
         AIMessage.objects.create(conversation=conversation, role="user", content=user_content)
-        report_types = detect_report_requests(prompt) if not uploaded else []
+        report_types = detect_report_requests(prompt) if not uploaded and (membership is None or membership.role not in {"student", "parent"}) else []
         if report_types:
             generated_reports = []
             failures = []
@@ -290,6 +295,12 @@ def assistant(request):
                 "If no authorised school data context is supplied, say you cannot verify the requested school-specific figure. "
                 "Explain uncertainty and keep consequential decisions with authorised humans."
             )
+            if membership and membership.role in {"student", "parent"}:
+                system_prompt += (
+                    " This account receives product-help guidance only. Do not generate school reports, "
+                    "retrieve school-wide operational data, or disclose other learners' or families' information. "
+                    "Direct the user to their own portal screens for their authorised personal information."
+                )
             if context_module:
                 system_prompt += (
                     f" The user opened this conversation from the {context_module_label} module. "
@@ -308,7 +319,7 @@ def assistant(request):
                     'role': 'system',
                     'content': 'The authorised administrator uploaded a school spreadsheet. Explain the proposed destination and field mapping, identify limitations, and remind the administrator that no records are written until they confirm. Do not claim that the import has happened. For student roster files, the application deliberately withholds all student personal data from the AI provider; only column names and row count are shared. Spreadsheet metadata (JSON): ' + json.dumps(upload_context, default=str),
                 })
-            data_types = detect_data_questions(prompt)
+            data_types = detect_data_questions(prompt) if (membership is None or membership.role not in {"student", "parent"}) else []
             for data_type in data_types:
                 try:
                     context = build_school_data_context(request, data_type, prompt)
