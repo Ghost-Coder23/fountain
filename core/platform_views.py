@@ -118,9 +118,8 @@ def _user_can_access_module(request, membership, installation):
 
 
 def _module_available_to_school(module, school):
-    return module.availability_status == "available" or (
-        module.key == "hr-payroll" and bool(getattr(school, "is_demo", False))
-    )
+    """Use the BC Labs catalogue release state consistently for every school."""
+    return module.availability_status == "available"
 
 
 def _can_manage_modules(request, membership):
@@ -696,10 +695,7 @@ def apps_catalogue(request):
     sidebar_modules = []
     for module in ModuleDefinition.objects.filter(is_listed=True):
         installation = installations.get(module.pk)
-        can_test_module = module.key == "hr-payroll" and bool(getattr(school, "is_demo", False))
-        if can_test_module and module.availability_status != "available":
-            status = "Testing · demo school only"
-        elif module.availability_status == "planned":
+        if module.availability_status == "planned":
             status = "Planned · coming soon"
         elif module.availability_status == "in_development":
             status = "In development"
@@ -964,7 +960,7 @@ def app_detail(request, module_key):
         "is_enabled": bool(installation and installation.is_installed and installation.is_enabled and installation.has_valid_entitlement),
         "is_installed": bool(installation and installation.is_installed),
         "workspace_url": workspace_url,
-        "can_test_module": module.key == "hr-payroll" and bool(getattr(school, "is_demo", False)),
+        "can_test_module": False,
         "role_choices": SchoolUser.ROLE_CHOICES,
     })
 
