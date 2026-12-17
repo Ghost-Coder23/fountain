@@ -344,6 +344,8 @@ class MultipleFileField(forms.FileField):
         if not data:
             return []
         files = data if isinstance(data, (list, tuple)) else [data]
+        if len(files) > 10:
+            raise ValidationError("Upload no more than 10 supporting documents per application.")
         cleaned = []
         for uploaded in files:
             item = super().clean(uploaded, initial)
@@ -379,4 +381,5 @@ class PublicAdmissionApplicationForm(AdmissionApplicationForm):
         self.fields["documents"].widget.attrs.update({
             "class": "form-control",
             "accept": ".pdf,.jpg,.jpeg,.png",
+            "multiple": True,
         })
