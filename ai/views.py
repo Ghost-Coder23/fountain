@@ -312,7 +312,7 @@ def assistant(request):
             provider_messages = [{"role": "system", "content": system_prompt}]
             provider_messages.append({
                 "role": "system",
-                "content": "AcademiaLink product knowledge and current module state:\\n" + product_context,
+                "content": "AcademiaLink product knowledge and current module state:\n" + product_context,
             })
             if upload_context:
                 provider_messages.append({
