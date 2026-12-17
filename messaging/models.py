@@ -165,6 +165,12 @@ class MessageDelivery(models.Model):
 
     class Meta:
         ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("campaign", "recipient"),
+                name="unique_campaign_recipient_delivery",
+            )
+        ]
 
 class CommunicationConsent(models.Model):
     CHANNELS = MessageTemplate.CHANNELS
