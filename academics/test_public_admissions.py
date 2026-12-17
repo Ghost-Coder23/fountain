@@ -1,4 +1,5 @@
 from datetime import date
+from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
@@ -119,7 +120,7 @@ class PublicAdmissionsPortalTests(TestCase):
     def test_uploaded_documents_trigger_advisory_ai_review_notification(self):
         from academics.views import _run_admission_document_ai_review
 
-        admin = __import__("django.contrib.auth", fromlist=["get_user_model"]).get_user_model().objects.create_user(
+        admin = get_user_model().objects.create_user(
             username="public-admissions-admin", password="test",
         )
         SchoolUser.objects.create(user=admin, school=self.school, role="admin", is_active=True)
