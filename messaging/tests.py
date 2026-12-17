@@ -371,6 +371,17 @@ class CommunicationConsentTests(TestCase):
         install_module(school=self.school, module_key="communication", actor=self.admin)
         activate_module(school=self.school, module_key="communication", actor=self.admin)
 
+    @patch("messaging.views.get_default_school")
+    def test_communication_centre_renders_guided_channel_fields(self, get_school):
+        get_school.return_value = self.school
+        response = self.client.get("/messages/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="access_token"')
+        self.assertContains(response, 'name="phone_number_id"')
+        self.assertContains(response, 'name="host"')
+        self.assertContains(response, 'name="password"')
+        self.assertNotContains(response, 'name="credentials"')
+
     @patch("audittrail.services.record_event")
     @patch("messaging.views.get_default_school")
     def test_campaign_remains_blocked_and_records_missing_consent(self, get_school, record_event):
@@ -451,6 +462,16 @@ class ConversationWorkflowTests(TestCase):
         user = get_user_model().objects.create_user(username=username)
         SchoolUser.objects.create(user=user, school=self.school, role=role, is_active=True)
         return user
+
+    def test_direct_chat_uses_responsive_phone_style_layout(self):
+        conversation = Conversation.objects.create(school=self.school)
+        conversation.participants.add(self.teacher, self.parent)
+        self.client.force_login(self.teacher)
+        response = self.client.get(f"/messages/{conversation.pk}/")
+        self.assertContains(response, 'class="chat-shell"')
+        self.assertContains(response, 'class="chat-stream"')
+        self.assertContains(response, 'class="chat-composer-inner"')
+        self.assertContains(response, "100dvh")
 
     def test_teacher_finds_a_parent_writes_and_receives_a_reply(self):
         self.client.force_login(self.teacher)
