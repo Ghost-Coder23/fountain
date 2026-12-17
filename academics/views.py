@@ -1838,6 +1838,17 @@ def _prepare_admissions_portal_campaigns(request, school):
     report = []
     configs = ChannelConfiguration.objects.filter(school=school, is_enabled=True)
     for config in configs:
+        if config.channel == "whatsapp":
+            try:
+                channel_credentials = json.loads(config.get_credentials() or "{}")
+            except (TypeError, ValueError):
+                channel_credentials = {}
+            if not channel_credentials.get("admissions_portal_body_url_parameter"):
+                report.append(
+                    "WhatsApp: not prepared because the approved Meta template must contain a body URL placeholder; "
+                    "enable admissions_portal_body_url_parameter in its encrypted channel credentials after approval."
+                )
+                continue
         recipients = list(CommunicationConsent.objects.filter(
             school=school, channel=config.channel, is_granted=True
         ).order_by("recipient").values_list("recipient", flat=True).distinct())
@@ -1848,6 +1859,7 @@ def _prepare_admissions_portal_campaigns(request, school):
         template_name = "Online admissions portal invitation"
         subject = "Online admissions are now open"
         body = (
+            portal_url if config.channel == "whatsapp" else
             f"{school.name} is now accepting online applications. "
             f"Start your application here: {portal_url} "
             "Please use the secure application portal and submit accurate information."
