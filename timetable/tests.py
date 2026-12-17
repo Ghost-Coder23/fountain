@@ -68,6 +68,16 @@ class TimetableSchoolIntegrityTests(TestCase):
         with self.assertRaises(ValidationError):
             self.subject.save()
 
+    def test_generator_places_all_required_lessons_without_conflicts(self):
+        from timetable.services.generator import generate_timetable, detect_conflicts
+
+        outcome = generate_timetable(str(self.timetable.pk))
+
+        self.assertTrue(outcome.success)
+        self.assertEqual(outcome.entries_created, 4)
+        self.assertEqual(self.timetable.entries.count(), 4)
+        self.assertEqual(detect_conflicts(str(self.timetable.pk)), [])
+
     def test_incomplete_generation_preserves_existing_timetable(self):
         from timetable.services.generator import generate_timetable
 
