@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core import mail
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from schools.models import School, SchoolUser
@@ -45,6 +46,34 @@ class AccountFlowTests(TestCase):
         SchoolUser.objects.filter(user=self.user).update(is_active=False)
         self.assertRedirects(self.login("person@example.test", "Old-Pass-123"), reverse("accounts:login"))
         self.assertNotIn("_auth_user_id", self.client.session)
+
+
+    def test_password_reset_screen_uses_the_academialink_auth_design(self):
+        response = self.client.get(reverse("accounts:password_reset"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Forgot your password?")
+        self.assertContains(response, "AcademiaLink")
+        self.assertNotContains(response, "Fountain Academy")
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_password_reset_sends_a_secure_email_to_the_registered_address(self):
+        response = self.client.post(reverse("accounts:password_reset"), {
+            "email": "PERSON@example.test",
+        })
+        self.assertRedirects(response, reverse("accounts:password_reset_done"))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("password/reset/", mail.outbox[0].body)
+        self.assertIn("person", mail.outbox[0].body)
+
+    def test_password_reset_confirmation_and_completion_use_the_same_auth_shell(self):
+        done = self.client.get(reverse("accounts:password_reset_done"))
+        complete = self.client.get(reverse("accounts:password_reset_complete"))
+        self.assertEqual(done.status_code, 200)
+        self.assertEqual(complete.status_code, 200)
+        self.assertContains(done, "Check your inbox")
+        self.assertContains(complete, "Password updated")
+        self.assertNotContains(done, "Fountain Academy")
+
 
 
 class SignInMessageTests(TestCase):
