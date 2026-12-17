@@ -845,8 +845,20 @@ def _timetable_publish_blockers(timetable):
             )
         key = (entry.teacher_id, entry.day_of_week)
         daily_loads[key] = daily_loads.get(key, 0) + 1
+
+    # Include lessons already in force for other classes so a teacher's daily
+    # limit is assessed across the whole school's live timetable.
+    from .services.schedule import concurrent_entries
+    live_other_lessons = concurrent_entries(timetable, published_only=True).select_related("teacher")
+    for lesson in live_other_lessons:
+        key = (lesson.teacher_id, lesson.day_of_week)
+        daily_loads[key] = daily_loads.get(key, 0) + 1
+    teachers_by_id = {entry.teacher_id: entry.teacher for entry in entries}
+    for lesson in live_other_lessons:
+        teachers_by_id.setdefault(lesson.teacher_id, lesson.teacher)
+
     for (teacher_id, day), count in daily_loads.items():
-        teacher = next(entry.teacher for entry in entries if entry.teacher_id == teacher_id)
+        teacher = teachers_by_id[teacher_id]
         if count > teacher.max_periods_per_day:
             blockers.append(
                 f"{teacher.name} has {count} periods on {dict(TimetableEntry.DAY_CHOICES).get(day, day)}, "
