@@ -99,7 +99,7 @@ def test_provider_connection(config):
 
     raise ProviderConfigurationError("Unsupported communication channel.")
 
-def send_provider_message(config, recipient, template):
+def send_provider_message(config, recipient, template, status_callback_url=None):
     """Send one explicitly authorised delivery and return its provider reference.
 
     This function is intentionally not called by campaign creation or connection
@@ -168,7 +168,7 @@ def send_provider_message(config, recipient, template):
         try:
             response = requests.post(
                 f"https://api.twilio.com/2010-04-01/Accounts/{account_sid}/Messages.json",
-                data={"To": recipient, "From": from_number, "Body": template.body},
+                data={"To": recipient, "From": from_number, "Body": template.body, **({"StatusCallback": status_callback_url} if status_callback_url else {})},
                 auth=(account_sid, auth_token),
                 timeout=15,
             )
