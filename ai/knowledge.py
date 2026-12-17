@@ -60,6 +60,7 @@ def retrieve_product_documentation(prompt, context_module="", limit=5):
 def build_product_knowledge_context(*, school, prompt, user, context_module=""):
     """Build safe product context from documentation and live catalogue metadata."""
     from core.permissions import has_school_permission
+    from core.services import user_can_access_module
 
     sections = retrieve_product_documentation(prompt, context_module=context_module)
     modules = ModuleDefinition.objects.filter(is_listed=True).prefetch_related(
@@ -86,7 +87,7 @@ def build_product_knowledge_context(*, school, prompt, user, context_module=""):
             state += "; subscription entitlement is not currently valid"
         dependencies = [link.dependency.name for link in module.dependency_links.all()]
         dependency_text = f"; requires {', '.join(dependencies)}" if dependencies else ""
-        permission = "user has read permission" if has_school_permission(user, module.key, "read", school) else "user does not have read permission"
+        permission = "user has module access and read permission" if (user_can_access_module(user=user, school=school, module_key=module.key) and has_school_permission(user, module.key, "read", school)) else "user does not currently have module read access"
         features = ", ".join(str(item) for item in (module.features or [])[:12])
         navigation = ", ".join(
             str(item.get("label") or item.get("name") or item.get("title") or "")
