@@ -472,6 +472,14 @@ class AdmissionApplicationDetailView(SchoolRoleMixin, DetailView):
         context["eligible_enrolment_sections"] = eligible_sections.order_by(
             "class_level__order", "section_name"
         )
+        from notifications.models import Notification
+        detail_link = reverse("academics:admission_detail", args=[application.pk])
+        context["ai_document_reviews"] = list(
+            Notification.objects.filter(
+                school=application.school, link=detail_link,
+                title__startswith="AI document review",
+            ).order_by("-created_at").values_list("message", flat=True).distinct()[:5]
+        )
         return context
 
 
