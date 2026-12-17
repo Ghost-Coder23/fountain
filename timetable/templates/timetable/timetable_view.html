@@ -310,7 +310,7 @@ async function generateTimetable() {
     toast(result.message || 'Generated!', result.success ? 'success' : 'warning');
     if (result.conflicts.length) showConflicts(result.conflicts);
     if (result.ai_review) showAIReview(result.ai_review);
-    if (result.success && !result.conflicts.length) setTimeout(() => AcademiaLink.reload(), 1600);
+    if (result.success && !result.conflicts.length && !result.ai_review) setTimeout(() => AcademiaLink.reload(), 1600);
     else setLoading(btn, false);
   } catch(e) { toast(e.message, 'error'); setLoading(btn, false); }
 }
@@ -345,6 +345,7 @@ function showAIReview(review) {
       <p style="margin:8px 0">${escapeHtml(review.summary || 'No review summary returned.')}</p>
       ${findings || '<p class="text-muted">No additional AI findings were returned.</p>'}
       <small class="text-muted">AI findings are advisory. Correct and verify the schedule yourself; AI never changes or publishes lessons.</small>
+      <div style="margin-top:12px"><button class="btn btn-outline btn-sm" onclick="AcademiaLink.reload()">Refresh timetable grid</button></div>
     </section>`;
 }
 
