@@ -224,94 +224,136 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
         _mark_teacher(entry.teacher_id, entry.day_of_week, entry.period_id)
         _mark_classroom(entry.classroom_id, entry.day_of_week, entry.period_id)
 
-    # Build all available slots and shuffle
+    # Build all available slots and expand the curriculum into lesson tasks.
     all_slots = [{'day': d, 'period_id': p.id} for d in WEEKDAYS for p in teaching_periods]
     random.shuffle(all_slots)
-
-    # Expand subject queue (one entry per period_per_week)
-    subject_queue = []
-    for s in subjects:
-        for _ in range(s.periods_per_week):
-            subject_queue.append(s)
+    subject_queue = [
+        subject
+        for subject in subjects
+        for _ in range(subject.periods_per_week)
+    ]
     random.shuffle(subject_queue)
 
-    slot_used: set = set()
-    generated_entries = []
+    eligible_by_subject = {}
     conflicts: List[ConflictRecord] = []
-
-    subject_map = {s.id: s for s in subjects}
-
-    for subject in subject_queue:
-        eligible_teachers = [t for t in teachers if subject.id in teacher_subject_ids[t.id]]
+    for subject in subjects:
+        eligible = [teacher for teacher in teachers if subject.id in teacher_subject_ids[teacher.id]]
         if class_teachers.get(subject.id):
-            # Academics already says who teaches this subject to this class.
-            eligible_teachers = [t for t in teachers if t.id in class_teachers[subject.id]]
-        random.shuffle(eligible_teachers)
-
-        if not eligible_teachers:
+            eligible = [teacher for teacher in teachers if teacher.id in class_teachers[subject.id]]
+        random.shuffle(eligible)
+        eligible_by_subject[subject.id] = eligible
+        if not eligible:
             conflicts.append(ConflictRecord(
                 type='NO_TEACHER',
                 description=(
-                    f'No teacher assigned to teach "{subject.name}". '
-                    f'Assign at least one teacher to this subject.'
+                    f'No teacher is assigned to teach "{subject.name}". '
+                    'Assign a qualified teacher to this subject in Academics/Timetable.'
                 ),
                 subject_name=subject.name,
             ))
-            continue
+    if conflicts:
+        return GenerationOutcome(
+            success=False, entries_created=0, conflicts=conflicts,
+            message='Some subjects have no eligible teacher. No timetable was changed.',
+        )
 
-        placed = False
+    slot_used: set = set()
+    generated_entries = []
+    search_nodes = 0
+    max_search_nodes = 50000
 
+    def _candidate_assignments(subject):
+        candidates = []
         for slot in all_slots:
             slot_key = _slot_key(slot['day'], slot['period_id'])
             if slot_key in slot_used:
                 continue
-
-            for teacher in eligible_teachers:
-                avail = teacher.available_days or [1, 2, 3, 4, 5]
-                if slot['day'] not in avail:
+            for teacher in eligible_by_subject[subject.id]:
+                available_days = teacher.available_days or [1, 2, 3, 4, 5]
+                if slot['day'] not in available_days:
                     continue
                 if not _teacher_free(teacher.id, slot['day'], slot['period_id']):
                     continue
                 if _teacher_day_load(teacher.id, slot['day']) >= teacher.max_periods_per_day:
                     continue
+                for classroom in classrooms:
+                    if _classroom_free(classroom.id, slot['day'], slot['period_id']):
+                        candidates.append((slot, teacher, classroom))
+        random.shuffle(candidates)
+        return candidates
 
-                available_classrooms = list(classrooms)
-                random.shuffle(available_classrooms)
-                for classroom in available_classrooms:
-                    if not _classroom_free(classroom.id, slot['day'], slot['period_id']):
-                        continue
+    def _unmark_teacher(teacher_id, day, period_id):
+        key = _slot_key(day, period_id)
+        teacher_occupied.get(teacher_id, set()).discard(key)
+        counts = teacher_day_count.get(teacher_id, {})
+        counts[day] = max(0, counts.get(day, 0) - 1)
 
-                    generated_entries.append({
-                        'school': school,
-                        'timetable_id': timetable_id,
-                        'day_of_week': slot['day'],
-                        'period_id': slot['period_id'],
-                        'subject_id': subject.id,
-                        'teacher_id': teacher.id,
-                        'classroom_id': classroom.id,
-                    })
-                    slot_used.add(slot_key)
-                    _mark_teacher(teacher.id, slot['day'], slot['period_id'])
-                    _mark_classroom(classroom.id, slot['day'], slot['period_id'])
-                    placed = True
+    def _unmark_classroom(classroom_id, day, period_id):
+        classroom_occupied.get(classroom_id, set()).discard(_slot_key(day, period_id))
+
+    def _search(remaining):
+        nonlocal search_nodes
+        search_nodes += 1
+        if not remaining:
+            return True
+        if search_nodes > max_search_nodes:
+            return False
+
+        # Minimum-remaining-values heuristic: schedule the most constrained
+        # subject task first, which avoids wasting flexible slots too early.
+        best_index = None
+        best_candidates = None
+        for index, subject in enumerate(remaining):
+            candidates = _candidate_assignments(subject)
+            if not candidates:
+                return False
+            if best_candidates is None or len(candidates) < len(best_candidates):
+                best_index = index
+                best_candidates = candidates
+                if len(candidates) == 1:
                     break
 
-                if placed:
-                    break
-            if placed:
+        subject = remaining[best_index]
+        next_remaining = remaining[:best_index] + remaining[best_index + 1:]
+        for slot, teacher, classroom in best_candidates:
+            day = slot['day']
+            period_id = slot['period_id']
+            slot_key = _slot_key(day, period_id)
+            slot_used.add(slot_key)
+            _mark_teacher(teacher.id, day, period_id)
+            _mark_classroom(classroom.id, day, period_id)
+            generated_entries.append({
+                'school': school,
+                'timetable_id': timetable_id,
+                'day_of_week': day,
+                'period_id': period_id,
+                'subject_id': subject.id,
+                'teacher_id': teacher.id,
+                'classroom_id': classroom.id,
+            })
+
+            if _search(next_remaining):
+                return True
+
+            generated_entries.pop()
+            slot_used.remove(slot_key)
+            _unmark_teacher(teacher.id, day, period_id)
+            _unmark_classroom(classroom.id, day, period_id)
+            if search_nodes > max_search_nodes:
                 break
+        return False
 
-        if not placed:
-            teacher_names = ', '.join(t.name for t in eligible_teachers)
-            conflicts.append(ConflictRecord(
-                type='UNPLACEABLE',
-                description=(
-                    f'Could not place "{subject.name}" — all available slots are occupied. '
-                    f'Consider adding more periods or teachers.'
-                ),
-                teacher_name=teacher_names or None,
-                subject_name=subject.name,
-            ))
+    solved = _search(subject_queue)
+    if not solved:
+        reason = (
+            f'The scheduler reached its {max_search_nodes:,}-step search limit.'
+            if search_nodes > max_search_nodes else
+            'No conflict-free arrangement satisfies all subject, teacher, room and daily-load constraints.'
+        )
+        conflicts.append(ConflictRecord(
+            type='UNPLACEABLE',
+            description=reason + ' Review teacher allocations, availability, maximum daily periods, rooms and the school period structure.',
+        ))
 
     # Never replace a usable draft with a partial schedule. A generated
     # timetable is accepted only when every required lesson was placed.
