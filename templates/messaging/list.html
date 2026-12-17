@@ -153,6 +153,7 @@
     {% csrf_token %}
     <label class="small"><input type="checkbox" name="confirm_send" required> I confirm sending</label>
     <button class="btn btn-sm btn-primary" type="submit">Send / continue</button>
+    {% if campaign.deliveries.filter %}<button class="btn btn-sm btn-outline-secondary" type="submit" name="retry_failed" value="on">Retry failed deliveries</button>{% endif %}
    </form>
    {% endif %}
   </td>
