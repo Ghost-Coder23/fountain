@@ -91,7 +91,7 @@
       <button type="button" class="ai-tool ai-panel-toggle" id="ai-panel-toggle" aria-controls="ai-panel" aria-expanded="false" aria-label="Show conversations"><i class="bi bi-list" aria-hidden="true"></i></button>
       <h1 id="ai-title">{{ conversation.title|default:"New conversation" }}{% if context_module_label %} in {{ context_module_label }}{% endif %}</h1>
       <span class="ai-status{% if provider_is_configured %} is-on{% endif %}">{% if provider_is_configured %}Connected{% else %}Not connected{% endif %}</span>
-      {% if can_manage_ai %}
+      {% if can_manage_ai and request.GET.embedded != "1" %}
       <a class="ai-tool" href="{% url 'ai:usage' %}" aria-label="AI usage" title="AI usage"><i class="bi bi-graph-up" aria-hidden="true"></i></a>
       <a class="ai-tool" href="{% url 'ai:settings' %}" aria-label="AI provider settings" title="AI provider settings"><i class="bi bi-gear" aria-hidden="true"></i></a>
       {% endif %}
