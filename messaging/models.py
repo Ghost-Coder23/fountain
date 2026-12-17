@@ -88,6 +88,15 @@ class ChannelConfiguration(models.Model):
         self.encrypted_credentials = Fernet(key).encrypt(value.encode("utf-8")).decode("ascii") if value else ""
         self.credentials_updated_at = timezone.now() if value else None
 
+    @property
+    def admissions_portal_body_url_parameter_enabled(self):
+        try:
+            import json
+            value = json.loads(self.get_credentials() or "{}")
+            return bool(value.get("admissions_portal_body_url_parameter"))
+        except (TypeError, ValueError, AttributeError):
+            return False
+
     def get_credentials(self):
         if not self.encrypted_credentials:
             return ""
