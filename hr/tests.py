@@ -2082,3 +2082,20 @@ class PayrollCorrectionTests(PayrollRunWorkflowTests):
         result = calculate_payroll_run(run=self.run, actor=self.user)
         self.assertEqual(result["unpaid_employees"], ["EMP-ABSENT"])
         self.assertEqual(result["employee_count"], 1)
+
+
+class HRDashboardSetupChecklistTests(HRFoundationTests):
+    def test_dashboard_shows_actionable_payroll_setup_checklist(self):
+        self.membership.role = "admin"
+        self.membership.save(update_fields=["role"])
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("hr:dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["setup_check_count"], 9)
+        self.assertIn("Approved statutory schedules", [
+            item["label"] for item in response.context["setup_checks"]
+        ])
+        self.assertContains(response, "Complete these school settings before processing real payroll.")
+        self.assertContains(response, reverse("hr:statutory_rule_list"))
