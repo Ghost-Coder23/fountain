@@ -126,9 +126,13 @@ class MessageTemplate(models.Model):
 
 class MessageCampaign(models.Model):
     STATUSES = [
-        ("draft", "Draft"),
-        ("blocked", "Blocked: provider not ready"),
+        ("draft", "Draft - awaiting approval"),
+        ("blocked", "Blocked - consent or provider issue"),
         ("queued", "Queued"),
+        ("sending", "Sending"),
+        ("sent", "Sent"),
+        ("partial", "Partially sent"),
+        ("failed", "Failed"),
     ]
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="message_campaigns")
     title = models.CharField(max_length=160)
