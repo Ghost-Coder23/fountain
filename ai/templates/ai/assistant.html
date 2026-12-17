@@ -80,10 +80,10 @@
 
 <div class="ai-shell" id="ai-shell">
   <aside class="ai-panel" id="ai-panel" aria-label="Conversations">
-    <a class="ai-new" href="{% url 'ai:assistant' %}?new=1"><i class="bi bi-pencil-square" aria-hidden="true"></i>New conversation</a>
+    <a class="ai-new" href="{% url 'ai:assistant' %}?new=1{% if request.GET.embedded == '1' %}&amp;embedded=1&amp;module={{ context_module|urlencode }}{% endif %}"><i class="bi bi-pencil-square" aria-hidden="true"></i>New conversation</a>
     <h2>Recent</h2>
     <div id="ai-thread-list">
-      {% for item in conversations %}<a class="ai-thread{% if conversation and item.pk == conversation.pk %} active{% endif %}" href="?conversation={{ item.pk }}" data-conversation-id="{{ item.pk }}" title="{{ item.title }}">{{ item.title }}</a>{% empty %}<p class="ai-none">Conversations you start are kept here.</p>{% endfor %}
+      {% for item in conversations %}<a class="ai-thread{% if conversation and item.pk == conversation.pk %} active{% endif %}" href="?conversation={{ item.pk }}{% if request.GET.embedded == '1' %}&amp;embedded=1&amp;module={{ context_module|urlencode }}{% endif %}" data-conversation-id="{{ item.pk }}" title="{{ item.title }}">{{ item.title }}</a>{% empty %}<p class="ai-none">Conversations you start are kept here.</p>{% endfor %}
     </div>
   </aside>
   <section class="ai-chat" aria-label="AI Assistant">
