@@ -88,7 +88,7 @@
   .al-home #al-app-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px}
 }
 @media(max-width:560px){
-  .al-home #al-app-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}
+  .al-home #al-app-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px}
   .al-home #al-app-grid .al-app-tile{min-height:126px;padding:13px 8px}
   .al-home #al-app-grid .al-app-tile .al-icon{--al-icon-size:46px}
   .al-home #al-app-grid .al-app-tile-name{font-size:.78rem}
