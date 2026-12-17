@@ -400,6 +400,12 @@ class AdmissionApplicationListView(SchoolRoleMixin, ListView):
         context["selected_status"] = getattr(self, "selected_status", "")
         context["search_term"] = getattr(self, "search_term", "")
         school = get_default_school()
+        membership = SchoolUser.objects.filter(
+            user=self.request.user, school=school, is_active=True
+        ).first()
+        context["can_manage_public_portal"] = self.request.user.is_superuser or (
+            membership is not None and membership.role in {"admin", "headmaster"}
+        )
         context["public_portal_enabled"] = _public_admission_portal_enabled(school)
         context["public_portal_url"] = self.request.build_absolute_uri(reverse(
             "academics:public_admission_apply", kwargs={"school_slug": school.subdomain}
