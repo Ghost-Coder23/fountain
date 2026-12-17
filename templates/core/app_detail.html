@@ -63,6 +63,7 @@
     <section class="detail-panel">
       <h2 class="h5 fw-bold mb-1">What this application does</h2>
       <p class="small text-secondary mb-3">A closer look at the tools and workflows included.</p>
+      {% if module.key == "hr-payroll" %}<div class="alert alert-info small mb-3"><strong>Payroll configuration matters.</strong> Employee records, contracts, leave and staff attendance are available for school operations. Before processing real payroll, configure and independently verify the applicable effective-dated rules, accounting mappings and worked examples with a qualified payroll practitioner. Synthetic demo data is for testing only.</div>{% endif %}
       {% if module.availability_status != "available" and not can_test_module %}
         <div class="alert alert-info small mb-0">This application is part of the AcademiaLink roadmap. Its full workflows are not implemented yet, so it is shown for roadmap visibility only and cannot be installed.</div>
       {% elif can_test_module %}
