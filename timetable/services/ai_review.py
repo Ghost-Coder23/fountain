@@ -83,6 +83,35 @@ def review_timetable_with_ai(*, timetable, user):
         })
 
     current_ids = {str(entry.pk) for entry in entries}
+    from timetable.services.generator import _class_curriculum
+    from timetable.models import Subject, Teacher
+    curriculum_ids, _assigned_teachers = _class_curriculum(timetable)
+    subject_queryset = Subject.objects.filter(school=school)
+    if curriculum_ids:
+        subject_queryset = subject_queryset.filter(pk__in=curriculum_ids)
+    actual_counts = {}
+    for entry in entries:
+        actual_counts[entry.subject_id] = actual_counts.get(entry.subject_id, 0) + 1
+    subject_requirements = [
+        {
+            "subject_id": str(subject.pk),
+            "subject": subject.name,
+            "required_periods_per_week": subject.periods_per_week,
+            "scheduled_periods": actual_counts.get(subject.pk, 0),
+        }
+        for subject in subject_queryset.order_by("name")
+    ]
+    teacher_constraints = [
+        {
+            "teacher_id": str(teacher.pk),
+            "teacher": teacher.name,
+            "available_days": teacher.available_days or [1, 2, 3, 4, 5],
+            "maximum_periods_per_day": teacher.max_periods_per_day,
+        }
+        for teacher in Teacher.objects.filter(
+            school=school, pk__in={entry.teacher_id for entry in entries}
+        ).order_by("name")
+    ]
     deterministic = [item.to_dict() for item in detect_conflicts(str(timetable.pk))]
     prompt_data = {
         "school_class": timetable.school_class.class_name,
@@ -91,6 +120,8 @@ def review_timetable_with_ai(*, timetable, user):
         "target_timetable_id": str(timetable.pk),
         "target_entry_ids": sorted(current_ids),
         "schedule_entries": rows,
+        "subject_requirements": subject_requirements,
+        "teacher_constraints": teacher_constraints,
         "deterministic_validator_findings": deterministic,
     }
     messages = [
