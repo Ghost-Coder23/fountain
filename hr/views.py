@@ -23,7 +23,7 @@ from schools.models import CampusUserAssignment, SchoolUser
 from finance.models import JournalEntry
 
 from .forms import (DepartmentForm, EmployeeForm, EmploymentContractForm, JobPositionForm, LeaveRequestForm, StaffAttendanceForm, OvertimeRequestForm, PayrollPeriodForm, PayrollRunForm, EmployeePayrollProfileForm, StatutoryRuleSetForm, StatutoryRuleItemForm, PayrollExchangeRateForm, PayrollAccountingMappingForm, EmployeeLoanForm, PayrollWorkCalendarDayForm, PayrollCalendarImportForm, SalaryAdjustmentRequestForm)
-from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan, PayrollWorkCalendarDay, SalaryAdjustmentRequest, PayrollJournalReversalRequest)
+from .models import (Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition, LeaveRequest, LeaveType, SalaryStructure, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, PayrollSlip, PayrollPaymentBatch, PayrollPayment, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan, PayrollWorkCalendarDay, SalaryAdjustmentRequest, PayrollJournalReversalRequest)
 from .payroll_services import calculate_payroll_run, void_payroll_run, review_leave_request, cancel_leave_request, record_staff_attendance, update_staff_attendance, review_overtime_request, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan, statutory_remittance_due_date, decide_salary_adjustment, cancel_salary_adjustment, request_payroll_journal_reversal, decide_payroll_journal_reversal
 
 
@@ -87,12 +87,37 @@ def _employee_scope(school, member, campuses, user):
 def dashboard(request):
     school, member, campuses = _workspace(request)
     employees = _employee_scope(school, member, campuses, request.user)
+    today = timezone.localdate()
+    active_rule_codes = set(StatutoryRuleSet.objects.filter(
+        school=school, status="approved", effective_from__lte=today,
+    ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=today)).values_list("authority", "code"))
+    required_rules = {
+        ("zimra", "PAYE"): "ZIMRA PAYE",
+        ("zimra", "AIDS_LEVY"): "ZIMRA AIDS levy",
+        ("nssa", "PENSION"): "NSSA pension",
+        ("nec", "LEVY"): "Education NEC levy",
+        ("apwcs", "APWCS"): "APWCS",
+    }
+    setup_checks = [
+        {"label": "Employee records", "ready": employees.filter(status="active").exists(), "url": reverse("hr:employee_list"), "action": "Open employees"},
+        {"label": "Departments", "ready": Department.objects.filter(school=school, is_active=True).exists(), "url": reverse("hr:department_list"), "action": "Manage departments"},
+        {"label": "Job positions", "ready": JobPosition.objects.filter(school=school, is_active=True).exists(), "url": reverse("hr:position_list"), "action": "Manage positions"},
+        {"label": "Active employment contracts", "ready": EmploymentContract.objects.filter(employee__in=employees, status="active").exists(), "url": reverse("hr:contract_list"), "action": "Manage contracts"},
+        {"label": "Salary structures", "ready": SalaryStructure.objects.filter(school=school, active=True).exists(), "url": reverse("hr:salary_structure_list"), "action": "Configure salaries"},
+        {"label": "Leave types", "ready": LeaveType.objects.filter(school=school, active=True).exists(), "url": reverse("hr:leave_type_list"), "action": "Configure leave"},
+        {"label": "Approved statutory schedules", "ready": all(code in active_rule_codes for code in required_rules), "url": reverse("hr:statutory_rule_list"), "action": "Review statutory rules", "detail": ", ".join(label for code, label in required_rules.items() if code not in active_rule_codes)},
+        {"label": "School payroll calendar", "ready": PayrollWorkCalendarDay.objects.filter(school=school).exists(), "url": reverse("hr:payroll_calendar"), "action": "Configure calendar"},
+        {"label": "Payroll accounting mapping", "ready": PayrollAccountingMapping.objects.filter(school=school).exists(), "url": reverse("hr:payroll_accounting_mapping"), "action": "Map accounts"},
+    ]
     return render(request, "hr/dashboard.html", {
         "employee_count": employees.filter(status="active").count(),
         "department_count": Department.objects.filter(school=school, is_active=True).count(),
         "position_count": JobPosition.objects.filter(school=school, is_active=True).count(),
         "contract_count": EmploymentContract.objects.filter(employee__in=employees, status="active").count(),
         "active_campus_count": campuses.count(),
+        "setup_checks": setup_checks,
+        "setup_ready_count": sum(1 for check in setup_checks if check["ready"]),
+        "setup_check_count": len(setup_checks),
         "can_create": _can(request, school, "create"),
         "can_edit": _can(request, school, "edit"),
         "can_seed_payroll_demo": school.is_demo and (request.user.is_superuser or bool(member and member.role in {"admin", "headmaster"})),
