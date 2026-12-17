@@ -7,6 +7,7 @@ publishes, or repairs timetable records.
 import json
 import re
 
+from django.db.models import Q
 from django.core.exceptions import PermissionDenied
 
 from core.permissions import has_school_permission
@@ -47,8 +48,14 @@ def review_timetable_with_ai(*, timetable, user):
         .select_related("period", "subject", "teacher", "classroom")
         .order_by("day_of_week", "period__start_time")
     )
+    target_teacher_ids = {entry.teacher_id for entry in entries}
+    target_room_ids = {entry.classroom_id for entry in entries}
+    # Only include external lessons that share a resource with this draft.
+    # This keeps the AI review useful without exposing unrelated campus schedules.
     other_entries = list(
-        concurrent_entries(timetable)
+        concurrent_entries(timetable).filter(
+            Q(teacher_id__in=target_teacher_ids) | Q(classroom_id__in=target_room_ids)
+        )
         .select_related("period", "subject", "teacher", "classroom", "timetable__school_class")
         .order_by("day_of_week", "period__start_time")
     )
