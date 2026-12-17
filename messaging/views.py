@@ -91,6 +91,8 @@ def conversation_list(request):
     channels = {item.channel: item for item in ChannelConfiguration.objects.filter(school=school)}
     templates = MessageTemplate.objects.filter(school=school)
     campaigns = MessageCampaign.objects.filter(school=school).select_related("template", "created_by")[:20]
+    for campaign in campaigns:
+        campaign.has_failed_deliveries = campaign.deliveries.filter(status="failed").exists()
     consents = CommunicationConsent.objects.filter(school=school)[:100]
     membership = _active_school_membership(request.user, school)
     can_compose = _can_compose(request, school)
