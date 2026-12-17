@@ -114,6 +114,37 @@ class ModuleLifecycleWorkflowTests(MarketplaceTestCase):
         self.assertEqual(self.client.get(reverse("notifications:announcements")).status_code, 200)
 
 
+class HRPayrollAvailabilityTests(MarketplaceTestCase):
+    def test_hr_payroll_is_installable_for_a_regular_school(self):
+        self.assertFalse(self.school.is_demo)
+        module = ModuleDefinition.objects.get(key="hr-payroll")
+        self.assertEqual(module.availability_status, "available")
+        self.client.force_login(self.admin)
+        response = self.post("hr-payroll", "install")
+        self.assertEqual(response.status_code, 200, response.content)
+        installation = SchoolModule.objects.get(school=self.school, module=module)
+        self.assertTrue(installation.is_installed)
+        self.assertTrue(installation.is_enabled)
+
+    def test_hr_and_payroll_pages_open_after_installation(self):
+        self.enable("hr-payroll")
+        self.client.force_login(self.admin)
+        for route in (
+            "hr:dashboard", "hr:employee_list", "hr:department_list",
+            "hr:contract_list", "hr:payroll_period_list", "hr:payroll_run_list",
+        ):
+            with self.subTest(route=route):
+                response = self.client.get(reverse(route))
+                self.assertEqual(response.status_code, 200, response.content)
+
+    def test_central_bursar_can_open_hr_payroll_when_app_is_enabled(self):
+        self.enable("hr-payroll")
+        bursar = self.member("hr-central-bursar", "central_bursar")
+        self.client.force_login(bursar)
+        response = self.client.get(reverse("hr:dashboard"))
+        self.assertEqual(response.status_code, 200, response.content)
+
+
 class RoleAccessFormTests(MarketplaceTestCase):
     def setUp(self):
         super().setUp()
