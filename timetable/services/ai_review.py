@@ -84,11 +84,15 @@ def review_timetable_with_ai(*, timetable, user):
 
     current_ids = {str(entry.pk) for entry in entries}
     from timetable.services.generator import _class_curriculum
+    from timetable.services.schedule import academic_section
     from timetable.models import Subject, Teacher
+    curriculum_section = academic_section(timetable.school_class, timetable.academic_year)
     curriculum_ids, _assigned_teachers = _class_curriculum(timetable)
     subject_queryset = Subject.objects.filter(school=school)
-    if curriculum_ids:
+    if curriculum_section:
         subject_queryset = subject_queryset.filter(pk__in=curriculum_ids)
+    else:
+        subject_queryset = subject_queryset.none()
     actual_counts = {}
     for entry in entries:
         actual_counts[entry.subject_id] = actual_counts.get(entry.subject_id, 0) + 1
@@ -120,6 +124,7 @@ def review_timetable_with_ai(*, timetable, user):
         "target_timetable_id": str(timetable.pk),
         "target_entry_ids": sorted(current_ids),
         "schedule_entries": rows,
+        "curriculum_mapping_found": bool(curriculum_section),
         "subject_requirements": subject_requirements,
         "teacher_constraints": teacher_constraints,
         "deterministic_validator_findings": deterministic,
@@ -155,6 +160,8 @@ def review_timetable_with_ai(*, timetable, user):
         answer, usage, model = request_completion(messages, access)
         cleaned = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", answer.strip(), flags=re.I)
         parsed = json.loads(cleaned)
+        if not isinstance(parsed, dict):
+            raise ValueError("The AI provider returned an unexpected review format.")
         allowed_categories = {
             "teacher_clash", "room_clash", "class_clash", "break_period",
             "workload", "subject_coverage", "distribution", "other",
