@@ -75,6 +75,8 @@
    <label class="form-label small">Phone Number ID</label><input class="form-control mb-2" name="phone_number_id" inputmode="numeric" placeholder="Meta WhatsApp Phone Number ID">
    <label class="form-label small">Approved template name</label><input class="form-control mb-2" name="template_name" placeholder="e.g. school_notice">
    <div class="row g-2"><div class="col-6"><label class="form-label small">Language</label><input class="form-control mb-2" name="language_code" value="en" placeholder="en"></div><div class="col-6"><label class="form-label small">Graph API version</label><input class="form-control mb-2" name="api_version" value="v23.0" placeholder="v23.0"></div></div>
+   <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="admissions_portal_body_url_parameter" id="wa-admissions-url" {% if config.admissions_portal_body_url_parameter_enabled %}checked{% endif %}><label class="form-check-label small" for="wa-admissions-url">Approved Meta template has one body placeholder for the admissions portal URL</label></div>
+   <div class="comm-muted mb-2">Only enable this if the approved WhatsApp template really contains a body variable ({{1}}) for the URL. Otherwise the portal campaign will be skipped.</div>
   {% elif key == "sms" %}
    <label class="form-label small">Twilio Account SID</label><input class="form-control mb-2" name="account_sid" placeholder="AC…">
    <label class="form-label small">Twilio Auth Token</label><input class="form-control mb-2" type="password" name="auth_token" autocomplete="new-password" placeholder="{% if config.credentials_updated_at %}Saved securely · leave blank to keep{% else %}Paste Twilio auth token{% endif %}">
