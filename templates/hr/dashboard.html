@@ -33,6 +33,29 @@
     <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Active contracts</div><div class="fs-3 fw-semibold">{{ contract_count }}</div></div></div></div>
   </div>
 
+  <section class="card border-0 shadow-sm mb-4" aria-labelledby="hr-setup-heading">
+    <div class="card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div><h3 class="h6 mb-1" id="hr-setup-heading">HR &amp; Payroll setup</h3><p class="text-muted small mb-0">Complete these school settings before processing real payroll.</p></div>
+        <span class="badge text-bg-{% if setup_ready_count == setup_check_count %}success{% else %}warning{% endif %}">{{ setup_ready_count }} / {{ setup_check_count }} ready</span>
+      </div>
+      <div class="row g-2">
+        {% for check in setup_checks %}
+        <div class="col-12 col-md-6 col-xl-4">
+          <div class="border rounded-3 p-3 h-100 d-flex justify-content-between align-items-start gap-2">
+            <div class="min-w-0">
+              <div class="fw-semibold small">{% if check.ready %}<i class="bi bi-check-circle-fill text-success me-1" aria-hidden="true"></i>{% else %}<i class="bi bi-exclamation-circle text-warning me-1" aria-hidden="true"></i>{% endif %}{{ check.label }}</div>
+              {% if check.detail %}<div class="small text-muted mt-1">{{ check.detail }}</div>{% else %}<div class="small text-muted mt-1">{% if check.ready %}Configured{% else %}Not configured{% endif %}</div>{% endif %}
+            </div>
+            <a class="btn btn-sm btn-outline-secondary flex-shrink-0" href="{{ check.url }}">{{ check.action }}</a>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="small text-muted mt-3 mb-0">This checklist checks whether required setup records exist. It does not certify statutory rates or replace review of current official ZIMRA, NSSA, NEC and APWCS requirements.</p>
+    </div>
+  </section>
+
   <div class="row g-3">
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:employee_list' %}"><div class="card-body"><i class="bi bi-people fs-3 text-primary"></i><h3 class="h6 mt-3">Employee directory</h3><p class="text-muted small mb-0">Staff profiles and campus assignments.</p></div></a></div>
     <div class="col-md-6 col-xl-3"><a class="card h-100 text-decoration-none shadow-sm border-0" href="{% url 'hr:department_list' %}"><div class="card-body"><i class="bi bi-diagram-3 fs-3 text-primary"></i><h3 class="h6 mt-3">Departments</h3><p class="text-muted small mb-0">Organise the school's structure.</p></div></a></div>
