@@ -18,7 +18,7 @@ from core.permissions import default_role_permissions
 
 class AIProductKnowledgeTests(SimpleTestCase):
     def test_product_guide_covers_all_major_application_areas(self):
-        guide = "\\n".join(heading for heading, _body in _documentation_sections())
+        guide = "\n".join(heading for heading, _body in _documentation_sections())
         for term in (
             "Students, admissions and guardians", "Academics", "Timetable",
             "Attendance", "Examinations and results", "Fees", "Basic Accounting",
