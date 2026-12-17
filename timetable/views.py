@@ -825,22 +825,55 @@ def timetable_ai_review(request, pk):
 @login_required
 @require_http_methods(["POST"])
 @json_errors
+def _timetable_publish_blockers(timetable):
+    """Return deterministic reasons a draft must not be published."""
+    school = timetable.school
+    teacher_rule, room_rule, _subject_rule = _scheduling_rules(school)
+    entries = list(
+        timetable.entries.select_related("period", "teacher", "classroom", "subject")
+        .order_by("day_of_week", "period__start_time")
+    )
+    blockers = []
+    daily_loads = {}
+    for entry in entries:
+        if entry.period.is_break:
+            blockers.append(f"{entry.get_day_of_week_display()}: {entry.period.label} is a break period.")
+        available_days = entry.teacher.available_days or [1, 2, 3, 4, 5]
+        if entry.day_of_week not in available_days:
+            blockers.append(
+                f"{entry.teacher.name} is unavailable on {entry.get_day_of_week_display()}."
+            )
+        key = (entry.teacher_id, entry.day_of_week)
+        daily_loads[key] = daily_loads.get(key, 0) + 1
+    for (teacher_id, day), count in daily_loads.items():
+        teacher = next(entry.teacher for entry in entries if entry.teacher_id == teacher_id)
+        if count > teacher.max_periods_per_day:
+            blockers.append(
+                f"{teacher.name} has {count} periods on {dict(TimetableEntry.DAY_CHOICES).get(day, day)}, "
+                f"above the daily limit of {teacher.max_periods_per_day}."
+            )
+
+    conflicts = detect_conflicts(str(timetable.pk), published_only=True)
+    for conflict in conflicts:
+        if conflict.type == "CLASS_CONFLICT":
+            blockers.append(conflict.description)
+        elif conflict.type == "TEACHER_CONFLICT" and teacher_rule:
+            blockers.append(conflict.description)
+        elif conflict.type == "CLASSROOM_CONFLICT" and room_rule:
+            blockers.append(conflict.description)
+    return list(dict.fromkeys(blockers))
+
+
 def timetable_publish(request, pk):
     school = _school_for_request(request)
     timetable = _school_object(Timetable, request, pk=pk)
     if not timetable.entries.exists():
         return JsonResponse({'error': 'Add or generate lessons before publishing this timetable.'}, status=400)
-    teacher_rule, room_rule, _subject_rule = _scheduling_rules(school)
-    blocking = [
-        conflict.description for conflict in detect_conflicts(str(timetable.id), published_only=True)
-        if conflict.type == 'CLASS_CONFLICT'
-        or (conflict.type == 'TEACHER_CONFLICT' and teacher_rule)
-        or (conflict.type == 'CLASSROOM_CONFLICT' and room_rule)
-    ]
+    blocking = _timetable_publish_blockers(timetable)
     if blocking:
-        more = f' and {len(blocking) - 3} more' if len(blocking) > 3 else ''
+        more = f" and {len(blocking) - 3} more" if len(blocking) > 3 else ""
         return JsonResponse({
-            'error': f"This timetable clashes with one already published: {'; '.join(blocking[:3])}{more}."
+            "error": f"Resolve timetable validation issues before publishing: {'; '.join(blocking[:3])}{more}."
         }, status=400)
     with transaction.atomic():
         # A class follows one timetable per term.
