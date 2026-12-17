@@ -806,7 +806,8 @@ def timetable_publish(request, pk):
     teacher_rule, room_rule, _subject_rule = _scheduling_rules(school)
     blocking = [
         conflict.description for conflict in detect_conflicts(str(timetable.id), published_only=True)
-        if (conflict.type == 'TEACHER_CONFLICT' and teacher_rule)
+        if conflict.type == 'CLASS_CONFLICT'
+        or (conflict.type == 'TEACHER_CONFLICT' and teacher_rule)
         or (conflict.type == 'CLASSROOM_CONFLICT' and room_rule)
     ]
     if blocking:
