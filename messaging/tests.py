@@ -157,6 +157,117 @@ class MessagingSchoolBoundaryTests(TestCase):
 
 
 
+    @patch("messaging.views.send_provider_message")
+    @patch("messaging.views.test_provider_connection")
+    @patch("messaging.views._communication_admin")
+    @patch("messaging.views.get_default_school")
+    @patch("audittrail.services.record_event")
+    def test_confirmed_campaign_sends_only_with_consent_and_records_delivery(
+        self, record_event, get_school, communication_admin,
+        test_connection, send_message,
+    ):
+        from messaging.models import (
+            ChannelConfiguration, MessageTemplate, MessageCampaign,
+            MessageDelivery, CommunicationConsent,
+        )
+        get_school.return_value = self.school
+        config = ChannelConfiguration(
+            school=self.school, channel="email", provider="smtp",
+            sender_identity="notices@example.test", is_enabled=True,
+        )
+        config.set_credentials(json.dumps({
+            "host": "smtp.example.test", "username": "notices@example.test",
+            "password": "secret", "port": 587, "use_tls": True,
+        }))
+        config.save()
+        template = MessageTemplate.objects.create(
+            school=self.school, name="Notice", channel="email",
+            subject="School notice", body="Hello", created_by=self.sender,
+        )
+        recipient = "parent@example.test"
+        CommunicationConsent.objects.create(
+            school=self.school, channel="email", recipient=recipient,
+            is_granted=True, consent_source="Signed consent",
+            recorded_by=self.sender,
+        )
+        campaign = MessageCampaign.objects.create(
+            school=self.school, title="Term notice", channel="email",
+            template=template, recipients=[recipient],
+            created_by=self.sender, status="draft",
+        )
+        request = self.factory.post(
+            f"/messages/campaigns/{campaign.pk}/send/", {"confirm_send": "on"}
+        )
+        request.user = self.sender
+        request.session = {}
+        request._messages = FallbackStorage(request)
+        send_message.return_value = ""
+        with patch("messaging.views.redirect", return_value=HttpResponse("redirect")):
+            response = views.send_campaign(request, campaign.pk)
+        self.assertEqual(response.status_code, 200)
+        delivery = MessageDelivery.objects.get(campaign=campaign, recipient=recipient)
+        self.assertEqual(delivery.status, "sent")
+        campaign.refresh_from_db()
+        self.assertEqual(campaign.status, "sent")
+        test_connection.assert_called_once_with(config)
+        send_message.assert_called_once_with(config, recipient, template)
+
+    @patch("messaging.views._communication_admin")
+    @patch("messaging.views.get_default_school")
+    def test_campaign_send_is_blocked_without_recipient_consent(
+        self, get_school, communication_admin,
+    ):
+        from messaging.models import ChannelConfiguration, MessageTemplate, MessageCampaign
+        get_school.return_value = self.school
+        config = ChannelConfiguration.objects.create(
+            school=self.school, channel="email", provider="smtp", is_enabled=True,
+        )
+        template = MessageTemplate.objects.create(
+            school=self.school, name="Notice", channel="email",
+            subject="School notice", body="Hello", created_by=self.sender,
+        )
+        campaign = MessageCampaign.objects.create(
+            school=self.school, title="Term notice", channel="email",
+            template=template, recipients=["parent@example.test"],
+            created_by=self.sender, status="draft",
+        )
+        request = self.factory.post(
+            f"/messages/campaigns/{campaign.pk}/send/", {"confirm_send": "on"}
+        )
+        request.user = self.sender
+        request.session = {}
+        request._messages = FallbackStorage(request)
+        with patch("messaging.views.redirect", return_value=HttpResponse("redirect")):
+            response = views.send_campaign(request, campaign.pk)
+        self.assertEqual(response.status_code, 200)
+        campaign.refresh_from_db()
+        self.assertEqual(campaign.status, "blocked")
+        self.assertFalse(campaign.deliveries.exists())
+
+    def test_campaign_requires_explicit_confirmation(self):
+        from messaging.models import MessageTemplate, MessageCampaign
+        template = MessageTemplate.objects.create(
+            school=self.school, name="Notice", channel="email",
+            subject="School notice", body="Hello", created_by=self.sender,
+        )
+        campaign = MessageCampaign.objects.create(
+            school=self.school, title="Term notice", channel="email",
+            template=template, recipients=["parent@example.test"],
+            created_by=self.sender, status="draft",
+        )
+        request = self.factory.post(f"/messages/campaigns/{campaign.pk}/send/")
+        request.user = self.sender
+        request.session = {}
+        request._messages = FallbackStorage(request)
+        with patch("messaging.views.get_default_school", return_value=self.school), \\
+             patch("messaging.views._communication_admin"), \\
+             patch("messaging.views.redirect", return_value=HttpResponse("redirect")):
+            response = views.send_campaign(request, campaign.pk)
+        self.assertEqual(response.status_code, 200)
+        campaign.refresh_from_db()
+        self.assertEqual(campaign.status, "draft")
+
+
 class CommunicationProviderConnectionTests(TestCase):
     def setUp(self):
         from messaging.models import ChannelConfiguration
