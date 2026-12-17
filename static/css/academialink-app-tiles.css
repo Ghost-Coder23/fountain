@@ -67,7 +67,7 @@
    The ID selector protects the launcher from legacy module/layout rules. */
 .al-home #al-app-grid{
   display:grid!important;width:100%;min-width:0;
-  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  grid-template-columns:repeat(5,minmax(0,1fr))!important;
   align-items:stretch;gap:14px;
 }
 .al-home #al-app-grid>[data-app-search-item]{
