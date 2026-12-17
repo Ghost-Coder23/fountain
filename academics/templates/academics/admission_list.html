@@ -14,7 +14,10 @@
       <button type="submit" class="btn btn-sm {% if public_portal_enabled %}btn-outline-danger{% else %}btn-success{% endif %}">{% if public_portal_enabled %}<i class="bi bi-toggle-on me-1"></i>Close portal{% else %}<i class="bi bi-toggle-off me-1"></i>Publish portal{% endif %}</button>
     </form>
     {% endif %}
-    {% if public_portal_enabled %}<a href="{{ public_portal_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm"><i class="bi bi-box-arrow-up-right me-1"></i>View public portal</a>{% endif %}
+    {% if public_portal_enabled %}
+    <a href="{{ public_portal_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm"><i class="bi bi-box-arrow-up-right me-1"></i>View public portal</a>
+    <a href="{% url 'messaging:list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-megaphone me-1"></i>Review channel campaigns</a>
+    {% endif %}
     <a href="{% url 'academics:admission_add' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>New application</a>
   </div></div>
   <div class="adm-stats">
