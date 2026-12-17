@@ -1681,7 +1681,7 @@ def _extract_admission_document_text(document):
             if not page_text:
                 pixmap = page.get_pixmap(matrix=fitz.Matrix(1.5, 1.5), alpha=False)
                 image = Image.open(io.BytesIO(pixmap.tobytes("png"))).convert("RGB")
-                page_text = pytesseract.image_to_string(image, config="--psm 6").strip()
+                page_text = pytesseract.image_to_string(image, config="--psm 6", timeout=10).strip()
             if page_text:
                 sections.append(f"[Page {page_number + 1}]\n{page_text}")
         return "\n\n".join(sections)[:7000]
