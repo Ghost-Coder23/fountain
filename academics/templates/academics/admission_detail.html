@@ -31,6 +31,14 @@
           </div>
         {% empty %}<p class="adm-muted mb-0">No supporting documents were uploaded.</p>{% endfor %}
       </div></section>
+      <section class="adm-detail-card"><div class="adm-detail-card-head"><i class="bi bi-stars me-1"></i>AI document screening</div><div class="adm-detail-card-body">
+        {% for review in ai_document_reviews %}
+          <div class="small text-secondary mb-2" style="white-space:pre-line">{{ review }}</div>
+        {% empty %}
+          <p class="adm-muted mb-0">No automated document screening result is available yet. If documents were uploaded, check the administrator's notification inbox for the review result or provider-configuration notice.</p>
+        {% endfor %}
+        <div class="adm-muted mt-2">AI screening is advisory. It checks extracted text for readability, likely document type and apparent inconsistencies; it cannot authenticate documents or make admission decisions.</div>
+      </div></section>
       <section class="adm-detail-card"><div class="adm-detail-card-head">Requested placement</div><div class="adm-detail-card-body"><div class="adm-fields">
         <div class="adm-field"><span>Campus</span><strong>{{ application.campus.name }}</strong></div>
         <div class="adm-field"><span>Academic year</span><strong>{{ application.academic_year.name }}</strong></div>
