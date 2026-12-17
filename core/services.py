@@ -44,10 +44,8 @@ def ensure_core_modules(school):
 
 
 def _module_available_to_school(module, school):
-    """Allow the unfinished HR module only inside explicitly isolated demo schools."""
-    return module.availability_status == "available" or (
-        module.key == "hr-payroll" and bool(getattr(school, "is_demo", False))
-    )
+    """Use the BC Labs catalogue release state consistently for every school."""
+    return module.availability_status == "available"
 
 
 @transaction.atomic
