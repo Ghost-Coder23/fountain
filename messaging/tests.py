@@ -259,9 +259,11 @@ class MessagingSchoolBoundaryTests(TestCase):
         request.user = self.sender
         request.session = {}
         request._messages = FallbackStorage(request)
-        with patch("messaging.views.get_default_school", return_value=self.school), \\
-             patch("messaging.views._communication_admin"), \\
-             patch("messaging.views.redirect", return_value=HttpResponse("redirect")):
+        with (
+            patch("messaging.views.get_default_school", return_value=self.school),
+            patch("messaging.views._communication_admin"),
+            patch("messaging.views.redirect", return_value=HttpResponse("redirect")),
+        ):
             response = views.send_campaign(request, campaign.pk)
         self.assertEqual(response.status_code, 200)
         campaign.refresh_from_db()
