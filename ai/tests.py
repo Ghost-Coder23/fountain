@@ -12,6 +12,44 @@ from academics.models import Student, StudentCampusEnrollment
 from .student_imports import prepare_student_roster, create_student_roster
 from .services import DATA_QUESTION_KEYWORDS, REPORT_PERMISSION_MODULES, _aggregate_context, detect_report_request, detect_report_requests, detect_data_question, detect_data_questions, request_completion
 from reports.report_builder_views import REPORTS
+from .knowledge import retrieve_product_documentation
+from core.permissions import default_role_permissions
+
+
+class AIProductKnowledgeTests(SimpleTestCase):
+    def test_product_guide_covers_all_major_application_areas(self):
+        guide = retrieve_product_documentation(
+            "How do I work with all modules and troubleshoot the system?", limit=50
+        )
+        for term in (
+            "Students, admissions and guardians", "Academics", "Timetable",
+            "Attendance", "Examinations and results", "Fees", "Basic Accounting",
+            "Full Accounting", "Human Resources and Payroll", "Communication Centre",
+            "Reports and Analytics", "Library", "Learning Management System",
+            "Hostel and Boarding", "Transport", "Canteen and Meals", "Inventory",
+            "Health and Clinic", "Discipline and Safeguarding", "Parent and Student Portal",
+            "Users, Roles and Access Control", "School Settings and Campuses", "Audit Trail",
+        ):
+            with self.subTest(term=term):
+                self.assertIn(term, guide)
+
+    def test_contextual_retrieval_returns_relevant_module_workflow(self):
+        guide = retrieve_product_documentation(
+            "How do I publish a timetable?", context_module="timetable", limit=3
+        )
+        self.assertIn("Timetable", guide)
+        self.assertIn("conflicts", guide.lower())
+        self.assertIn("published", guide.lower())
+
+    def test_role_defaults_allow_ai_help_without_granting_operational_approval(self):
+        for role in ("central_bursar", "secretary", "teacher", "senior", "student", "parent"):
+            with self.subTest(role=role):
+                permissions = default_role_permissions(role)["ai"]
+                self.assertTrue(permissions["access"])
+                self.assertTrue(permissions["read"])
+                self.assertTrue(permissions["create"])
+                self.assertFalse(permissions["approve"])
+                self.assertFalse(permissions["delete"])
 
 
 class AIReportIntentTests(SimpleTestCase):
