@@ -9,7 +9,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import JsonResponse, Http404
 from django.contrib import messages
 from django.db.models import Q
-from .models import Conversation, Message, ChannelConfiguration, MessageTemplate, MessageCampaign, CommunicationConsent
+from .models import Conversation, Message, ChannelConfiguration, MessageTemplate, MessageCampaign, MessageDelivery, CommunicationConsent
 from schools.models import SchoolUser
 
 
@@ -407,17 +407,101 @@ def create_campaign(request):
     missing_consent = [recipient for recipient in recipients if recipient not in consented]
     campaign = MessageCampaign.objects.create(
         school=school, title=title, channel=template.channel, template=template,
-        recipients=recipients, created_by=request.user, status="blocked")
+        recipients=recipients, created_by=request.user, status="blocked" if missing_consent else "draft")
     from audittrail.services import record_event
     record_event(school=school, actor=request.user, action="create", module="communication",
         summary="Prepared " + template.get_channel_display() + " campaign: " + title,
         obj=campaign, request=request,
         changes={"channel": template.channel, "recipient_count": len(recipients),
-                 "status": "blocked", "reason": "Provider dispatch is disabled.", "missing_consent_count": len(missing_consent)})
+                 "status": campaign.status, "missing_consent_count": len(missing_consent)})
     if missing_consent:
         messages.warning(request, f"Campaign saved but {len(missing_consent)} recipient(s) lack recorded consent. No messages were sent.")
     else:
-        messages.warning(request, "Campaign saved. Provider dispatch remains disabled pending final approval and delivery tracking. No messages were sent.")
+        messages.success(request, "Campaign prepared. Review the recipient list, then explicitly confirm sending.")
+    return redirect("messaging:list")
+
+
+@login_required
+@require_POST
+def send_campaign(request, campaign_id):
+    """Send an explicitly confirmed campaign in safe, bounded batches."""
+    school = get_default_school()
+    _communication_admin(request, school)
+    if request.POST.get("confirm_send") != "on":
+        messages.error(request, "Tick the confirmation box to authorise this campaign send.")
+        return redirect("messaging:list")
+    campaign = get_object_or_404(
+        MessageCampaign.objects.select_related("template"), pk=campaign_id, school=school
+    )
+    if campaign.status == "sent":
+        messages.info(request, "This campaign has already been sent.")
+        return redirect("messaging:list")
+    consented = set(CommunicationConsent.objects.filter(
+        school=school, channel=campaign.channel, recipient__in=campaign.recipients,
+        is_granted=True,
+    ).values_list("recipient", flat=True))
+    missing = [recipient for recipient in campaign.recipients if recipient not in consented]
+    if missing:
+        campaign.status = "blocked"
+        campaign.save(update_fields=["status", "updated_at"])
+        messages.error(request, f"Sending blocked: {len(missing)} recipient(s) do not have current consent.")
+        return redirect("messaging:list")
+    config = get_object_or_404(
+        ChannelConfiguration, school=school, channel=campaign.channel, is_enabled=True
+    )
+    from .providers import ProviderConfigurationError, test_provider_connection, send_provider_message
+    try:
+        test_provider_connection(config)
+    except ProviderConfigurationError as exc:
+        campaign.status = "blocked"
+        campaign.save(update_fields=["status", "updated_at"])
+        messages.error(request, f"Provider connection failed. No messages were sent. {exc}")
+        return redirect("messaging:list")
+    for recipient in campaign.recipients:
+        MessageDelivery.objects.get_or_create(campaign=campaign, recipient=recipient)
+    pending = list(
+        MessageDelivery.objects.filter(campaign=campaign, status="pending").order_by("id")[:50]
+    )
+    if not pending:
+        failed_total = campaign.deliveries.filter(status="failed").count()
+        campaign.status = "partial" if failed_total else "sent"
+        campaign.save(update_fields=["status", "updated_at"])
+        messages.info(request, "No pending recipients remain. Failed deliveries are listed in campaign history.")
+        return redirect("messaging:list")
+    campaign.status = "sending"
+    campaign.save(update_fields=["status", "updated_at"])
+    sent_count = failed_count = 0
+    for delivery in pending:
+        try:
+            reference = send_provider_message(config, delivery.recipient, campaign.template)
+            delivery.status = "sent"
+            delivery.provider_reference = reference or ""
+            delivery.error_message = ""
+            sent_count += 1
+        except ProviderConfigurationError as exc:
+            delivery.status = "failed"
+            delivery.error_message = str(exc)[:500]
+            failed_count += 1
+        except Exception:
+            delivery.status = "failed"
+            delivery.error_message = "Unexpected provider error. Check the provider dashboard before retrying."
+            failed_count += 1
+        delivery.save(update_fields=["status", "provider_reference", "error_message", "updated_at"])
+    remaining = campaign.deliveries.filter(status="pending").count()
+    failed_total = campaign.deliveries.filter(status="failed").count()
+    campaign.status = "sending" if remaining else ("partial" if failed_total else "sent")
+    campaign.save(update_fields=["status", "updated_at"])
+    from audittrail.services import record_event
+    record_event(
+        school=school, actor=request.user, action="update", module="communication",
+        summary=f"Sent campaign batch: {campaign.title}", obj=campaign, request=request,
+        changes={"sent_this_batch": sent_count, "failed_this_batch": failed_count,
+                 "remaining": remaining, "campaign_status": campaign.status},
+    )
+    if remaining:
+        messages.success(request, f"Batch complete: {sent_count} sent, {failed_count} failed. {remaining} recipients remain; confirm again to continue.")
+    else:
+        messages.success(request, f"Campaign processing complete: {sent_count} sent, {failed_count} failed. Check delivery history for details.")
     return redirect("messaging:list")
 
 
