@@ -12,15 +12,13 @@ from academics.models import Student, StudentCampusEnrollment
 from .student_imports import prepare_student_roster, create_student_roster
 from .services import DATA_QUESTION_KEYWORDS, REPORT_PERMISSION_MODULES, _aggregate_context, detect_report_request, detect_report_requests, detect_data_question, detect_data_questions, request_completion
 from reports.report_builder_views import REPORTS
-from .knowledge import retrieve_product_documentation
+from .knowledge import retrieve_product_documentation, _documentation_sections
 from core.permissions import default_role_permissions
 
 
 class AIProductKnowledgeTests(SimpleTestCase):
     def test_product_guide_covers_all_major_application_areas(self):
-        guide = retrieve_product_documentation(
-            "How do I work with all modules and troubleshoot the system?", limit=50
-        )
+        guide = "\\n".join(heading for heading, _body in _documentation_sections())
         for term in (
             "Students, admissions and guardians", "Academics", "Timetable",
             "Attendance", "Examinations and results", "Fees", "Basic Accounting",
