@@ -6,7 +6,7 @@
 <style>
 
 /* Marketplace deliberately follows the main Apps launcher visual system. */
-.al-marketplace{max-width:1320px;margin:0 auto;display:grid;gap:24px}
+.al-marketplace{width:100%;max-width:1320px;min-width:0;margin:0 auto;display:grid;gap:24px}
 .al-marketplace-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;padding:8px 2px 2px}
 .al-marketplace-eyebrow{font-size:.7rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#7187a1}
 .al-marketplace-title{margin:5px 0 4px;font-size:clamp(1.55rem,2.8vw,2.15rem);font-weight:750;letter-spacing:-.055em;color:#26364b}
@@ -20,7 +20,14 @@
 .al-marketplace-empty{padding:34px 18px;text-align:center;border:1px dashed #d9e2ec;border-radius:13px;background:#fff;color:#758397}
 .al-marketplace-empty i{display:block;margin-bottom:9px;font-size:1.8rem;color:#91a9c4}
 .al-marketplace-empty a{color:#326da8;font-weight:700;text-decoration:none}
-@media(max-width:700px){.al-marketplace{gap:19px}.al-marketplace-heading{align-items:stretch;flex-direction:column}.al-marketplace-toolbar{grid-template-columns:1fr 1fr}.al-marketplace-search{grid-column:1/-1}}
+#app-grid.al-market-grid{display:grid!important;width:100%;min-width:0;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:16px}
+#app-grid>.al-market-card{width:100%;min-width:0;max-width:none;grid-column:auto!important}
+#app-grid>.al-market-card .al-market-head>div{min-width:0}
+#app-grid>.al-market-card .al-market-name{overflow-wrap:anywhere}
+#app-grid>.al-market-card .al-market-foot{flex-wrap:wrap}
+@media(max-width:1050px){#app-grid.al-market-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.al-marketplace{gap:19px}.al-marketplace-heading{align-items:stretch;flex-direction:column}.al-marketplace-stats{flex-wrap:wrap;gap:12px}.al-marketplace-toolbar{grid-template-columns:1fr 1fr}.al-marketplace-search{grid-column:1/-1}#app-grid.al-market-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#app-grid>.al-market-card{padding:13px;border-radius:13px}.al-market-head{align-items:flex-start;gap:9px}.al-market-head .al-icon{--al-icon-size:44px}.al-market-foot{align-items:flex-start}}
+@media(max-width:360px){#app-grid.al-market-grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 {% endblock %}
 {% block content %}
