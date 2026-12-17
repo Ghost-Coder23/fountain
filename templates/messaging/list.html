@@ -105,7 +105,7 @@
   </form>
  </div></div>
  <div class="col-lg-7"><div class="comm-section p-3 h-100">
-  <h5 class="fw-bold mb-1">Prepare a campaign</h5><p class="comm-muted mb-3">Choose a saved template and paste one recipient address per line. Campaigns are saved for review; delivery is currently blocked until provider connectors are implemented.</p>
+  <h5 class="fw-bold mb-1">Prepare a campaign</h5><p class="comm-muted mb-3">Choose a saved template and paste one recipient address per line. Delivery is limited to 50 recipients per confirmation, and every recipient must have recorded consent.</p>
   <form method="post" action="{% url 'messaging:create_campaign' %}" class="comm-form">
    {% csrf_token %}<label class="form-label small">Campaign title</label><input class="form-control mb-2" name="title" maxlength="160" required>
    <label class="form-label small">Message template</label><select class="form-select mb-2" name="template" required><option value="">Choose a template</option>{% for item in templates %}<option value="{{ item.pk }}">{{ item.get_channel_display }} · {{ item.name }}</option>{% endfor %}</select>
@@ -132,9 +132,36 @@
 </div>
 
 <div class="comm-section p-3 mb-4">
- <h5 class="fw-bold mb-1">Campaign history</h5><p class="comm-muted mb-3">A campaign marked blocked has not sent any messages.</p>
- {% if campaigns %}<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Campaign</th><th>Channel</th><th>Recipients</th><th>Status</th><th>Created</th></tr></thead><tbody>
- {% for campaign in campaigns %}<tr><td class="fw-semibold">{{ campaign.title }}</td><td>{{ campaign.get_channel_display }}</td><td>{{ campaign.recipients|length }}</td><td><span class="badge text-bg-warning">Blocked · not sent</span></td><td class="small text-muted">{{ campaign.created_at|date:"d M Y H:i" }}</td></tr>{% endfor %}
+ <h5 class="fw-bold mb-1">Campaign history</h5><p class="comm-muted mb-3">Review recipient-level results. Sending requires an enabled, tested provider and an explicit confirmation.
+ {% if campaigns %}<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Campaign</th><th>Channel</th><th>Recipients</th><th>Status</th><th>Created</th><th>Action</th><th>Delivery results</th></tr></thead><tbody>
+ {% for campaign in campaigns %}<tr>
+  <td class="fw-semibold">{{ campaign.title }}</td><td>{{ campaign.get_channel_display }}</td>
+  <td>{{ campaign.recipients|length }}</td>
+  <td>
+   {% if campaign.status == "sent" %}<span class="badge text-bg-success">Sent</span>
+   {% elif campaign.status == "partial" %}<span class="badge text-bg-warning">Partially sent</span>
+   {% elif campaign.status == "sending" %}<span class="badge text-bg-info">Sending</span>
+   {% elif campaign.status == "blocked" %}<span class="badge text-bg-danger">Blocked</span>
+   {% elif campaign.status == "failed" %}<span class="badge text-bg-danger">Failed</span>
+   {% else %}<span class="badge text-bg-secondary">Draft</span>{% endif %}
+   <div class="comm-muted mt-1">{{ campaign.deliveries.count }} delivery records · </div>
+  </td>
+  <td class="small text-muted">{{ campaign.created_at|date:"d M Y H:i" }}</td>
+  <td>
+   {% if campaign.status != "sent" and campaign.status != "sending" %}
+   <form method="post" action="{% url 'messaging:send_campaign' campaign.pk %}" class="d-flex flex-column gap-1" onsubmit="return confirm('Send this campaign to recipients who have consented? This will contact real people.');">
+    {% csrf_token %}
+    <label class="small"><input type="checkbox" name="confirm_send" required> I confirm sending</label>
+    <button class="btn btn-sm btn-primary" type="submit">Send / continue</button>
+   </form>
+   {% endif %}
+  </td>
+  <td>
+   {% for delivery in campaign.deliveries.all %}
+    <div class="small text-break">{{ delivery.recipient }} · {{ delivery.get_status_display }}{% if delivery.error_message %}<span class="text-danger d-block">{{ delivery.error_message }}</span>{% endif %}</div>
+   {% empty %}<span class="comm-muted">No attempts yet</span>{% endfor %}
+  </td>
+ </tr>{% endfor %}
  </tbody></table></div>{% else %}<p class="comm-muted mb-0">No campaigns prepared yet.</p>{% endif %}
 </div>
 {% endif %}
