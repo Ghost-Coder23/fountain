@@ -148,7 +148,7 @@ def _assistant_context(request):
     membership = SchoolUser.objects.filter(
         user=request.user, school=school, is_active=True
     ).first()
-    if membership is None or not has_school_permission(request.user, "ai", "access", school):
+    if (membership is None and not request.user.is_superuser) or not has_school_permission(request.user, "ai", "access", school):
         raise PermissionDenied("Your school role does not allow access to AcademiaLink AI.")
     access, _ = AIWorkspaceAccess.objects.get_or_create(school=school)
     return school, access
@@ -269,7 +269,7 @@ def assistant(request):
             membership = SchoolUser.objects.filter(
                 user=request.user, school=school, is_active=True
             ).first()
-            role_label = membership.get_role_display() if membership else "school user"
+            role_label = membership.get_role_display() if membership else "platform administrator"
             product_context = build_product_knowledge_context(
                 school=school, prompt=prompt, user=request.user,
                 context_module=context_module,
