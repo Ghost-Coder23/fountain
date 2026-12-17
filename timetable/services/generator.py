@@ -292,12 +292,27 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
                 subject_name=subject.name,
             ))
 
-    # Bulk create entries in a transaction
+    # Never replace a usable draft with a partial schedule. A generated
+    # timetable is accepted only when every required lesson was placed.
+    if conflicts:
+        logger.warning(
+            "Timetable %s generation incomplete: %d/%d candidate lessons placed; existing entries preserved",
+            timetable_id, len(generated_entries), total_required,
+        )
+        return GenerationOutcome(
+            success=False,
+            entries_created=0,
+            conflicts=conflicts,
+            message=(
+                f"Could not generate a complete timetable. {len(generated_entries)} of "
+                f"{total_required} required lessons could be placed; the existing timetable was left unchanged."
+            ),
+        )
+
     with transaction.atomic():
         TimetableEntry.objects.filter(timetable_id=timetable_id, school=school).delete()
         entries_to_create = [TimetableEntry(**e) for e in generated_entries]
         TimetableEntry.objects.bulk_create(entries_to_create)
-        # Mark timetable as auto-generated
         Timetable.objects.filter(pk=timetable_id, school=school).update(generated_by='auto')
 
     logger.info(
@@ -306,14 +321,10 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
     )
 
     return GenerationOutcome(
-        success=len(conflicts) == 0 or len(generated_entries) > 0,
+        success=True,
         entries_created=len(generated_entries),
-        conflicts=conflicts,
-        message=(
-            f"Successfully generated {len(generated_entries)} entries."
-            if not conflicts else
-            f"Generated {len(generated_entries)} entries with {len(conflicts)} conflict(s)."
-        )
+        conflicts=[],
+        message=f"Successfully generated all {len(generated_entries)} required lessons."
     )
 
 
