@@ -91,8 +91,10 @@
       <button type="button" class="ai-tool ai-panel-toggle" id="ai-panel-toggle" aria-controls="ai-panel" aria-expanded="false" aria-label="Show conversations"><i class="bi bi-list" aria-hidden="true"></i></button>
       <h1 id="ai-title">{{ conversation.title|default:"New conversation" }}{% if context_module_label %} in {{ context_module_label }}{% endif %}</h1>
       <span class="ai-status{% if provider_is_configured %} is-on{% endif %}">{% if provider_is_configured %}Connected{% else %}Not connected{% endif %}</span>
+      {% if can_manage_ai %}
       <a class="ai-tool" href="{% url 'ai:usage' %}" aria-label="AI usage" title="AI usage"><i class="bi bi-graph-up" aria-hidden="true"></i></a>
       <a class="ai-tool" href="{% url 'ai:settings' %}" aria-label="AI provider settings" title="AI provider settings"><i class="bi bi-gear" aria-hidden="true"></i></a>
+      {% endif %}
     </header>
     <div class="ai-scroll" id="ai-scroll" aria-live="polite">
       {% include "ai/_message_list.html" with chat_messages=chat_messages %}
@@ -104,7 +106,7 @@
         <textarea id="ai-prompt" name="message" maxlength="4000" rows="1" aria-label="Message" {% if not provider_is_configured %}disabled{% endif %} placeholder="{% if provider_is_configured %}Ask about your school{% else %}Available once an AI provider is connected{% endif %}">{{ initial_prompt|default:""|escape }}</textarea>
         <div class="ai-compose-foot">
           <input id="ai-data-file" name="data_file" type="file" accept=".csv,.xlsx" class="visually-hidden" tabindex="-1" aria-hidden="true">
-          <button type="button" class="ai-tool" id="ai-attach" aria-label="Attach a CSV or Excel file" title="Attach a CSV or Excel file (up to 5 MB, 500 rows)" {% if not provider_is_configured %}disabled{% endif %}><i class="bi bi-paperclip" aria-hidden="true"></i></button>
+          <button type="button" class="ai-tool" id="ai-attach" aria-label="Attach a CSV or Excel file" title="Attach a CSV or Excel file (up to 5 MB, 500 rows)" {% if not provider_is_configured or not can_manage_ai %}disabled{% endif %}><i class="bi bi-paperclip" aria-hidden="true"></i></button>
           <span class="ai-file" id="ai-file" hidden><span id="ai-file-name"></span><button type="button" id="ai-file-remove" aria-label="Remove file"><i class="bi bi-x-lg" aria-hidden="true"></i></button></span>
           <button class="ai-send" id="ai-send" type="submit" aria-label="Send" {% if not provider_is_configured %}disabled{% endif %}><i class="bi bi-arrow-up" aria-hidden="true"></i></button>
         </div>
