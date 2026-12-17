@@ -141,6 +141,7 @@
    {% if campaign.status == "sent" %}<span class="badge text-bg-success">Sent</span>
    {% elif campaign.status == "partial" %}<span class="badge text-bg-warning">Partially sent</span>
    {% elif campaign.status == "sending" %}<span class="badge text-bg-info">Sending</span>
+   {% elif campaign.status == "queued" %}<span class="badge text-bg-primary">Queued · continue</span>
    {% elif campaign.status == "blocked" %}<span class="badge text-bg-danger">Blocked</span>
    {% elif campaign.status == "failed" %}<span class="badge text-bg-danger">Failed</span>
    {% else %}<span class="badge text-bg-secondary">Draft</span>{% endif %}
