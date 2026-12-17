@@ -86,8 +86,8 @@
   {% endif %}
   {% if config.credentials_updated_at %}<div class="comm-muted mb-2"><i class="bi bi-shield-lock"></i> Credentials saved encrypted. Secret fields are never shown again.</div>{% endif %}
   <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="is_enabled" id="enable-{{ key }}" {% if config.is_enabled %}checked{% endif %}><label class="form-check-label small" for="enable-{{ key }}">Enable configuration</label></div>
-  {% endwith %}
   <div class="d-flex flex-wrap align-items-center gap-2"><button class="btn btn-sm btn-outline-primary" type="submit">Save secure settings</button><button class="btn btn-sm btn-outline-secondary" type="button" data-channel-test="{{ key }}" {% if not config.credentials_updated_at %}disabled{% endif %}>Test connection</button></div><div class="small mt-2" data-channel-feedback="{{ key }}" role="status" aria-live="polite"></div>
+  {% endwith %}
  </form></div>
  {% endfor %}
  </div>
