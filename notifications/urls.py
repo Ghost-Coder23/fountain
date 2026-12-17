@@ -6,6 +6,7 @@ app_name = 'notifications'
 
 urlpatterns = [
     path('', views.notification_list, name='list'),
+    path('delivery-log/', views.delivery_log, name='delivery_log'),
     path('unread/', views.unread_count, name='unread_count'),
     path('<int:pk>/read/', views.mark_read, name='mark_read'),
     path('announcements/', views.announcements, name='announcements'),
