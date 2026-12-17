@@ -12,5 +12,6 @@ urlpatterns = [
     path('channels/<str:channel>/test/', views.test_channel_connection, name='test_channel'),
     path('templates/create/', views.create_message_template, name='create_template'),
     path('campaigns/create/', views.create_campaign, name='create_campaign'),
+    path('campaigns/<int:campaign_id>/send/', views.send_campaign, name='send_campaign'),
     path('consent/save/', views.save_communication_consent, name='save_consent'),
 ]
