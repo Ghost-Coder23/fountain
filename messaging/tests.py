@@ -157,7 +157,7 @@ class MessagingSchoolBoundaryTests(TestCase):
 
 
 
-    @patch("messaging.views.send_provider_message")
+    @patch("messaging.providers.send_provider_message")
     @patch("messaging.providers.test_provider_connection")
     @patch("messaging.views._communication_admin")
     @patch("messaging.views.get_default_school")
@@ -351,6 +351,8 @@ class CommunicationProviderConnectionTests(TestCase):
             "use_tls": "on", "is_enabled": "on",
         })
         request.user = self.admin
+        request.session = {}
+        request._messages = FallbackStorage(request)
         response = views.save_channel_configuration(request, "email")
         self.assertEqual(response.status_code, 302)
         self.assertFalse(self.ChannelConfiguration.objects.filter(
