@@ -9,6 +9,7 @@ from django.urls import reverse
 from academics.models import AcademicYear, AdmissionApplication, ClassLevel, ClassSection, Student, StudentCampusEnrollment, ParentStudentLink
 from schools.models import Campus, CampusUserAssignment, School, SchoolUser
 from core.models import ModuleDefinition, SchoolModule
+from messaging.models import ChannelConfiguration, CommunicationConsent, MessageCampaign
 
 
 class AdmissionsWorkflowTests(TestCase):
@@ -79,6 +80,38 @@ class AdmissionsWorkflowTests(TestCase):
                 return_value=Campus.objects.filter(school=self.school),
             ),
         )
+
+    def test_publishing_admissions_portal_prepares_campaigns_for_enabled_consented_channels(self):
+        recipients = {
+            "whatsapp": "263771234567",
+            "sms": "+263771234567",
+            "email": "guardian@example.test",
+        }
+        for channel, recipient in recipients.items():
+            ChannelConfiguration.objects.create(
+                school=self.school, channel=channel, provider=channel, is_enabled=True,
+            )
+            CommunicationConsent.objects.create(
+                school=self.school, channel=channel, recipient=recipient,
+                is_granted=True, consent_source="Signed parent consent",
+                recorded_by=self.admin,
+            )
+
+        self.client.force_login(self.admin)
+        with patch("academics.views.get_default_school", return_value=self.school):
+            response = self.client.post(
+                reverse("academics:toggle_public_admission_portal"),
+                {"enabled": "true"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        campaigns = MessageCampaign.objects.filter(school=self.school)
+        self.assertEqual(campaigns.count(), 3)
+        self.assertEqual(set(campaigns.values_list("channel", flat=True)), set(recipients))
+        for campaign in campaigns:
+            self.assertEqual(campaign.status, "blocked")
+            self.assertEqual(campaign.recipients, [recipients[campaign.channel]])
+            self.assertEqual(campaign.deliveries.count(), 0)
 
     def test_application_number_is_generated_and_unique(self):
         another = AdmissionApplication.objects.create(
