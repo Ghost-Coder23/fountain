@@ -158,7 +158,7 @@ class MessagingSchoolBoundaryTests(TestCase):
 
 
     @patch("messaging.views.send_provider_message")
-    @patch("messaging.views.test_provider_connection")
+    @patch("messaging.providers.test_provider_connection")
     @patch("messaging.views._communication_admin")
     @patch("messaging.views.get_default_school")
     @patch("audittrail.services.record_event")
@@ -309,6 +309,9 @@ class CommunicationProviderConnectionTests(TestCase):
             "use_tls": "on", "is_enabled": "on",
         })
         request.user = self.admin
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        request.session = {}
+        request._messages = FallbackStorage(request)
         response = views.save_channel_configuration(request, "email")
         self.assertEqual(response.status_code, 302)
         config = self.ChannelConfiguration.objects.get(school=self.school, channel="email")
