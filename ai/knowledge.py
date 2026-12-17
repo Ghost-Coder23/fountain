@@ -24,6 +24,7 @@ def _documentation_sections():
     doc_paths = [
         DOC_PATH,
         DOC_PATH.parent / "academic-management.md",
+        DOC_PATH.parent / "timetable-management.md",
         DOC_PATH.parent / "finance-accounting.md",
         DOC_PATH.parent / "HR_PAYROLL_DESIGN.md",
         DOC_PATH.parent / "HR_PAYROLL_TESTING.md",
