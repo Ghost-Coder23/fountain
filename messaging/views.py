@@ -286,6 +286,8 @@ def save_channel_configuration(request, channel):
         "sms": ("account_sid", "auth_token"),
     }[channel]
     missing = [key for key in required if not credentials.get(key)]
+    if channel == "sms" and not sender:
+        missing.append("sender_identity (Twilio number)")
     if enabled and (not provider or missing):
         messages.error(
             request,
