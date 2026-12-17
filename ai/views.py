@@ -16,6 +16,8 @@ from django.views.decorators.http import require_POST
 from django.db import transaction
 
 from core.utils import get_default_school
+from core.permissions import has_school_permission
+from .knowledge import build_product_knowledge_context
 from schools.models import SchoolUser
 from .models import AIWorkspaceAccess, AIProviderCredential, AIConversation, AIMessage, AIUsageEvent, AIImportBatch
 from .student_imports import prepare_student_roster, create_student_roster
@@ -138,6 +140,21 @@ def _owner_context(request):
     access, _ = AIWorkspaceAccess.objects.get_or_create(school=school)
     return school, access
 
+def _assistant_context(request):
+    """Allow chat for roles granted AI access while keeping provider controls admin-only."""
+    school = get_default_school()
+    if school is None:
+        raise PermissionDenied("No school workspace is configured.")
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if membership is None or not has_school_permission(request.user, "ai", "access", school):
+        raise PermissionDenied("Your school role does not allow access to AcademiaLink AI.")
+    access, _ = AIWorkspaceAccess.objects.get_or_create(school=school)
+    return school, access
+
+
+
 
 AI_MODULE_CONTEXT_ALIASES = {
     "results": "examinations",
@@ -163,7 +180,7 @@ def _resolve_ai_module_context(module_key):
 
 @login_required
 def assistant(request):
-    school, access = _owner_context(request)
+    school, access = _assistant_context(request)
     context_module, context_module_label = _resolve_ai_module_context(
         request.POST.get("context_module") or request.GET.get("module")
     )
@@ -249,13 +266,29 @@ def assistant(request):
         else:
             history = list(conversation.messages.order_by("-created_at")[:12])
             history.reverse()
+            membership = SchoolUser.objects.filter(
+                user=request.user, school=school, is_active=True
+            ).first()
+            role_label = membership.get_role_display() if membership else "school user"
+            product_context = build_product_knowledge_context(
+                school=school, prompt=prompt, user=request.user,
+                context_module=context_module,
+            )
             system_prompt = (
-                f"You are AcademiaLink AI for {school.name}. You are assisting an authorised school owner/administrator. "
-                "Your autonomy is recommendation-only. Never claim to edit records, approve items, send messages, or change settings. "
-                "Use supplied school data aggregates as the only source for school-specific numeric claims. "
-                "Never infer student names, phone numbers, or private details from aggregate data. "
-                "If no school data context is supplied, say that you cannot verify the requested school-specific figure. "
-                "Explain uncertainty and recommend actions for a human to review."
+                f"You are AcademiaLink AI, the product and workflow assistant for {school.name}, built by BC Labs. "
+                f"You are assisting a signed-in school user with role: {role_label}. "
+                "You have access to the reviewed AcademiaLink product guide and the live module catalogue supplied below. "
+                "Use this product knowledge to explain what modules do and guide users through supported workflows. "
+                "Give clear numbered steps, prerequisites, expected outcomes and safe troubleshooting advice. "
+                "Distinguish available, installed, inactive, in-development and planned modules exactly as supplied. "
+                "Never invent screens, buttons, menu items, routes, settings, integrations or features. "
+                "If the exact workflow is not documented, say so and give only the verified high-level guidance. "
+                "Respect the signed-in user's permissions; a module permission statement is not permission to reveal its records. "
+                "Your autonomy is strictly recommendation-only. Never claim to edit records, approve items, send messages, publish results, or change settings. "
+                "Use supplied authorised school data as the only source for school-specific numeric or record claims. "
+                "Never infer or disclose student, parent or staff personal details from aggregate data. "
+                "If no authorised school data context is supplied, say you cannot verify the requested school-specific figure. "
+                "Explain uncertainty and keep consequential decisions with authorised humans."
             )
             if context_module:
                 system_prompt += (
@@ -266,6 +299,10 @@ def assistant(request):
                     "is explicitly included in the authorised data context supplied with this request."
                 )
             provider_messages = [{"role": "system", "content": system_prompt}]
+            provider_messages.append({
+                "role": "system",
+                "content": "AcademiaLink product knowledge and current module state:\\n" + product_context,
+            })
             if upload_context:
                 provider_messages.append({
                     'role': 'system',
