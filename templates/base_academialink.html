@@ -320,10 +320,10 @@
   <link rel="stylesheet" href="{% static 'css/academialink-design-system.css' %}">
   <link rel="stylesheet" href="{% static 'css/academialink-app-tiles.css' %}">
   <link rel="stylesheet" href="{% static 'css/academialink-shell.css' %}">
-  <link rel="stylesheet" href="{% static 'css/academialink-mobile.css' %}?v=20261217">
   {# Everything between these markers belongs to the page and is swapped by academialink-shell.js. #}
   <meta name="al-page-styles-start">
   {% block extra_css %}{% endblock %}
+  <link rel="stylesheet" href="{% static 'css/academialink-mobile.css' %}?v=20261217-2">
   <meta name="al-page-styles-end">
 </head>
 <body class="{% if request.resolver_match.namespace and request.resolver_match.namespace != 'core' %}al-app-view{% endif %}{% if request.path == '/apps/' %} al-apps-catalogue{% endif %}{% if request.GET.embedded == '1' %} al-ai-embedded{% endif %}">
