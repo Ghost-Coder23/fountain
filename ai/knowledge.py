@@ -20,24 +20,32 @@ def _tokens(value):
 
 
 def _documentation_sections():
-    if not DOC_PATH.exists():
-        return []
-    text = DOC_PATH.read_text(encoding="utf-8")
+    """Load the product guide plus reviewed module-specific operational guides."""
+    doc_paths = [
+        DOC_PATH,
+        DOC_PATH.parent / "academic-management.md",
+        DOC_PATH.parent / "finance-accounting.md",
+        DOC_PATH.parent / "HR_PAYROLL_DESIGN.md",
+        DOC_PATH.parent / "HR_PAYROLL_TESTING.md",
+    ]
     sections = []
-    heading = "AcademiaLink product guide"
-    body = []
-    for line in text.splitlines():
-        if line.startswith("#"):
-            if body:
-                sections.append((heading, "\n".join(body).strip()))
-            heading = line.lstrip("#").strip()
-            body = []
-        else:
-            body.append(line)
-    if body:
-        sections.append((heading, "\n".join(body).strip()))
+    for path in doc_paths:
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        heading = path.stem.replace("-", " ").replace("_", " ").title()
+        body = []
+        for line in text.splitlines():
+            if line.startswith("#"):
+                if body:
+                    sections.append((heading, "\\n".join(body).strip()))
+                heading = line.lstrip("#").strip()
+                body = []
+            else:
+                body.append(line)
+        if body:
+            sections.append((heading, "\\n".join(body).strip()))
     return [(heading, body) for heading, body in sections if body]
-
 
 def retrieve_product_documentation(prompt, context_module="", limit=5):
     """Return the most relevant reviewed documentation sections."""
