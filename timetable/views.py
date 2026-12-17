@@ -763,7 +763,35 @@ def timetable_generate(request, pk):
     timetable = _school_object(Timetable, request, pk=pk)
     _refuse_if_published(timetable)
     outcome = generate_timetable(str(timetable.id))
-    return JsonResponse(outcome.to_dict())
+    payload = outcome.to_dict()
+    if outcome.entries_created:
+        from .services.ai_review import review_timetable_with_ai
+        try:
+            payload["ai_review"] = review_timetable_with_ai(timetable=timetable, user=request.user)
+        except PermissionDenied as exc:
+            payload["ai_review"] = {
+                "status": "unavailable",
+                "summary": str(exc),
+                "findings": [],
+            }
+    else:
+        payload["ai_review"] = {
+            "status": "skipped",
+            "summary": "AI review was skipped because no lessons were generated.",
+            "findings": [],
+        }
+    return JsonResponse(payload)
+
+
+@login_required
+@require_POST
+@json_errors
+def timetable_ai_review(request, pk):
+    school = _school_for_request(request)
+    timetable = _school_object(Timetable, request, pk=pk)
+    from .services.ai_review import review_timetable_with_ai
+    review = review_timetable_with_ai(timetable=timetable, user=request.user)
+    return JsonResponse({"ai_review": review})
 
 
 @login_required
