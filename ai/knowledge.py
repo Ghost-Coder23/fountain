@@ -14,7 +14,7 @@ DOC_PATH = Path(__file__).resolve().parent.parent / "docs" / "AI_PRODUCT_KNOWLED
 
 def _tokens(value):
     return {
-        token for token in re.findall(r"[a-z0-9][a-z0-9&+-]{1,}", (value or "").lower())
+        token for token in re.findall(r"[a-z0-9]{2,}", (value or "").lower().replace("-", " "))
         if token not in {"what", "when", "where", "which", "with", "from", "that", "this", "have", "does", "how", "can", "the", "and", "for", "are", "you", "your"}
     }
 
