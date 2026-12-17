@@ -5,6 +5,11 @@ from django.urls import reverse
 from academics.models import AcademicYear, AdmissionApplication, AdmissionDocument, ClassLevel
 from schools.models import Campus, School
 from configcenter.models import SettingDefinition, SettingValue
+from ai.models import AIWorkspaceAccess
+from notifications.models import Notification
+from schools.models import SchoolUser
+from unittest.mock import patch
+import json
 
 
 class PublicAdmissionsPortalTests(TestCase):
@@ -110,6 +115,48 @@ class PublicAdmissionsPortalTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'name="documents"')
         self.assertContains(response, "multiple")
+
+    def test_uploaded_documents_trigger_advisory_ai_review_notification(self):
+        from academics.views import _run_admission_document_ai_review
+
+        admin = __import__("django.contrib.auth", fromlist=["get_user_model"]).get_user_model().objects.create_user(
+            username="public-admissions-admin", password="test",
+        )
+        SchoolUser.objects.create(user=admin, school=self.school, role="admin", is_active=True)
+        access = AIWorkspaceAccess.objects.create(
+            school=self.school, provider_name="openrouter",
+            provider_model="test-model", monthly_token_limit=10000,
+        )
+        access.set_provider_api_key("test-provider-key")
+        access.save()
+
+        application = AdmissionApplication.objects.create(
+            school=self.school, campus=self.campus, academic_year=self.year,
+            class_level=self.level, first_name="Amina", last_name="Moyo",
+            gender="F", address="Harare", guardian_name="Tendai Moyo",
+            guardian_phone="0771111111",
+        )
+        AdmissionDocument.objects.create(
+            application=application,
+            file=SimpleUploadedFile("birth-certificate.pdf", b"sample pdf bytes"),
+            original_name="birth-certificate.pdf",
+        )
+        response = {
+            "summary": "The document appears readable and contains the applicant name.",
+            "status": "clear",
+            "findings": [],
+        }
+        with patch("academics.views._extract_admission_document_text", return_value="Applicant: Amina Moyo"), \
+             patch("ai.services.request_completion", return_value=(json.dumps(response), {"total_tokens": 50}, "test-model")):
+            result = _run_admission_document_ai_review(application)
+
+        self.assertEqual(result, "clear")
+        notification = Notification.objects.get(
+            school=self.school, recipient=admin,
+            title__startswith="AI document review",
+        )
+        self.assertIn("appears readable", notification.message)
+        self.assertIn("advisory screening only", notification.message)
 
     def test_tracking_page_does_not_expose_internal_review_notes(self):
         application = AdmissionApplication.objects.create(
