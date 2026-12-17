@@ -105,7 +105,7 @@
   </form>
  </div></div>
  <div class="col-lg-7"><div class="comm-section p-3 h-100">
-  <h5 class="fw-bold mb-1">Prepare a campaign</h5><p class="comm-muted mb-3">Choose a saved template and paste one recipient address per line. Delivery is limited to 50 recipients per confirmation, and every recipient must have recorded consent.</p>
+  <h5 class="fw-bold mb-1">Prepare a campaign</h5><p class="comm-muted mb-3">Choose a saved template and paste one recipient address per line. Delivery is limited to 50 recipients per confirmation, and every recipient must have recorded consent. "Sent" means accepted by the provider; delivery receipts require provider webhook setup. For WhatsApp, Meta sends the approved template configured in channel settings.</p>
   <form method="post" action="{% url 'messaging:create_campaign' %}" class="comm-form">
    {% csrf_token %}<label class="form-label small">Campaign title</label><input class="form-control mb-2" name="title" maxlength="160" required>
    <label class="form-label small">Message template</label><select class="form-select mb-2" name="template" required><option value="">Choose a template</option>{% for item in templates %}<option value="{{ item.pk }}">{{ item.get_channel_display }} · {{ item.name }}</option>{% endfor %}</select>
@@ -148,7 +148,7 @@
   </td>
   <td class="small text-muted">{{ campaign.created_at|date:"d M Y H:i" }}</td>
   <td>
-   {% if campaign.status != "sent" and campaign.status != "sending" %}
+   {% if campaign.status != "sent" %}
    <form method="post" action="{% url 'messaging:send_campaign' campaign.pk %}" class="d-flex flex-column gap-1" onsubmit="return confirm('Send this campaign to recipients who have consented? This will contact real people.');">
     {% csrf_token %}
     <label class="small"><input type="checkbox" name="confirm_send" required> I confirm sending</label>
