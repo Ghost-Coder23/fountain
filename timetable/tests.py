@@ -24,6 +24,13 @@ class TimetableSchoolIntegrityTests(TestCase):
         with self.assertRaises(ValidationError):
             Period.objects.create(school=self.school, start_time='09:00', end_time='08:30', label='Invalid', order=2)
 
+    def test_periods_cannot_overlap_with_another_period_or_break(self):
+        with self.assertRaises(ValidationError):
+            Period.objects.create(
+                school=self.school, start_time='08:30', end_time='09:10',
+                label='Overlapping Period', order=2,
+            )
+
     def test_class_teacher_must_belong_to_same_school(self):
         with self.assertRaises(ValidationError):
             SchoolClass.objects.create(school=self.school, class_name='Grade 6 A', grade_level=6, section='A', class_teacher=Teacher.objects.create(school=self.other_school, name='Other Teacher', email='teacher@south.example.test'))
