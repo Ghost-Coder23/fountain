@@ -68,6 +68,55 @@ class TimetableSchoolIntegrityTests(TestCase):
         with self.assertRaises(ValidationError):
             self.subject.save()
 
+    def test_manual_lesson_rejects_teacher_unavailable_day(self):
+        from .views import _check_lesson
+
+        self.teacher.available_days = [2]
+        self.teacher.save()
+        with self.assertRaisesMessage(ValidationError, 'not available'):
+            _check_lesson(
+                self.timetable, day=1, period_id=self.period.pk,
+                subject_id=self.subject.pk, teacher_id=self.teacher.pk,
+                classroom_id=self.classroom.pk,
+            )
+
+    def test_manual_lesson_enforces_teacher_daily_period_limit(self):
+        from .views import _check_lesson
+
+        self.teacher.max_periods_per_day = 1
+        self.teacher.save()
+        existing = TimetableEntry.objects.create(
+            school=self.school, timetable=self.timetable, day_of_week=1,
+            period=self.period, subject=self.subject, teacher=self.teacher,
+            classroom=self.classroom,
+        )
+        second_period = Period.objects.create(
+            school=self.school, start_time='08:45', end_time='09:25',
+            label='Period 2', order=2,
+        )
+        with self.assertRaisesMessage(ValidationError, 'maximum of 1 periods'):
+            _check_lesson(
+                self.timetable, day=1, period_id=second_period.pk,
+                subject_id=self.subject.pk, teacher_id=self.teacher.pk,
+                classroom_id=self.classroom.pk,
+            )
+
+    def test_editing_lesson_does_not_count_itself_towards_daily_limit(self):
+        from .views import _check_lesson
+
+        self.teacher.max_periods_per_day = 1
+        self.teacher.save()
+        existing = TimetableEntry.objects.create(
+            school=self.school, timetable=self.timetable, day_of_week=1,
+            period=self.period, subject=self.subject, teacher=self.teacher,
+            classroom=self.classroom,
+        )
+        _check_lesson(
+            self.timetable, day=1, period_id=self.period.pk,
+            subject_id=self.subject.pk, teacher_id=self.teacher.pk,
+            classroom_id=self.classroom.pk, exclude_entry_id=existing.pk,
+        )
+
     def test_generator_places_all_required_lessons_without_conflicts(self):
         from timetable.services.generator import generate_timetable, detect_conflicts
 
