@@ -1,0 +1,157 @@
+"""Read-only AI quality review for generated school timetables.
+
+Deterministic conflict validation remains authoritative. The AI layer reviews
+the same schedule for overlooked clashes and quality risks; it never edits,
+publishes, or repairs timetable records.
+"""
+import json
+import re
+
+from django.core.exceptions import PermissionDenied
+
+from core.permissions import has_school_permission
+from schools.models import SchoolUser
+from ai.models import AIWorkspaceAccess
+from ai.services import request_completion
+
+
+def review_timetable_with_ai(*, timetable, user):
+    school = timetable.school
+    membership = SchoolUser.objects.filter(
+        school=school, user=user, is_active=True
+    ).first()
+    if not user.is_superuser and (
+        membership is None
+        or not has_school_permission(user, "timetable", "read", school)
+        or not has_school_permission(user, "ai", "access", school)
+    ):
+        raise PermissionDenied("You need timetable read access and AI access to run this review.")
+
+    access = AIWorkspaceAccess.objects.filter(school=school).first()
+    if access is None or (
+        not access.provider_is_configured
+        and not access.provider_credentials.filter(is_active=True).exists()
+    ):
+        return {
+            "status": "not_configured",
+            "summary": "AI review could not run because this school has not configured an AI provider.",
+            "findings": [],
+        }
+
+    from timetable.models import TimetableEntry
+    from timetable.services.generator import detect_conflicts
+    from timetable.services.schedule import concurrent_entries
+
+    entries = list(
+        TimetableEntry.objects.filter(timetable=timetable)
+        .select_related("period", "subject", "teacher", "classroom")
+        .order_by("day_of_week", "period__start_time")
+    )
+    other_entries = list(
+        concurrent_entries(timetable)
+        .select_related("period", "subject", "teacher", "classroom", "timetable__school_class")
+        .order_by("day_of_week", "period__start_time")
+    )
+    all_entries = entries + other_entries
+
+    rows = []
+    for entry in all_entries:
+        rows.append({
+            "entry_id": str(entry.pk),
+            "timetable_id": str(entry.timetable_id),
+            "class_id": str(entry.timetable.school_class_id),
+            "class_label": entry.timetable.school_class.class_name,
+            "day": entry.day_of_week,
+            "period_id": str(entry.period_id),
+            "start": entry.period.start_time.strftime("%H:%M"),
+            "end": entry.period.end_time.strftime("%H:%M"),
+            "is_break": entry.period.is_break,
+            "subject_id": str(entry.subject_id),
+            "subject": entry.subject.name,
+            "teacher_id": str(entry.teacher_id),
+            "teacher": entry.teacher.name,
+            "room_id": str(entry.classroom_id),
+            "room": entry.classroom.room_name,
+            "room_capacity": entry.classroom.capacity,
+        })
+
+    current_ids = {str(entry.pk) for entry in entries}
+    deterministic = [item.to_dict() for item in detect_conflicts(str(timetable.pk))]
+    prompt_data = {
+        "school_class": timetable.school_class.class_name,
+        "academic_year": timetable.academic_year,
+        "term": timetable.term,
+        "target_timetable_id": str(timetable.pk),
+        "target_entry_ids": sorted(current_ids),
+        "schedule_entries": rows,
+        "deterministic_validator_findings": deterministic,
+    }
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are AcademiaLink's independent timetable quality reviewer. "
+                "Review the supplied timetable data only. You are read-only: never "
+                "claim to edit, move, delete, generate, or publish lessons. "
+                "Look for teacher, room, class, and time overlaps; invalid use of "
+                "break periods; teacher workload/availability issues when the data "
+                "supports them; missing or uneven subject coverage; and suspicious "
+                "patterns worth a human review. Distinguish proven clashes from "
+                "possible quality concerns. The deterministic validator findings "
+                "are supplied as an independent reference. Do not invent missing "
+                "constraints or assume a rule not present in the data. Return only "
+                "valid JSON with keys summary and findings. Each finding must have "
+                "entry_ids (array of supplied IDs), category (teacher_clash, "
+                "room_clash, class_clash, break_period, workload, subject_coverage, "
+                "distribution, or other), severity (critical, warning, info), "
+                "title, explanation, and recommendation. Only refer to supplied IDs."
+            ),
+        },
+        {
+            "role": "user",
+            "content": "Independently review this generated timetable. JSON data:\n"
+            + json.dumps(prompt_data, default=str),
+        },
+    ]
+    try:
+        answer, usage, model = request_completion(messages, access)
+        cleaned = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", answer.strip(), flags=re.I)
+        parsed = json.loads(cleaned)
+        allowed_categories = {
+            "teacher_clash", "room_clash", "class_clash", "break_period",
+            "workload", "subject_coverage", "distribution", "other",
+        }
+        allowed_severities = {"critical", "warning", "info"}
+        findings = []
+        for item in parsed.get("findings", [])[:30]:
+            if not isinstance(item, dict):
+                continue
+            ids = [str(value) for value in item.get("entry_ids", []) if str(value) in current_ids]
+            if not ids:
+                continue
+            category = item.get("category")
+            severity = item.get("severity")
+            if category not in allowed_categories or severity not in allowed_severities:
+                continue
+            findings.append({
+                "entry_ids": ids,
+                "category": category,
+                "severity": severity,
+                "title": str(item.get("title") or "Review finding")[:160],
+                "explanation": str(item.get("explanation") or "")[:1200],
+                "recommendation": str(item.get("recommendation") or "")[:800],
+            })
+        return {
+            "status": "completed",
+            "summary": str(parsed.get("summary") or "AI timetable review completed.")[:1000],
+            "findings": findings,
+            "model": model,
+            "deterministic_conflict_count": len(deterministic),
+        }
+    except (RuntimeError, ValueError, TypeError, json.JSONDecodeError) as exc:
+        return {
+            "status": "failed",
+            "summary": f"AI review could not be completed: {str(exc)[:400]}",
+            "findings": [],
+            "deterministic_conflict_count": len(deterministic),
+        }
