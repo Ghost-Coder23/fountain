@@ -178,6 +178,62 @@ class CommunicationProviderConnectionTests(TestCase):
         config.save()
         return config
 
+    @patch("audittrail.services.record_event")
+    @patch("messaging.views.get_default_school")
+    def test_structured_smtp_settings_are_encrypted_and_saved(self, get_school, record_event):
+        get_school.return_value = self.school
+        request = self.factory.post("/messages/channels/email/save/", {
+            "provider": "smtp", "sender_identity": "notices@example.test",
+            "host": "smtp.example.test", "port": "587",
+            "username": "notices@example.test", "password": "smtp-secret",
+            "use_tls": "on", "is_enabled": "on",
+        })
+        request.user = self.admin
+        response = views.save_channel_configuration(request, "email")
+        self.assertEqual(response.status_code, 302)
+        config = self.ChannelConfiguration.objects.get(school=self.school, channel="email")
+        self.assertTrue(config.is_enabled)
+        self.assertNotIn("smtp-secret", config.encrypted_credentials)
+        saved = json.loads(config.get_credentials())
+        self.assertEqual(saved["host"], "smtp.example.test")
+        self.assertEqual(saved["port"], 587)
+        self.assertTrue(saved["use_tls"])
+
+    @patch("audittrail.services.record_event")
+    @patch("messaging.views.get_default_school")
+    def test_structured_whatsapp_settings_require_template_and_save(self, get_school, record_event):
+        get_school.return_value = self.school
+        request = self.factory.post("/messages/channels/whatsapp/save/", {
+            "provider": "meta", "sender_identity": "School WhatsApp",
+            "access_token": "meta-secret", "phone_number_id": "123456",
+            "template_name": "school_notice", "language_code": "en",
+            "api_version": "v23.0", "is_enabled": "on",
+        })
+        request.user = self.admin
+        response = views.save_channel_configuration(request, "whatsapp")
+        self.assertEqual(response.status_code, 302)
+        config = self.ChannelConfiguration.objects.get(school=self.school, channel="whatsapp")
+        self.assertTrue(config.is_enabled)
+        self.assertNotIn("meta-secret", config.encrypted_credentials)
+        saved = json.loads(config.get_credentials())
+        self.assertEqual(saved["template_name"], "school_notice")
+        self.assertEqual(saved["phone_number_id"], "123456")
+
+    @patch("messaging.views.get_default_school")
+    def test_structured_smtp_settings_reject_invalid_port(self, get_school):
+        get_school.return_value = self.school
+        request = self.factory.post("/messages/channels/email/save/", {
+            "provider": "smtp", "host": "smtp.example.test", "port": "not-a-port",
+            "username": "notices@example.test", "password": "smtp-secret",
+            "use_tls": "on", "is_enabled": "on",
+        })
+        request.user = self.admin
+        response = views.save_channel_configuration(request, "email")
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(self.ChannelConfiguration.objects.filter(
+            school=self.school, channel="email"
+        ).exists())
+
     @patch("messaging.providers.EmailBackend")
     def test_smtp_connection_test_opens_and_closes_without_sending(self, backend_class):
         from messaging.providers import test_provider_connection
