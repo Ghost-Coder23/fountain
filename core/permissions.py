@@ -43,6 +43,10 @@ def default_role_permissions(role):
     def grant(module, *actions):
         if actions: permissions[module]["access"] = True
         for action in actions: permissions[module][action] = True
+    # The product assistant is available across school roles. Its data tools
+    # still enforce each user's separate module and campus permissions.
+    if role in {"central_bursar", "secretary", "teacher", "senior", "student", "parent"}:
+        grant("ai", "read", "create")
     if role in {"admin", "headmaster"}: return _all_permissions(True)
     if role == "central_bursar":
         for module in ("fees", "basic-finance", "accounting"): grant(module, "read", "create", "edit", "approve", "export")
