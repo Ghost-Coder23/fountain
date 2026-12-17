@@ -200,12 +200,23 @@ def send_provider_message(config, recipient, template):
             raise ProviderConfigurationError("WhatsApp language_code is invalid.")
         if not version.startswith("v") or not version[1:].replace(".", "").isdigit():
             raise ProviderConfigurationError("WhatsApp api_version must look like v23.0.")
+        template_payload = {"name": template_name, "language": {"code": language_code}}
+        if (
+            template.name == "Online admissions portal invitation"
+            and credentials.get("admissions_portal_body_url_parameter")
+        ):
+            # The configured, Meta-approved template must contain one body
+            # placeholder reserved for the school-specific application URL.
+            template_payload["components"] = [{
+                "type": "body",
+                "parameters": [{"type": "text", "text": template.body}],
+            }]
         payload = {
             "messaging_product": "whatsapp",
             "recipient_type": "individual",
             "to": recipient,
             "type": "template",
-            "template": {"name": template_name, "language": {"code": language_code}},
+            "template": template_payload,
         }
         try:
             response = requests.post(
