@@ -166,6 +166,16 @@ class Period(SyncBaseModel):
         super().clean()
         if self.start_time and self.end_time and self.end_time <= self.start_time:
             raise ValidationError({'end_time': 'Period end time must be later than its start time.'})
+        if self.school_id and self.start_time and self.end_time:
+            overlapping = Period.objects.filter(
+                school_id=self.school_id,
+                start_time__lt=self.end_time,
+                end_time__gt=self.start_time,
+            ).exclude(pk=self.pk)
+            if overlapping.exists():
+                raise ValidationError({
+                    'start_time': 'This period overlaps another period or break. Timetable periods must not overlap.'
+                })
 
     def save(self, *args, **kwargs):
         self.full_clean()
