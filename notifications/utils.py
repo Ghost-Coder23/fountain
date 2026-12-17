@@ -58,6 +58,19 @@ def notify_user(school, user, title, message, notification_type='info', link='')
     )
 
 
+def _linked_parent_members(school, student):
+    """Return active parent accounts explicitly linked to this student, with email fallback."""
+    parents = SchoolUser.objects.filter(
+        school=school, role="parent", is_active=True
+    ).select_related("user")
+    linked = parents.filter(child_links__student=student).distinct()
+    if linked.exists():
+        return linked
+    if student.parent_email:
+        return parents.filter(user__email__iexact=student.parent_email)
+    return parents.none()
+
+
 def notify_absences(school, session, absent_students):
     """Notify parents of absent students"""
     for student in absent_students:
@@ -97,6 +110,13 @@ def notify_fee_reminder(school, invoice):
     )
     if student.parent_phone:
         send_sms(school, student.parent_phone, student.parent_name, msg)
+    for parent in _linked_parent_members(school, student):
+        notify_user(
+            school, parent.user,
+            f"Fee reminder: {student.user.get_full_name()}",
+            msg,
+            notification_type="fee",
+        )
 
 
 def notify_results_published(school, term):
@@ -110,6 +130,13 @@ def notify_results_published(school, term):
         )
         if student.parent_phone:
             send_sms(school, student.parent_phone, student.parent_name, msg)
+        for parent in _linked_parent_members(school, student):
+            notify_user(
+                school, parent.user,
+                f"Results published: {student.user.get_full_name()}",
+                msg,
+                notification_type="result",
+            )
 
 
 def active_announcements(school, role=None):
