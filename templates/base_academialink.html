@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#172b4d">
   <title>{% block title %}AcademiaLink{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'bootstrap/css/bootstrap.min.css' %}">
-  <link rel="stylesheet" href="{% static 'bootstrap-icons/bootstrap-icons-1.11.0/font/bootstrap-icons.css' %}">
+  <link rel="stylesheet" href="{% static 'bootstrap-icons/bootstrap-icons-1.11.0/font/bootstrap-icons.css' %}">\n  <link rel="stylesheet" href="{% static 'css/academialink-ai-drawer.css' %}?v=1">
   <style>
     :root{--al-navy:#172b4d;--al-navy-2:#203b60;--al-accent:#3978c5;--al-bg:#f4f7fb;--al-border:#e5eaf1;--al-text:#172033;--al-muted:#718096;--al-sidebar:264px}
     *{box-sizing:border-box}body{margin:0;background:var(--al-bg);color:var(--al-text);font-family:Inter,"Segoe UI",system-ui,sans-serif}
@@ -326,7 +326,7 @@
   <meta name="al-page-styles-end">
   <link rel="stylesheet" href="{% static 'css/academialink-mobile.css' %}?v=20261217-4">
 </head>
-<body class="{% if request.resolver_match.namespace and request.resolver_match.namespace != 'core' %}al-app-view{% endif %}{% if request.path == '/apps/' %} al-apps-catalogue{% endif %}{% if request.GET.embedded == '1' %} al-ai-embedded{% endif %}">
+<body data-ai-module="{% if active_sidebar_module %}{{ active_sidebar_module.module.key }}{% endif %}" class="{% if request.resolver_match.namespace and request.resolver_match.namespace != 'core' %}al-app-view{% endif %}{% if request.path == '/apps/' %} al-apps-catalogue{% endif %}{% if request.GET.embedded == '1' %} al-ai-embedded{% endif %}">
 <aside class="al-sidebar" id="al-sidebar">
   <a class="al-brand" href="/workspace/">
     <span class="al-mark">AL</span>
@@ -419,8 +419,18 @@
     {% block content %}{% endblock %}
   </section>
 </main>
+{% if request.user.is_authenticated and request.resolver_match.namespace != "ai" %}
+<button type="button" class="al-ai-launcher" id="al-ai-launcher" aria-label="Ask AcademiaLink AI" title="Ask AcademiaLink AI"><i class="bi bi-stars" aria-hidden="true"></i></button>
+<div class="al-ai-overlay" id="al-ai-overlay" aria-hidden="true">
+ <section class="al-ai-drawer" role="dialog" aria-modal="true" aria-label="AcademiaLink contextual AI assistant">
+  <button type="button" class="al-ai-close" id="al-ai-close" aria-label="Close AI assistant"><i class="bi bi-x-lg"></i></button>
+  <iframe id="al-ai-frame" title="AcademiaLink AI assistant" loading="lazy"></iframe>
+ </section>
+</div>
+{% endif %}
 <script src="{% static 'bootstrap/js/bootstrap.bundle.min.js' %}"></script>
 <script src="{% static 'js/academialink-shell.js' %}"></script>
+<script src="{% static 'js/academialink-ai-drawer.js' %}?v=1"></script>
 <div id="al-page-scripts" hidden>
 {% block extra_js %}{% endblock %}
 </div>
