@@ -1,6 +1,7 @@
 import json
 
 from django.contrib.auth import get_user_model
+from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404, HttpResponse
 from django.test import RequestFactory, TestCase
@@ -170,6 +171,12 @@ class CommunicationProviderConnectionTests(TestCase):
         self.ChannelConfiguration = ChannelConfiguration
         self.factory = RequestFactory()
 
+    def _request_with_messages(self, path, data):
+        request = self.factory.post(path, data)
+        request.session = {}
+        request._messages = FallbackStorage(request)
+        return request
+
     def _config(self, channel, provider, credentials):
         config = self.ChannelConfiguration(
             school=self.school, channel=channel, provider=provider
@@ -182,7 +189,7 @@ class CommunicationProviderConnectionTests(TestCase):
     @patch("messaging.views.get_default_school")
     def test_structured_smtp_settings_are_encrypted_and_saved(self, get_school, record_event):
         get_school.return_value = self.school
-        request = self.factory.post("/messages/channels/email/save/", {
+        request = self._request_with_messages("/messages/channels/email/save/", {
             "provider": "smtp", "sender_identity": "notices@example.test",
             "host": "smtp.example.test", "port": "587",
             "username": "notices@example.test", "password": "smtp-secret",
@@ -203,7 +210,7 @@ class CommunicationProviderConnectionTests(TestCase):
     @patch("messaging.views.get_default_school")
     def test_structured_whatsapp_settings_require_template_and_save(self, get_school, record_event):
         get_school.return_value = self.school
-        request = self.factory.post("/messages/channels/whatsapp/save/", {
+        request = self._request_with_messages("/messages/channels/whatsapp/save/", {
             "provider": "meta", "sender_identity": "School WhatsApp",
             "access_token": "meta-secret", "phone_number_id": "123456",
             "template_name": "school_notice", "language_code": "en",
