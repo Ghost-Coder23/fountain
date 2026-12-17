@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
-from schools.models import SchoolUser
+from schools.models import School, SchoolUser
 
 from .models import (
     EmployeePayItem, EmployeePayrollProfile, EmployeeLoan, EmployeeLoanRepayment, EmploymentContract, PayrollLine, PayrollPayment,
@@ -669,10 +669,23 @@ def mark_payroll_payment_paid(*, payment, reference, paid_at=None, actor=None):
         raise ValidationError("Only pending payroll payments can be marked paid.")
     if payment.batch.run.journal_reversal_requests.filter(status__in=("pending", "approved")).exists():
         raise ValidationError("Payment is blocked while a payroll journal reversal is pending or completed.")
-    if not reference.strip():
+    normalized_reference = (reference or "").strip()
+    if not normalized_reference:
         raise ValidationError("A payment reference is required.")
+    # Serialize payment-reference checks per school so two concurrent
+    # payment confirmations cannot reuse the same bank/mobile-money reference.
+    School.objects.select_for_update().get(pk=payment.batch.run.school_id)
+    duplicate_reference = PayrollPayment.objects.filter(
+        batch__run__school_id=payment.batch.run.school_id,
+        status="paid",
+        payment_reference__iexact=normalized_reference,
+    ).exclude(pk=payment.pk).exists()
+    if duplicate_reference:
+        raise ValidationError(
+            "This payment reference has already been used for another paid employee payment in this school."
+        )
     payment.status = "paid"
-    payment.payment_reference = reference.strip()[:100]
+    payment.payment_reference = normalized_reference[:100]
     payment.paid_at = paid_at or timezone.now()
     payment.save(update_fields=["status", "payment_reference", "paid_at"])
     _audit_hr(
