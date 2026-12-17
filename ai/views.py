@@ -393,6 +393,9 @@ def assistant(request):
         "conversation": conversation, "chat_messages": conversation.messages.all() if conversation else [],
         "initial_prompt": initial_prompt, "context_module": context_module,
         "context_module_label": context_module_label,
+        "can_manage_ai": request.user.is_superuser or (
+            membership is not None and membership.role in {"admin", "headmaster"}
+        ),
     })
 
 
