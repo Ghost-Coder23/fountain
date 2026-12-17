@@ -8,7 +8,7 @@ from django.views.generic import ListView, CreateView, UpdateView, DetailView, D
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
 from django.contrib.auth.models import User
 from django.http import JsonResponse, HttpResponseForbidden, FileResponse, Http404
@@ -1634,6 +1634,120 @@ def student_autocomplete(request):
             results.append({"id": str(s.id), "label": escape(label)})
     return JsonResponse(results, safe=False)
 
+
+
+def _public_admission_portal_enabled(school):
+    from configcenter.services import get_effective_setting
+    from configcenter.models import SettingDefinition
+    try:
+        return bool(get_effective_setting(key="admissions.public_portal_enabled", school=school)[0])
+    except SettingDefinition.DoesNotExist:
+        return False
+
+
+def _prepare_admissions_portal_campaigns(request, school):
+    """Prepare consent-based campaigns for every configured channel; never send automatically."""
+    from messaging.models import ChannelConfiguration, CommunicationConsent, MessageTemplate, MessageCampaign
+
+    portal_url = request.build_absolute_uri(reverse(
+        "academics:public_admission_apply", kwargs={"school_slug": school.subdomain}
+    ))
+    report = []
+    configs = ChannelConfiguration.objects.filter(school=school, is_enabled=True)
+    for config in configs:
+        recipients = list(CommunicationConsent.objects.filter(
+            school=school, channel=config.channel, is_granted=True
+        ).order_by("recipient").values_list("recipient", flat=True).distinct())
+        if not recipients:
+            report.append(f"{config.get_channel_display()}: no recipients with recorded consent")
+            continue
+
+        template_name = "Online admissions portal invitation"
+        subject = "Online admissions are now open"
+        body = (
+            f"{school.name} is now accepting online applications. "
+            f"Start your application here: {portal_url} "
+            "Please use the secure application portal and submit accurate information."
+        )
+        template, _ = MessageTemplate.objects.update_or_create(
+            school=school, channel=config.channel, name=template_name,
+            defaults={
+                "subject": subject if config.channel == "email" else "",
+                "body": body,
+                "is_active": True,
+                "created_by": request.user,
+            },
+        )
+        created = 0
+        for offset in range(0, len(recipients), 500):
+            batch = recipients[offset:offset + 500]
+            MessageCampaign.objects.create(
+                school=school,
+                title=f"Admissions portal launch · {config.get_channel_display()}",
+                channel=config.channel,
+                template=template,
+                recipients=batch,
+                status="blocked",
+                created_by=request.user,
+            )
+            created += 1
+        report.append(
+            f"{config.get_channel_display()}: prepared {len(recipients)} consented recipient(s) "
+            f"in {created} campaign(s), awaiting authorised dispatch approval"
+        )
+    if not report:
+        report.append("No communication channels are currently enabled.")
+    return report
+
+
+@login_required
+@require_POST
+def toggle_public_admission_portal(request):
+    """Publish or close the public portal and prepare consent-based launch campaigns."""
+    school = get_default_school()
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if not request.user.is_superuser and (
+        membership is None or membership.role not in ("admin", "headmaster")
+    ):
+        return HttpResponseForbidden("Only school administrators can publish the admissions portal.")
+
+    from configcenter.models import SettingDefinition
+    from configcenter.services import update_setting
+    definition, _ = SettingDefinition.objects.get_or_create(
+        key="admissions.public_portal_enabled",
+        defaults={
+            "module_key": "students",
+            "category": "Admissions",
+            "label": "Online admission portal",
+            "description": "Publish the public admissions application portal for this school.",
+            "value_type": "boolean",
+            "default_value": False,
+            "allowed_scopes": ["school"],
+            "allowed_roles": ["admin", "headmaster"],
+            "is_active": True,
+            "sort_order": 5,
+        },
+    )
+    enabled = request.POST.get("enabled") == "true"
+    update_setting(
+        key=definition.key, raw_value=enabled, school=school,
+        actor=request.user, scope="school", request=request,
+        reason="Published online admissions portal" if enabled else "Closed online admissions portal",
+    )
+    if enabled:
+        channel_report = _prepare_admissions_portal_campaigns(request, school)
+        for line in channel_report:
+            messages.info(request, line)
+        messages.success(
+            request,
+            "Online admissions portal is now live. Communication campaigns have been prepared where "
+            "channels and recipient consent are available; review and explicitly approve each campaign before sending.",
+        )
+    else:
+        messages.success(request, "Online admissions portal has been closed. Existing applications and tracking links remain available.")
+    return redirect("academics:admission_list")
 
 
 def _public_admissions_school(school_slug):
