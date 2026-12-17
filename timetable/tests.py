@@ -117,6 +117,47 @@ class TimetableSchoolIntegrityTests(TestCase):
             classroom_id=self.classroom.pk, exclude_entry_id=existing.pk,
         )
 
+    def test_publish_validation_rejects_teacher_unavailable_day(self):
+        from .views import _timetable_publish_blockers
+
+        self.teacher.available_days = [2]
+        self.teacher.save()
+        TimetableEntry.objects.create(
+            school=self.school, timetable=self.timetable, day_of_week=1,
+            period=self.period, subject=self.subject, teacher=self.teacher,
+            classroom=self.classroom,
+        )
+        blockers = _timetable_publish_blockers(self.timetable)
+        self.assertTrue(any("unavailable on Monday" in item for item in blockers))
+
+    def test_publish_validation_rejects_daily_teacher_workload_over_limit(self):
+        from .views import _timetable_publish_blockers
+
+        self.teacher.max_periods_per_day = 1
+        self.teacher.save()
+        second_period = Period.objects.create(
+            school=self.school, start_time='08:45', end_time='09:25',
+            label='Period 2', order=2,
+        )
+        for period in (self.period, second_period):
+            TimetableEntry.objects.create(
+                school=self.school, timetable=self.timetable, day_of_week=1,
+                period=period, subject=self.subject, teacher=self.teacher,
+                classroom=self.classroom,
+            )
+        blockers = _timetable_publish_blockers(self.timetable)
+        self.assertTrue(any("above the daily limit of 1" in item for item in blockers))
+
+    def test_publish_validation_accepts_valid_basic_timetable(self):
+        from .views import _timetable_publish_blockers
+
+        TimetableEntry.objects.create(
+            school=self.school, timetable=self.timetable, day_of_week=1,
+            period=self.period, subject=self.subject, teacher=self.teacher,
+            classroom=self.classroom,
+        )
+        self.assertEqual(_timetable_publish_blockers(self.timetable), [])
+
     def test_generator_places_all_required_lessons_without_conflicts(self):
         from timetable.services.generator import generate_timetable, detect_conflicts
 
