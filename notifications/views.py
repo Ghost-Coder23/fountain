@@ -67,6 +67,50 @@ def unread_count(request):
 
 
 @login_required
+def delivery_log(request):
+    """School-admin view of exactly who received each in-app notification."""
+    school = get_default_school()
+    membership = _active_member(request, school)
+    if not _can_manage_announcements(request, membership):
+        raise PermissionDenied("Only school administrators can view notification delivery history.")
+
+    queryset = Notification.objects.filter(school=school).select_related("recipient")
+    search = request.GET.get("q", "").strip()[:100]
+    kind = request.GET.get("type", "").strip()
+    if search:
+        from django.db.models import Q
+        queryset = queryset.filter(
+            Q(title__icontains=search) | Q(message__icontains=search)
+            | Q(recipient__first_name__icontains=search)
+            | Q(recipient__last_name__icontains=search)
+            | Q(recipient__username__icontains=search)
+            | Q(recipient__email__icontains=search)
+        )
+    if kind in dict(Notification.TYPE_CHOICES):
+        queryset = queryset.filter(notification_type=kind)
+
+    from django.core.paginator import Paginator
+    page_obj = Paginator(queryset.order_by("-created_at"), 50).get_page(request.GET.get("page"))
+    recipient_ids = {item.recipient_id for item in page_obj.object_list}
+    roles = {
+        item.user_id: item.get_role_display() if hasattr(item, "get_role_display") else item.role.replace("_", " ").title()
+        for item in SchoolUser.objects.filter(
+            school=school, user_id__in=recipient_ids, is_active=True
+        )
+    }
+    for item in page_obj.object_list:
+        item.recipient_role = roles.get(item.recipient_id, "Former / inactive member")
+
+    return render(request, "notifications/delivery_log.html", {
+        "page_obj": page_obj,
+        "search": search,
+        "selected_type": kind,
+        "type_choices": Notification.TYPE_CHOICES,
+        "total_count": queryset.count(),
+    })
+
+
+@login_required
 def announcements(request):
     school = get_default_school()
     school_user = _active_member(request, school)
