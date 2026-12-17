@@ -7,11 +7,13 @@
 </style>
 <div class="adm-wrap" data-al-reveal>
   <div class="adm-head"><div><div class="adm-kicker">PEOPLE · ENROLMENT PIPELINE</div><h2>Admissions</h2><p>Receive applications, review candidates and enrol accepted applicants.</p></div><div class="d-flex flex-wrap gap-2 align-items-center">
+    {% if can_manage_public_portal %}
     <form method="post" action="{% url 'academics:toggle_public_admission_portal' %}" class="d-flex align-items-center gap-2 border rounded-3 bg-white px-2 py-1">{% csrf_token %}
       <span class="small fw-semibold {% if public_portal_enabled %}text-success{% else %}text-secondary{% endif %}">{% if public_portal_enabled %}Portal is live{% else %}Portal is closed{% endif %}</span>
       <input type="hidden" name="enabled" value="{% if public_portal_enabled %}false{% else %}true{% endif %}">
       <button type="submit" class="btn btn-sm {% if public_portal_enabled %}btn-outline-danger{% else %}btn-success{% endif %}">{% if public_portal_enabled %}<i class="bi bi-toggle-on me-1"></i>Close portal{% else %}<i class="bi bi-toggle-off me-1"></i>Publish portal{% endif %}</button>
     </form>
+    {% endif %}
     {% if public_portal_enabled %}<a href="{{ public_portal_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm"><i class="bi bi-box-arrow-up-right me-1"></i>View public portal</a>{% endif %}
     <a href="{% url 'academics:admission_add' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>New application</a>
   </div></div>
