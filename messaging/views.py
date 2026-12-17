@@ -1,3 +1,4 @@
+import json
 from core.permissions import has_school_permission
 from core.utils import get_default_school
 from django.shortcuts import render, get_object_or_404, redirect
@@ -227,26 +228,86 @@ def save_channel_configuration(request, channel):
     _communication_admin(request, school)
     provider = request.POST.get("provider", "").strip()[:80]
     sender = request.POST.get("sender_identity", "").strip()[:180]
-    secret = request.POST.get("credentials", "").strip()
     enabled = request.POST.get("is_enabled") == "on"
     config, _ = ChannelConfiguration.objects.get_or_create(school=school, channel=channel)
-    if enabled and (not provider or not (secret or config.encrypted_credentials)):
-        messages.error(request, "Enter a provider and credentials before enabling this channel.")
+
+    # Structured fields are preferred; retain the previous secret when a password
+    # field is intentionally left blank. Legacy JSON input remains supported.
+    raw_credentials = request.POST.get("credentials", "").strip()
+    if raw_credentials:
+        try:
+            credentials = json.loads(raw_credentials)
+        except (TypeError, ValueError):
+            messages.error(request, "Credentials could not be read. Check the JSON format.")
+            return redirect("messaging:list")
+        if not isinstance(credentials, dict):
+            messages.error(request, "Credentials must be a valid settings object.")
+            return redirect("messaging:list")
+    else:
+        try:
+            credentials = json.loads(config.get_credentials() or "{}")
+        except (TypeError, ValueError):
+            credentials = {}
+        if channel == "email":
+            for key in ("host", "username"):
+                value = request.POST.get(key, "").strip()
+                if value:
+                    credentials[key] = value
+            password = request.POST.get("password", "").strip()
+            if password:
+                credentials["password"] = password
+            credentials["port"] = int(request.POST.get("port") or credentials.get("port") or 587)
+            credentials["use_tls"] = request.POST.get("use_tls") == "on"
+            credentials["use_ssl"] = request.POST.get("use_ssl") == "on"
+            credentials["from_email"] = sender or credentials.get("from_email", "")
+        elif channel == "whatsapp":
+            for key in ("access_token", "phone_number_id", "template_name", "language_code", "api_version"):
+                value = request.POST.get(key, "").strip()
+                if value:
+                    credentials[key] = value
+            credentials.setdefault("api_version", "v23.0")
+            credentials.setdefault("language_code", "en")
+        elif channel == "sms":
+            for key in ("account_sid", "auth_token"):
+                value = request.POST.get(key, "").strip()
+                if value:
+                    credentials[key] = value
+
+    required = {
+        "email": ("host", "username", "password"),
+        "whatsapp": ("access_token", "phone_number_id", "template_name"),
+        "sms": ("account_sid", "auth_token"),
+    }[channel]
+    missing = [key for key in required if not credentials.get(key)]
+    if enabled and (not provider or missing):
+        messages.error(
+            request,
+            "Complete the required " + channel.title() + " settings before enabling this channel. Missing: "
+            + (", ".join(missing) if missing else "provider name") + ".",
+        )
         return redirect("messaging:list")
+    if channel == "email":
+        if not credentials.get("port"):
+            credentials["port"] = 587
+        if credentials.get("use_tls") and credentials.get("use_ssl"):
+            messages.error(request, "Choose STARTTLS or SSL for email, not both.")
+            return redirect("messaging:list")
     config.provider = provider
     config.sender_identity = sender
     config.is_enabled = enabled
     config.updated_by = request.user
-    if secret:
-        config.set_credentials(secret)
+    if credentials:
+        config.set_credentials(json.dumps(credentials))
     config.save()
     from audittrail.services import record_event
-    record_event(school=school, actor=request.user, action="update", module="communication",
+    record_event(
+        school=school, actor=request.user, action="update", module="communication",
         summary="Updated " + config.get_channel_display() + " channel configuration",
         obj=config, request=request,
         changes={"provider": provider, "sender_identity": sender, "enabled": enabled,
-                 "credentials_updated": bool(secret)})
-    messages.success(request, "Channel settings saved. The external delivery connector is not yet activated.")
+                 "credentials_updated": bool(credentials)},
+    )
+    messages.success(request, "Channel settings saved securely. Test the connection before sending messages.")
     return redirect("messaging:list")
 
 
