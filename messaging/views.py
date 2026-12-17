@@ -276,6 +276,9 @@ def save_channel_configuration(request, channel):
                     credentials[key] = value
             credentials.setdefault("api_version", "v23.0")
             credentials.setdefault("language_code", "en")
+            credentials["admissions_portal_body_url_parameter"] = (
+                request.POST.get("admissions_portal_body_url_parameter") == "on"
+            )
         elif channel == "sms":
             for key in ("account_sid", "auth_token"):
                 value = request.POST.get(key, "").strip()
