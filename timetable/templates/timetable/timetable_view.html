@@ -19,6 +19,7 @@
   {% endif %}
   {% endif %}
   <button class="btn btn-secondary btn-sm" onclick="checkConflicts()">Check Conflicts</button>
+  {% if timetable.entry_count %}<button class="btn btn-outline btn-sm" id="btn-ai-review" onclick="runAIReview()">✦ AI Review</button>{% endif %}
   <button class="btn btn-outline btn-sm" onclick="window.print()">
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
     Print
@@ -307,10 +308,9 @@ async function generateTimetable() {
   try {
     const result = await api(`/timetable/api/timetables/${TIMETABLE_ID}/generate/`, { method: 'POST' });
     toast(result.message || 'Generated!', result.success ? 'success' : 'warning');
-    if (result.conflicts.length) {
-      showConflicts(result.conflicts);
-      setLoading(btn, false);
-    } else if (result.success) setTimeout(() => AcademiaLink.reload(), 1000);
+    if (result.conflicts.length) showConflicts(result.conflicts);
+    if (result.ai_review) showAIReview(result.ai_review);
+    if (result.success && !result.conflicts.length) setTimeout(() => AcademiaLink.reload(), 1600);
     else setLoading(btn, false);
   } catch(e) { toast(e.message, 'error'); setLoading(btn, false); }
 }
@@ -327,6 +327,41 @@ async function unpublishTimetable() {
     await api(`/timetable/api/timetables/${TIMETABLE_ID}/unpublish/`, { method: 'POST' });
     toast('Timetable unpublished', 'success'); AcademiaLink.reload();
   } catch(e) { toast(e.message, 'error'); }
+}
+
+function showAIReview(review) {
+  const panel = document.getElementById('conflicts-panel');
+  const body = document.getElementById('conflicts-body');
+  panel.style.display = 'block';
+  const findings = (review.findings || []).map(item => `
+    <div class="conflict-item">
+      <div class="conflict-type">${escapeHtml(item.severity)} · ${escapeHtml(item.category.replaceAll('_',' '))}</div>
+      <div class="conflict-desc"><strong>${escapeHtml(item.title)}</strong><br>${escapeHtml(item.explanation)}<br><em>Recommendation: ${escapeHtml(item.recommendation)}</em></div>
+    </div>
+  `).join('');
+  body.innerHTML = `
+    <section style="padding:12px;border:1px solid var(--border);border-radius:10px;margin-bottom:12px">
+      <strong>✦ AI timetable review · ${escapeHtml(review.status || 'unknown')}</strong>
+      <p style="margin:8px 0">${escapeHtml(review.summary || 'No review summary returned.')}</p>
+      ${findings || '<p class="text-muted">No additional AI findings were returned.</p>'}
+      <small class="text-muted">AI findings are advisory. Correct and verify the schedule yourself; AI never changes or publishes lessons.</small>
+    </section>`;
+}
+
+async function runAIReview() {
+  const btn = document.getElementById('btn-ai-review');
+  if (btn) setLoading(btn, true);
+  const body = document.getElementById('conflicts-body');
+  document.getElementById('conflicts-panel').style.display = 'block';
+  body.innerHTML = '<div class="spinner" style="margin:auto"></div>';
+  try {
+    const result = await api(`/timetable/api/timetables/${TIMETABLE_ID}/ai-review/`, { method: 'POST' });
+    showAIReview(result.ai_review);
+  } catch(e) {
+    body.innerHTML = `<div class="conflict-desc">${escapeHtml(e.message)}</div>`;
+  } finally {
+    if (btn) setLoading(btn, false);
+  }
 }
 
 // Check conflicts
@@ -356,7 +391,7 @@ async function checkConflicts() {
   } catch(e) { body.innerHTML = `<div style="color:var(--danger)">${escapeHtml(e.message)}</div>`; }
 }
 
-Object.assign(window, { openAddEntryForSlot, openEditEntry, generateTimetable, publishTimetable, unpublishTimetable, checkConflicts });
+Object.assign(window, { openAddEntryForSlot, openEditEntry, generateTimetable, publishTimetable, unpublishTimetable, checkConflicts, runAIReview });
 });
 </script>
 {% endblock %}
