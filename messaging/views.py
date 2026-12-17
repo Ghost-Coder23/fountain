@@ -407,9 +407,11 @@ def create_campaign(request):
         school=school, channel=template.channel, recipient__in=recipients, is_granted=True
     ).values_list("recipient", flat=True))
     missing_consent = [recipient for recipient in recipients if recipient not in consented]
+    # Campaigns remain blocked until an authorised administrator explicitly
+    # approves dispatch; consent alone is not dispatch authorisation.
     campaign = MessageCampaign.objects.create(
         school=school, title=title, channel=template.channel, template=template,
-        recipients=recipients, created_by=request.user, status="blocked" if missing_consent else "draft")
+        recipients=recipients, created_by=request.user, status="blocked")
     from audittrail.services import record_event
     record_event(school=school, actor=request.user, action="create", module="communication",
         summary="Prepared " + template.get_channel_display() + " campaign: " + title,
@@ -419,7 +421,7 @@ def create_campaign(request):
     if missing_consent:
         messages.warning(request, f"Campaign saved but {len(missing_consent)} recipient(s) lack recorded consent. No messages were sent.")
     else:
-        messages.success(request, "Campaign prepared. Review the recipient list, then explicitly confirm sending.")
+        messages.success(request, "Campaign saved. It remains blocked until dispatch approval is granted.")
     return redirect("messaging:list")
 
 
