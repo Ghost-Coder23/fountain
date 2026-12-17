@@ -95,12 +95,19 @@ def build_product_knowledge_context(*, school, prompt, user, context_module=""):
             state += "; subscription entitlement is not currently valid"
         dependencies = [link.dependency.name for link in module.dependency_links.all()]
         dependency_text = f"; requires {', '.join(dependencies)}" if dependencies else ""
-        permission = "user has module access and read permission" if (user_can_access_module(user=user, school=school, module_key=module.key) and has_school_permission(user, module.key, "read", school)) else "user does not currently have module read access"
+        can_read = user_can_access_module(
+            user=user, school=school, module_key=module.key
+        ) and has_school_permission(user, module.key, "read", school)
+        permission = "user has module access and read permission" if can_read else "user does not currently have module read access"
         features = ", ".join(str(item) for item in (module.features or [])[:12])
-        navigation = ", ".join(
-            str(item.get("label") or item.get("name") or item.get("title") or "")
-            for item in (module.navigation or []) if isinstance(item, dict)
-        )
+        from core.app_navigation import APP_NAVIGATION
+        navigation_items = APP_NAVIGATION.get(module.key, []) if can_read else []
+        navigation = ", ".join(str(item[0]) for item in navigation_items)
+        if not navigation and can_read:
+            navigation = ", ".join(
+                str(item.get("label") or item.get("name") or item.get("title") or "")
+                for item in (module.navigation or []) if isinstance(item, dict)
+            )
         details = []
         if module.description:
             details.append(module.description.strip())
