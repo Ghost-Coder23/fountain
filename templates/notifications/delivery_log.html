@@ -1,0 +1,32 @@
+{% extends "base_academialink.html" %}
+{% block title %}Notification delivery history | AcademiaLink{% endblock %}
+{% block page_title %}Notification delivery history{% endblock %}
+{% block content %}
+<style>
+.delivery-wrap{display:grid;gap:14px}.delivery-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.delivery-head h2{font-size:1.25rem;font-weight:820;color:#1d3554;margin:0}.delivery-stat{background:#fff;border:1px solid #e7ebf1;border-radius:13px;padding:15px}.delivery-stat strong{display:block;font-size:1.5rem;color:#1d3554}.delivery-stat span{font-size:.74rem;color:#718096}.delivery-table{background:#fff;border:1px solid #e7ebf1;border-radius:13px;overflow:hidden}.delivery-table table{min-width:850px}.delivery-person{font-weight:750;color:#294563;font-size:.83rem}.delivery-meta{font-size:.7rem;color:#8391a3}.delivery-message{max-width:360px;white-space:normal;font-size:.78rem;color:#586b82}
+@media(max-width:650px){.delivery-head{align-items:flex-start;flex-direction:column}}
+</style>
+<div class="delivery-wrap" data-al-reveal>
+  <div class="delivery-head"><div><h2>Who received which notification</h2><p class="small text-secondary mb-0 mt-1">School-wide in-app notification delivery history. Individual inboxes remain private.</p></div><a href="{% url 'notifications:list' %}" class="btn btn-sm btn-outline-secondary">Back to my notifications</a></div>
+  <div class="delivery-stat"><span>Matching notification records</span><strong>{{ total_count }}</strong></div>
+  <form method="get" class="d-flex flex-wrap gap-2 p-3 bg-white border rounded-3">
+    <input class="form-control form-control-sm flex-grow-1" style="min-width:220px" type="search" name="q" value="{{ search }}" placeholder="Search recipient, title or message">
+    <select class="form-select form-select-sm" style="max-width:210px" name="type"><option value="">All notification types</option>{% for value,label in type_choices %}<option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <button class="btn btn-sm btn-primary" type="submit">Filter</button><a class="btn btn-sm btn-light" href="{% url 'notifications:delivery_log' %}">Reset</a>
+  </form>
+  <div class="delivery-table"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Notification</th><th>Sent to</th><th>Role</th><th>Created</th><th>Inbox status</th></tr></thead>
+    <tbody>{% for item in page_obj %}
+      <tr>
+        <td><div class="fw-semibold small">{{ item.title }}</div><div class="delivery-message mt-1">{{ item.message|truncatechars:180 }}</div><div class="delivery-meta mt-1">{{ item.get_notification_type_display }}</div></td>
+        <td><div class="delivery-person">{{ item.recipient.get_full_name|default:item.recipient.username }}</div><div class="delivery-meta">{{ item.recipient.email|default:"No email recorded" }}</div></td>
+        <td><span class="badge text-bg-light">{{ item.recipient_role }}</span></td>
+        <td><div class="small">{{ item.created_at|date:"d M Y" }}</div><div class="delivery-meta">{{ item.created_at|date:"H:i" }}</div></td>
+        <td>{% if item.is_read %}<span class="badge text-bg-success">Read</span>{% else %}<span class="badge text-bg-warning">Unread</span>{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="5" class="text-center text-secondary py-5">No notifications match these filters.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if page_obj.has_other_pages %}<div class="d-flex justify-content-between align-items-center p-3 border-top"><span class="small text-secondary">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span><div class="d-flex gap-2">{% if page_obj.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?q={{ search|urlencode }}&type={{ selected_type|urlencode }}&page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}{% if page_obj.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?q={{ search|urlencode }}&type={{ selected_type|urlencode }}&page={{ page_obj.next_page_number }}">Next</a>{% endif %}</div></div>{% endif %}
+  </div>
+</div>
+{% endblock %}
