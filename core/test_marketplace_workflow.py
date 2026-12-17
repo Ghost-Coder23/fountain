@@ -117,6 +117,9 @@ class ModuleLifecycleWorkflowTests(MarketplaceTestCase):
 class HRPayrollAvailabilityTests(MarketplaceTestCase):
     def test_hr_payroll_is_installable_for_a_regular_school(self):
         self.assertFalse(self.school.is_demo)
+        # Payroll journal posting integrates with Full Accounting; activate
+        # that prerequisite before testing the HR & Payroll app lifecycle.
+        self.enable("accounting")
         module = ModuleDefinition.objects.get(key="hr-payroll")
         self.assertEqual(module.availability_status, "available")
         self.client.force_login(self.admin)
@@ -127,7 +130,7 @@ class HRPayrollAvailabilityTests(MarketplaceTestCase):
         self.assertTrue(installation.is_enabled)
 
     def test_hr_and_payroll_pages_open_after_installation(self):
-        self.enable("hr-payroll")
+        self.enable("accounting", "hr-payroll")
         self.client.force_login(self.admin)
         for route in (
             "hr:dashboard", "hr:employee_list", "hr:department_list",
@@ -138,7 +141,7 @@ class HRPayrollAvailabilityTests(MarketplaceTestCase):
                 self.assertEqual(response.status_code, 200, response.content)
 
     def test_central_bursar_can_open_hr_payroll_when_app_is_enabled(self):
-        self.enable("hr-payroll")
+        self.enable("accounting", "hr-payroll")
         bursar = self.member("hr-central-bursar", "central_bursar")
         self.client.force_login(bursar)
         response = self.client.get(reverse("hr:dashboard"))
