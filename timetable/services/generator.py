@@ -166,6 +166,15 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
     classroom_queryset = Classroom.objects.filter(school=school)
     if timetable.school_class.campus_id:
         classroom_queryset = classroom_queryset.filter(campus_id=timetable.school_class.campus_id)
+    elif school.campuses.filter(is_active=True).count() > 1:
+        return GenerationOutcome(
+            success=False, entries_created=0,
+            conflicts=[ConflictRecord(
+                type='MISSING_CAMPUS',
+                description='This class has no campus assignment. Assign it to a campus before generating a multi-campus timetable.',
+            )],
+            message='The class must belong to a campus before a timetable can be generated.',
+        )
     classrooms = list(classroom_queryset)
     if not classrooms:
         return GenerationOutcome(
