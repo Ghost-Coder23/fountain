@@ -5,14 +5,23 @@
 
 {% block extra_css %}
 <style>
-.comm-card{height:100%;border:1px solid #e8edf3;border-radius:15px;background:#fff}
-.comm-icon{width:40px;height:40px;border-radius:12px;background:#eef3f9;display:grid;place-items:center;color:#24466c;font-size:1.15rem}
-.comm-muted{font-size:.82rem;line-height:1.5;color:#64748b}
-.comm-section{border:1px solid #e8edf3;border-radius:15px;background:#fff}
-.comm-form .form-control,.comm-form .form-select{font-size:.88rem}
-.conversation-card{border:1px solid #edf0f4;cursor:pointer;transition:background .15s ease}
-.conversation-card:hover{background:#f8fafc}
-.avatar-placeholder{width:40px;height:40px;border-radius:12px;background:#e2e8f0;display:grid;place-items:center;font-weight:700;color:#64748b}
+.comm-card{height:100%;border:1px solid #e6edf3;border-radius:18px;background:#fff;box-shadow:0 6px 22px rgba(15,35,60,.035)}
+.comm-icon{width:44px;height:44px;flex:0 0 44px;border-radius:15px;background:#eef4fb;display:grid;place-items:center;color:#244f7c;font-size:1.2rem}
+.comm-muted{font-size:.82rem;line-height:1.5;color:#718096}
+.comm-section{border:1px solid #e6edf3;border-radius:20px;background:#fff;box-shadow:0 8px 28px rgba(15,35,60,.035)}
+.comm-form .form-control,.comm-form .form-select{font-size:.9rem;min-height:42px;border-radius:11px}
+.conversation-card{border:0;border-bottom:1px solid #edf1f5;cursor:pointer;transition:background .15s ease;padding:13px 10px!important;border-radius:0!important}
+.conversation-card:hover{background:#f5f9fc}
+.avatar-placeholder{width:48px;height:48px;flex:0 0 48px;border-radius:50%;background:linear-gradient(145deg,#dceaf7,#edf4fa);display:grid;place-items:center;font-weight:750;color:#285b87;font-size:1.05rem}
+.conversation-card .small{font-size:.92rem!important}
+.comm-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.comm-channel-status{font-size:.72rem;font-weight:700;letter-spacing:.035em}
+@media(max-width:767.98px){
+ .comm-section{border-radius:16px;padding:14px!important}
+ .conversation-card{padding:12px 4px!important}
+ .avatar-placeholder{width:44px;height:44px;flex-basis:44px}
+ .comm-card{border-radius:15px}
+}
 </style>
 {% endblock %}
 
