@@ -61,7 +61,7 @@ class AIReportIntentTests(SimpleTestCase):
         self.assertIn("window.scrollTo({top:pageScrollY,left:0,behavior:\"instant\"})", source)
         self.assertIn('const box=document.getElementById("ai-scroll");', source)
         self.assertIn('data-ai-import-confirm', source)
-        self.assertIn("{% if can_manage_ai %}", source)
+        self.assertIn("{% if can_manage_ai and request.GET.embedded != \"1\" %}", source)
         self.assertIn("or not can_manage_ai", source)
 
     def test_contextual_ai_launcher_opens_a_drawer_without_leaving_module(self):
