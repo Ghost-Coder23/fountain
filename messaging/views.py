@@ -231,7 +231,12 @@ def save_channel_configuration(request, channel):
     provider = request.POST.get("provider", "").strip()[:80]
     sender = request.POST.get("sender_identity", "").strip()[:180]
     enabled = request.POST.get("is_enabled") == "on"
-    config, _ = ChannelConfiguration.objects.get_or_create(school=school, channel=channel)
+    # Do not create a persisted channel row until all submitted settings pass
+    # validation. In particular, a malformed SMTP port must leave no empty
+    # configuration behind.
+    config = ChannelConfiguration.objects.filter(school=school, channel=channel).first()
+    if config is None:
+        config = ChannelConfiguration(school=school, channel=channel)
 
     # Structured fields are preferred; retain the previous secret when a password
     # field is intentionally left blank. Legacy JSON input remains supported.
