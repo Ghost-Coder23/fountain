@@ -218,6 +218,26 @@ async function generateTimetable(id, btn, existing) {
         </div>
       ` : ''}
     `;
+    const aiReview = result.ai_review;
+    if (aiReview) {
+      const reviewColor = aiReview.status === 'completed' ? 'var(--success)' : 'var(--warning)';
+      body.insertAdjacentHTML('beforeend', `
+        <section style="margin-top:18px;padding:14px;border:1px solid var(--border);border-radius:12px">
+          <div style="display:flex;align-items:center;gap:8px;font-weight:700">
+            <span style="color:${reviewColor}">✦ AI timetable review</span>
+            <span class="badge badge-muted">${escapeHtml(aiReview.status || 'unknown')}</span>
+          </div>
+          <p style="margin:8px 0;color:var(--text-muted)"><strong>${escapeHtml(aiReview.summary || 'No review summary returned.')}</strong></p>
+          ${(aiReview.findings || []).map(item => `
+            <div class="conflict-item">
+              <div class="conflict-type">${escapeHtml(item.severity)} · ${escapeHtml(item.category.replaceAll('_',' '))}</div>
+              <div class="conflict-desc"><strong>${escapeHtml(item.title)}</strong><br>${escapeHtml(item.explanation)}<br><em>Recommendation: ${escapeHtml(item.recommendation)}</em></div>
+            </div>
+          `).join('')}
+          <p style="font-size:.78rem;color:var(--text-muted);margin-top:8px">AI findings are advisory. The system's conflict validator remains authoritative; review and correct the timetable before publishing.</p>
+        </section>
+      `);
+    }
     viewBtn.style.display = 'inline-flex';
     viewBtn.onclick = () => AcademiaLink.visit(`/timetable/timetables/${id}/`);
     // Refresh the list once the result has been read.
