@@ -54,7 +54,7 @@
  {% for key,label,icon in external_channels %}
  <div class="col-12 col-md-4"><div class="comm-card p-3">
   <div class="d-flex align-items-center gap-2 mb-2"><div class="comm-icon"><i class="bi {{ icon }}"></i></div><div><div class="fw-bold">{{ label }}</div>
-   {% with config=channels|get_item:key %}{% if config and config.is_enabled %}<span class="small text-warning">CONFIGURED · CONNECTOR PENDING</span>{% else %}<span class="small text-muted">NOT CONNECTED</span>{% endif %}{% endwith %}
+   {% with config=channels|get_item:key %}{% if config and config.is_enabled %}<span class="small text-warning">CONFIGURED · SETTINGS SAVED · TEST CONNECTION</span>{% else %}<span class="small text-muted">NOT CONNECTED</span>{% endif %}{% endwith %}
   </div></div>
   <p class="comm-muted mb-0">{% if key == "whatsapp" %}WhatsApp Business parent and student messaging.{% elif key == "sms" %}SMS notices for urgent school updates.{% else %}Email for formal notices and documents.{% endif %}</p>
  </div></div>
@@ -68,13 +68,26 @@
  <div class="col-12 col-lg-4"><form class="comm-card p-3 comm-form" method="post" action="{% url 'messaging:save_channel' key %}">
   {% csrf_token %}<h6 class="fw-bold">{{ label }}</h6>
   {% with config=channels|get_item:key %}
-  <label class="form-label small">Provider</label><input class="form-control mb-2" name="provider" maxlength="80" value="{{ config.provider|default:'' }}" placeholder="{{ placeholder }}">
-  <label class="form-label small">Sender identity</label><input class="form-control mb-2" name="sender_identity" maxlength="180" value="{{ config.sender_identity|default:'' }}" placeholder="Sender name or verified address">
-  <label class="form-label small">Provider credentials (JSON)</label><input class="form-control mb-2" type="password" name="credentials" autocomplete="new-password" placeholder="{% if config.credentials_updated_at %}Saved securely · enter only to replace{% else %}Paste JSON credentials{% endif %}">
-  <div class="comm-muted text-break mb-2">{% if key == "whatsapp" %}Meta Cloud API: {"access_token":"…","phone_number_id":"…","api_version":"v23.0"}{% elif key == "sms" %}Twilio: {"account_sid":"…","auth_token":"…"}{% else %}SMTP: {"host":"smtp.example.com","port":587,"username":"…","password":"…","use_tls":true}{% endif %}</div>
+  <label class="form-label small">Provider</label><input class="form-control mb-2" name="provider" maxlength="80" value="{{ config.provider|default:'' }}" placeholder="{% if key == 'whatsapp' %}meta{% elif key == 'sms' %}twilio{% else %}smtp{% endif %}">
+  <label class="form-label small">Sender identity</label><input class="form-control mb-2" name="sender_identity" maxlength="180" value="{{ config.sender_identity|default:'' }}" placeholder="{% if key == 'whatsapp' %}WhatsApp Business display number{% elif key == 'sms' %}+263771234567{% else %}notifications@your-school-domain.org{% endif %}">
+  {% if key == "whatsapp" %}
+   <label class="form-label small">Meta permanent access token</label><input class="form-control mb-2" type="password" name="access_token" autocomplete="new-password" placeholder="{% if config.credentials_updated_at %}Saved securely · leave blank to keep{% else %}Paste Meta access token{% endif %}">
+   <label class="form-label small">Phone Number ID</label><input class="form-control mb-2" name="phone_number_id" inputmode="numeric" placeholder="Meta WhatsApp Phone Number ID">
+   <label class="form-label small">Approved template name</label><input class="form-control mb-2" name="template_name" placeholder="e.g. school_notice">
+   <div class="row g-2"><div class="col-6"><label class="form-label small">Language</label><input class="form-control mb-2" name="language_code" value="en" placeholder="en"></div><div class="col-6"><label class="form-label small">Graph API version</label><input class="form-control mb-2" name="api_version" value="v23.0" placeholder="v23.0"></div></div>
+  {% elif key == "sms" %}
+   <label class="form-label small">Twilio Account SID</label><input class="form-control mb-2" name="account_sid" placeholder="AC…">
+   <label class="form-label small">Twilio Auth Token</label><input class="form-control mb-2" type="password" name="auth_token" autocomplete="new-password" placeholder="{% if config.credentials_updated_at %}Saved securely · leave blank to keep{% else %}Paste Twilio auth token{% endif %}">
+  {% else %}
+   <label class="form-label small">SMTP host</label><input class="form-control mb-2" name="host" placeholder="smtp.your-provider.com">
+   <div class="row g-2"><div class="col-5"><label class="form-label small">Port</label><input class="form-control mb-2" type="number" name="port" value="587" min="1" max="65535"></div><div class="col-7"><label class="form-label small">SMTP username</label><input class="form-control mb-2" name="username" placeholder="notifications@school.org"></div></div>
+   <label class="form-label small">SMTP password / API key</label><input class="form-control mb-2" type="password" name="password" autocomplete="new-password" placeholder="{% if config.credentials_updated_at %}Saved securely · leave blank to keep{% else %}SMTP password or provider key{% endif %}">
+   <div class="d-flex flex-wrap gap-3 mb-2"><div class="form-check"><input class="form-check-input" type="checkbox" name="use_tls" id="tls-{{ key }}" checked><label class="form-check-label small" for="tls-{{ key }}">STARTTLS</label></div><div class="form-check"><input class="form-check-input" type="checkbox" name="use_ssl" id="ssl-{{ key }}"><label class="form-check-label small" for="ssl-{{ key }}">SSL</label></div></div>
+  {% endif %}
+  {% if config.credentials_updated_at %}<div class="comm-muted mb-2"><i class="bi bi-shield-lock"></i> Credentials saved encrypted. Secret fields are never shown again.</div>{% endif %}
   <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="is_enabled" id="enable-{{ key }}" {% if config.is_enabled %}checked{% endif %}><label class="form-check-label small" for="enable-{{ key }}">Enable configuration</label></div>
   {% endwith %}
-  <div class="d-flex flex-wrap align-items-center gap-2"><button class="btn btn-sm btn-outline-primary" type="submit">Save channel settings</button><button class="btn btn-sm btn-outline-secondary" type="button" data-channel-test="{{ key }}" {% if not config.credentials_updated_at %}disabled{% endif %}>Test connection</button></div><div class="small mt-2" data-channel-feedback="{{ key }}" role="status" aria-live="polite"></div>
+  <div class="d-flex flex-wrap align-items-center gap-2"><button class="btn btn-sm btn-outline-primary" type="submit">Save secure settings</button><button class="btn btn-sm btn-outline-secondary" type="button" data-channel-test="{{ key }}" {% if not config.credentials_updated_at %}disabled{% endif %}>Test connection</button></div><div class="small mt-2" data-channel-feedback="{{ key }}" role="status" aria-live="polite"></div>
  </form></div>
  {% endfor %}
  </div>
