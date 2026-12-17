@@ -676,13 +676,40 @@ def _refuse_if_published(timetable):
         raise ValidationError('This timetable is published. Unpublish it before changing its lessons.')
 
 
-def _check_lesson(timetable, *, day, period_id, subject_id, teacher_id, classroom_id):
-    """Apply the school's scheduling rules to one lesson before it is saved."""
+def _check_lesson(timetable, *, day, period_id, subject_id, teacher_id, classroom_id, exclude_entry_id=None):
+    """Apply school-wide availability and booking rules before saving one lesson."""
     _refuse_if_published(timetable)
     school = timetable.school
     teacher_rule, room_rule, subject_rule = _scheduling_rules(school)
     if Period.objects.filter(school=school, pk=period_id, is_break=True).exists():
         raise ValidationError('Lessons cannot be placed in a break.')
+
+    teacher = Teacher.objects.filter(school=school, pk=teacher_id).first()
+    if teacher is None:
+        raise ValidationError('Select a valid teacher from this school.')
+    available_days = teacher.available_days or [1, 2, 3, 4, 5]
+    if day not in available_days:
+        raise ValidationError(f'{teacher.name} is not available on the selected day.')
+
+    # Daily workload applies across every timetable running in the same
+    # academic year and term, not just the timetable currently being edited.
+    from .services.schedule import concurrent_entries
+    own_day_entries = timetable.entries.filter(
+        teacher_id=teacher.pk, day_of_week=day
+    )
+    if exclude_entry_id:
+        own_day_entries = own_day_entries.exclude(pk=exclude_entry_id)
+    concurrent_day_entries = concurrent_entries(timetable).filter(
+        teacher_id=teacher.pk, day_of_week=day
+    )
+    if exclude_entry_id:
+        concurrent_day_entries = concurrent_day_entries.exclude(pk=exclude_entry_id)
+    daily_load = own_day_entries.count() + concurrent_day_entries.count()
+    if daily_load >= teacher.max_periods_per_day:
+        raise ValidationError(
+            f'{teacher.name} has reached the maximum of {teacher.max_periods_per_day} periods for this day.'
+        )
+
     if teacher_rule:
         clash = slot_clash(timetable, day=day, period_id=period_id, teacher_id=teacher_id)
         if clash:
@@ -999,6 +1026,7 @@ def entry_update(request, pk):
     _check_lesson(
         entry.timetable, day=entry.day_of_week, period_id=entry.period_id, subject_id=entry.subject_id,
         teacher_id=entry.teacher_id, classroom_id=entry.classroom_id,
+        exclude_entry_id=entry.pk,
     )
     entry.save()
     return JsonResponse({'success': True})
