@@ -501,7 +501,7 @@ def send_campaign(request, campaign_id):
         delivery.save(update_fields=["status", "provider_reference", "error_message", "updated_at"])
     remaining = campaign.deliveries.filter(status="pending").count()
     failed_total = campaign.deliveries.filter(status="failed").count()
-    campaign.status = "sending" if remaining else ("partial" if failed_total else "sent")
+    campaign.status = "queued" if remaining else ("partial" if failed_total else "sent")
     campaign.save(update_fields=["status", "updated_at"])
     from audittrail.services import record_event
     record_event(
