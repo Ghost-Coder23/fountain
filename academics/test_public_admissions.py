@@ -4,6 +4,7 @@ from django.test import TestCase
 from django.urls import reverse
 from academics.models import AcademicYear, AdmissionApplication, AdmissionDocument, ClassLevel
 from schools.models import Campus, School
+from configcenter.models import SettingDefinition, SettingValue
 
 
 class PublicAdmissionsPortalTests(TestCase):
@@ -20,6 +21,21 @@ class PublicAdmissionsPortalTests(TestCase):
         )
         self.level = ClassLevel.objects.create(
             school=self.school, name="Grade 1", education_stage="primary", order=1,
+        )
+        self.portal_setting = SettingDefinition.objects.create(
+            key="admissions.public_portal_enabled",
+            module_key="students",
+            category="Admissions",
+            label="Online admission portal",
+            description="Publish the public admissions portal.",
+            value_type="boolean",
+            default_value=False,
+            allowed_scopes=["school"],
+            allowed_roles=["admin", "headmaster"],
+            is_active=True,
+        )
+        SettingValue.objects.create(
+            school=self.school, definition=self.portal_setting, value=True,
         )
 
     def payload(self):
@@ -61,16 +77,39 @@ class PublicAdmissionsPortalTests(TestCase):
             kwargs={"school_slug": self.school.subdomain, "tracking_token": application.tracking_token},
         ))
 
-    def test_public_submission_accepts_valid_supporting_document(self):
+    def test_public_submission_accepts_multiple_supporting_documents(self):
         payload = self.payload()
-        payload["documents"] = [SimpleUploadedFile("birth-certificate.pdf", b"%PDF-1.4 test", content_type="application/pdf")]
+        payload["documents"] = [
+            SimpleUploadedFile("birth-certificate.pdf", b"%PDF-1.4 birth", content_type="application/pdf"),
+            SimpleUploadedFile("school-report.pdf", b"%PDF-1.4 report", content_type="application/pdf"),
+            SimpleUploadedFile("guardian-id.jpg", b"fake-image-content", content_type="image/jpeg"),
+        ]
         response = self.client.post(
             reverse("academics:public_admission_apply", kwargs={"school_slug": self.school.subdomain}),
             payload,
         )
         self.assertEqual(response.status_code, 302)
         application = AdmissionApplication.objects.get(school=self.school)
-        self.assertEqual(AdmissionDocument.objects.filter(application=application).count(), 1)
+        self.assertEqual(AdmissionDocument.objects.filter(application=application).count(), 3)
+
+    def test_public_application_portal_is_closed_when_toggle_is_off(self):
+        SettingValue.objects.filter(
+            school=self.school, definition=self.portal_setting
+        ).update(value=False)
+        response = self.client.get(reverse(
+            "academics:public_admission_apply",
+            kwargs={"school_slug": self.school.subdomain},
+        ))
+        self.assertEqual(response.status_code, 404)
+
+    def test_public_application_form_exposes_multiple_file_selection(self):
+        response = self.client.get(reverse(
+            "academics:public_admission_apply",
+            kwargs={"school_slug": self.school.subdomain},
+        ))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="documents"')
+        self.assertContains(response, "multiple")
 
     def test_tracking_page_does_not_expose_internal_review_notes(self):
         application = AdmissionApplication.objects.create(
