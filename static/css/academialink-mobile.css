@@ -56,3 +56,53 @@
 @media(prefers-reduced-motion:reduce){
   .al-page *,.al-sidebar,.al-sidebar-overlay{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
+
+/* Touch-first behaviour for the complete ERP shell and module screens. */
+html,body{max-width:100%;overflow-x:hidden}
+.al-main,.al-topbar,.al-page{min-width:0;max-width:100%}
+.al-topbar-leading,.al-topbar>.d-flex{min-width:0}
+.al-page .row{min-width:0}
+.al-page .row>[class*="col-"]{min-width:0}
+.al-page .card{height:auto;min-width:0}
+.al-page .card-body{min-width:0}
+.al-page .form-label{display:block}
+.al-page .input-group{min-width:0;max-width:100%;flex-wrap:nowrap}
+.al-page .input-group>.form-control{min-width:0}
+.al-page .dropdown-menu{max-width:calc(100vw - 24px)}
+.al-page .nav-tabs{max-width:100%;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;white-space:nowrap;-webkit-overflow-scrolling:touch}
+.al-page .nav-tabs .nav-link{white-space:nowrap}
+.al-page .pagination{flex-wrap:wrap;gap:3px}
+.al-page .pagination .page-link{padding:.4rem .62rem}
+.al-page pre,.al-page code{overflow-wrap:anywhere;white-space:pre-wrap}
+.al-page canvas,.al-page svg{max-width:100%}
+.al-page .table-responsive{width:100%;max-width:100%}
+.al-page .table-responsive>.table{width:max-content;min-width:100%;max-width:none}
+@media(max-width:820px){
+  body.al-nav-open{overflow:hidden}
+  .al-sidebar{max-width:min(300px,86vw)}
+  .al-topbar{width:100%;min-width:0}
+  .al-topbar-title{min-width:0}
+  .al-page .row.g-3>[class*="col-"],.al-page .row.g-4>[class*="col-"]{margin-bottom:4px}
+  .al-page .d-flex.flex-wrap{row-gap:8px}
+  .al-page .table-responsive{margin-bottom:12px}
+  .al-page .btn-toolbar{display:flex;flex-wrap:wrap;gap:8px}
+  .al-page .btn-toolbar .btn-group{margin:0!important}
+}
+@media(max-width:560px){
+  .al-page .row{--bs-gutter-x:.75rem;--bs-gutter-y:.75rem}
+  .al-page .input-group>.input-group-text{padding:.55rem .65rem}
+  .al-page .form-check{min-height:28px}
+  .al-page .form-check-input{width:1.05em;height:1.05em}
+  .al-page .alert{padding:11px 12px;font-size:.83rem}
+  .al-page .dropdown-menu{font-size:.84rem}
+  .al-page .pagination{justify-content:center}
+  .al-page .pagination .page-link{font-size:.8rem}
+  .al-page .table-responsive>.table{min-width:560px}
+  .al-home .al-app-grid:not(.al-app-grid-compact){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .al-home .al-app-grid:not(.al-app-grid-compact) .al-app-tile{min-height:138px;padding:13px}
+}
+@media(max-width:360px){
+  .al-topbar-title{max-width:28vw}
+  .al-page .table-responsive>.table{min-width:520px}
+  .al-home .al-app-grid:not(.al-app-grid-compact){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
