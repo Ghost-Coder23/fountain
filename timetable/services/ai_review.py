@@ -9,11 +9,13 @@ import re
 
 from django.db.models import Q
 from django.core.exceptions import PermissionDenied
+from django.db.models import Sum
+from django.utils import timezone
 
 from core.permissions import has_school_permission
 from schools.models import SchoolUser
-from ai.models import AIWorkspaceAccess
-from ai.services import request_completion
+from ai.models import AIWorkspaceAccess, AIUsageEvent
+from ai.services import request_completion, get_max_response_tokens
 
 
 def review_timetable_with_ai(*, timetable, user):
@@ -156,8 +158,31 @@ def review_timetable_with_ai(*, timetable, user):
             + json.dumps(prompt_data, default=str),
         },
     ]
+    month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    used_tokens = AIUsageEvent.objects.filter(
+        school=school, created_at__gte=month_start
+    ).aggregate(total=Sum("total_tokens"))["total"] or 0
+    estimated_tokens = sum(len(str(item.get("content", ""))) for item in messages) // 4
+    reservation = estimated_tokens + get_max_response_tokens()
+    if access.monthly_token_limit and used_tokens + reservation > access.monthly_token_limit:
+        return {
+            "status": "limit_reached",
+            "summary": "AI review was not run because the school's monthly AI token limit has been reached.",
+            "findings": [],
+        }
+
     try:
         answer, usage, model = request_completion(messages, access)
+        AIUsageEvent.objects.create(
+            school=school,
+            user=user,
+            provider=access.provider_name,
+            model=model,
+            prompt_tokens=int(usage.get("prompt_tokens") or 0),
+            completion_tokens=int(usage.get("completion_tokens") or 0),
+            total_tokens=int(usage.get("total_tokens") or 0),
+            provider_cost=usage.get("cost") or None,
+        )
         cleaned = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", answer.strip(), flags=re.I)
         parsed = json.loads(cleaned)
         if not isinstance(parsed, dict):
