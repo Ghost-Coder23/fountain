@@ -72,6 +72,14 @@ def school_context(request):
                 "url": module_home_url or (settings_url if can_manage else reverse("workspace")),
             })
 
+    can_access_ai = bool(
+        request.user.is_authenticated and school and (
+            request.user.is_superuser or (
+                membership is not None and has_school_permission(request.user, "ai", "access", school)
+            )
+        )
+    )
+
     active_module_key = ""
     match = getattr(request, "resolver_match", None)
     namespace = getattr(match, "namespace", "") if match else ""
@@ -132,6 +140,7 @@ def school_context(request):
         "school_role": school_role,
         "school_role_label": membership.get_role_display() if membership else "",
         "has_own_employment": has_own_employment,
+        "can_access_ai": can_access_ai,
         "sidebar_modules": sidebar_modules,
         "active_sidebar_module": active_sidebar_module,
         "active_sidebar_module_key": active_module_key,
