@@ -7,6 +7,12 @@
 
 /* Odoo-inspired home: one clear app launcher, not a stack of competing dashboard widgets. */
 .al-home{max-width:1320px;margin:0 auto;display:grid;gap:24px}
+.al-home .al-app-grid:not(.al-app-grid-compact){grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.al-home .al-app-grid:not(.al-app-grid-compact) .al-app-tile{min-height:178px;justify-content:center;align-items:flex-start;padding:19px;border:1px solid #e4eaf1;border-radius:16px;background:#fff;text-align:left;gap:12px}
+.al-home .al-app-grid:not(.al-app-grid-compact) .al-app-tile .al-icon{--al-icon-size:54px}
+.al-home .al-app-grid:not(.al-app-grid-compact) .al-app-tile-name{font-size:.9rem;font-weight:700}
+.al-home .al-app-grid:not(.al-app-grid-compact) .al-app-tile:hover{border-color:#c6d6e7;background:#fff;box-shadow:0 12px 26px rgba(24,43,69,.08);transform:translateY(-2px)}
+@media(max-width:700px){.al-home .al-app-grid:not(.al-app-grid-compact){grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.al-home .al-app-grid:not(.al-app-grid-compact) .al-app-tile{min-height:145px;padding:14px}.al-home .al-app-grid:not(.al-app-grid-compact) .al-app-tile .al-icon{--al-icon-size:46px}.al-home .al-app-grid:not(.al-app-grid-compact) .al-app-tile-name{font-size:.82rem}}
 .al-home-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;padding:8px 2px 2px}
 .al-home-eyebrow{font-size:.7rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#7187a1}
 .al-home-title{margin:5px 0 4px;font-size:clamp(1.55rem,2.8vw,2.15rem);font-weight:750;letter-spacing:-.055em;color:#26364b}
