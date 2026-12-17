@@ -329,79 +329,65 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
 
 
 def detect_conflicts(timetable_id: str, published_only: bool = False) -> List[ConflictRecord]:
-    """Detect conflicts in an existing timetable without modifying it.
-
-    Compares it with the other classes' timetables for the same term; with
-    published_only, only with those already in use.
-    """
+    """Detect overlapping class, teacher and room bookings without changing data."""
     from timetable.models import Timetable, TimetableEntry
     from timetable.services.schedule import concurrent_entries
 
     entries = list(
         TimetableEntry.objects.filter(timetable_id=timetable_id)
-        .select_related('teacher', 'classroom', 'subject', 'period')
+        .select_related('teacher', 'classroom', 'subject', 'period', 'timetable__school_class')
     )
+    timetable = Timetable.objects.filter(pk=timetable_id).select_related('school_class').first()
+    if timetable is None:
+        return []
 
-    conflicts = []
+    others = list(
+        concurrent_entries(timetable, published_only).select_related(
+            'teacher', 'classroom', 'subject', 'period', 'timetable__school_class'
+        )
+    )
+    conflicts: List[ConflictRecord] = []
 
-    timetable = Timetable.objects.filter(pk=timetable_id).first()
-    others = {}
-    if timetable and entries:
-        for other in concurrent_entries(timetable, published_only).select_related(
-            'timetable__school_class'
-        ):
-            others.setdefault((other.day_of_week, other.period_id), []).append(other)
-    for e in entries:
-        for other in others.get((e.day_of_week, e.period_id), []):
-            slot = f'{e.get_day_of_week_display()}, {e.period.label}'
-            other_class = other.timetable.school_class.class_name
-            if other.teacher_id == e.teacher_id:
-                conflicts.append(ConflictRecord(
-                    type='TEACHER_CONFLICT',
-                    description=f'{e.teacher.name} is also teaching {other_class} on {slot}',
-                    day_of_week=e.day_of_week, period_id=e.period_id,
-                    teacher_name=e.teacher.name,
-                ))
-            if other.classroom_id == e.classroom_id:
-                conflicts.append(ConflictRecord(
-                    type='CLASSROOM_CONFLICT',
-                    description=f'{e.classroom.room_name} is also used by {other_class} on {slot}',
-                    day_of_week=e.day_of_week, period_id=e.period_id,
-                    classroom_name=e.classroom.room_name,
-                ))
+    def overlaps(left, right):
+        return (
+            left.day_of_week == right.day_of_week
+            and left.period.start_time < right.period.end_time
+            and left.period.end_time > right.period.start_time
+        )
 
-    # Teacher double-booking
-    teacher_slots: dict = {}
-    for entry in entries:
-        key = f"{entry.teacher_id}-{entry.day_of_week}-{entry.period_id}"
-        teacher_slots.setdefault(key, []).append(entry)
-
-    for key, slot_entries in teacher_slots.items():
-        if len(slot_entries) > 1:
-            e = slot_entries[0]
+    def add_resource_conflicts(entry, other, other_class):
+        slot = f'{entry.get_day_of_week_display()}, {entry.period.label} ({entry.period.start_time:%H:%M}-{entry.period.end_time:%H:%M})'
+        if entry.teacher_id == other.teacher_id:
             conflicts.append(ConflictRecord(
                 type='TEACHER_CONFLICT',
-                description=f'Teacher double-booked on {e.get_day_of_week_display()}, {e.period.label}',
-                day_of_week=e.day_of_week,
-                period_id=e.period_id,
-                teacher_name=e.teacher.name,
+                description=f'{entry.teacher.name} is also teaching {other_class} during {slot}',
+                day_of_week=entry.day_of_week, period_id=entry.period_id,
+                teacher_name=entry.teacher.name, subject_name=entry.subject.name,
             ))
-
-    # Classroom double-booking
-    classroom_slots: dict = {}
-    for entry in entries:
-        key = f"{entry.classroom_id}-{entry.day_of_week}-{entry.period_id}"
-        classroom_slots.setdefault(key, []).append(entry)
-
-    for key, slot_entries in classroom_slots.items():
-        if len(slot_entries) > 1:
-            e = slot_entries[0]
+        if entry.classroom_id == other.classroom_id:
             conflicts.append(ConflictRecord(
                 type='CLASSROOM_CONFLICT',
-                description=f'Classroom double-booked on {e.get_day_of_week_display()}, {e.period.label}',
-                day_of_week=e.day_of_week,
-                period_id=e.period_id,
-                classroom_name=e.classroom.room_name,
+                description=f'{entry.classroom.room_name} is also used by {other_class} during {slot}',
+                day_of_week=entry.day_of_week, period_id=entry.period_id,
+                classroom_name=entry.classroom.room_name, subject_name=entry.subject.name,
             ))
+
+    for entry in entries:
+        for other in others:
+            if overlaps(entry, other):
+                add_resource_conflicts(entry, other, other.timetable.school_class.class_name)
+
+    for index, entry in enumerate(entries):
+        for other in entries[index + 1:]:
+            if not overlaps(entry, other):
+                continue
+            slot = f'{entry.get_day_of_week_display()}, {entry.period.label}'
+            conflicts.append(ConflictRecord(
+                type='CLASS_CONFLICT',
+                description=f'This class has overlapping lessons ({entry.subject.name} and {other.subject.name}) on {slot}.',
+                day_of_week=entry.day_of_week, period_id=entry.period_id,
+                subject_name=entry.subject.name,
+            ))
+            add_resource_conflicts(entry, other, timetable.school_class.class_name)
 
     return conflicts
