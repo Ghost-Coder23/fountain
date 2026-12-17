@@ -119,6 +119,27 @@ def generate_timetable(timetable_id: str) -> GenerationOutcome:
     all_periods = list(Period.objects.filter(school=school).order_by('order', 'start_time'))
     teaching_periods = [p for p in all_periods if not p.is_break]
 
+    # Older records may pre-date the period-overlap validation. Refuse to
+    # generate against an ambiguous bell schedule rather than risk double-booking.
+    period_conflicts = []
+    for index, period in enumerate(all_periods):
+        for other in all_periods[index + 1:]:
+            if period.start_time < other.end_time and period.end_time > other.start_time:
+                period_conflicts.append(ConflictRecord(
+                    type='PERIOD_OVERLAP',
+                    description=(
+                        f'"{period.label}" ({period.start_time:%H:%M}-{period.end_time:%H:%M}) '
+                        f'overlaps "{other.label}" ({other.start_time:%H:%M}-{other.end_time:%H:%M}). '
+                        'Correct the school period structure before generating.'
+                    ),
+                    period_id=period.pk,
+                ))
+    if period_conflicts:
+        return GenerationOutcome(
+            success=False, entries_created=0, conflicts=period_conflicts,
+            message='The school period structure contains overlapping periods or breaks. No timetable was changed.',
+        )
+
     if not teaching_periods:
         return GenerationOutcome(
             success=False, entries_created=0,
