@@ -91,12 +91,12 @@ def review_timetable_with_ai(*, timetable, user):
             "end": entry.period.end_time.strftime("%H:%M"),
             "is_break": entry.period.is_break,
             "subject_id": str(entry.subject_id),
-            "subject": entry.subject.name,
+            "subject": "External campus subject" if outside_campus_scope else entry.subject.name,
             "teacher_id": str(entry.teacher_id),
-            "teacher": entry.teacher.name,
+            "teacher": "Shared teacher resource" if outside_campus_scope else entry.teacher.name,
             "room_id": str(entry.classroom_id),
-            "room": entry.classroom.room_name,
-            "room_capacity": entry.classroom.capacity,
+            "room": "Shared room resource" if outside_campus_scope else entry.classroom.room_name,
+            "room_capacity": None if outside_campus_scope else entry.classroom.capacity,
         })
 
     current_ids = {str(entry.pk) for entry in entries}
