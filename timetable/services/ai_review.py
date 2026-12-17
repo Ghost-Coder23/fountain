@@ -63,13 +63,28 @@ def review_timetable_with_ai(*, timetable, user):
     )
     all_entries = entries + other_entries
 
+    school_wide_access = bool(
+        user.is_superuser or (membership and membership.role in {"admin", "headmaster"})
+    )
+    accessible_campus_ids = set(
+        membership.campus_assignments.filter(is_active=True).values_list("campus_id", flat=True)
+    ) if membership else set()
+
     rows = []
     for entry in all_entries:
+        external_entry = entry.timetable_id != timetable.pk
+        outside_campus_scope = (
+            external_entry and not school_wide_access
+            and entry.timetable.school_class.campus_id not in accessible_campus_ids
+        )
         rows.append({
             "entry_id": str(entry.pk),
-            "timetable_id": str(entry.timetable_id),
-            "class_id": str(entry.timetable.school_class_id),
-            "class_label": entry.timetable.school_class.class_name,
+            "timetable_id": str(entry.timetable_id) if not outside_campus_scope else "external",
+            "class_id": str(entry.timetable.school_class_id) if not outside_campus_scope else "external",
+            "class_label": (
+                "Another class outside the user's assigned campus"
+                if outside_campus_scope else entry.timetable.school_class.class_name
+            ),
             "day": entry.day_of_week,
             "period_id": str(entry.period_id),
             "start": entry.period.start_time.strftime("%H:%M"),
@@ -118,7 +133,15 @@ def review_timetable_with_ai(*, timetable, user):
             school=school, pk__in={entry.teacher_id for entry in entries}
         ).order_by("name")
     ]
-    deterministic = [item.to_dict() for item in detect_conflicts(str(timetable.pk))]
+    deterministic_records = [item.to_dict() for item in detect_conflicts(str(timetable.pk))]
+    deterministic = deterministic_records if school_wide_access else [
+        {
+            "type": item["type"],
+            "day_of_week": item["day_of_week"],
+            "period_id": str(item["period_id"]),
+        }
+        for item in deterministic_records
+    ]
     prompt_data = {
         "school_class": timetable.school_class.class_name,
         "academic_year": timetable.academic_year,
@@ -216,7 +239,7 @@ def review_timetable_with_ai(*, timetable, user):
             "summary": str(parsed.get("summary") or "AI timetable review completed.")[:1000],
             "findings": findings,
             "model": model,
-            "deterministic_conflict_count": len(deterministic),
+            "deterministic_conflict_count": len(deterministic_records),
         }
     except (RuntimeError, ValueError, TypeError, json.JSONDecodeError) as exc:
         return {
