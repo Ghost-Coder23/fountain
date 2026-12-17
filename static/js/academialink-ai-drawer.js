@@ -23,5 +23,5 @@
   let url;try{url=new URL(link.href,window.location.origin);}catch(e){return;}
   if(url.origin!==window.location.origin||url.pathname!='/ai/')return;
   event.preventDefault();open(url.href);
- });
+ },true);
 })();
