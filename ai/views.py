@@ -203,8 +203,8 @@ def assistant(request):
             messages.error(request, "AI is not connected yet. An authorised administrator can add provider keys in the separate Provider Settings tab.")
             return redirect("ai:assistant")
         uploaded = request.FILES.get('data_file')
-        if uploaded and membership and membership.role in {"student", "parent"}:
-            raise PermissionDenied("File imports are available only to authorised school staff.")
+        if uploaded and not request.user.is_superuser and (membership is None or membership.role not in {"admin", "headmaster"}):
+            raise PermissionDenied("File imports are available only to school administrators.")
         prompt = (request.POST.get("message") or "").strip()
         if uploaded and not prompt:
             prompt = 'Please analyse this uploaded school data file and recommend the correct destination and any data-quality issues.'
