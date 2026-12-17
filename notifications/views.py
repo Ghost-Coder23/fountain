@@ -39,7 +39,11 @@ def notification_list(request):
     # Evaluate before marking as read, otherwise nothing is ever shown as new.
     notifications = list(own.order_by('-created_at')[:50])
     own.filter(is_read=False).update(is_read=True)
-    return render(request, 'notifications/notification_list.html', {'notifications': notifications})
+    membership = SchoolUser.objects.filter(user=request.user, school=school, is_active=True).first()
+    return render(request, 'notifications/notification_list.html', {
+        'notifications': notifications,
+        'can_view_delivery_log': _can_manage_announcements(request, membership),
+    })
 
 
 @login_required
