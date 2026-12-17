@@ -61,3 +61,35 @@
 .al-market-status::before{content:"";width:8px;height:8px;border-radius:50%;background:#a9b5c4}
 .al-market-status[data-state=active]{color:#13795b}.al-market-status[data-state=active]::before{background:#1fa67a}
 .al-market-status[data-state=installed]::before{background:#e0a02e}
+
+
+/* Workspace launcher: enforce the grid on the actual dashboard container.
+   The ID selector protects the launcher from legacy module/layout rules. */
+.al-home #al-app-grid{
+  display:grid!important;width:100%;min-width:0;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  align-items:stretch;gap:14px;
+}
+.al-home #al-app-grid>[data-app-search-item]{
+  display:block;width:100%;min-width:0;max-width:none;
+}
+.al-home #al-app-grid .al-app-tile{
+  display:flex;width:100%;min-width:0;min-height:148px;height:100%;
+  align-items:center;justify-content:center;padding:17px 12px;
+  border:1px solid #e4eaf1;border-radius:15px;background:#fff;text-align:center;
+}
+.al-home #al-app-grid .al-app-tile .al-icon{--al-icon-size:54px}
+.al-home #al-app-grid .al-app-tile-name{font-size:.86rem;font-weight:700}
+.al-home #al-app-grid .al-app-tile:hover{
+  border-color:#c6d6e7;background:#fff;
+  box-shadow:0 10px 24px rgba(24,43,69,.08);transform:translateY(-2px);
+}
+@media(max-width:1050px){
+  .al-home #al-app-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px}
+}
+@media(max-width:560px){
+  .al-home #al-app-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}
+  .al-home #al-app-grid .al-app-tile{min-height:126px;padding:13px 8px}
+  .al-home #al-app-grid .al-app-tile .al-icon{--al-icon-size:46px}
+  .al-home #al-app-grid .al-app-tile-name{font-size:.78rem}
+}
