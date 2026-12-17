@@ -61,6 +61,8 @@ class AIReportIntentTests(SimpleTestCase):
         self.assertIn("window.scrollTo({top:pageScrollY,left:0,behavior:\"instant\"})", source)
         self.assertIn('const box=document.getElementById("ai-scroll");', source)
         self.assertIn('data-ai-import-confirm', source)
+        self.assertIn("{% if can_manage_ai %}", source)
+        self.assertIn("or not can_manage_ai", source)
 
     def test_contextual_assistant_resolves_module_names_and_legacy_aliases(self):
         self.assertEqual(_resolve_ai_module_context("fees"), ("fees", "Fees"))
