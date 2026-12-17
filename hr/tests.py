@@ -107,7 +107,7 @@ from .models import (
     EmployeePayItem, PayrollExchangeRate, SalaryComponent, SalaryStructure,
     SalaryStructureLine, StatutoryRuleItem, StatutoryRuleSet,
     EmployeePayrollProfile, LeaveType, LeaveRequest, LeaveBalanceEntry,
-    PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollAccountingMapping, EmployeeLoan, EmployeeLoanRepayment, PayrollWorkCalendarDay, PayrollPaymentBatch, PayrollJournalReversalRequest,
+    PayrollPeriod, PayrollRun, PayrollLine, PayrollSlip, PayrollAccountingMapping, EmployeeLoan, EmployeeLoanRepayment, PayrollWorkCalendarDay, PayrollPaymentBatch, PayrollPayment, PayrollJournalReversalRequest,
     StaffAttendance, OvertimeRequest, WorkEntry,
 )
 from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules, calculate_employee_statutory_components, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan, request_payroll_journal_reversal, decide_payroll_journal_reversal)
@@ -2034,6 +2034,32 @@ class PayrollCorrectionTests(PayrollRunWorkflowTests):
         mark_payroll_payment_paid(payment=cash.payments.get(), reference="CASH-1", actor=self.user)
         with self.assertRaisesMessage(ValidationError, "already being paid"):
             prepare_payroll_payment_batch(run=run, currency="USD", payment_method="bank", actor=self.user)
+
+    def test_paid_payment_reference_cannot_be_reused_within_school(self):
+        run = self._approved_run()
+        batch = prepare_payroll_payment_batch(
+            run=run, currency="USD", payment_method="bank", actor=self.user,
+        )
+        first_payment = batch.payments.get()
+        second_employee = Employee.objects.create(
+            school=self.school, employee_number="EMP-002",
+            first_name="Nyasha", last_name="Dube", hire_date=date(2024, 2, 1),
+            primary_campus=self.campus,
+        )
+        second_payment = PayrollPayment.objects.create(
+            batch=batch, employee=second_employee,
+            amount=Decimal("250.00"), currency="USD",
+        )
+        mark_payroll_payment_paid(
+            payment=first_payment, reference=" BANK-REF-2026-001 ", actor=self.user,
+        )
+        with self.assertRaisesMessage(ValidationError, "already been used"):
+            mark_payroll_payment_paid(
+                payment=second_payment, reference="bank-ref-2026-001", actor=self.user,
+            )
+        second_payment.refresh_from_db()
+        self.assertEqual(second_payment.status, "pending")
+        self.assertEqual(second_payment.payment_reference, "")
 
     def test_second_run_for_a_period_is_refused_until_the_first_is_voided(self):
         from .payroll_services import void_payroll_run
