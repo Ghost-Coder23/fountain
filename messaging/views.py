@@ -256,7 +256,14 @@ def save_channel_configuration(request, channel):
             password = request.POST.get("password", "").strip()
             if password:
                 credentials["password"] = password
-            credentials["port"] = int(request.POST.get("port") or credentials.get("port") or 587)
+            try:
+                credentials["port"] = int(request.POST.get("port") or credentials.get("port") or 587)
+            except (TypeError, ValueError):
+                messages.error(request, "Enter a valid SMTP port number.")
+                return redirect("messaging:list")
+            if not 1 <= credentials["port"] <= 65535:
+                messages.error(request, "SMTP port must be between 1 and 65535.")
+                return redirect("messaging:list")
             credentials["use_tls"] = request.POST.get("use_tls") == "on"
             credentials["use_ssl"] = request.POST.get("use_ssl") == "on"
             credentials["from_email"] = sender or credentials.get("from_email", "")
