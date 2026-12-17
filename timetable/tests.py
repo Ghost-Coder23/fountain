@@ -68,6 +68,26 @@ class TimetableSchoolIntegrityTests(TestCase):
         with self.assertRaises(ValidationError):
             self.subject.save()
 
+    def test_incomplete_generation_preserves_existing_timetable(self):
+        from timetable.services.generator import generate_timetable
+
+        existing = TimetableEntry.objects.create(
+            school=self.school, timetable=self.timetable, day_of_week=1,
+            period=self.period, subject=self.subject, teacher=self.teacher,
+            classroom=self.classroom,
+        )
+        Subject.objects.create(
+            school=self.school, name='Unassigned Physics', code='PHY',
+            periods_per_week=1,
+        )
+
+        outcome = generate_timetable(str(self.timetable.pk))
+
+        self.assertFalse(outcome.success)
+        self.assertEqual(outcome.entries_created, 0)
+        self.assertTrue(TimetableEntry.objects.filter(pk=existing.pk).exists())
+        self.assertEqual(self.timetable.entries.count(), 1)
+
     def test_timetable_subject_api_uses_only_school_academic_catalogue(self):
         from django.test import RequestFactory
         from .views import api_subjects
