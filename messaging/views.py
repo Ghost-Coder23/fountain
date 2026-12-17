@@ -433,8 +433,8 @@ def send_campaign(request, campaign_id):
     campaign = get_object_or_404(
         MessageCampaign.objects.select_related("template"), pk=campaign_id, school=school
     )
-    if campaign.status == "sent":
-        messages.info(request, "This campaign has already been sent.")
+    if campaign.status in {"sent", "sending"}:
+        messages.info(request, "This campaign is already complete or currently being processed.")
         return redirect("messaging:list")
     consented = set(CommunicationConsent.objects.filter(
         school=school, channel=campaign.channel, recipient__in=campaign.recipients,
@@ -457,6 +457,16 @@ def send_campaign(request, campaign_id):
         campaign.save(update_fields=["status", "updated_at"])
         messages.error(request, f"Provider connection failed. No messages were sent. {exc}")
         return redirect("messaging:list")
+    claimed = MessageCampaign.objects.filter(
+        pk=campaign.pk, school=school
+    ).exclude(status__in=["sent", "sending"]).update(status="sending")
+    if not claimed:
+        messages.info(request, "Another request is already processing this campaign. Refresh the page before continuing.")
+        return redirect("messaging:list")
+    if request.POST.get("retry_failed") == "on":
+        campaign.deliveries.filter(status="failed").update(
+            status="pending", error_message="", provider_reference=""
+        )
     for recipient in campaign.recipients:
         MessageDelivery.objects.get_or_create(campaign=campaign, recipient=recipient)
     pending = list(
