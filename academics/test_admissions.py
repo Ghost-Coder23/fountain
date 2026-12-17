@@ -88,9 +88,12 @@ class AdmissionsWorkflowTests(TestCase):
             "email": "guardian@example.test",
         }
         for channel, recipient in recipients.items():
-            ChannelConfiguration.objects.create(
+            config = ChannelConfiguration.objects.create(
                 school=self.school, channel=channel, provider=channel, is_enabled=True,
             )
+            if channel == "whatsapp":
+                config.set_credentials('{"admissions_portal_body_url_parameter": true}')
+                config.save(update_fields=["encrypted_credentials", "credentials_updated_at", "updated_at"])
             CommunicationConsent.objects.create(
                 school=self.school, channel=channel, recipient=recipient,
                 is_granted=True, consent_source="Signed parent consent",
