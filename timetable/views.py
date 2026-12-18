@@ -748,8 +748,16 @@ def timetable_list(request):
     campuses = _campuses_for_request(request, school)
     if campuses is None:
         campuses = Campus.objects.filter(school=school, is_active=True)
+    generation_runs = _campus_scoped(
+        TimetableGenerationRun.objects.filter(school=school)
+        .select_related("campus", "created_by", "reviewed_by")
+        .prefetch_related("review_history__reviewed_by")
+        .order_by("-created_at"),
+        request, school, "campus",
+    )[:20]
     return _render(request, 'timetable/timetables.html', {
         'timetables': timetables, 'classes': classes, 'campuses': campuses,
+        'generation_runs': generation_runs,
         'current_year': year, 'current_terms': terms,
     })
 

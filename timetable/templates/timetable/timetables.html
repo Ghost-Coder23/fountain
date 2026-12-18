@@ -57,6 +57,40 @@
   </div>
 </div>
 
+
+{% if generation_runs %}
+<div class="card" style="margin-top:20px">
+  <div class="card-header">
+    <span class="card-title">Generation & Review History</span>
+    <span class="text-sm text-muted">Latest 20 coordinated runs</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Generated</th><th>Scope</th><th>Solver</th><th>Workload</th><th>Review</th><th>Reviewed By</th><th>Published</th></tr></thead>
+      <tbody>
+        {% for run in generation_runs %}
+        <tr>
+          <td>{{ run.created_at|date:"M d, Y H:i" }}</td>
+          <td>{{ run.academic_year }} · {{ run.get_term_display }}{% if run.campus %}<div class="text-sm text-muted">{{ run.campus.name }}</div>{% else %}<div class="text-sm text-muted">All campuses</div>{% endif %}</td>
+          <td><div>{{ run.solver_backend|default:"—" }}</div><div class="text-sm text-muted">{{ run.solver_wall_time_seconds|floatformat:2 }}s · {{ run.candidate_variables }} candidates</div></td>
+          <td>{{ run.entries_created }} lessons · {{ run.classes_scheduled }} classes</td>
+          <td>
+            <span class="badge {% if run.review_status == 'completed' %}badge-success{% elif run.review_status == 'skipped' %}badge-muted{% elif run.review_status == 'failed' %}badge-danger{% else %}badge-warning{% endif %}">{{ run.get_review_status_display }}</span>
+            {% if run.review_mode %}<div class="text-sm text-muted">{{ run.get_review_mode_display }}</div>{% endif %}
+            {% for review in run.review_history.all %}
+              <div class="text-sm text-muted">{{ review.created_at|date:"M d H:i" }} · {{ review.get_mode_display }} · {{ review.get_status_display }}</div>
+            {% endfor %}
+          </td>
+          <td>{{ run.reviewed_by.get_full_name|default:run.reviewed_by.username|default:"—" }}</td>
+          <td>{% if run.published_at %}{{ run.published_at|date:"M d, Y H:i" }}{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
 <!-- Whole-school coordinated generator -->
 <div class="modal-backdrop" id="modal-school-generator">
   <div class="modal">
