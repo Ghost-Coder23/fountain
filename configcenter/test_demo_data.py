@@ -6,6 +6,8 @@ from academics.models import Student
 from configcenter.models import DemoDataBatch
 from schools.models import School, SchoolUser
 from timetable.models import Timetable, TimetableEntry
+from hr.models import Employee
+from fees.models import FeeInvoice
 
 
 class DemoDataManagerTests(TestCase):
@@ -40,6 +42,8 @@ class DemoDataManagerTests(TestCase):
         )
         self.assertFalse(Timetable.objects.filter(school=self.school).exists())
         self.assertFalse(TimetableEntry.objects.filter(school=self.school).exists())
+        self.assertTrue(Employee.objects.filter(school=self.school, employee_number__startswith="DEMO-EMP-").exists())
+        self.assertFalse(FeeInvoice.objects.filter(school=self.school).exists())
 
     def test_clear_marks_batch_cleared_and_removes_tracked_demo_students(self):
         from configcenter.demo_data import clear_demo_data, load_demo_data
