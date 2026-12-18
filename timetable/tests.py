@@ -284,3 +284,90 @@ class TimetableCampusScopeTests(TestCase):
                 school=self.school, timetable=timetable, day_of_week=1,
                 period=period, subject=subject, teacher=teacher, classroom=classroom
             )
+
+
+class WholeSchoolTimetableGenerationTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Whole School Solver", subdomain="whole-solver",
+            email="whole-solver@example.test",
+        )
+        self.user = User.objects.create_user(username="whole-scheduler", password="test-pass-123")
+        self.subject = Subject.objects.create(
+            school=self.school, name="Mathematics", code="MATH", periods_per_week=4,
+        )
+        self.teacher = Teacher.objects.create(
+            school=self.school, name="Shared Teacher", email="shared@example.test",
+            max_periods_per_day=4,
+        )
+        self.teacher.subjects.add(self.subject)
+        self.room_one = Classroom.objects.create(school=self.school, room_name="Room One", capacity=30)
+        self.room_two = Classroom.objects.create(school=self.school, room_name="Room Two", capacity=30)
+        self.classes = [
+            SchoolClass.objects.create(
+                school=self.school, class_name=f"Grade {grade} A",
+                grade_level=grade, section="A", class_teacher=self.teacher,
+            )
+            for grade in (4, 5)
+        ]
+        for order, start, end in (
+            (1, "08:00", "08:40"), (2, "08:45", "09:25"),
+        ):
+            Period.objects.create(
+                school=self.school, start_time=start, end_time=end,
+                label=f"Period {order}", order=order,
+            )
+
+    def test_generates_all_classes_together_without_shared_teacher_or_room_clashes(self):
+        from .services.school_generator import generate_school_timetable
+
+        outcome = generate_school_timetable(
+            school=self.school, academic_year="2027", term="term1",
+            created_by=self.user,
+        )
+
+        self.assertTrue(outcome.success, outcome.message)
+        self.assertEqual(outcome.classes_scheduled, 2)
+        self.assertEqual(outcome.entries_created, 8)
+        timetables = Timetable.objects.filter(
+            school=self.school, academic_year="2027", term="term1",
+        )
+        self.assertEqual(timetables.count(), 2)
+        self.assertEqual(TimetableEntry.objects.filter(timetable__in=timetables).count(), 8)
+
+        entries = list(TimetableEntry.objects.filter(
+            timetable__in=timetables
+        ).select_related("period"))
+        teacher_slots = [(e.day_of_week, e.period_id) for e in entries]
+        self.assertEqual(len(teacher_slots), len(set(teacher_slots)))
+        room_slots = [(e.classroom_id, e.day_of_week, e.period_id) for e in entries]
+        self.assertEqual(len(room_slots), len(set(room_slots)))
+        class_slots = [(e.timetable.school_class_id, e.day_of_week, e.period_id) for e in entries]
+        self.assertEqual(len(class_slots), len(set(class_slots)))
+
+    def test_unsatisfiable_school_schedule_preserves_existing_draft_records(self):
+        from .services.school_generator import generate_school_timetable
+
+        # One daily slot for one teacher cannot fit eight weekly lessons.
+        Period.objects.filter(school=self.school).exclude(order=1).delete()
+        existing = Timetable.objects.create(
+            school=self.school, school_class=self.classes[0],
+            academic_year="2027", term="term1", created_by=self.user,
+        )
+        old_entry = TimetableEntry.objects.create(
+            school=self.school, timetable=existing, day_of_week=1,
+            period=Period.objects.get(school=self.school, order=1),
+            subject=self.subject, teacher=self.teacher, classroom=self.room_one,
+        )
+
+        outcome = generate_school_timetable(
+            school=self.school, academic_year="2027", term="term1",
+            created_by=self.user, max_search_nodes=5000,
+        )
+
+        self.assertFalse(outcome.success)
+        self.assertTrue(TimetableEntry.objects.filter(pk=old_entry.pk).exists())
+        self.assertFalse(Timetable.objects.filter(
+            school=self.school, school_class=self.classes[1],
+            academic_year="2027", term="term1",
+        ).exists())
