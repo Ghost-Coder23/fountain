@@ -378,8 +378,12 @@ def load_demo_data(*, school, actor, size="small"):
                 is_active=True, created_by=actor,
             ), counts)
 
-    # Timetable configuration only. No timetable or timetable entries are created.
-    from timetable.models import Classroom, Period, Subject as TimetableSubject, Teacher
+    # Timetable configuration only. Seed a complete, connected multi-class
+    # scheduling fixture, but never generate or publish timetable entries here.
+    from timetable.models import Classroom, Period, Subject as TimetableSubject, Teacher, SchoolClass
+    from academics.models import TeacherSubjectAssignment
+    from academics.academic_extensions import ClassSubjectOffering
+
     for label, start, end, order, is_break in [
         ("Demo Period 1", time(8, 0), time(8, 40), 1, False),
         ("Demo Period 2", time(8, 45), time(9, 25), 2, False),
@@ -391,11 +395,17 @@ def load_demo_data(*, school, actor, size="small"):
                 school=school, label=label, start_time=start, end_time=end,
                 order=order, is_break=is_break,
             ), counts)
-    if not Classroom.objects.filter(school=school, room_name="Demo Classroom 1").exists():
-        _track(batch, Classroom.objects.create(
-            school=school, campus=campus, room_name="Demo Classroom 1",
-            capacity=40, room_type="standard",
-        ), counts)
+
+    # Three rooms give the solver parallel capacity; one shared room would
+    # artificially cap the entire school's schedule at fifteen lessons/week.
+    for room_index in range(1, 4):
+        room_name = f"Demo Classroom {room_index}"
+        if not Classroom.objects.filter(school=school, room_name=room_name).exists():
+            _track(batch, Classroom.objects.create(
+                school=school, campus=campus, room_name=room_name,
+                capacity=40, room_type="standard",
+            ), counts)
+
     timetable_subjects = []
     for academic_subject in subjects:
         timetable_subject = TimetableSubject.objects.filter(school=school, academic_subject=academic_subject).first()
@@ -404,10 +414,34 @@ def load_demo_data(*, school, actor, size="small"):
                 school=school, academic_subject=academic_subject, name=academic_subject.name,
                 code=academic_subject.code or f"DEMO{academic_subject.pk}", periods_per_week=3,
             ), counts)
+        elif timetable_subject.periods_per_week != 3:
+            # Preserve pre-existing catalogue settings; only newly created demo
+            # subjects receive the demo weekly lesson frequency.
+            pass
         timetable_subjects.append(timetable_subject)
 
+    timetable_teachers = []
+    teacher_members = []
     for index in range(1, 4):
         email = f"demo.teacher{index}.{school.pk}@example.invalid"
+        username = f"academialink_demo_timetable_teacher_{school.pk}_{index}"
+        teacher_user = User.objects.filter(username=username).first()
+        if teacher_user is None:
+            teacher_user = User.objects.create_user(
+                username=username, email=email,
+                first_name="Demo", last_name=f"Timetable Teacher {index}",
+            )
+            teacher_user.set_unusable_password()
+            teacher_user.save(update_fields=["password"])
+            _track(batch, teacher_user, counts)
+
+        teacher_member = SchoolUser.objects.filter(school=school, user=teacher_user).first()
+        if teacher_member is None:
+            teacher_member = _track(batch, SchoolUser.objects.create(
+                school=school, user=teacher_user, role="teacher",
+            ), counts)
+        teacher_members.append(teacher_member)
+
         teacher = Teacher.objects.filter(school=school, email=email).first()
         if teacher is None:
             teacher = _track(batch, Teacher.objects.create(
@@ -415,6 +449,77 @@ def load_demo_data(*, school, actor, size="small"):
                 available_days=[1, 2, 3, 4, 5], max_periods_per_day=6,
             ), counts)
         teacher.subjects.add(*timetable_subjects)
+        timetable_teachers.append(teacher)
+
+    # Three Academics sections are mirrored into the timetable app. The first
+    # section remains the existing demo learner class; the other two provide
+    # cross-class teacher/room clash scenarios for the school-wide solver.
+    demo_class_specs = [
+        (level, "DEMO", "Demo Grade 4 DEMO", 4),
+    ]
+    for grade in (5, 6):
+        grade_level_name = f"Demo Grade {grade}"
+        grade_level = ClassLevel.objects.filter(school=school, name=grade_level_name).first()
+        if grade_level is None:
+            grade_level = _track(batch, ClassLevel.objects.create(
+                school=school, name=grade_level_name,
+                education_stage=academic_year.education_stage, order=grade,
+            ), counts)
+        demo_class_specs.append((grade_level, "A", f"{grade_level_name} A", grade))
+
+    for class_index, (class_level, section_name, class_name, grade_number) in enumerate(demo_class_specs):
+        academic_section = ClassSection.objects.filter(
+            school=school, campus=campus, class_level=class_level,
+            academic_year=academic_year, section_name=section_name,
+        ).first()
+        if academic_section is None:
+            academic_section = _track(batch, ClassSection.objects.create(
+                school=school, campus=campus, class_level=class_level,
+                academic_year=academic_year, section_name=section_name,
+                class_teacher=teacher_members[class_index % len(teacher_members)],
+            ), counts)
+        elif academic_section.class_teacher_id is None:
+            academic_section.class_teacher = teacher_members[class_index % len(teacher_members)]
+            academic_section.save(update_fields=["class_teacher"])
+
+        timetable_class = SchoolClass.objects.filter(
+            school=school, campus=campus, class_name=class_name,
+        ).first()
+        if timetable_class is None:
+            timetable_class = _track(batch, SchoolClass.objects.create(
+                school=school, campus=campus, class_name=class_name,
+                grade_level=grade_number, section=section_name,
+                class_teacher=timetable_teachers[class_index % len(timetable_teachers)],
+            ), counts)
+
+        for academic_subject, timetable_subject in zip(subjects, timetable_subjects):
+            offering = ClassSubjectOffering.objects.filter(
+                school=school, class_section=academic_section,
+                subject=academic_subject, academic_year=academic_year,
+            ).first()
+            if offering is None:
+                _track(batch, ClassSubjectOffering.objects.create(
+                    school=school, class_section=academic_section,
+                    subject=academic_subject, academic_year=academic_year,
+                    is_compulsory=True, is_active=True,
+                ), counts)
+
+            # All three synthetic teachers can cover each demo subject. This
+            # deliberately creates overlapping eligibility so the solver must
+            # coordinate teachers globally rather than scheduling each class
+            # independently and discovering clashes afterwards.
+            for teacher_member in teacher_members:
+                assignment = TeacherSubjectAssignment.objects.filter(
+                    school=school, teacher=teacher_member,
+                    subject=academic_subject, class_section=academic_section,
+                    academic_year=academic_year,
+                ).first()
+                if assignment is None:
+                    _track(batch, TeacherSubjectAssignment.objects.create(
+                        school=school, teacher=teacher_member,
+                        subject=academic_subject, class_section=academic_section,
+                        academic_year=academic_year,
+                    ), counts)
 
 
     # In-app notifications, announcements and activity feed. These are internal
