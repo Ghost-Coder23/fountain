@@ -822,9 +822,6 @@ def timetable_ai_review(request, pk):
     return JsonResponse({"ai_review": review})
 
 
-@login_required
-@require_http_methods(["POST"])
-@json_errors
 def _timetable_publish_blockers(timetable):
     """Return deterministic reasons a draft must not be published."""
     school = timetable.school
