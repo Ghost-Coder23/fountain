@@ -67,6 +67,13 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
         school=school, academic_year=academic_year, term=term
     ).select_related("school_class"))
     target_ids = {c.pk for c in classes}
+    existing_by_class = {}
+    for timetable in existing:
+        if timetable.school_class_id in target_ids:
+            existing_by_class.setdefault(timetable.school_class_id, []).append(timetable)
+    duplicates = [items[0].school_class.class_name for items in existing_by_class.values() if len(items) > 1]
+    if duplicates:
+        return SchoolGenerationOutcome(False, conflicts=[{"type": "DUPLICATE_TIMETABLE", "description": f"More than one timetable exists for {name}. Remove duplicate drafts before generating."} for name in duplicates[:10]], message="Duplicate class timetable records must be resolved first. No timetable was changed.")
     published_targets = [t for t in existing if t.school_class_id in target_ids and t.published]
     if published_targets:
         names = ", ".join(t.school_class.class_name for t in published_targets[:5])
