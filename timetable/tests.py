@@ -516,3 +516,32 @@ class TimetableGenerationReviewWorkflowTests(TestCase):
         response = timetable_school_publish(request)
         self.assertEqual(response.status_code, 400)
         self.assertIn("review step", response.content.decode().lower())
+
+
+class WholeSchoolTimetableAlternativePreviewTests(WholeSchoolTimetableGenerationTests):
+    def test_alternative_preview_is_validated_and_does_not_change_saved_drafts(self):
+        from .services.school_generator import generate_school_timetable
+
+        initial = generate_school_timetable(
+            school=self.school, academic_year="2027", term="term1",
+            created_by=self.user,
+        )
+        self.assertTrue(initial.success, initial.message)
+        before = list(TimetableEntry.objects.filter(
+            timetable__school=self.school,
+            timetable__academic_year="2027",
+            timetable__term="term1",
+        ).values_list("pk", flat=True))
+        preview = generate_school_timetable(
+            school=self.school, academic_year="2027", term="term1",
+            created_by=self.user, seed=29, persist=False, solver_max_seconds=8,
+        )
+        self.assertTrue(preview.success, preview.message)
+        self.assertTrue(preview.validation_passed)
+        self.assertEqual(len(preview.proposal), 8)
+        after = list(TimetableEntry.objects.filter(
+            timetable__school=self.school,
+            timetable__academic_year="2027",
+            timetable__term="term1",
+        ).values_list("pk", flat=True))
+        self.assertEqual(before, after)

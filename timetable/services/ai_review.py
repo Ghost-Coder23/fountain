@@ -314,6 +314,18 @@ def review_school_generation_with_ai(*, generation_run, user):
         key = (entry.teacher_id, entry.day_of_week)
         workload.setdefault(key, {"teacher": entry.teacher.name, "count": 0, "limit": entry.teacher.max_periods_per_day})
         workload[key]["count"] += 1
+    alternative_proposals = []
+    alternative_note = ""
+    if len(entries) <= 120:
+        from timetable.services.alternatives import generate_alternative_proposals
+        alternative_proposals = generate_alternative_proposals(
+            generation_run=generation_run, max_alternatives=2,
+        )
+        if not alternative_proposals:
+            alternative_note = "No distinct additional solution was found within the alternative search budget."
+    else:
+        alternative_note = "Alternative timetable comparison was skipped because this school schedule is too large for a compact AI comparison. Manual review remains available."
+
     prompt_data = {
         "school": school.name,
         "academic_year": generation_run.academic_year,
@@ -322,6 +334,7 @@ def review_school_generation_with_ai(*, generation_run, user):
         "schedule_entries": rows,
         "teacher_daily_loads": list(workload.values()),
         "deterministic_validation_passed": generation_run.validation_passed,
+        "alternative_proposals": alternative_proposals,
     }
     messages = [
         {
@@ -334,6 +347,9 @@ def review_school_generation_with_ai(*, generation_run, user):
                 "Do not infer constraints not supplied. Return valid JSON with summary "
                 "and findings. Each finding must have category, severity, title, "
                 "explanation, recommendation, and entry_ids drawn only from supplied IDs. "
+                "Also assess each supplied alternative_proposal by proposal_id and return "
+                "alternative_assessments with proposal_id, summary, strengths, risks, and "
+                "recommendation. Do not invent or modify lesson assignments. "
                 "Use categories teacher_clash, room_clash, class_clash, workload, "
                 "subject_coverage, distribution, or other; severity critical, warning, info."
             ),
@@ -375,10 +391,34 @@ def review_school_generation_with_ai(*, generation_run, user):
                 "explanation": str(item.get("explanation") or "")[:1200],
                 "recommendation": str(item.get("recommendation") or "")[:800],
             })
+        proposal_map = {item["proposal_id"]: item for item in alternative_proposals}
+        assessments = {}
+        for item in parsed.get("alternative_assessments", [])[:len(alternative_proposals)]:
+            if not isinstance(item, dict) or item.get("proposal_id") not in proposal_map:
+                continue
+            proposal_id = item["proposal_id"]
+            assessments[proposal_id] = {
+                "summary": str(item.get("summary") or "")[:600],
+                "strengths": [str(value)[:300] for value in item.get("strengths", [])[:5]],
+                "risks": [str(value)[:300] for value in item.get("risks", [])[:5]],
+                "recommendation": str(item.get("recommendation") or "")[:600],
+            }
+        alternatives = []
+        for proposal_id, proposal in proposal_map.items():
+            alternatives.append({
+                **proposal,
+                "ai_assessment": assessments.get(proposal_id, {
+                    "summary": "AI did not provide a comparison for this alternative.",
+                    "strengths": [], "risks": [],
+                    "recommendation": "Compare this independently validated version manually.",
+                }),
+            })
         return {
             "status": "completed",
             "summary": str(parsed.get("summary") or "AI whole-school review completed.")[:1000],
             "findings": findings,
+            "alternatives": alternatives,
+            "alternative_note": alternative_note,
             "model": model,
         }
     except (RuntimeError, ValueError, TypeError, json.JSONDecodeError) as exc:

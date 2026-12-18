@@ -1021,7 +1021,12 @@ def timetable_school_review(request):
             generation_run=run, mode=mode, status=review_status,
             summary=result.get("summary", ""),
             findings=result.get("findings", []),
-            metadata={"ai_status": result.get("status", "unknown"), "model": result.get("model", "")},
+            metadata={
+                "ai_status": result.get("status", "unknown"),
+                "model": result.get("model", ""),
+                "alternatives": result.get("alternatives", []),
+                "alternative_note": result.get("alternative_note", ""),
+            },
             reviewed_by=request.user,
         )
         run.review_status = review_status
@@ -1035,6 +1040,8 @@ def timetable_school_review(request):
             summary if mode == "skip" else "Manual review selected. Inspect the timetable and confirm when finished."
         ),
         "findings": result.get("findings", []) if mode == "ai" else [],
+        "alternatives": result.get("alternatives", []) if mode == "ai" else [],
+        "alternative_note": result.get("alternative_note", "") if mode == "ai" else "",
         "ai_status": result.get("status") if mode == "ai" else None,
     })
 

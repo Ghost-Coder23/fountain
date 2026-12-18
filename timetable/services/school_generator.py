@@ -24,6 +24,7 @@ class SchoolGenerationOutcome:
     lessons_requested: int = 0
     candidate_variables: int = 0
     validation_passed: bool = False
+    proposal: list = None
 
     def to_dict(self):
         return {
@@ -38,11 +39,12 @@ class SchoolGenerationOutcome:
             "lessons_requested": self.lessons_requested,
             "candidate_variables": self.candidate_variables,
             "validation_passed": self.validation_passed,
+            "proposal": self.proposal or [],
         }
 
 
 def generate_school_timetable(*, school, academic_year, term, created_by=None, campus_id=None,
-                              max_search_nodes=180000, seed=17):
+                              max_search_nodes=180000, seed=17, persist=True, solver_max_seconds=20):
     """Build a complete, conflict-free schedule for all selected classes.
 
     Uses constraint programming techniques: minimum-remaining-values (MRV),
@@ -241,7 +243,8 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
             candidate_domains=domains,
             fixed_teacher_day_load=teacher_day,
             max_variables=150000,
-            max_seconds=20,
+            max_seconds=solver_max_seconds,
+            random_seed=seed,
         )
         if cp_result is not None and cp_result.get("assignments") is not None:
             for task, candidate in zip(tasks, cp_result["assignments"]):
@@ -332,6 +335,35 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
             lessons_requested=len(tasks),
             candidate_variables=candidate_variables,
             validation_passed=False,
+        )
+
+    proposal = [
+        {
+            "class_id": str(task["class"].pk),
+            "class_name": task["class"].class_name,
+            "subject_id": str(task["subject"].pk),
+            "subject": task["subject"].name,
+            "day": candidate[1],
+            "day_label": dict(TimetableEntry.DAY_CHOICES).get(candidate[1], str(candidate[1])),
+            "period_id": str(candidate[2].pk),
+            "period": candidate[2].label,
+            "period_order": candidate[2].order,
+            "teacher_id": str(candidate[3].pk),
+            "teacher": candidate[3].name,
+            "classroom_id": str(candidate[4].pk),
+            "classroom": candidate[4].room_name,
+        }
+        for task, candidate in assignments
+    ]
+    proposal.sort(key=lambda item: (item["day"], item["period_order"], item["class_name"], item["subject"]))
+    if not persist:
+        return SchoolGenerationOutcome(
+            True, entries_created=len(proposal), classes_scheduled=len(classes),
+            conflicts=[], message=f"Validated an alternative timetable with {len(proposal)} lessons across {len(classes)} classes. No records were changed.",
+            solver_backend=solver_backend, solver_status=solver_status,
+            solver_wall_time_seconds=solver_wall_time,
+            lessons_requested=len(tasks), candidate_variables=candidate_variables,
+            validation_passed=True, proposal=proposal,
         )
 
     # Persist atomically only after the entire school solution is found.

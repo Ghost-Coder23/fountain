@@ -8,7 +8,7 @@ from collections import defaultdict
 
 
 def solve_cpsat(*, tasks, candidate_domains, fixed_teacher_day_load=None,
-                max_variables=150000, max_seconds=20):
+                max_variables=150000, max_seconds=20, random_seed=17):
     """Return one candidate per task, or None when CP-SAT cannot be used.
 
     A returned dict with assignments=None means CP-SAT proved the model
@@ -112,7 +112,7 @@ def solve_cpsat(*, tasks, candidate_domains, fixed_teacher_day_load=None,
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = max_seconds
     solver.parameters.num_search_workers = 8
-    solver.parameters.random_seed = 17
+    solver.parameters.random_seed = random_seed
     status = solver.Solve(model)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return {"assignments": None, "status": solver.StatusName(status)}

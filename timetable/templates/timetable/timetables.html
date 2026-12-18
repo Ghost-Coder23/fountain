@@ -305,7 +305,15 @@ async function chooseSchoolReview(mode, action = 'select') {
       if (result.findings?.length) {
         findings = '<ul>' + result.findings.map(item => '<li><strong>' + escapeHtml(item.severity + ': ' + item.title) + '</strong> — ' + escapeHtml(item.recommendation || item.explanation) + '</li>').join('') + '</ul>';
       }
-      resultBox.innerHTML = '<p>' + escapeHtml(result.summary || 'Review recorded.') + '</p>' + findings;
+      let alternativesHtml = '';
+      if (result.alternatives?.length) {
+        alternativesHtml = '<h4 class="mt-3">Validated alternative versions</h4><p class="text-muted">These are separate, independently validated proposals. Nothing has been changed or published.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">' +
+          result.alternatives.map(alt => '<section class="card" style="padding:12px"><h5>' + escapeHtml(alt.label) + '</h5><p>' + escapeHtml(alt.ai_assessment?.summary || '') + '</p><p class="text-sm"><strong>Recommendation:</strong> ' + escapeHtml(alt.ai_assessment?.recommendation || 'Compare manually') + '</p><div class="table-wrap" style="max-height:320px;overflow:auto"><table><thead><tr><th>Class</th><th>Day</th><th>Period</th><th>Subject</th><th>Teacher</th><th>Room</th></tr></thead><tbody>' +
+          alt.entries.map(entry => '<tr><td>' + escapeHtml(entry.class_name) + '</td><td>' + escapeHtml(entry.day_label) + '</td><td>' + escapeHtml(entry.period) + '</td><td>' + escapeHtml(entry.subject) + '</td><td>' + escapeHtml(entry.teacher) + '</td><td>' + escapeHtml(entry.classroom) + '</td></tr>').join('') +
+          '</tbody></table></div></section>').join('') + '</div>';
+      }
+      const alternativeNote = result.alternative_note ? '<p class="text-muted">' + escapeHtml(result.alternative_note) + '</p>' : '';
+      resultBox.innerHTML = '<p>' + escapeHtml(result.summary || 'Review recorded.') + '</p>' + findings + alternativesHtml + alternativeNote;
       if (result.review_status === 'completed' || result.review_status === 'skipped') {
         const publishButton = document.getElementById('btn-publish-school');
         if (publishButton) publishButton.style.display = 'inline-flex';
