@@ -1,4 +1,6 @@
 import json
+
+from django.utils import timezone
 from functools import wraps
 
 from django.shortcuts import render, get_object_or_404, redirect
@@ -17,7 +19,7 @@ from schools.models import SchoolUser, CampusUserAssignment, Campus
 
 from .models import (
     Subject, Teacher, Classroom, SchoolClass,
-    Period, Timetable, TimetableEntry
+    Period, Timetable, TimetableEntry, TimetableGenerationRun, TimetableGenerationReview
 )
 from .services.generator import generate_timetable, detect_conflicts, portal_email
 from .services.schedule import current_period, slot_clash, timetables_in_force
@@ -801,6 +803,23 @@ def timetable_school_generate(request):
     term = str(data.get("term", "")).strip()
     if not academic_year or term not in dict(Timetable.TERM_CHOICES):
         return JsonResponse({"error": "Choose a valid academic year and term."}, status=400)
+    generation_run = None
+    run_id = data.get("generation_run_id")
+    if run_id:
+        generation_run = TimetableGenerationRun.objects.filter(
+            school=school, pk=run_id, academic_year=academic_year, term=term,
+        ).first()
+        if generation_run is None:
+            return JsonResponse({"error": "The timetable generation record could not be found."}, status=404)
+    else:
+        latest_run = TimetableGenerationRun.objects.filter(
+            school=school, academic_year=academic_year, term=term,
+        ).order_by("-created_at").first()
+        if latest_run and latest_run.review_status not in {"completed", "skipped"}:
+            return JsonResponse({"error": "Complete or explicitly skip the review step before publishing this generated timetable."}, status=400)
+        generation_run = latest_run
+    if generation_run and generation_run.review_status not in {"completed", "skipped"}:
+        return JsonResponse({"error": "Complete or explicitly skip the review step before publishing."}, status=400)
     campuses = _campuses_for_request(request, school)
     campus_id = data.get("campus_id") or None
     if campus_id:
@@ -816,7 +835,23 @@ def timetable_school_generate(request):
         school=school, academic_year=academic_year, term=term,
         created_by=request.user, campus_id=campus_id,
     )
-    return JsonResponse(outcome.to_dict(), status=200 if outcome.success else 400)
+    payload = outcome.to_dict()
+    if outcome.success:
+        run = TimetableGenerationRun.objects.create(
+            school=school, campus_id=campus_id, academic_year=academic_year, term=term,
+            created_by=request.user, solver_backend=outcome.solver_backend,
+            solver_status=outcome.solver_status,
+            solver_wall_time_seconds=outcome.solver_wall_time_seconds,
+            lessons_requested=outcome.lessons_requested,
+            entries_created=outcome.entries_created,
+            classes_scheduled=outcome.classes_scheduled,
+            candidate_variables=outcome.candidate_variables,
+            validation_passed=outcome.validation_passed,
+            validation_report=[],
+        )
+        payload["generation_run_id"] = str(run.pk)
+        payload["review_status"] = run.review_status
+    return JsonResponse(payload, status=200 if outcome.success else 400)
 
 
 @login_required
@@ -902,9 +937,94 @@ def timetable_school_publish(request):
             academic_year=academic_year, term=term, published=True,
         ).update(published=False)
         Timetable.objects.filter(pk__in=[t.pk for t in timetables]).update(published=True)
+        if generation_run:
+            generation_run.published_at = timezone.now()
+            generation_run.save(update_fields=["published_at", "updated_at"])
     return JsonResponse({"success": True, "classes_published": len(timetables)})
 
 
+
+
+@login_required
+@require_http_methods(["POST"])
+@json_errors
+def timetable_school_review(request):
+    """Record the selected review mode and preserve its review history."""
+    school = _school_for_request(request)
+    if not has_school_permission(request.user, "timetable", "read", school):
+        raise PermissionDenied("You do not have permission to review timetables.")
+    data = json.loads(request.body or "{}")
+    run = TimetableGenerationRun.objects.filter(
+        school=school, pk=data.get("generation_run_id"), validation_passed=True,
+    ).first()
+    if run is None:
+        return JsonResponse({"error": "A validated timetable generation record is required."}, status=404)
+
+    action = data.get("action", "select")
+    if action == "complete_manual":
+        if run.review_mode != "manual" or run.review_status != "manual_pending":
+            return JsonResponse({"error": "There is no pending manual review to complete."}, status=400)
+        review = run.review_history.filter(mode="manual", status="pending").order_by("-created_at").first()
+        if review is None:
+            return JsonResponse({"error": "The manual review history record is missing."}, status=400)
+        review.status = "completed"
+        review.summary = "A human reviewer confirmed that the timetable has been manually reviewed."
+        review.reviewed_by = request.user
+        review.save(update_fields=["status", "summary", "reviewed_by", "updated_at"])
+        run.review_status = "completed"
+        run.reviewed_by = request.user
+        run.reviewed_at = timezone.now()
+        run.save(update_fields=["review_status", "reviewed_by", "reviewed_at", "updated_at"])
+        return JsonResponse({"success": True, "review_status": run.review_status, "summary": review.summary})
+
+    mode = data.get("mode")
+    if mode not in {"manual", "ai", "skip"}:
+        return JsonResponse({"error": "Choose manual review, AI-assisted review, or skip review."}, status=400)
+    run.review_mode = mode
+    if mode == "skip":
+        summary = "Review was explicitly skipped by an authorised user. Independent validation was still completed."
+        TimetableGenerationReview.objects.create(
+            generation_run=run, mode=mode, status="skipped",
+            summary=summary, reviewed_by=request.user,
+        )
+        run.review_status = "skipped"
+        run.reviewed_by = request.user
+        run.reviewed_at = timezone.now()
+    elif mode == "manual":
+        TimetableGenerationReview.objects.create(
+            generation_run=run, mode=mode, status="pending",
+            summary="Manual review selected. Inspect the class, teacher and room schedules, then mark the review complete.",
+            reviewed_by=request.user,
+        )
+        run.review_status = "manual_pending"
+        run.reviewed_by = request.user
+        run.reviewed_at = None
+    else:
+        if not has_school_permission(request.user, "ai", "access", school):
+            raise PermissionDenied("AI access is required for AI-assisted timetable review.")
+        from .services.ai_review import review_school_generation_with_ai
+        result = review_school_generation_with_ai(generation_run=run, user=request.user)
+        review_status = "completed" if result.get("status") == "completed" else "failed"
+        TimetableGenerationReview.objects.create(
+            generation_run=run, mode=mode, status=review_status,
+            summary=result.get("summary", ""),
+            findings=result.get("findings", []),
+            metadata={"ai_status": result.get("status", "unknown"), "model": result.get("model", "")},
+            reviewed_by=request.user,
+        )
+        run.review_status = review_status
+        run.reviewed_by = request.user if review_status == "completed" else None
+        run.reviewed_at = timezone.now() if review_status == "completed" else None
+    run.save(update_fields=["review_mode", "review_status", "reviewed_by", "reviewed_at", "updated_at"])
+    return JsonResponse({
+        "success": True, "review_mode": run.review_mode,
+        "review_status": run.review_status,
+        "summary": result.get("summary") if mode == "ai" else (
+            summary if mode == "skip" else "Manual review selected. Inspect the timetable and confirm when finished."
+        ),
+        "findings": result.get("findings", []) if mode == "ai" else [],
+        "ai_status": result.get("status") if mode == "ai" else None,
+    })
 
 
 @login_required

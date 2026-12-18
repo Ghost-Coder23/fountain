@@ -54,6 +54,7 @@ urlpatterns = [
     path('api/timetables/create/', views.timetable_create, name='timetable-create'),
     path('api/timetables/generate-school/', views.timetable_school_generate, name='timetable-school-generate'),
     path('api/timetables/publish-school/', views.timetable_school_publish, name='timetable-school-publish'),
+    path('api/timetables/review-school/', views.timetable_school_review, name='timetable-school-review'),
     path('api/timetables/unpublish-school/', views.timetable_school_unpublish, name='timetable-school-unpublish'),
     path('api/timetables/<uuid:pk>/delete/', views.timetable_delete, name='timetable-delete'),
     path('api/timetables/<uuid:pk>/generate/', views.timetable_generate, name='timetable-generate'),

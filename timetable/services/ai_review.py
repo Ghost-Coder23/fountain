@@ -250,3 +250,137 @@ def review_timetable_with_ai(*, timetable, user):
             "findings": [],
             "deterministic_conflict_count": len(deterministic),
         }
+
+
+def review_school_generation_with_ai(*, generation_run, user):
+    """Perform one read-only AI review over a complete generated school scope."""
+    school = generation_run.school
+    membership = SchoolUser.objects.filter(
+        school=school, user=user, is_active=True
+    ).first()
+    if not user.is_superuser and (
+        membership is None
+        or not has_school_permission(user, "timetable", "read", school)
+        or not has_school_permission(user, "ai", "access", school)
+    ):
+        raise PermissionDenied("You need timetable read access and AI access to run this review.")
+
+    from timetable.models import Timetable, TimetableEntry
+    class_ids = Timetable.objects.filter(
+        school=school, academic_year=generation_run.academic_year,
+        term=generation_run.term,
+    )
+    if generation_run.campus_id:
+        class_ids = class_ids.filter(school_class__campus_id=generation_run.campus_id)
+    timetable_ids = list(class_ids.values_list("pk", flat=True))
+    entries = list(
+        TimetableEntry.objects.filter(timetable_id__in=timetable_ids)
+        .select_related("period", "subject", "teacher", "classroom", "timetable__school_class")
+        .order_by("timetable__school_class__class_name", "day_of_week", "period__order")
+    )
+    if not entries:
+        return {"status": "failed", "summary": "No timetable entries were found for this generation.", "findings": []}
+    if len(entries) > 600:
+        return {
+            "status": "too_large",
+            "summary": "This timetable is too large for one AI review request. Use manual review; deterministic validation has still passed.",
+            "findings": [],
+        }
+
+    access = AIWorkspaceAccess.objects.filter(school=school).first()
+    if access is None or (
+        not access.provider_is_configured
+        and not access.provider_credentials.filter(is_active=True).exists()
+    ):
+        return {
+            "status": "not_configured",
+            "summary": "AI review could not run because this school has not configured an AI provider.",
+            "findings": [],
+        }
+
+    rows = [{
+        "entry_id": str(entry.pk),
+        "class": entry.timetable.school_class.class_name,
+        "day": entry.day_of_week,
+        "period": entry.period.label,
+        "start": entry.period.start_time.strftime("%H:%M"),
+        "end": entry.period.end_time.strftime("%H:%M"),
+        "subject": entry.subject.name,
+        "teacher": entry.teacher.name,
+        "room": entry.classroom.room_name,
+    } for entry in entries]
+    workload = {}
+    for entry in entries:
+        key = (entry.teacher_id, entry.day_of_week)
+        workload.setdefault(key, {"teacher": entry.teacher.name, "count": 0, "limit": entry.teacher.max_periods_per_day})
+        workload[key]["count"] += 1
+    prompt_data = {
+        "school": school.name,
+        "academic_year": generation_run.academic_year,
+        "term": generation_run.term,
+        "classes": generation_run.classes_scheduled,
+        "schedule_entries": rows,
+        "teacher_daily_loads": list(workload.values()),
+        "deterministic_validation_passed": generation_run.validation_passed,
+    }
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are AcademiaLink's read-only whole-school timetable reviewer. "
+                "The deterministic validator is authoritative for hard constraints. "
+                "Review distribution, workload patterns, subject spacing and possible "
+                "quality issues. Do not claim to change, approve or publish anything. "
+                "Do not infer constraints not supplied. Return valid JSON with summary "
+                "and findings. Each finding must have category, severity, title, "
+                "explanation, recommendation, and entry_ids drawn only from supplied IDs. "
+                "Use categories teacher_clash, room_clash, class_clash, workload, "
+                "subject_coverage, distribution, or other; severity critical, warning, info."
+            ),
+        },
+        {"role": "user", "content": "Review this complete school timetable:
+" + json.dumps(prompt_data)},
+    ]
+    month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    used_tokens = AIUsageEvent.objects.filter(
+        school=school, created_at__gte=month_start
+    ).aggregate(total=Sum("total_tokens"))["total"] or 0
+    reservation = sum(len(str(item.get("content", ""))) for item in messages) // 4 + get_max_response_tokens()
+    if access.monthly_token_limit and used_tokens + reservation > access.monthly_token_limit:
+        return {"status": "limit_reached", "summary": "AI review was not run because the school's monthly AI token limit has been reached.", "findings": []}
+
+    try:
+        answer, usage, model = request_completion(messages, access)
+        AIUsageEvent.objects.create(
+            school=school, user=user, provider=access.provider_name, model=model,
+            prompt_tokens=int(usage.get("prompt_tokens") or 0),
+            completion_tokens=int(usage.get("completion_tokens") or 0),
+            total_tokens=int(usage.get("total_tokens") or 0),
+            provider_cost=usage.get("cost") or None,
+        )
+        cleaned = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", answer.strip(), flags=re.I)
+        parsed = json.loads(cleaned)
+        allowed_categories = {"teacher_clash", "room_clash", "class_clash", "workload", "subject_coverage", "distribution", "other"}
+        allowed_severities = {"critical", "warning", "info"}
+        valid_ids = {row["entry_id"] for row in rows}
+        findings = []
+        for item in parsed.get("findings", [])[:30]:
+            if not isinstance(item, dict) or item.get("category") not in allowed_categories or item.get("severity") not in allowed_severities:
+                continue
+            ids = [str(value) for value in item.get("entry_ids", []) if str(value) in valid_ids]
+            if not ids:
+                continue
+            findings.append({
+                "entry_ids": ids, "category": item["category"], "severity": item["severity"],
+                "title": str(item.get("title") or "Review finding")[:160],
+                "explanation": str(item.get("explanation") or "")[:1200],
+                "recommendation": str(item.get("recommendation") or "")[:800],
+            })
+        return {
+            "status": "completed",
+            "summary": str(parsed.get("summary") or "AI whole-school review completed.")[:1000],
+            "findings": findings,
+            "model": model,
+        }
+    except (RuntimeError, ValueError, TypeError, json.JSONDecodeError) as exc:
+        return {"status": "failed", "summary": f"AI review could not be completed: {str(exc)[:400]}", "findings": []}

@@ -284,3 +284,73 @@ m2m_changed.connect(
     sender=Teacher.subjects.through,
     dispatch_uid='timetable_validate_teacher_subject_school',
 )
+
+
+class TimetableGenerationRun(SyncBaseModel):
+    """Auditable record of one coordinated timetable generation."""
+    REVIEW_MODE_CHOICES = [
+        ("manual", "Manual review"),
+        ("ai", "AI-assisted review"),
+        ("skip", "Skip review"),
+    ]
+    REVIEW_STATUS_CHOICES = [
+        ("awaiting_choice", "Awaiting review choice"),
+        ("manual_pending", "Manual review in progress"),
+        ("completed", "Review completed"),
+        ("skipped", "Review skipped"),
+        ("failed", "Review failed"),
+    ]
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="timetable_generation_runs")
+    campus = models.ForeignKey(Campus, null=True, blank=True, on_delete=models.SET_NULL, related_name="timetable_generation_runs")
+    academic_year = models.CharField(max_length=20)
+    term = models.CharField(max_length=20, choices=Timetable.TERM_CHOICES)
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="timetable_generation_runs")
+    solver_backend = models.CharField(max_length=40, blank=True)
+    solver_status = models.CharField(max_length=40, blank=True)
+    solver_wall_time_seconds = models.FloatField(default=0)
+    lessons_requested = models.PositiveIntegerField(default=0)
+    entries_created = models.PositiveIntegerField(default=0)
+    classes_scheduled = models.PositiveIntegerField(default=0)
+    candidate_variables = models.PositiveIntegerField(default=0)
+    validation_passed = models.BooleanField(default=False)
+    validation_report = models.JSONField(default=list, blank=True)
+    review_mode = models.CharField(max_length=12, choices=REVIEW_MODE_CHOICES, blank=True)
+    review_status = models.CharField(max_length=20, choices=REVIEW_STATUS_CHOICES, default="awaiting_choice")
+    reviewed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="timetable_generation_reviews")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+
+    objects = TenantManager()
+    tenant_objects = TenantManager()
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.school} {self.academic_year} {self.term} timetable generation"
+
+
+class TimetableGenerationReview(SyncBaseModel):
+    """Append-only review history for a generation run."""
+    MODE_CHOICES = TimetableGenerationRun.REVIEW_MODE_CHOICES
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("completed", "Completed"),
+        ("skipped", "Skipped"),
+        ("failed", "Failed"),
+    ]
+
+    generation_run = models.ForeignKey(TimetableGenerationRun, on_delete=models.CASCADE, related_name="review_history")
+    mode = models.CharField(max_length=12, choices=MODE_CHOICES)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES)
+    summary = models.TextField(blank=True)
+    findings = models.JSONField(default=list, blank=True)
+    metadata = models.JSONField(default=dict, blank=True)
+    reviewed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="timetable_review_history")
+
+    objects = TenantManager()
+    tenant_objects = TenantManager()
+
+    class Meta:
+        ordering = ["created_at", "pk"]
