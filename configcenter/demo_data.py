@@ -163,6 +163,106 @@ def load_demo_data(*, school, actor, size="small"):
             description="Synthetic demonstration fee structure; no invoice has been issued.",
         ), counts)
 
+    # Library catalogue and circulation-ready stock. No fines or purchases are posted.
+    from library.models import LibraryBook, LibraryCopy, LibraryPolicy
+    if not LibraryPolicy.objects.filter(school=school).exists():
+        _track(batch, LibraryPolicy.objects.create(
+            school=school, loan_period_days=14, max_renewals=1,
+            renewal_extension_days=7, fines_enabled=False, fine_per_day=Decimal("0.00"),
+        ), counts)
+    for index, (title, author, category) in enumerate([
+        ("Demo Mathematics Workbook", "AcademiaLink Demo Press", "Mathematics"),
+        ("Demo English Reader", "AcademiaLink Demo Press", "Languages"),
+        ("Demo Science Essentials", "AcademiaLink Demo Press", "Science"),
+    ], start=1):
+        book = LibraryBook.objects.filter(school=school, title=title).first()
+        if book is None:
+            book = _track(batch, LibraryBook.objects.create(
+                school=school, title=title, authors=author, category=category,
+                publisher="AcademiaLink Demo Press", edition="Demo edition",
+                published_year=today.year, language="English",
+                description="Fictional catalogue record for product demonstration.",
+            ), counts)
+        accession = f"DEMO-LIB-{school.pk}-{index:03d}"
+        if not LibraryCopy.objects.filter(school=school, accession_number=accession).exists():
+            _track(batch, LibraryCopy.objects.create(
+                school=school, campus=campus, book=book, accession_number=accession,
+                barcode=f"DEMO-BAR-{school.pk}-{index:03d}", shelf_location=f"A-{index}",
+                condition="good", status="available", acquired_on=today,
+                unit_cost=Decimal("5.00"),
+            ), counts)
+
+    # Transport fleet and route setup. No real driver identity or external tracking is used.
+    from transport.models import TransportDriver, TransportVehicle, TransportRoute, RouteStop
+    driver_code = f"DEMO-DRIVER-{school.pk}"
+    driver = TransportDriver.objects.filter(school=school, notes=driver_code).first()
+    if driver is None:
+        driver = _track(batch, TransportDriver.objects.create(
+            school=school, campus=campus, name="Demo Route Driver",
+            phone="+263000000000", licence_number="", notes=driver_code,
+        ), counts)
+    registration = f"DEMO-{school.pk}-BUS"
+    vehicle = TransportVehicle.objects.filter(school=school, registration_number=registration).first()
+    if vehicle is None:
+        vehicle = _track(batch, TransportVehicle.objects.create(
+            school=school, campus=campus, registration_number=registration,
+            make_model="Demo School Bus", capacity=40, status="available",
+            notes="Fictional demonstration vehicle.",
+        ), counts)
+    route = TransportRoute.objects.filter(school=school, code=f"DEMO-{school.pk}-R1").first()
+    if route is None:
+        route = _track(batch, TransportRoute.objects.create(
+            school=school, campus=campus, name="Demo North Route",
+            code=f"DEMO-{school.pk}-R1", description="Synthetic sample route.",
+            vehicle=vehicle, driver=driver, departure_time=time(6, 45),
+            return_time=time(16, 30), is_active=True,
+        ), counts)
+    for sequence, stop_name in enumerate(("Demo North Gate", "Demo Central Stop", "Demo School"), start=1):
+        if not route.stops.filter(sequence=sequence).exists():
+            _track(batch, RouteStop.objects.create(
+                route=route, name=stop_name, sequence=sequence,
+                pickup_time=time(7, 0 + (sequence - 1) * 10),
+                dropoff_time=time(15, 30 + (sequence - 1) * 10),
+            ), counts)
+
+    # Hostel capacity setup with synthetic, mixed-gender accommodation.
+    from hostel.models import HostelBuilding, HostelRoom, HostelBed
+    building = HostelBuilding.objects.filter(school=school, campus=campus, code=f"DEMO-{school.pk}-HOSTEL").first()
+    if building is None:
+        building = _track(batch, HostelBuilding.objects.create(
+            school=school, campus=campus, name="Demo Boarding House",
+            code=f"DEMO-{school.pk}-HOSTEL", gender_policy="mixed",
+            description="Synthetic demonstration boarding facility.",
+        ), counts)
+    room = HostelRoom.objects.filter(building=building, name="Demo Dormitory 1").first()
+    if room is None:
+        room = _track(batch, HostelRoom.objects.create(
+            building=building, name="Demo Dormitory 1", room_type="dormitory",
+            floor="Ground", capacity=4, notes="Demonstration room.",
+        ), counts)
+    for index in range(1, 5):
+        if not HostelBed.objects.filter(room=room, bed_number=f"D{index:02d}").exists():
+            _track(batch, HostelBed.objects.create(
+                room=room, bed_number=f"D{index:02d}", notes="Demo bed",
+            ), counts)
+
+    # Inventory catalogue and quantities are sample records only; no accounting postings.
+    from inventory.models import AssetCategory, AssetItem
+    category = AssetCategory.objects.filter(school=school, name="Demo Teaching Equipment").first()
+    if category is None:
+        category = _track(batch, AssetCategory.objects.create(
+            school=school, name="Demo Teaching Equipment",
+            description="Synthetic demo inventory category.",
+        ), counts)
+    for index, item_name in enumerate(("Demo Classroom Projector", "Demo Laptop", "Demo Whiteboard"), start=1):
+        if not AssetItem.objects.filter(school=school, campus=campus, name=item_name).exists():
+            _track(batch, AssetItem.objects.create(
+                school=school, campus=campus, category=category, name=item_name,
+                description="Fictional demonstration asset.", quantity=2,
+                minimum_quantity=1, unit_cost=Decimal("150.00"),
+                condition="Good", location=f"Demo Store {index}",
+            ), counts)
+
     # Timetable configuration only. No timetable or timetable entries are created.
     from timetable.models import Classroom, Period, Subject as TimetableSubject, Teacher
     for label, start, end, order, is_break in [
