@@ -830,7 +830,7 @@ def timetable_school_generate(request):
             classes_scheduled=outcome.classes_scheduled,
             candidate_variables=outcome.candidate_variables,
             validation_passed=outcome.validation_passed,
-            validation_report=[],
+            validation_report=[{"check": "independent_hard_constraint_validation", "passed": True}],
         )
         payload["generation_run_id"] = str(run.pk)
         payload["review_status"] = run.review_status
@@ -958,6 +958,11 @@ def timetable_school_review(request):
     ).first()
     if run is None:
         return JsonResponse({"error": "A validated timetable generation record is required."}, status=404)
+    campuses = _campuses_for_request(request, school)
+    if campuses is not None and (
+        run.campus_id is None or not campuses.filter(pk=run.campus_id).exists()
+    ):
+        raise PermissionDenied("You do not have access to review this timetable scope.")
 
     action = data.get("action", "select")
     if action == "complete_manual":

@@ -229,6 +229,8 @@ schoolGenerateButton?.addEventListener('click', async function() {
         <div style="font-size:2.5rem;color:var(--success)">✓</div>
         <div style="font-size:1rem;font-weight:600;margin-top:8px">${escapeHtml(result.message)}</div>
         <div style="color:var(--text-muted);font-size:.875rem;margin-top:4px">${result.entries_created} lessons across ${result.classes_scheduled} classes</div>
+        <div style="color:var(--text-muted);font-size:.8rem;margin-top:6px">Solver: ${escapeHtml(result.solver_backend)} · ${Number(result.solver_wall_time_seconds || 0).toFixed(2)}s · ${Number(result.candidate_variables || 0).toLocaleString()} candidate placements</div>
+        <div style="color:var(--success);font-size:.8rem;margin-top:4px">Independent hard-constraint validation passed</div>
       </div>
       <p class="text-muted">Independent validation passed. Choose how you want to review this draft before publishing.</p>
       <div class="d-flex gap-2 flex-wrap mt-3">

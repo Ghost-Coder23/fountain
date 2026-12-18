@@ -439,3 +439,80 @@ class WholeSchoolTimetableValidationAndScaleTests(WholeSchoolTimetableGeneration
         self.assertEqual(outcome.classes_scheduled, 10)
         self.assertEqual(outcome.entries_created, 40)
         self.assertGreater(outcome.candidate_variables, 1000)
+
+
+class TimetableGenerationReviewWorkflowTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Review Workflow School", subdomain="review-flow",
+            email="review-flow@example.test",
+        )
+        self.user = User.objects.create_user(username="review-admin", password="test-pass-123")
+        SchoolUser.objects.create(user=self.user, school=self.school, role="admin", is_active=True)
+        from .models import TimetableGenerationRun
+        self.run = TimetableGenerationRun.objects.create(
+            school=self.school, academic_year="2027", term="term1",
+            created_by=self.user, solver_backend="google_ortools_cp_sat",
+            validation_passed=True, lessons_requested=12, entries_created=12,
+            classes_scheduled=3, candidate_variables=900,
+        )
+
+    def _post_review(self, payload):
+        import json
+        from django.test import RequestFactory
+        from .views import timetable_school_review
+        request = RequestFactory().post(
+            "/timetable/api/timetables/review-school/",
+            data=json.dumps(payload), content_type="application/json",
+        )
+        request.user = self.user
+        request.school = self.school
+        return timetable_school_review(request)
+
+    def test_skip_review_is_audited_and_marked_skipped(self):
+        from .models import TimetableGenerationReview
+        response = self._post_review({
+            "generation_run_id": str(self.run.pk), "mode": "skip",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.review_status, "skipped")
+        self.assertEqual(self.run.review_mode, "skip")
+        self.assertEqual(
+            TimetableGenerationReview.objects.filter(
+                generation_run=self.run, mode="skip", status="skipped",
+            ).count(), 1,
+        )
+
+    def test_manual_review_must_be_explicitly_completed(self):
+        response = self._post_review({
+            "generation_run_id": str(self.run.pk), "mode": "manual",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.review_status, "manual_pending")
+        response = self._post_review({
+            "generation_run_id": str(self.run.pk), "mode": "manual",
+            "action": "complete_manual",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.review_status, "completed")
+        self.assertIsNotNone(self.run.reviewed_at)
+
+    def test_publish_is_blocked_until_review_is_completed_or_skipped(self):
+        import json
+        from django.test import RequestFactory
+        from .views import timetable_school_publish
+        request = RequestFactory().post(
+            "/timetable/api/timetables/publish-school/",
+            data=json.dumps({
+                "academic_year": "2027", "term": "term1",
+                "generation_run_id": str(self.run.pk),
+            }), content_type="application/json",
+        )
+        request.user = self.user
+        request.school = self.school
+        response = timetable_school_publish(request)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("review step", response.content.decode().lower())
