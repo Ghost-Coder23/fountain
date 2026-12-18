@@ -43,7 +43,6 @@
           <td>
             <div class="flex gap-2">
               <a href="{% url 'timetable:timetable-view' t.id %}" class="btn btn-outline btn-sm">View</a>
-              {% if can_delete %}<button class="btn btn-danger btn-sm" onclick="deleteTimetable('{{ t.id }}', this)">Delete</button>{% endif %}
             </div>
           </td>
         </tr>
@@ -95,6 +94,7 @@
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+      {% if can_publish %}<button class="btn btn-warning" id="btn-unpublish-school">Unpublish Existing</button>{% endif %}
       <button class="btn btn-primary" id="btn-generate-school">Generate School Timetable</button>
     </div>
   </div>
@@ -233,6 +233,22 @@ schoolGenerateButton?.addEventListener('click', async function() {
     openModal('modal-result');
   } catch(e) { toast(e.message, 'error'); }
   setLoading(this, false);
+});
+
+document.getElementById('btn-unpublish-school')?.addEventListener('click', async function() {
+  const payload = {
+    academic_year: document.getElementById('school-gen-year').value.trim(),
+    term: document.getElementById('school-gen-term').value,
+    campus_id: document.getElementById('school-gen-campus').value || null,
+  };
+  if (!payload.academic_year) { toast('Academic year is required', 'error'); return; }
+  if (!confirm('Unpublish the coordinated timetable for this school scope? Teachers, students and parents will no longer see it as the active timetable.')) return;
+  setLoading(this, true);
+  try {
+    const result = await api('{% url "timetable:timetable-school-unpublish" %}', { method: 'POST', body: JSON.stringify(payload) });
+    toast(`Unpublished timetables for ${result.classes_unpublished} classes`, 'success');
+    AcademiaLink.reload();
+  } catch(e) { toast(e.message, 'error'); setLoading(this, false); }
 });
 
 document.getElementById('btn-publish-school')?.addEventListener('click', async function() {
