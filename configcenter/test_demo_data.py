@@ -74,8 +74,10 @@ class DemoDataManagerTests(TestCase):
         self.assertEqual(Classroom.objects.filter(school=self.school, room_name__startswith="Demo Classroom").count(), 3)
         self.assertEqual(Period.objects.filter(school=self.school, label__startswith="Demo Period").count(), 3)
 
+        from academics.models import AcademicYear
+        academic_year = AcademicYear.objects.get(school=self.school)
         for school_class in classes:
-            section = academic_section(school_class, batch.records and None)
+            section = academic_section(school_class, academic_year.name)
             self.assertIsNotNone(section, f"{school_class.class_name} must map to an Academics class section")
             self.assertEqual(
                 ClassSubjectOffering.objects.filter(
@@ -90,19 +92,15 @@ class DemoDataManagerTests(TestCase):
         self.assertFalse(Timetable.objects.filter(school=self.school).exists())
         self.assertFalse(TimetableEntry.objects.filter(school=self.school).exists())
 
-        year_name = classes[0].school.school_academic_years.first().name if hasattr(classes[0].school, "school_academic_years") else None
-        if year_name is None:
-            from academics.models import AcademicYear
-            year_name = AcademicYear.objects.get(school=self.school).name
         outcome = generate_school_timetable(
-            school=self.school, academic_year=year_name, term="term1",
+            school=self.school, academic_year=academic_year.name, term="term1",
             created_by=self.admin,
         )
         self.assertTrue(outcome.success, outcome.message)
         self.assertTrue(outcome.validation_passed)
         self.assertEqual(outcome.classes_scheduled, 3)
         self.assertEqual(outcome.entries_created, 27)
-        self.assertEqual(Timetable.objects.filter(school=self.school, academic_year=year_name).count(), 3)
+        self.assertEqual(Timetable.objects.filter(school=self.school, academic_year=academic_year.name).count(), 3)
         self.assertEqual(TimetableEntry.objects.filter(school=self.school).count(), 27)
 
     def test_clear_marks_batch_cleared_and_removes_tracked_demo_students(self):
