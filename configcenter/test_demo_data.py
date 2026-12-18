@@ -8,6 +8,10 @@ from schools.models import School, SchoolUser
 from timetable.models import Timetable, TimetableEntry
 from hr.models import Employee
 from fees.models import FeeInvoice
+from library.models import LibraryBook, LibraryCopy
+from transport.models import TransportRoute, TransportVehicle
+from hostel.models import HostelBuilding, HostelRoom, HostelBed
+from inventory.models import AssetCategory, AssetItem
 
 
 class DemoDataManagerTests(TestCase):
@@ -58,6 +62,19 @@ class DemoDataManagerTests(TestCase):
             0,
         )
         self.assertEqual(DemoDataBatch.objects.get(pk=batch_id).status, "cleared")
+
+    def test_loader_populates_library_transport_hostel_and_inventory(self):
+        from configcenter.demo_data import load_demo_data
+        load_demo_data(school=self.school, actor=self.admin, size="small")
+        self.assertEqual(LibraryBook.objects.filter(school=self.school, title__startswith="Demo ").count(), 3)
+        self.assertEqual(LibraryCopy.objects.filter(school=self.school, accession_number__startswith=f"DEMO-LIB-{self.school.pk}-").count(), 3)
+        self.assertTrue(TransportVehicle.objects.filter(school=self.school, registration_number=f"DEMO-{self.school.pk}-BUS").exists())
+        self.assertTrue(TransportRoute.objects.filter(school=self.school, code=f"DEMO-{self.school.pk}-R1").exists())
+        self.assertTrue(HostelBuilding.objects.filter(school=self.school, code=f"DEMO-{self.school.pk}-HOSTEL").exists())
+        self.assertEqual(HostelRoom.objects.filter(building__school=self.school, name="Demo Dormitory 1").count(), 1)
+        self.assertEqual(HostelBed.objects.filter(room__building__school=self.school, notes="Demo bed").count(), 4)
+        self.assertEqual(AssetCategory.objects.filter(school=self.school, name="Demo Teaching Equipment").count(), 1)
+        self.assertEqual(AssetItem.objects.filter(school=self.school, name__startswith="Demo ").count(), 3)
 
     def test_teacher_cannot_load_demo_data(self):
         teacher = get_user_model().objects.create_user(username="demo-teacher", password="test")
