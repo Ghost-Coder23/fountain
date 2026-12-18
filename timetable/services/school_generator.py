@@ -227,6 +227,10 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
 
         advanced = False
         while frame["next"] < len(frame["domain"]):
+            nodes += 1
+            if nodes > max_search_nodes:
+                exhausted = True
+                break
             candidate = frame["domain"][frame["next"]]
             frame["next"] += 1
             mark(tasks[index], candidate, True)
@@ -245,6 +249,8 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
 
         if advanced:
             continue
+        if exhausted:
+            break
         frames.pop()
         if index == 0:
             break
