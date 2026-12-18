@@ -375,6 +375,8 @@ def review_school_generation_with_ai(*, generation_run, user):
         )
         cleaned = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", answer.strip(), flags=re.I)
         parsed = json.loads(cleaned)
+        if not isinstance(parsed, dict):
+            raise ValueError("The AI provider returned an unexpected review format.")
         allowed_categories = {"teacher_clash", "room_clash", "class_clash", "workload", "subject_coverage", "distribution", "other"}
         allowed_severities = {"critical", "warning", "info"}
         valid_ids = {row["entry_id"] for row in rows}
