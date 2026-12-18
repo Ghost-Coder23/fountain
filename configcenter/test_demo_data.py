@@ -56,6 +56,55 @@ class DemoDataManagerTests(TestCase):
         self.assertTrue(Employee.objects.filter(school=self.school, employee_number__startswith="DEMO-EMP-").exists())
         self.assertFalse(FeeInvoice.objects.filter(school=self.school).exists())
 
+    def test_demo_timetable_fixture_maps_multiple_classes_and_generates_without_auto_scheduling(self):
+        from academics.academic_extensions import ClassSubjectOffering
+        from academics.models import ClassSection, TeacherSubjectAssignment
+        from configcenter.demo_data import load_demo_data
+        from timetable.models import SchoolClass, Teacher, Classroom, Period
+        from timetable.services.schedule import academic_section
+        from timetable.services.school_generator import generate_school_timetable
+
+        batch, _ = load_demo_data(school=self.school, actor=self.admin, size="small")
+        classes = list(SchoolClass.objects.filter(school=self.school).order_by("grade_level"))
+        self.assertEqual(len(classes), 3)
+        self.assertEqual(ClassSection.objects.filter(school=self.school, section_name__in=["DEMO", "A"]).count(), 3)
+        self.assertEqual(ClassSubjectOffering.objects.filter(school=self.school, is_active=True).count(), 9)
+        self.assertEqual(TeacherSubjectAssignment.objects.filter(school=self.school).count(), 27)
+        self.assertEqual(Teacher.objects.filter(school=self.school, email__contains="demo.teacher").count(), 3)
+        self.assertEqual(Classroom.objects.filter(school=self.school, room_name__startswith="Demo Classroom").count(), 3)
+        self.assertEqual(Period.objects.filter(school=self.school, label__startswith="Demo Period").count(), 3)
+
+        for school_class in classes:
+            section = academic_section(school_class, batch.records and None)
+            self.assertIsNotNone(section, f"{school_class.class_name} must map to an Academics class section")
+            self.assertEqual(
+                ClassSubjectOffering.objects.filter(
+                    class_section=section, academic_year=section.academic_year,
+                    is_active=True,
+                ).count(),
+                3,
+            )
+
+        # Loading demo data prepares the scheduler only; it must never create
+        # timetable headers or entries behind the administrator's back.
+        self.assertFalse(Timetable.objects.filter(school=self.school).exists())
+        self.assertFalse(TimetableEntry.objects.filter(school=self.school).exists())
+
+        year_name = classes[0].school.school_academic_years.first().name if hasattr(classes[0].school, "school_academic_years") else None
+        if year_name is None:
+            from academics.models import AcademicYear
+            year_name = AcademicYear.objects.get(school=self.school).name
+        outcome = generate_school_timetable(
+            school=self.school, academic_year=year_name, term="term1",
+            created_by=self.admin,
+        )
+        self.assertTrue(outcome.success, outcome.message)
+        self.assertTrue(outcome.validation_passed)
+        self.assertEqual(outcome.classes_scheduled, 3)
+        self.assertEqual(outcome.entries_created, 27)
+        self.assertEqual(Timetable.objects.filter(school=self.school, academic_year=year_name).count(), 3)
+        self.assertEqual(TimetableEntry.objects.filter(school=self.school).count(), 27)
+
     def test_clear_marks_batch_cleared_and_removes_tracked_demo_students(self):
         from configcenter.demo_data import clear_demo_data, load_demo_data
         batch, _ = load_demo_data(school=self.school, actor=self.admin, size="small")
@@ -69,6 +118,15 @@ class DemoDataManagerTests(TestCase):
             0,
         )
         self.assertEqual(DemoDataBatch.objects.get(pk=batch_id).status, "cleared")
+        from academics.academic_extensions import ClassSubjectOffering
+        from academics.models import TeacherSubjectAssignment
+        from timetable.models import SchoolClass, Teacher, Classroom, Period
+        self.assertFalse(SchoolClass.objects.filter(school=self.school).exists())
+        self.assertFalse(ClassSubjectOffering.objects.filter(school=self.school).exists())
+        self.assertFalse(TeacherSubjectAssignment.objects.filter(school=self.school).exists())
+        self.assertFalse(Teacher.objects.filter(school=self.school, email__contains="demo.teacher").exists())
+        self.assertFalse(Classroom.objects.filter(school=self.school, room_name__startswith="Demo Classroom").exists())
+        self.assertFalse(Period.objects.filter(school=self.school, label__startswith="Demo Period").exists())
         self.assertFalse(Notification.objects.filter(school=self.school).exists())
         self.assertFalse(Conversation.objects.filter(school=self.school).exists())
         self.assertFalse(MenuItem.objects.filter(school=self.school, name__startswith="Demo ").exists())
