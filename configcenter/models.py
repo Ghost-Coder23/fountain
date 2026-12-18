@@ -95,3 +95,18 @@ class SettingValue(models.Model):
         if self.campus_id:
             return f"Campus · {self.campus.name}"
         return "School default"
+
+
+class DemoDataBatch(models.Model):
+    """Tracks records created by the school-scoped demo data loader."""
+    school = models.ForeignKey("schools.School", on_delete=models.CASCADE, related_name="demo_data_batches")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    size = models.CharField(max_length=12, choices=[("small", "Small"), ("medium", "Medium"), ("full", "Full")])
+    status = models.CharField(max_length=12, choices=[("loaded", "Loaded"), ("cleared", "Cleared")], default="loaded")
+    records = models.JSONField(default=list, blank=True)
+    counts = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    cleared_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at",)
