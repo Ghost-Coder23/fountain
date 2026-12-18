@@ -783,6 +783,100 @@ def timetable_delete(request, pk):
     return JsonResponse({'success': True})
 
 
+
+@login_required
+@require_http_methods(["POST"])
+@json_errors
+def timetable_school_generate(request):
+    """Generate one coordinated draft across every class in the selected scope."""
+    school = _school_for_request(request)
+    if not (has_school_permission(request.user, "timetable", "create", school)
+            and has_school_permission(request.user, "timetable", "edit", school)):
+        raise PermissionDenied("You do not have permission to generate school timetables.")
+    data = json.loads(request.body or "{}")
+    academic_year = str(data.get("academic_year", "")).strip()
+    term = str(data.get("term", "")).strip()
+    if not academic_year or term not in dict(Timetable.TERM_CHOICES):
+        return JsonResponse({"error": "Choose a valid academic year and term."}, status=400)
+    campuses = _campuses_for_request(request, school)
+    campus_id = data.get("campus_id") or None
+    if campus_id:
+        campus = Campus.objects.filter(school=school, is_active=True, pk=campus_id).first()
+        if campus is None or (campuses is not None and not campuses.filter(pk=campus.pk).exists()):
+            return JsonResponse({"error": "Choose a campus you are authorised to manage."}, status=403)
+    elif campuses is not None:
+        if campuses.count() != 1:
+            return JsonResponse({"error": "Select one of your assigned campuses."}, status=400)
+        campus_id = campuses.first().pk
+    from .services.school_generator import generate_school_timetable
+    outcome = generate_school_timetable(
+        school=school, academic_year=academic_year, term=term,
+        created_by=request.user, campus_id=campus_id,
+    )
+    return JsonResponse(outcome.to_dict(), status=200 if outcome.success else 400)
+
+
+@login_required
+@require_http_methods(["POST"])
+@json_errors
+def timetable_school_publish(request):
+    """Validate and publish every class timetable in a school/campus as one unit."""
+    school = _school_for_request(request)
+    if not has_school_permission(request.user, "timetable", "approve", school):
+        raise PermissionDenied("You do not have permission to publish timetables.")
+    data = json.loads(request.body or "{}")
+    academic_year = str(data.get("academic_year", "")).strip()
+    term = str(data.get("term", "")).strip()
+    if not academic_year or term not in dict(Timetable.TERM_CHOICES):
+        return JsonResponse({"error": "Choose a valid academic year and term."}, status=400)
+    campuses = _campuses_for_request(request, school)
+    campus_id = data.get("campus_id") or None
+    if campus_id:
+        campus = Campus.objects.filter(school=school, is_active=True, pk=campus_id).first()
+        if campus is None or (campuses is not None and not campuses.filter(pk=campus.pk).exists()):
+            return JsonResponse({"error": "Choose a campus you are authorised to manage."}, status=403)
+    elif campuses is not None:
+        if campuses.count() != 1:
+            return JsonResponse({"error": "Select one of your assigned campuses."}, status=400)
+        campus_id = campuses.first().pk
+
+    classes = SchoolClass.objects.filter(school=school)
+    if campus_id:
+        classes = classes.filter(campus_id=campus_id)
+    class_ids = list(classes.values_list("pk", flat=True))
+    timetables = list(Timetable.objects.filter(
+        school=school, school_class_id__in=class_ids,
+        academic_year=academic_year, term=term,
+    ).select_related("school_class"))
+    missing = set(class_ids) - {t.school_class_id for t in timetables}
+    empty = [t.school_class.class_name for t in timetables if not t.entries.exists()]
+    if missing or empty or len(timetables) != len(class_ids):
+        return JsonResponse({
+            "error": "The school timetable is incomplete. Generate every class before publishing.",
+            "missing_classes": len(missing), "empty_classes": empty,
+        }, status=400)
+    blockers = []
+    for timetable in timetables:
+        blockers.extend(
+            f"{timetable.school_class.class_name}: {item}"
+            for item in _timetable_publish_blockers(timetable)
+        )
+    if blockers:
+        return JsonResponse({
+            "error": "Resolve all school-wide validation issues before publishing.",
+            "conflicts": list(dict.fromkeys(blockers))[:30],
+            "conflict_count": len(set(blockers)),
+        }, status=400)
+    with transaction.atomic():
+        Timetable.objects.filter(
+            school=school, school_class_id__in=class_ids,
+            academic_year=academic_year, term=term, published=True,
+        ).update(published=False)
+        Timetable.objects.filter(pk__in=[t.pk for t in timetables]).update(published=True)
+    return JsonResponse({"success": True, "classes_published": len(timetables)})
+
+
+
 @login_required
 @require_http_methods(["POST"])
 @json_errors
