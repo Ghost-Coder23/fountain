@@ -12,7 +12,9 @@ from library.models import LibraryBook, LibraryCopy
 from transport.models import TransportRoute, TransportVehicle
 from hostel.models import HostelBuilding, HostelRoom, HostelBed
 from inventory.models import AssetCategory, AssetItem
-from messaging.models import MessageTemplate
+from messaging.models import MessageTemplate, Conversation, Message
+from notifications.models import Notification, Announcement, Activity
+from canteen.models import MenuItem
 from results.models import StudentResult, Term, GradeScale
 
 
@@ -115,3 +117,23 @@ class DemoDataManagerTests(TestCase):
             {"action": "load", "size": "small"},
         )
         self.assertEqual(response.status_code, 403)
+
+    def test_loader_populates_notifications_chat_and_canteen_catalogue(self):
+        from configcenter.demo_data import load_demo_data
+        load_demo_data(school=self.school, actor=self.admin, size="small")
+        self.assertEqual(Notification.objects.filter(school=self.school).count(), 2)
+        self.assertTrue(Announcement.objects.filter(
+            school=self.school, title="Demo school announcement",
+        ).exists())
+        self.assertTrue(Activity.objects.filter(
+            school=self.school, verb="loaded demo workspace data",
+        ).exists())
+        self.assertEqual(Conversation.objects.filter(school=self.school).count(), 1)
+        self.assertEqual(Message.objects.filter(
+            conversation__school=self.school,
+            body__startswith="Hello, this is a sample AcademiaLink",
+        ).count(), 1)
+        self.assertEqual(MenuItem.objects.filter(
+            school=self.school, name__startswith="Demo ",
+        ).count(), 3)
+        self.assertFalse(self.school.canteen_sales.exists())
