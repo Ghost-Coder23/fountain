@@ -1,0 +1,43 @@
+{% extends "base_academialink.html" %}
+{% block title %}Demo Data | AcademiaLink{% endblock %}
+{% block page_title %}Demo Data{% endblock %}
+{% block extra_css %}
+<style>
+.demo-hero,.demo-card{background:#fff;border:1px solid #e5eaf1;border-radius:15px;padding:20px;margin-bottom:16px}.demo-muted{color:#718096;font-size:.84rem}.demo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.demo-stat{background:#f7f9fc;border-radius:10px;padding:12px}.demo-stat strong{display:block;color:#24364b}.demo-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+@media(max-width:600px){.demo-actions>*{width:100%}}
+</style>
+{% endblock %}
+{% block content %}
+<section class="demo-hero">
+  <div class="d-flex align-items-center gap-3 mb-2"><i class="bi bi-database-add fs-2 text-primary"></i><div><h2 class="h4 fw-bold mb-1">Demo Data Manager</h2><div class="demo-muted">Load fictional sample records into {{ school.name }}.</div></div></div>
+  <p class="demo-muted mb-0">Sample records are marked with DEMO labels. Loading is limited to this school and can be repeated safely without creating duplicate active datasets.</p>
+</section>
+{% if can_manage %}
+<section class="demo-card">
+  <h3 class="h6 fw-bold">Load sample data</h3>
+  <div class="demo-grid mb-3">
+    <div class="demo-stat"><strong>Academics</strong><span class="demo-muted">Demo grade, subjects and class section</span></div>
+    <div class="demo-stat"><strong>Students</strong><span class="demo-muted">Fictional student profiles and school accounts</span></div>
+    <div class="demo-stat"><strong>Attendance</strong><span class="demo-muted">A sample register with varied statuses</span></div>
+    <div class="demo-stat"><strong>Timetable setup</strong><span class="demo-muted">Periods, classroom and teacher resources only</span></div>
+  </div>
+  <form method="post" class="demo-actions" onsubmit="return confirm('Load fictional demo records into this school?');">
+    {% csrf_token %}<input type="hidden" name="action" value="load">
+    <select class="form-select" name="size" style="max-width:220px"><option value="small">Small · 8 students</option><option value="medium">Medium · 24 students</option><option value="full">Full · 60 students</option></select>
+    <button class="btn btn-primary" type="submit"><i class="bi bi-cloud-download me-1"></i>Load demo data</button>
+  </form>
+</section>
+{% endif %}
+<section class="demo-card">
+  <h3 class="h6 fw-bold mb-3">Demo data history</h3>
+  {% for batch in batches %}
+  <div class="border rounded-3 p-3 mb-2">
+    <div class="d-flex justify-content-between flex-wrap gap-2"><div><strong>{{ batch.get_size_display }} dataset</strong><div class="demo-muted">{{ batch.created_at }} · {{ batch.get_status_display }}</div></div><span class="badge {% if batch.status == 'loaded' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ batch.status|title }}</span></div>
+    <div class="demo-grid mt-3">{% for model, count in batch.counts.items %}<div class="demo-stat"><strong>{{ count }}</strong><span class="demo-muted">{{ model }}</span></div>{% endfor %}</div>
+    {% if can_manage and batch.status == "loaded" %}<form method="post" class="mt-3" onsubmit="return confirm('Clear only the records created by this demo batch?');">{% csrf_token %}<input type="hidden" name="action" value="clear"><input type="hidden" name="batch_id" value="{{ batch.pk }}"><button class="btn btn-sm btn-outline-danger" type="submit">Clear this demo dataset</button></form>{% endif %}
+  </div>
+  {% empty %}<p class="demo-muted mb-0">No demo data has been loaded for this school.</p>{% endfor %}
+</section>
+<div class="alert alert-info"><strong>Timetable safety:</strong> this tool creates timetable resources only. It never creates a timetable or timetable entries and never publishes one. You must create or generate the timetable manually, review clashes and publish it yourself.</div>
+<a href="{% url 'configcenter:dashboard' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back to Configuration Centre</a>
+{% endblock %}
