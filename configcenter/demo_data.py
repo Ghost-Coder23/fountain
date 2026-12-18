@@ -224,6 +224,13 @@ def load_demo_data(*, school, actor, size="small"):
             # If the school's scheme uses components, populate the configured
             # component records with deterministic sample marks without changing weights.
             applicable = list(result.get_assessment_components())
+            if not applicable and school.grading_system in ("multiple_components", "subject_specific"):
+                for component_name, weight, order in (("Demo Continuous Assessment", 30, 1), ("Demo Examination", 70, 2)):
+                    component = _track(batch, AssessmentComponent.objects.create(
+                        school=school, subject=subject, name=component_name,
+                        weight=weight, order=order,
+                    ), counts)
+                    applicable.append(component)
             if applicable:
                 total_weight = sum(component.weight for component in applicable)
                 if abs(total_weight - 100.0) < 0.01:
@@ -235,6 +242,15 @@ def load_demo_data(*, school, actor, size="small"):
                             _track(batch, StudentResultComponent.objects.create(
                                 student_result=result, component=component, score=score,
                             ), counts)
+                    if school.grading_system in ("multiple_components", "subject_specific", "custom_weights"):
+                        try:
+                            result.calculate_total()
+                            result.grade = StudentResult.grade_for(result.total_score, grade_scales)
+                            result.save(update_fields=["total_score", "grade"])
+                        except ValidationError:
+                            # Preserve draft data even when the school's pre-existing
+                            # grading configuration needs an administrator's attention.
+                            pass
 
     # Fee setup only. We intentionally do not issue invoices or create ledger entries.
     from fees.models import FeeStructure
