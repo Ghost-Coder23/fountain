@@ -178,6 +178,64 @@ def load_demo_data(*, school, actor, size="small"):
                 notes="Fictional demo employee record.",
             ), counts)
 
+    # Assessment setup and draft results. Demo marks are never approved or locked.
+    from results.models import (
+        AssessmentComponent, GradeScale, StudentResult, StudentResultComponent, Term,
+    )
+    term = Term.objects.filter(academic_year=academic_year, term_number=1).first()
+    if term is None:
+        year_days = (academic_year.end_date - academic_year.start_date).days
+        term_end = academic_year.start_date + timedelta(days=min(89, max(1, year_days - 1)))
+        term = _track(batch, Term.objects.create(
+            academic_year=academic_year, term_number=1, name="Demo First Term",
+            start_date=academic_year.start_date, end_date=term_end, is_current=False,
+        ), counts)
+
+    stage = academic_year.education_stage
+    grade_scales = list(GradeScale.objects.filter(school=school, education_stage=stage))
+    if not grade_scales:
+        for grade, low, high, description in [
+            ("A", 80, 100, "Excellent"), ("B", 70, 79.99, "Very good"),
+            ("C", 60, 69.99, "Good"), ("D", 50, 59.99, "Satisfactory"),
+            ("E", 0, 49.99, "Needs improvement"),
+        ]:
+            grade_scales.append(_track(batch, GradeScale.objects.create(
+                school=school, education_stage=stage, grade=grade,
+                min_score=low, max_score=high, description=description,
+            ), counts))
+
+    for student_index, student in enumerate(students):
+        for subject_index, subject in enumerate(subjects):
+            result = StudentResult.objects.filter(
+                student=student, subject=subject, term=term,
+            ).first()
+            if result is None:
+                ca_score = float(55 + ((student_index * 7 + subject_index * 9) % 41))
+                exam_score = float(50 + ((student_index * 11 + subject_index * 13) % 46))
+                result = _track(batch, StudentResult.objects.create(
+                    student=student, subject=subject, term=term, class_section=section,
+                    continuous_assessment=ca_score, exam_score=exam_score,
+                    total_score=round(ca_score * 0.3 + exam_score * 0.7, 2),
+                    status="draft", entered_by=marker,
+                    teacher_comment="Synthetic draft result for demonstration; not approved.",
+                ), counts)
+                result.grade = StudentResult.grade_for(result.total_score, grade_scales)
+                result.save(update_fields=["grade"])
+            # If the school's scheme uses components, populate the configured
+            # component records with deterministic sample marks without changing weights.
+            applicable = list(result.get_assessment_components())
+            if applicable:
+                total_weight = sum(component.weight for component in applicable)
+                if abs(total_weight - 100.0) < 0.01:
+                    for component_index, component in enumerate(applicable):
+                        if not StudentResultComponent.objects.filter(
+                            student_result=result, component=component,
+                        ).exists():
+                            score = float(58 + ((student_index * 5 + subject_index * 7 + component_index * 11) % 39))
+                            _track(batch, StudentResultComponent.objects.create(
+                                student_result=result, component=component, score=score,
+                            ), counts)
+
     # Fee setup only. We intentionally do not issue invoices or create ledger entries.
     from fees.models import FeeStructure
     if not FeeStructure.objects.filter(school=school, academic_year=academic_year, name="Demo Tuition Fee").exists():
