@@ -111,11 +111,11 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
             for occurrence in range(subject.periods_per_week):
                 tasks.append({"class": c, "subject": subject, "teachers": eligible, "rooms": rooms_by_campus[c.campus_id], "occurrence": occurrence})
 
-    # Published schedules not being regenerated are immutable reservations.
+    # Schedules outside the selected campus are fixed reservations (published
+    # or draft) so a campus-scoped run cannot collide with another campus.
     fixed_entries = list(TimetableEntry.objects.filter(
         school=school, timetable__academic_year=academic_year, timetable__term=term,
-        timetable__published=True,
-    ).exclude(timetable__school_class_id__in=target_ids).select_related("period", "teacher", "classroom"))
+    ).exclude(timetable__school_class_id__in=target_ids).select_related("period", "teacher", "classroom", "timetable__school_class"))
     class_busy = set()
     teacher_busy = set()
     room_busy = set()
