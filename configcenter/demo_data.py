@@ -454,12 +454,10 @@ def load_demo_data(*, school, actor, size="small"):
     # Internal chat preview between the school administrator and a demo parent.
     # It is not connected to an external messaging provider.
     from messaging.models import Conversation, Message
-    conversation = Conversation.objects.filter(
-        school=school, participants=actor,
-    ).filter(participants=parent_users[0]).first()
-    if conversation is None:
-        conversation = _track(batch, Conversation.objects.create(school=school), counts)
-        conversation.participants.add(actor, parent_users[0])
+    # Always create a separate demo thread: never append sample content to
+    # an existing real parent conversation.
+    conversation = _track(batch, Conversation.objects.create(school=school), counts)
+    conversation.participants.add(actor, parent_users[0])
     demo_chat_body = "Hello, this is a sample AcademiaLink parent-portal conversation."
     if not conversation.messages.filter(body=demo_chat_body, sender=actor).exists():
         _track(batch, Message.objects.create(
