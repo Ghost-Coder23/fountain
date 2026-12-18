@@ -69,6 +69,12 @@ class DemoDataManagerTests(TestCase):
             0,
         )
         self.assertEqual(DemoDataBatch.objects.get(pk=batch_id).status, "cleared")
+        self.assertFalse(Notification.objects.filter(school=self.school).exists())
+        self.assertFalse(Conversation.objects.filter(school=self.school).exists())
+        self.assertFalse(MenuItem.objects.filter(school=self.school, name__startswith="Demo ").exists())
+        self.assertFalse(LearningCourse.objects.filter(school=self.school, code__startswith="DEMO-LMS-").exists())
+        self.assertFalse(DisciplineCase.objects.filter(school=self.school, description__startswith="Fictional demo scenario").exists())
+        self.assertFalse(ReportDefinition.objects.filter(school=self.school, name__startswith="Demo ").exists())
 
     def test_loader_populates_library_transport_hostel_and_inventory(self):
         from configcenter.demo_data import load_demo_data
