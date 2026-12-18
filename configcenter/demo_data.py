@@ -142,6 +142,16 @@ def load_demo_data(*, school, actor, size="small"):
             school=school, campus=campus, room_name="Demo Classroom 1",
             capacity=40, room_type="standard",
         ), counts)
+    timetable_subjects = []
+    for academic_subject in subjects:
+        timetable_subject = TimetableSubject.objects.filter(school=school, academic_subject=academic_subject).first()
+        if timetable_subject is None:
+            timetable_subject = _track(batch, TimetableSubject.objects.create(
+                school=school, academic_subject=academic_subject, name=academic_subject.name,
+                code=academic_subject.code or f"DEMO{academic_subject.pk}", periods_per_week=3,
+            ), counts)
+        timetable_subjects.append(timetable_subject)
+
     for index in range(1, 4):
         email = f"demo.teacher{index}.{school.pk}@example.invalid"
         teacher = Teacher.objects.filter(school=school, email=email).first()
