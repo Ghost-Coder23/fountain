@@ -73,6 +73,48 @@
   </div>
 </div>
 
+<!-- Whole-school coordinated generator -->
+<div class="modal-backdrop" id="modal-school-generator">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Generate Whole-School Timetable</span>
+      <button class="btn-close" data-dismiss="modal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="18" x2="18" y2="6"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <p class="text-muted">AcademiaLink will schedule all classes together, sharing teacher and room availability across the selected scope. Existing drafts are replaced only after a complete solution is found.</p>
+      <div class="form-group">
+        <label class="form-label">Campus scope</label>
+        <select id="school-gen-campus" class="form-control">
+          {% if campuses|length > 1 %}<option value="">All campuses</option>{% endif %}
+          {% for campus in campuses %}<option value="{{ campus.id }}">{{ campus.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Academic Year *</label>
+          <input type="text" id="school-gen-year" class="form-control" value="{% if current_year %}{{ current_year }}{% else %}{% now 'Y' %}{% endif %}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Term *</label>
+          <select id="school-gen-term" class="form-control">
+            <option value="term1" {% if "term1" in current_terms %}selected{% endif %}>Term 1</option>
+            <option value="term2" {% if "term2" in current_terms %}selected{% endif %}>Term 2</option>
+            <option value="term3" {% if "term3" in current_terms %}selected{% endif %}>Term 3</option>
+            <option value="semester1">Semester 1</option>
+            <option value="semester2">Semester 2</option>
+            <option value="full_year">Full Year</option>
+          </select>
+        </div>
+      </div>
+      <div class="text-sm text-muted">The solver checks teacher availability and daily limits, class slot occupancy, classroom bookings, campus boundaries and all configured subject-teacher assignments. No partial timetable is saved.</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+      <button class="btn btn-primary" id="btn-generate-school">Generate School Timetable</button>
+    </div>
+  </div>
+</div>
+
 <!-- New Timetable Modal -->
 <div class="modal-backdrop" id="modal-new-timetable">
   <div class="modal">
@@ -165,6 +207,7 @@
     <div class="modal-footer">
       <button class="btn btn-secondary" data-dismiss="modal">Close</button>
       <button class="btn btn-primary" id="btn-view-result" style="display:none">View Timetable</button>
+      {% if can_publish %}<button class="btn btn-success" id="btn-publish-school" style="display:none">Publish Whole School</button>{% endif %}
     </div>
   </div>
 </div>
@@ -174,6 +217,49 @@
 <script>
 timetableReady(() => {
 initSearch('search-input', 'timetables-table');
+
+let lastSchoolGeneration = null;
+const schoolGenerateButton = document.getElementById('btn-generate-school');
+schoolGenerateButton?.addEventListener('click', async function() {
+  const payload = {
+    academic_year: document.getElementById('school-gen-year').value.trim(),
+    term: document.getElementById('school-gen-term').value,
+    campus_id: document.getElementById('school-gen-campus').value || null,
+  };
+  if (!payload.academic_year) { toast('Academic year is required', 'error'); return; }
+  if (!confirm('Generate a coordinated timetable for every class in this scope? Existing draft entries for these classes will be replaced only if the complete school schedule is solved.')) return;
+  setLoading(this, true);
+  try {
+    const result = await api('{% url "timetable:timetable-school-generate" %}', { method: 'POST', body: JSON.stringify(payload) });
+    lastSchoolGeneration = payload;
+    const body = document.getElementById('result-body');
+    body.innerHTML = `
+      <div style="text-align:center;margin-bottom:16px">
+        <div style="font-size:2.5rem;color:var(--success)">✓</div>
+        <div style="font-size:1rem;font-weight:600;margin-top:8px">${escapeHtml(result.message)}</div>
+        <div style="color:var(--text-muted);font-size:.875rem;margin-top:4px">${result.entries_created} lessons across ${result.classes_scheduled} classes</div>
+      </div>
+      <p class="text-muted">This is a draft. Review the individual class views and teacher/room schedules before publishing.</p>
+    `;
+    const publishButton = document.getElementById('btn-publish-school');
+    if (publishButton) publishButton.style.display = 'inline-flex';
+    document.getElementById('btn-view-result').style.display = 'none';
+    closeModal('modal-school-generator');
+    openModal('modal-result');
+  } catch(e) { toast(e.message, 'error'); }
+  setLoading(this, false);
+});
+
+document.getElementById('btn-publish-school')?.addEventListener('click', async function() {
+  if (!lastSchoolGeneration) return;
+  if (!confirm('Publish the complete coordinated timetable for all classes in this scope? This will make it visible to teachers, students and parents.')) return;
+  setLoading(this, true);
+  try {
+    const result = await api('{% url "timetable:timetable-school-publish" %}', { method: 'POST', body: JSON.stringify(lastSchoolGeneration) });
+    toast(`Published timetables for ${result.classes_published} classes`, 'success');
+    AcademiaLink.reload();
+  } catch(e) { toast(e.message, 'error'); setLoading(this, false); }
+});
 
 document.getElementById('btn-create-timetable').addEventListener('click', async function() {
   const body = {
