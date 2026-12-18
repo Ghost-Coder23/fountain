@@ -885,6 +885,42 @@ def timetable_school_publish(request):
 
 
 
+
+@login_required
+@require_http_methods(["POST"])
+@json_errors
+def timetable_school_unpublish(request):
+    """Unpublish the coordinated timetable for a school/campus as one action."""
+    school = _school_for_request(request)
+    if not has_school_permission(request.user, "timetable", "approve", school):
+        raise PermissionDenied("You do not have permission to unpublish timetables.")
+    data = json.loads(request.body or "{}")
+    academic_year = str(data.get("academic_year", "")).strip()
+    term = str(data.get("term", "")).strip()
+    if not academic_year or term not in dict(Timetable.TERM_CHOICES):
+        return JsonResponse({"error": "Choose a valid academic year and term."}, status=400)
+    campuses = _campuses_for_request(request, school)
+    campus_id = data.get("campus_id") or None
+    if campus_id:
+        campus = Campus.objects.filter(school=school, is_active=True, pk=campus_id).first()
+        if campus is None or (campuses is not None and not campuses.filter(pk=campus.pk).exists()):
+            return JsonResponse({"error": "Choose a campus you are authorised to manage."}, status=403)
+    elif campuses is not None:
+        if campuses.count() != 1:
+            return JsonResponse({"error": "Select one of your assigned campuses."}, status=400)
+        campus_id = campuses.first().pk
+    classes = SchoolClass.objects.filter(school=school)
+    if campus_id:
+        classes = classes.filter(campus_id=campus_id)
+    updated = Timetable.objects.filter(
+        school=school, school_class__in=classes,
+        academic_year=academic_year, term=term, published=True,
+    ).update(published=False)
+    if not updated:
+        return JsonResponse({"error": "No published timetable was found for that school scope, year and term."}, status=404)
+    return JsonResponse({"success": True, "classes_unpublished": updated})
+
+
 @login_required
 @require_http_methods(["POST"])
 @json_errors
