@@ -13,7 +13,7 @@
 {% block app_content %}
 <div class="card">
   <div class="card-header">
-    <span class="card-title">All Timetables <span class="badge badge-muted" style="margin-left:8px">{{ timetables|length }}</span></span>
+    <span class="card-title">Class views from the school timetable <span class="badge badge-muted" style="margin-left:8px">{{ timetables|length }}</span></span>
     <div class="search-bar">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       <input type="text" class="form-control" id="search-input" placeholder="Search timetables..." style="width:220px">
@@ -43,20 +43,6 @@
           <td>
             <div class="flex gap-2">
               <a href="{% url 'timetable:timetable-view' t.id %}" class="btn btn-outline btn-sm">View</a>
-              {% if can_manage and not t.published %}
-              <button class="btn btn-primary btn-sm" onclick="generateTimetable('{{ t.id }}', this, {{ t.entry_count }})" title="Auto-generate entries">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                Generate
-              </button>
-              {% endif %}
-              {% if can_publish %}
-              {% if not t.published %}
-              <button class="btn btn-success btn-sm" onclick="publishTimetable('{{ t.id }}', this)">Publish</button>
-              {% else %}
-              <button class="btn btn-warning btn-sm" onclick="unpublishTimetable('{{ t.id }}', this)">Unpublish</button>
-              {% endif %}
-              {% endif %}
-              {% if can_manage %}<button class="btn btn-outline btn-sm" onclick="openCloneModal('{{ t.id }}','{{ t.academic_year|escapejs }}','{{ t.term }}')">Clone</button>{% endif %}
               {% if can_delete %}<button class="btn btn-danger btn-sm" onclick="deleteTimetable('{{ t.id }}', this)">Delete</button>{% endif %}
             </div>
           </td>
