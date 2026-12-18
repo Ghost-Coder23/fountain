@@ -338,8 +338,7 @@ def review_school_generation_with_ai(*, generation_run, user):
                 "subject_coverage, distribution, or other; severity critical, warning, info."
             ),
         },
-        {"role": "user", "content": "Review this complete school timetable:
-" + json.dumps(prompt_data)},
+        {"role": "user", "content": "Review this complete school timetable:\\n" + json.dumps(prompt_data)},
     ]
     month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     used_tokens = AIUsageEvent.objects.filter(

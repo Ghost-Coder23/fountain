@@ -803,23 +803,6 @@ def timetable_school_generate(request):
     term = str(data.get("term", "")).strip()
     if not academic_year or term not in dict(Timetable.TERM_CHOICES):
         return JsonResponse({"error": "Choose a valid academic year and term."}, status=400)
-    generation_run = None
-    run_id = data.get("generation_run_id")
-    if run_id:
-        generation_run = TimetableGenerationRun.objects.filter(
-            school=school, pk=run_id, academic_year=academic_year, term=term,
-        ).first()
-        if generation_run is None:
-            return JsonResponse({"error": "The timetable generation record could not be found."}, status=404)
-    else:
-        latest_run = TimetableGenerationRun.objects.filter(
-            school=school, academic_year=academic_year, term=term,
-        ).order_by("-created_at").first()
-        if latest_run and latest_run.review_status not in {"completed", "skipped"}:
-            return JsonResponse({"error": "Complete or explicitly skip the review step before publishing this generated timetable."}, status=400)
-        generation_run = latest_run
-    if generation_run and generation_run.review_status not in {"completed", "skipped"}:
-        return JsonResponse({"error": "Complete or explicitly skip the review step before publishing."}, status=400)
     campuses = _campuses_for_request(request, school)
     campus_id = data.get("campus_id") or None
     if campus_id:
@@ -877,6 +860,22 @@ def timetable_school_publish(request):
         if campuses.count() != 1:
             return JsonResponse({"error": "Select one of your assigned campuses."}, status=400)
         campus_id = campuses.first().pk
+
+    generation_run = None
+    run_id = data.get("generation_run_id")
+    if run_id:
+        generation_run = TimetableGenerationRun.objects.filter(
+            school=school, pk=run_id, academic_year=academic_year, term=term,
+        ).first()
+        if generation_run is None or generation_run.campus_id != campus_id:
+            return JsonResponse({"error": "The timetable generation record could not be found for this scope."}, status=404)
+    else:
+        latest_runs = TimetableGenerationRun.objects.filter(
+            school=school, academic_year=academic_year, term=term, campus_id=campus_id,
+        ).order_by("-created_at")
+        generation_run = latest_runs.first()
+    if generation_run and generation_run.review_status not in {"completed", "skipped"}:
+        return JsonResponse({"error": "Complete or explicitly skip the review step before publishing."}, status=400)
 
     classes = SchoolClass.objects.filter(school=school)
     if campus_id:
