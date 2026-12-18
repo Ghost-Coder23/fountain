@@ -864,6 +864,11 @@ def timetable_school_publish(request):
             f"{timetable.school_class.class_name}: {item}"
             for item in _timetable_publish_blockers(timetable)
         )
+        # A coordinated school timetable always treats teacher and room
+        # collisions as hard errors, regardless of optional legacy settings.
+        for conflict in detect_conflicts(str(timetable.pk), published_only=False):
+            if conflict.type in {"CLASS_CONFLICT", "TEACHER_CONFLICT", "CLASSROOM_CONFLICT"}:
+                blockers.append(f"{timetable.school_class.class_name}: {conflict.description}")
     if blockers:
         return JsonResponse({
             "error": "Resolve all school-wide validation issues before publishing.",
