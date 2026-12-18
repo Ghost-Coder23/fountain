@@ -187,47 +187,48 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
             class_subject_day[(c.pk, subject.pk, day)] -= 1
             assignments.pop()
 
-    def search(remaining):
+    # Static MRV ordering is used to keep large schools tractable: lessons
+    # with fewer eligible teachers/rooms are placed first. Dynamic full-domain
+    # scans at every recursion level become prohibitively expensive at school
+    # scale, so candidate values are evaluated only for the next task.
+    tasks.sort(key=lambda t: (
+        len(t["teachers"]) * len(t["rooms"]),
+        len(t["teachers"]),
+        len(t["rooms"]),
+        -t["subject"].periods_per_week,
+        t["class"].grade_level,
+        t["subject"].name,
+    ))
+
+    def search(index):
         nonlocal nodes, exhausted
-        if not remaining:
+        if index >= len(tasks):
             return True
         nodes += 1
         if nodes > max_search_nodes:
             exhausted = True
             return False
-
-        # MRV: choose the remaining lesson with the fewest currently legal
-        # placements. Stop early for a singleton domain.
-        chosen_index, chosen_domain = None, None
-        for i, task in enumerate(remaining):
-            domain = candidates(task)
-            if not domain:
-                return False
-            if chosen_domain is None or len(domain) < len(chosen_domain):
-                chosen_index, chosen_domain = i, domain
-                if len(domain) == 1:
-                    break
-        task = remaining[chosen_index]
-        rest = remaining[:chosen_index] + remaining[chosen_index + 1:]
-        for candidate in chosen_domain:
+        task = tasks[index]
+        domain = candidates(task)
+        if not domain:
+            return False
+        for candidate in domain:
             mark(task, candidate, True)
-            # Forward-check every unassigned task: fail immediately if a
-            # placement has emptied any remaining lesson's domain.
+            # Lightweight forward checking of the next few most constrained
+            # lessons catches dead ends without rescanning the whole school.
             feasible = True
-            for other in rest:
+            for other in tasks[index + 1:index + 6]:
                 if not candidates(other):
                     feasible = False
                     break
-            if feasible and search(rest):
+            if feasible and search(index + 1):
                 return True
             mark(task, candidate, False)
             if exhausted:
                 break
         return False
 
-    # Most constrained lesson types first; MRV then adapts after each choice.
-    tasks.sort(key=lambda t: (len(t["teachers"]), len(t["rooms"]), -t["subject"].periods_per_week, t["class"].grade_level, t["subject"].name))
-    solved = search(tasks)
+    solved = search(0)
     if not solved:
         reason = f"Search limit reached after {nodes:,} solver steps." if exhausted else "The constraints cannot all be satisfied with the current teacher, room, subject and period allocations."
         return SchoolGenerationOutcome(False, conflicts=[{"type": "UNPLACEABLE", "description": reason}], message=f"Could not create a complete school timetable ({len(assignments)} of {len(tasks)} lessons placed). Existing timetables were left unchanged. Review teacher assignments, availability, daily limits, rooms and periods.")
