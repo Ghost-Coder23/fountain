@@ -39,7 +39,7 @@ def solve_cpsat(*, tasks, candidate_domains, fixed_teacher_day_load=None,
     if variable_count > max_variables:
         return None
 
-    for task_index, domain in enumerate(candidate_domains):
+    for task_index, (task, domain) in enumerate(zip(tasks, candidate_domains)):
         task_vars = []
         for candidate_index, candidate in enumerate(domain):
             score, day, period, teacher, room = candidate
