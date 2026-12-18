@@ -13,6 +13,7 @@ from transport.models import TransportRoute, TransportVehicle
 from hostel.models import HostelBuilding, HostelRoom, HostelBed
 from inventory.models import AssetCategory, AssetItem
 from messaging.models import MessageTemplate
+from results.models import StudentResult, Term, GradeScale
 
 
 class DemoDataManagerTests(TestCase):
@@ -90,6 +91,20 @@ class DemoDataManagerTests(TestCase):
         )
         self.assertFalse(self.school.message_campaigns.exists())
         self.assertFalse(self.school.message_channels.filter(is_enabled=True).exists())
+
+    def test_loader_creates_draft_results_and_does_not_approve_or_lock_them(self):
+        from configcenter.demo_data import load_demo_data
+        batch, _ = load_demo_data(school=self.school, actor=self.admin, size="small")
+        self.assertEqual(StudentResult.objects.filter(class_section__school=self.school).count(), 24)
+        self.assertEqual(Term.objects.filter(academic_year__school=self.school, term_number=1).count(), 1)
+        self.assertTrue(GradeScale.objects.filter(school=self.school).exists())
+        self.assertFalse(StudentResult.objects.filter(
+            class_section__school=self.school,
+        ).exclude(status="draft").exists())
+        self.assertFalse(StudentResult.objects.filter(
+            class_section__school=self.school, approved_by__isnull=False,
+        ).exists())
+        self.assertEqual(batch.counts.get("results.studentresult"), 24)
 
     def test_teacher_cannot_load_demo_data(self):
         teacher = get_user_model().objects.create_user(username="demo-teacher", password="test")
