@@ -743,8 +743,11 @@ def timetable_list(request):
     classes = _campus_scoped(SchoolClass.objects.filter(school=school), request, school, "campus")
     first_class = classes.first()
     year, terms = current_period(school, first_class.campus_id if first_class else None)
+    campuses = _campuses_for_request(request, school)
+    if campuses is None:
+        campuses = Campus.objects.filter(school=school, is_active=True)
     return _render(request, 'timetable/timetables.html', {
-        'timetables': timetables, 'classes': classes,
+        'timetables': timetables, 'classes': classes, 'campuses': campuses,
         'current_year': year, 'current_terms': terms,
     })
 
