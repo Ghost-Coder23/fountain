@@ -372,3 +372,70 @@ class WholeSchoolTimetableGenerationTests(TestCase):
             school=self.school, school_class=self.classes[1],
             academic_year="2027", term="term1",
         ).exists())
+
+
+class WholeSchoolTimetableValidationAndScaleTests(WholeSchoolTimetableGenerationTests):
+    def test_generator_reports_independent_validation_and_solver_metrics(self):
+        from .services.school_generator import generate_school_timetable
+
+        outcome = generate_school_timetable(
+            school=self.school, academic_year="2027", term="term1",
+            created_by=self.user,
+        )
+        self.assertTrue(outcome.success, outcome.message)
+        self.assertTrue(outcome.validation_passed)
+        self.assertEqual(outcome.lessons_requested, 8)
+        self.assertGreater(outcome.candidate_variables, 0)
+        self.assertGreaterEqual(outcome.solver_wall_time_seconds, 0)
+
+    def test_independent_validator_detects_teacher_and_room_clashes(self):
+        from types import SimpleNamespace
+        from .services.validation import validate_school_assignments
+
+        class_a, class_b = self.classes
+        period = Period.objects.get(school=self.school, order=1)
+        task_a = {"class": class_a, "subject": self.subject, "teachers": [self.teacher], "rooms": [self.room_one]}
+        task_b = {"class": class_b, "subject": self.subject, "teachers": [self.teacher], "rooms": [self.room_one]}
+        assignments = [
+            (task_a, (0, 1, period, self.teacher, self.room_one)),
+            (task_b, (0, 1, period, self.teacher, self.room_one)),
+        ]
+        conflicts = validate_school_assignments(
+            tasks=[task_a, task_b], assignments=assignments,
+        )
+        types = {item["type"] for item in conflicts}
+        self.assertIn("TEACHER_CLASH", types)
+        self.assertIn("ROOM_CLASH", types)
+
+    def test_medium_school_generation_exercises_many_candidate_variables(self):
+        from .services.school_generator import generate_school_timetable
+
+        extra_teachers = [
+            Teacher.objects.create(
+                school=self.school, name=f"Scale Teacher {index}",
+                email=f"scale-{index}@example.test", max_periods_per_day=6,
+            )
+            for index in range(3)
+        ]
+        for teacher in extra_teachers:
+            teacher.subjects.add(self.subject)
+        for order in range(3, 7):
+            Period.objects.create(
+                school=self.school, start_time=f"{7 + order:02d}:00",
+                end_time=f"{7 + order:02d}:40", label=f"Period {order}", order=order,
+            )
+        for grade in range(6, 14):
+            SchoolClass.objects.create(
+                school=self.school, class_name=f"Grade {grade} A",
+                grade_level=grade, section="A", class_teacher=extra_teachers[grade % 3],
+            )
+
+        outcome = generate_school_timetable(
+            school=self.school, academic_year="2027", term="term2",
+            created_by=self.user, max_search_nodes=30000,
+        )
+        self.assertTrue(outcome.success, outcome.message)
+        self.assertTrue(outcome.validation_passed)
+        self.assertEqual(outcome.classes_scheduled, 10)
+        self.assertEqual(outcome.entries_created, 40)
+        self.assertGreater(outcome.candidate_variables, 1000)

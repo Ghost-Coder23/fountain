@@ -21,6 +21,9 @@ class SchoolGenerationOutcome:
     solver_backend: str = "custom_csp"
     solver_status: str = ""
     solver_wall_time_seconds: float = 0.0
+    lessons_requested: int = 0
+    candidate_variables: int = 0
+    validation_passed: bool = False
 
     def to_dict(self):
         return {
@@ -32,6 +35,9 @@ class SchoolGenerationOutcome:
             "solver_backend": self.solver_backend,
             "solver_status": self.solver_status,
             "solver_wall_time_seconds": self.solver_wall_time_seconds,
+            "lessons_requested": self.lessons_requested,
+            "candidate_variables": self.candidate_variables,
+            "validation_passed": self.validation_passed,
         }
 
 
@@ -225,9 +231,11 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
     solver_backend = "custom_csp"
     solver_status = ""
     solver_wall_time = 0.0
+    candidate_variables = 0
     try:
         from timetable.services.cpsat_solver import solve_cpsat
         domains = [candidates(task) for task in tasks]
+        candidate_variables = sum(len(domain) for domain in domains)
         cp_result = solve_cpsat(
             tasks=tasks,
             candidate_domains=domains,
@@ -307,6 +315,25 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
         reason = f"Search limit reached after {nodes:,} solver steps." if exhausted else "The constraints cannot all be satisfied with the current teacher, room, subject and period allocations."
         return SchoolGenerationOutcome(False, conflicts=[{"type": "UNPLACEABLE", "description": reason}], message=f"Could not create a complete school timetable ({len(assignments)} of {len(tasks)} lessons placed). Existing timetables were left unchanged. Review teacher assignments, availability, daily limits, rooms and periods.")
 
+    # Independently validate the complete proposed solution before any database
+    # writes. This validator does not trust the solver's constraint model.
+    from timetable.services.validation import validate_school_assignments
+    validation_conflicts = validate_school_assignments(
+        tasks=tasks, assignments=assignments, fixed_entries=fixed_entries,
+    )
+    if validation_conflicts:
+        return SchoolGenerationOutcome(
+            False,
+            conflicts=validation_conflicts,
+            message="The proposed timetable failed independent validation. No timetable was changed.",
+            solver_backend=solver_backend,
+            solver_status=solver_status,
+            solver_wall_time_seconds=solver_wall_time,
+            lessons_requested=len(tasks),
+            candidate_variables=candidate_variables,
+            validation_passed=False,
+        )
+
     # Persist atomically only after the entire school solution is found.
     with transaction.atomic():
         timetable_by_class = {}
@@ -337,4 +364,6 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
         conflicts=[], message=f"Successfully generated {len(entries)} lessons across all {len(classes)} classes. Review the school-wide draft before publishing.",
         solver_backend=solver_backend, solver_status=solver_status,
         solver_wall_time_seconds=solver_wall_time,
+        lessons_requested=len(tasks), candidate_variables=candidate_variables,
+        validation_passed=True,
     )
