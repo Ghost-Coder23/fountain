@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from academics.models import Student
+from academics.models import Student, ParentStudentLink
 from configcenter.models import DemoDataBatch
 from schools.models import School, SchoolUser
 from timetable.models import Timetable, TimetableEntry
@@ -12,6 +12,7 @@ from library.models import LibraryBook, LibraryCopy
 from transport.models import TransportRoute, TransportVehicle
 from hostel.models import HostelBuilding, HostelRoom, HostelBed
 from inventory.models import AssetCategory, AssetItem
+from messaging.models import MessageTemplate
 
 
 class DemoDataManagerTests(TestCase):
@@ -75,6 +76,20 @@ class DemoDataManagerTests(TestCase):
         self.assertEqual(HostelBed.objects.filter(room__building__school=self.school, notes="Demo bed").count(), 4)
         self.assertEqual(AssetCategory.objects.filter(school=self.school, name="Demo Teaching Equipment").count(), 1)
         self.assertEqual(AssetItem.objects.filter(school=self.school, name__startswith="Demo ").count(), 3)
+
+    def test_loader_creates_parent_links_and_safe_communication_templates(self):
+        from configcenter.demo_data import load_demo_data
+        load_demo_data(school=self.school, actor=self.admin, size="small")
+        self.assertEqual(ParentStudentLink.objects.filter(school=self.school).count(), 4)
+        self.assertEqual(
+            MessageTemplate.objects.filter(
+                school=self.school, name="Demo Attendance Notice",
+                channel__in=("email", "sms", "whatsapp"),
+            ).count(),
+            3,
+        )
+        self.assertFalse(self.school.message_campaigns.exists())
+        self.assertFalse(self.school.message_channels.filter(is_enabled=True).exists())
 
     def test_teacher_cannot_load_demo_data(self):
         teacher = get_user_model().objects.create_user(username="demo-teacher", password="test")
