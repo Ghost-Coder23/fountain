@@ -204,6 +204,12 @@ timetableReady(() => {
 initSearch('search-input', 'timetables-table');
 
 let lastSchoolGeneration = null;
+document.getElementById('modal-result')?.addEventListener('click', event => {
+  if (lastSchoolGeneration && (event.target.id === 'modal-result' || event.target.closest('[data-dismiss="modal"]'))) {
+    lastSchoolGeneration = null;
+    AcademiaLink.reload();
+  }
+});
 const schoolGenerateButton = document.getElementById('btn-generate-school');
 schoolGenerateButton?.addEventListener('click', async function() {
   const payload = {
