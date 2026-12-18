@@ -485,6 +485,149 @@ def load_demo_data(*, school, actor, size="small"):
                 price=price, is_available=True,
             ), counts)
 
+
+    # A dedicated synthetic teacher membership powers LMS course ownership and
+    # preserves the same school-role checks used by real teacher accounts.
+    teacher_username = f"academialink_demo_lms_teacher_{school.pk}"
+    teacher_user = User.objects.filter(username=teacher_username).first()
+    if teacher_user is None:
+        teacher_user = User.objects.create_user(
+            username=teacher_username, email=f"{teacher_username}@example.invalid",
+            first_name="Demo", last_name="Learning Teacher",
+        )
+        teacher_user.set_unusable_password()
+        teacher_user.save(update_fields=["password"])
+        _track(batch, teacher_user, counts)
+    teacher_member = SchoolUser.objects.filter(
+        school=school, user=teacher_user,
+    ).first()
+    if teacher_member is None:
+        teacher_member = _track(batch, SchoolUser.objects.create(
+            school=school, user=teacher_user, role="teacher",
+        ), counts)
+
+    # LMS sample course and learning activities. The sample course and its
+    # resources are published for the demo; learner work remains ungraded.
+    from lms.models import (
+        LearningCourse, Lesson, Assignment, Submission, Quiz, QuizQuestion,
+        QuizChoice, QuizAttempt, QuizAnswer,
+    )
+    course_code = f"DEMO-LMS-{school.pk}"
+    course = LearningCourse.objects.filter(school=school, code=course_code).first()
+    if course is None:
+        course = _track(batch, LearningCourse.objects.create(
+            school=school, campus=campus, class_section=section,
+            subject=subjects[0], teacher=teacher_member,
+            title="Demo Mathematics: Number Skills", code=course_code,
+            description="A fictional course used to demonstrate AcademiaLink learning tools.",
+            is_published=True,
+        ), counts)
+    lesson = course.lessons.filter(title="Demo Lesson: Working with Fractions").first()
+    if lesson is None:
+        lesson = _track(batch, Lesson.objects.create(
+            course=course, title="Demo Lesson: Working with Fractions",
+            content="Fractions represent equal parts of a whole. This sample lesson is for demonstration only.",
+            order=1, is_published=True, created_by=teacher_user,
+        ), counts)
+    assignment = course.assignments.filter(title="Demo Fraction Practice").first()
+    if assignment is None:
+        assignment = _track(batch, Assignment.objects.create(
+            course=course, title="Demo Fraction Practice",
+            instructions="Write two equivalent fractions and explain how you found them.",
+            due_at=timezone.now() + timedelta(days=7),
+            max_score=Decimal("20.00"), allow_late_submissions=False,
+            is_published=True, created_by=teacher_user,
+        ), counts)
+    sample_student = students[0]
+    if not assignment.submissions.filter(student=sample_student).exists():
+        _track(batch, Submission.objects.create(
+            assignment=assignment, student=sample_student,
+            response_text="Demo response: 1/2 is equivalent to 2/4 because both represent one half.",
+            status="submitted",
+        ), counts)
+    quiz = course.quizzes.filter(title="Demo Number Skills Quiz").first()
+    if quiz is None:
+        quiz = _track(batch, Quiz.objects.create(
+            course=course, title="Demo Number Skills Quiz",
+            instructions="Choose the equivalent fraction.",
+            available_from=timezone.now() - timedelta(minutes=5),
+            due_at=timezone.now() + timedelta(days=7),
+            time_limit_minutes=10, max_attempts=1,
+            is_published=True, created_by=teacher_user,
+        ), counts)
+    question = quiz.questions.filter(order=1).first()
+    if question is None:
+        question = _track(batch, QuizQuestion.objects.create(
+            quiz=quiz, prompt="Which fraction is equivalent to 1/2?",
+            question_type="mcq", points=Decimal("1.00"), order=1,
+        ), counts)
+    choice = question.choices.filter(text="2/4").first()
+    if choice is None:
+        choice = _track(batch, QuizChoice.objects.create(
+            question=question, text="2/4", is_correct=True, order=1,
+        ), counts)
+    if not quiz.attempts.filter(student=sample_student).exists():
+        attempt = _track(batch, QuizAttempt.objects.create(
+            quiz=quiz, student=sample_student, started_at=timezone.now() - timedelta(minutes=2),
+            submitted_at=timezone.now(), mcq_score=Decimal("1.00"),
+            status="submitted",
+        ), counts)
+        _track(batch, QuizAnswer.objects.create(
+            attempt=attempt, question=question, selected_choice=choice,
+        ), counts)
+
+    # Restricted, low-severity fictional discipline example. No guardian
+    # notification is marked as sent and the record remains access-restricted.
+    from discipline.models import DisciplineCase, DisciplineIntervention
+    case_description = "Fictional demo scenario: learner needed a reminder about classroom routines."
+    discipline_case = DisciplineCase.objects.filter(
+        school=school, student=sample_student, description=case_description,
+    ).first()
+    if discipline_case is None:
+        discipline_case = _track(batch, DisciplineCase.objects.create(
+            school=school, campus=campus, student=sample_student,
+            incident_date=today - timedelta(days=2), category="behaviour",
+            severity="low", description=case_description,
+            immediate_action="Teacher provided a supportive reminder.",
+            status="open", restricted=True, guardian_notified=False,
+            reported_by=teacher_user,
+        ), counts)
+    if not discipline_case.interventions.filter(
+        action_type="Demo supportive follow-up",
+    ).exists():
+        _track(batch, DisciplineIntervention.objects.create(
+            case=discipline_case, action_type="Demo supportive follow-up",
+            notes="Fictional follow-up example for demonstrating the intervention workflow.",
+            assigned_to=teacher_user, due_date=today + timedelta(days=3),
+        ), counts)
+
+    # Report builder configuration and a report-card layout. No PDFs are
+    # generated and no result data is published by this setup.
+    from reports.models import ReportCardTemplate, ReportDefinition
+    if not ReportCardTemplate.objects.filter(
+        school=school, name="Demo Academic Report",
+    ).exists():
+        _track(batch, ReportCardTemplate.objects.create(
+            school=school, name="Demo Academic Report", is_default=False,
+            page_size="A4", orientation="portrait",
+            report_heading="STUDENT ACADEMIC REPORT",
+            footer_text="Demo template · AcademiaLink",
+            show_admission_number=True, show_grade=True,
+            show_attendance=True, show_teacher_comments=True,
+        ), counts)
+    for report_name, report_type, columns in [
+        ("Demo Student Register", "students", ["admission_number", "student_name", "class"]),
+        ("Demo Attendance Register", "attendance", ["date", "student", "status"]),
+        ("Demo Academic Results", "results", ["student", "subject", "total_score", "grade"]),
+    ]:
+        if not ReportDefinition.objects.filter(school=school, name=report_name).exists():
+            _track(batch, ReportDefinition.objects.create(
+                school=school, name=report_name, report_type=report_type,
+                columns=columns, filters={"demo": True},
+                page_size="A4", orientation="landscape",
+                created_by=actor,
+            ), counts)
+
     batch.counts = counts
     batch.save(update_fields=["records", "counts"])
     return batch, True
