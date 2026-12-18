@@ -869,6 +869,27 @@ def timetable_school_publish(request):
         for conflict in detect_conflicts(str(timetable.pk), published_only=False):
             if conflict.type in {"CLASS_CONFLICT", "TEACHER_CONFLICT", "CLASSROOM_CONFLICT"}:
                 blockers.append(f"{timetable.school_class.class_name}: {conflict.description}")
+    # Validate total teacher workload across the complete school schedule,
+    # including draft schedules at other campuses that remain in force.
+    workload = {}
+    all_term_entries = TimetableEntry.objects.filter(
+        school=school, timetable__academic_year=academic_year, timetable__term=term,
+    ).select_related("teacher", "timetable__school_class")
+    for entry in all_term_entries:
+        key = (entry.teacher_id, entry.day_of_week)
+        workload.setdefault(key, {"count": 0, "teacher": entry.teacher})
+        workload[key]["count"] += 1
+        if entry.day_of_week not in (entry.teacher.available_days or [1, 2, 3, 4, 5]):
+            blockers.append(
+                f"{entry.timetable.school_class.class_name}: {entry.teacher.name} is unavailable on {entry.get_day_of_week_display()}."
+            )
+    for (teacher_id, day), item in workload.items():
+        teacher = item["teacher"]
+        if item["count"] > teacher.max_periods_per_day:
+            blockers.append(
+                f"{teacher.name} has {item['count']} lessons on {dict(TimetableEntry.DAY_CHOICES).get(day, day)}, "
+                f"above the daily limit of {teacher.max_periods_per_day}."
+            )
     if blockers:
         return JsonResponse({
             "error": "Resolve all school-wide validation issues before publishing.",
