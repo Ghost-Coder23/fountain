@@ -205,35 +205,50 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
         t["subject"].name,
     ))
 
-    def search(index):
-        nonlocal nodes, exhausted
+    # Iterative backtracking avoids Python recursion-depth failures for
+    # large schools with hundreds or thousands of lesson tasks.
+    frames = []
+    index = 0
+    solved = False
+    while True:
         if index >= len(tasks):
-            return True
-        nodes += 1
-        if nodes > max_search_nodes:
+            solved = True
+            break
+        if nodes >= max_search_nodes:
             exhausted = True
-            return False
-        task = tasks[index]
-        domain = candidates(task)
-        if not domain:
-            return False
-        for candidate in domain:
-            mark(task, candidate, True)
-            # Lightweight forward checking of the next few most constrained
-            # lessons catches dead ends without rescanning the whole school.
-            feasible = True
-            for other in tasks[index + 1:index + 6]:
-                if not candidates(other):
-                    feasible = False
-                    break
-            if feasible and search(index + 1):
-                return True
-            mark(task, candidate, False)
-            if exhausted:
-                break
-        return False
+            break
+        if len(frames) == index:
+            nodes += 1
+            frames.append({"domain": candidates(tasks[index]), "next": 0, "placed": None})
+        frame = frames[index]
+        if frame["placed"] is not None:
+            mark(tasks[index], frame["placed"], False)
+            frame["placed"] = None
 
-    solved = search(0)
+        advanced = False
+        while frame["next"] < len(frame["domain"]):
+            candidate = frame["domain"][frame["next"]]
+            frame["next"] += 1
+            mark(tasks[index], candidate, True)
+            # Lightweight forward checking catches immediate dead ends
+            # without repeatedly rebuilding every domain in the school.
+            feasible = all(
+                candidates(other)
+                for other in tasks[index + 1:index + 6]
+            )
+            if feasible:
+                frame["placed"] = candidate
+                index += 1
+                advanced = True
+                break
+            mark(tasks[index], candidate, False)
+
+        if advanced:
+            continue
+        frames.pop()
+        if index == 0:
+            break
+        index -= 1
     if not solved:
         reason = f"Search limit reached after {nodes:,} solver steps." if exhausted else "The constraints cannot all be satisfied with the current teacher, room, subject and period allocations."
         return SchoolGenerationOutcome(False, conflicts=[{"type": "UNPLACEABLE", "description": reason}], message=f"Could not create a complete school timetable ({len(assignments)} of {len(tasks)} lessons placed). Existing timetables were left unchanged. Review teacher assignments, availability, daily limits, rooms and periods.")
