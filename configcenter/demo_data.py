@@ -107,6 +107,31 @@ def load_demo_data(*, school, actor, size="small"):
             ), counts)
         students.append(student)
 
+    # Two synthetic parent accounts demonstrate family access across siblings.
+    from academics.models import ParentStudentLink
+    for parent_index in range(1, 3):
+        username = f"academialink_demo_parent{school.pk}_{parent_index:02d}"
+        parent_user = User.objects.filter(username=username).first()
+        if parent_user is None:
+            parent_user = User.objects.create_user(
+                username=username, email=f"{username}@example.invalid",
+                first_name="Demo", last_name=f"Parent {parent_index}",
+            )
+            parent_user.set_unusable_password()
+            parent_user.save(update_fields=["password"])
+            _track(batch, parent_user, counts)
+        parent_member = SchoolUser.objects.filter(school=school, user=parent_user).first()
+        if parent_member is None:
+            parent_member = _track(batch, SchoolUser.objects.create(
+                school=school, user=parent_user, role="parent",
+            ), counts)
+        for child in students[(parent_index - 1) * 2: parent_index * 2]:
+            if not ParentStudentLink.objects.filter(parent=parent_member, student=child).exists():
+                _track(batch, ParentStudentLink.objects.create(
+                    school=school, parent=parent_member, student=child,
+                    relationship="parent",
+                ), counts)
+
     marker = SchoolUser.objects.filter(school=school, user=actor, is_active=True).first()
     session_date = today - timedelta(days=1)
     session = AttendanceSession.objects.filter(
@@ -261,6 +286,20 @@ def load_demo_data(*, school, actor, size="small"):
                 description="Fictional demonstration asset.", quantity=2,
                 minimum_quantity=1, unit_cost=Decimal("150.00"),
                 condition="Good", location=f"Demo Store {index}",
+            ), counts)
+
+    # Communication templates are prepared for review only. No provider is configured
+    # and no message, campaign or delivery is sent by loading demo data.
+    from messaging.models import MessageTemplate
+    for channel in ("email", "sms", "whatsapp"):
+        if not MessageTemplate.objects.filter(
+            school=school, name="Demo Attendance Notice", channel=channel,
+        ).exists():
+            _track(batch, MessageTemplate.objects.create(
+                school=school, name="Demo Attendance Notice", channel=channel,
+                subject="Attendance update" if channel == "email" else "",
+                body="Demo notice: attendance information is available in the AcademiaLink parent portal.",
+                is_active=True, created_by=actor,
             ), counts)
 
     # Timetable configuration only. No timetable or timetable entries are created.
