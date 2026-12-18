@@ -18,6 +18,9 @@ class SchoolGenerationOutcome:
     classes_scheduled: int = 0
     conflicts: list = None
     message: str = ""
+    solver_backend: str = "custom_csp"
+    solver_status: str = ""
+    solver_wall_time_seconds: float = 0.0
 
     def to_dict(self):
         return {
@@ -26,6 +29,9 @@ class SchoolGenerationOutcome:
             "classes_scheduled": self.classes_scheduled,
             "conflicts": self.conflicts or [],
             "message": self.message,
+            "solver_backend": self.solver_backend,
+            "solver_status": self.solver_status,
+            "solver_wall_time_seconds": self.solver_wall_time_seconds,
         }
 
 
@@ -216,6 +222,9 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
     # existing bounded CSP search remains a fallback for portability and
     # environments where the CP-SAT model is too large or reaches its limit.
     solved = False
+    solver_backend = "custom_csp"
+    solver_status = ""
+    solver_wall_time = 0.0
     try:
         from timetable.services.cpsat_solver import solve_cpsat
         domains = [candidates(task) for task in tasks]
@@ -230,6 +239,9 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
             for task, candidate in zip(tasks, cp_result["assignments"]):
                 mark(task, candidate, True)
             solved = True
+            solver_backend = "google_ortools_cp_sat"
+            solver_status = cp_result.get("status", "")
+            solver_wall_time = cp_result.get("wall_time", 0.0)
     except (ImportError, RuntimeError, ValueError):
         # Keep timetable generation available if the optional solver cannot
         # be loaded or its model cannot be built.
@@ -238,6 +250,8 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
     # Fallback: iterative bounded backtracking avoids Python recursion-depth
     # failures and retains the original CSP/MRV/forward-checking behaviour.
     if not solved:
+        solver_backend = "custom_csp"
+        solver_status = "fallback"
         assignments.clear()
         class_busy = {(e.timetable.school_class_id, e.day_of_week, e.period_id) for e in fixed_entries}
         teacher_busy = {(e.teacher_id, e.day_of_week, e.period_id) for e in fixed_entries}
@@ -321,4 +335,6 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
     return SchoolGenerationOutcome(
         True, entries_created=len(entries), classes_scheduled=len(classes),
         conflicts=[], message=f"Successfully generated {len(entries)} lessons across all {len(classes)} classes. Review the school-wide draft before publishing.",
+        solver_backend=solver_backend, solver_status=solver_status,
+        solver_wall_time_seconds=solver_wall_time,
     )
