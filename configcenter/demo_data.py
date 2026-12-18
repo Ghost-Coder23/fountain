@@ -45,10 +45,11 @@ def load_demo_data(*, school, actor, size="small"):
             education_stage="primary", is_current=False,
         ), counts)
 
-    level = ClassLevel.objects.filter(school=school, name="Demo Grade 4").first()
+    level_name = "Demo Grade 4"
+    level = ClassLevel.objects.filter(school=school, name=level_name).first()
     if level is None:
         level = _track(batch, ClassLevel.objects.create(
-            school=school, name="Demo Grade 4", education_stage="primary", order=4,
+            school=school, name=level_name, education_stage=academic_year.education_stage, order=4,
         ), counts)
 
     subjects = []
@@ -124,7 +125,7 @@ def load_demo_data(*, school, actor, size="small"):
             ), counts)
 
     # Timetable configuration only. No timetable or timetable entries are created.
-    from timetable.models import Classroom, Period, Teacher
+    from timetable.models import Classroom, Period, Subject as TimetableSubject, Teacher
     for label, start, end, order, is_break in [
         ("Demo Period 1", time(8, 0), time(8, 40), 1, False),
         ("Demo Period 2", time(8, 45), time(9, 25), 2, False),
@@ -149,7 +150,7 @@ def load_demo_data(*, school, actor, size="small"):
                 school=school, name=f"Demo Teacher {index}", email=email,
                 available_days=[1, 2, 3, 4, 5], max_periods_per_day=6,
             ), counts)
-        teacher.subjects.add(*subjects)
+        teacher.subjects.add(*timetable_subjects)
 
     batch.counts = counts
     batch.save(update_fields=["records", "counts"])
