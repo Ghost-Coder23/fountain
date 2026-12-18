@@ -10,7 +10,7 @@
 {% block content %}
 <section class="demo-hero">
   <div class="d-flex align-items-center gap-3 mb-2"><i class="bi bi-database-add fs-2 text-primary"></i><div><h2 class="h4 fw-bold mb-1">Demo Data Manager</h2><div class="demo-muted">Load fictional sample records into {{ school.name }}.</div></div></div>
-  <p class="demo-muted mb-0">Sample records are marked with DEMO labels. No invoices, payments or payroll runs are posted. Loading is limited to this school and can be repeated safely without creating duplicate active datasets.</p>
+  <p class="demo-muted mb-0">Sample records are marked with DEMO labels. No invoices, payments, payroll runs or accounting postings are created. Communication templates are never dispatched. Loading is limited to this school and can be repeated safely without creating duplicate active datasets.</p>
 </section>
 {% if can_manage %}
 <section class="demo-card">
@@ -19,7 +19,7 @@
     <div class="demo-stat"><strong>Academics</strong><span class="demo-muted">Demo grade, subjects and class section</span></div>
     <div class="demo-stat"><strong>Students</strong><span class="demo-muted">Fictional student profiles and school accounts</span></div>
     <div class="demo-stat"><strong>Attendance</strong><span class="demo-muted">A sample register with varied statuses</span></div>
-    <div class="demo-stat"><strong>Fees & HR</strong><span class="demo-muted">Demo fee structure, department, position and employee records</span></div><div class="demo-stat"><strong>Timetable setup</strong><span class="demo-muted">Periods, subjects, classroom and teacher resources only</span></div>
+    <div class="demo-stat"><strong>Fees & HR</strong><span class="demo-muted">Fee setup, departments, positions and fictional employees</span></div><div class="demo-stat"><strong>Parents</strong><span class="demo-muted">Parent accounts linked to demo siblings</span></div><div class="demo-stat"><strong>Library</strong><span class="demo-muted">Book catalogue, physical copies and loan policy</span></div><div class="demo-stat"><strong>Transport</strong><span class="demo-muted">Demo vehicle, driver, route and stops</span></div><div class="demo-stat"><strong>Hostel</strong><span class="demo-muted">Boarding house, dormitory and beds</span></div><div class="demo-stat"><strong>Inventory</strong><span class="demo-muted">Asset category and sample equipment</span></div><div class="demo-stat"><strong>Communication</strong><span class="demo-muted">Email, SMS and WhatsApp templates only; nothing is sent</span></div><div class="demo-stat"><strong>Timetable setup</strong><span class="demo-muted">Periods, subjects, classroom and teacher resources only</span></div>
   </div>
   <form method="post" class="demo-actions" onsubmit="return confirm('Load fictional demo records into this school?');">
     {% csrf_token %}<input type="hidden" name="action" value="load">
