@@ -15,6 +15,9 @@ from inventory.models import AssetCategory, AssetItem
 from messaging.models import MessageTemplate, Conversation, Message
 from notifications.models import Notification, Announcement, Activity
 from canteen.models import MenuItem
+from lms.models import LearningCourse, Lesson, Assignment, Submission, Quiz, QuizAttempt
+from discipline.models import DisciplineCase, DisciplineIntervention
+from reports.models import ReportCardTemplate, ReportDefinition
 from results.models import StudentResult, Term, GradeScale
 
 
@@ -137,3 +140,22 @@ class DemoDataManagerTests(TestCase):
             school=self.school, name__startswith="Demo ",
         ).count(), 3)
         self.assertFalse(self.school.canteen_sales.exists())
+
+    def test_loader_populates_lms_discipline_and_reports(self):
+        from configcenter.demo_data import load_demo_data
+        load_demo_data(school=self.school, actor=self.admin, size="small")
+        course = LearningCourse.objects.get(school=self.school, code=f"DEMO-LMS-{self.school.pk}")
+        self.assertTrue(course.is_published)
+        self.assertTrue(Lesson.objects.filter(course=course, is_published=True).exists())
+        self.assertTrue(Assignment.objects.filter(course=course, is_published=True).exists())
+        self.assertTrue(Submission.objects.filter(
+            assignment__course=course, status="submitted", score__isnull=True,
+        ).exists())
+        self.assertTrue(Quiz.objects.filter(course=course, is_published=True).exists())
+        self.assertTrue(QuizAttempt.objects.filter(quiz__course=course, status="submitted").exists())
+        case = DisciplineCase.objects.get(school=self.school, description__startswith="Fictional demo scenario")
+        self.assertTrue(case.restricted)
+        self.assertFalse(case.guardian_notified)
+        self.assertTrue(DisciplineIntervention.objects.filter(case=case).exists())
+        self.assertTrue(ReportCardTemplate.objects.filter(school=self.school, name="Demo Academic Report").exists())
+        self.assertEqual(ReportDefinition.objects.filter(school=self.school, name__startswith="Demo ").count(), 3)
