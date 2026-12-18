@@ -212,56 +212,83 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
         t["subject"].name,
     ))
 
-    # Iterative backtracking avoids Python recursion-depth failures for
-    # large schools with hundreds or thousands of lesson tasks.
-    frames = []
-    index = 0
+    # CP-SAT is the preferred backend when OR-Tools is installed. The
+    # existing bounded CSP search remains a fallback for portability and
+    # environments where the CP-SAT model is too large or reaches its limit.
     solved = False
-    while True:
-        if index >= len(tasks):
+    try:
+        from timetable.services.cpsat_solver import solve_cpsat
+        domains = [candidates(task) for task in tasks]
+        cp_result = solve_cpsat(
+            tasks=tasks,
+            candidate_domains=domains,
+            fixed_teacher_day_load=teacher_day,
+            max_variables=150000,
+            max_seconds=20,
+        )
+        if cp_result is not None and cp_result.get("assignments") is not None:
+            for task, candidate in zip(tasks, cp_result["assignments"]):
+                mark(task, candidate, True)
             solved = True
-            break
-        if nodes >= max_search_nodes:
-            exhausted = True
-            break
-        if len(frames) == index:
-            nodes += 1
-            frames.append({"domain": candidates(tasks[index]), "next": 0, "placed": None})
-        frame = frames[index]
-        if frame["placed"] is not None:
-            mark(tasks[index], frame["placed"], False)
-            frame["placed"] = None
+    except (ImportError, RuntimeError, ValueError):
+        # Keep timetable generation available if the optional solver cannot
+        # be loaded or its model cannot be built.
+        solved = False
 
-        advanced = False
-        while frame["next"] < len(frame["domain"]):
-            nodes += 1
-            if nodes > max_search_nodes:
+    # Fallback: iterative bounded backtracking avoids Python recursion-depth
+    # failures and retains the original CSP/MRV/forward-checking behaviour.
+    if not solved:
+        assignments.clear()
+        class_busy = {(e.timetable.school_class_id, e.day_of_week, e.period_id) for e in fixed_entries}
+        teacher_busy = {(e.teacher_id, e.day_of_week, e.period_id) for e in fixed_entries}
+        room_busy = {(e.classroom_id, e.day_of_week, e.period_id) for e in fixed_entries}
+        teacher_load = dict(teacher_day)
+        class_day.clear()
+        class_subject_day.clear()
+        frames = []
+        index = 0
+        exhausted = False
+        while True:
+            if index >= len(tasks):
+                solved = True
+                break
+            if nodes >= max_search_nodes:
                 exhausted = True
                 break
-            candidate = frame["domain"][frame["next"]]
-            frame["next"] += 1
-            mark(tasks[index], candidate, True)
-            # Lightweight forward checking catches immediate dead ends
-            # without repeatedly rebuilding every domain in the school.
-            feasible = all(
-                candidates(other)
-                for other in tasks[index + 1:index + 6]
-            )
-            if feasible:
-                frame["placed"] = candidate
-                index += 1
-                advanced = True
-                break
-            mark(tasks[index], candidate, False)
+            if len(frames) == index:
+                nodes += 1
+                frames.append({"domain": candidates(tasks[index]), "next": 0, "placed": None})
+            frame = frames[index]
+            if frame["placed"] is not None:
+                mark(tasks[index], frame["placed"], False)
+                frame["placed"] = None
 
-        if advanced:
-            continue
-        if exhausted:
-            break
-        frames.pop()
-        if index == 0:
-            break
-        index -= 1
+            advanced = False
+            while frame["next"] < len(frame["domain"]):
+                nodes += 1
+                if nodes > max_search_nodes:
+                    exhausted = True
+                    break
+                candidate = frame["domain"][frame["next"]]
+                frame["next"] += 1
+                mark(tasks[index], candidate, True)
+                feasible = all(candidates(other) for other in tasks[index + 1:index + 6])
+                if feasible:
+                    frame["placed"] = candidate
+                    index += 1
+                    advanced = True
+                    break
+                mark(tasks[index], candidate, False)
+
+            if advanced:
+                continue
+            if exhausted:
+                break
+            frames.pop()
+            if index == 0:
+                break
+            index -= 1
+
     if not solved:
         reason = f"Search limit reached after {nodes:,} solver steps." if exhausted else "The constraints cannot all be satisfied with the current teacher, room, subject and period allocations."
         return SchoolGenerationOutcome(False, conflicts=[{"type": "UNPLACEABLE", "description": reason}], message=f"Could not create a complete school timetable ({len(assignments)} of {len(tasks)} lessons placed). Existing timetables were left unchanged. Review teacher assignments, availability, daily limits, rooms and periods.")
