@@ -424,27 +424,27 @@ def load_demo_data(*, school, actor, size="small"):
         (actor, "Demo workspace is ready", "Sample records have been loaded for your AcademiaLink demonstration.", "success"),
         (parent_users[0], "Attendance update", "A demo attendance update is available for your linked learner.", "attendance"),
     ]:
-        if not Notification.objects.filter(
+        if not Notification.all_objects.filter(
             school=school, recipient=recipient, title=title,
         ).exists():
-            _track(batch, Notification.objects.create(
+            _track(batch, Notification.all_objects.create(
                 school=school, recipient=recipient, title=title,
                 message=body, notification_type=kind,
                 link="",
             ), counts)
 
     announcement_title = "Demo school announcement"
-    if not Announcement.objects.filter(school=school, title=announcement_title).exists():
-        _track(batch, Announcement.objects.create(
+    if not Announcement.all_objects.filter(school=school, title=announcement_title).exists():
+        _track(batch, Announcement.all_objects.create(
             school=school, title=announcement_title,
             content="This is a fictional announcement for the AcademiaLink demonstration.",
             audience="all", is_active=True, created_by=marker,
         ), counts)
     activity_verb = "loaded demo workspace data"
-    if not Activity.objects.filter(
+    if not Activity.all_objects.filter(
         school=school, actor=marker, verb=activity_verb,
     ).exists():
-        _track(batch, Activity.objects.create(
+        _track(batch, Activity.all_objects.create(
             school=school, actor=marker, verb=activity_verb,
             target_type="DemoDataBatch", target_id=str(batch.pk),
             description="Synthetic demonstration data was loaded; no external messages or financial postings were made.",
