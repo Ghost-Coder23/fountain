@@ -109,6 +109,7 @@ def load_demo_data(*, school, actor, size="small"):
 
     # Two synthetic parent accounts demonstrate family access across siblings.
     from academics.models import ParentStudentLink
+    parent_users = []
     for parent_index in range(1, 3):
         username = f"academialink_demo_parent{school.pk}_{parent_index:02d}"
         parent_user = User.objects.filter(username=username).first()
@@ -120,6 +121,7 @@ def load_demo_data(*, school, actor, size="small"):
             parent_user.set_unusable_password()
             parent_user.save(update_fields=["password"])
             _track(batch, parent_user, counts)
+        parent_users.append(parent_user)
         parent_member = SchoolUser.objects.filter(school=school, user=parent_user).first()
         if parent_member is None:
             parent_member = _track(batch, SchoolUser.objects.create(
@@ -413,6 +415,75 @@ def load_demo_data(*, school, actor, size="small"):
                 available_days=[1, 2, 3, 4, 5], max_periods_per_day=6,
             ), counts)
         teacher.subjects.add(*timetable_subjects)
+
+
+    # In-app notifications, announcements and activity feed. These are internal
+    # school records addressed to demo accounts; no email/SMS/WhatsApp is sent.
+    from notifications.models import Notification, Announcement, Activity
+    for recipient, title, body, kind in [
+        (actor, "Demo workspace is ready", "Sample records have been loaded for your AcademiaLink demonstration.", "success"),
+        (parent_users[0], "Attendance update", "A demo attendance update is available for your linked learner.", "attendance"),
+    ]:
+        if not Notification.objects.filter(
+            school=school, recipient=recipient, title=title,
+        ).exists():
+            _track(batch, Notification.objects.create(
+                school=school, recipient=recipient, title=title,
+                message=body, notification_type=kind,
+                link="",
+            ), counts)
+
+    announcement_title = "Demo school announcement"
+    if not Announcement.objects.filter(school=school, title=announcement_title).exists():
+        _track(batch, Announcement.objects.create(
+            school=school, title=announcement_title,
+            content="This is a fictional announcement for the AcademiaLink demonstration.",
+            audience="all", is_active=True, created_by=marker,
+        ), counts)
+    activity_verb = "loaded demo workspace data"
+    if not Activity.objects.filter(
+        school=school, actor=marker, verb=activity_verb,
+    ).exists():
+        _track(batch, Activity.objects.create(
+            school=school, actor=marker, verb=activity_verb,
+            target_type="DemoDataBatch", target_id=str(batch.pk),
+            description="Synthetic demonstration data was loaded; no external messages or financial postings were made.",
+            is_public=True,
+        ), counts)
+
+    # Internal chat preview between the school administrator and a demo parent.
+    # It is not connected to an external messaging provider.
+    from messaging.models import Conversation, Message
+    conversation = Conversation.objects.filter(
+        school=school, participants=actor,
+    ).filter(participants=parent_users[0]).first()
+    if conversation is None:
+        conversation = _track(batch, Conversation.objects.create(school=school), counts)
+        conversation.participants.add(actor, parent_users[0])
+    demo_chat_body = "Hello, this is a sample AcademiaLink parent-portal conversation."
+    if not conversation.messages.filter(body=demo_chat_body, sender=actor).exists():
+        _track(batch, Message.objects.create(
+            conversation=conversation, sender=actor, body=demo_chat_body,
+            is_read=False,
+        ), counts)
+
+    # Canteen menu catalogue only. Sales, meal-account transactions and refunds
+    # are deliberately excluded so demo loading cannot create financial activity.
+    from canteen.models import MenuItem
+    for item_name, category_name, price in [
+        ("Demo Breakfast", "Breakfast", Decimal("2.50")),
+        ("Demo Lunch", "Lunch", Decimal("4.00")),
+        ("Demo Fruit Snack", "Snacks", Decimal("1.00")),
+    ]:
+        if not MenuItem.objects.filter(
+            school=school, campus=campus, name=item_name,
+        ).exists():
+            _track(batch, MenuItem.objects.create(
+                school=school, campus=campus, name=item_name,
+                category=category_name,
+                description="Fictional canteen menu item for demonstration.",
+                price=price, is_available=True,
+            ), counts)
 
     batch.counts = counts
     batch.save(update_fields=["records", "counts"])
