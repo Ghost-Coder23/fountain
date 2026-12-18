@@ -327,6 +327,7 @@ class WholeSchoolTimetableGenerationTests(TestCase):
         )
 
         self.assertTrue(outcome.success, outcome.message)
+        self.assertEqual(outcome.solver_backend, "google_ortools_cp_sat")
         self.assertEqual(outcome.classes_scheduled, 2)
         self.assertEqual(outcome.entries_created, 8)
         timetables = Timetable.objects.filter(
