@@ -87,7 +87,12 @@ def generate_school_timetable(*, school, academic_year, term, created_by=None, c
         subjects_by_class[c.pk] = subjects
         teacher_rules[c.pk] = assigned
         if c.campus_id not in rooms_by_campus:
-            rooms_by_campus[c.campus_id] = list(Classroom.objects.filter(school=school, campus_id=c.campus_id))
+            room_query = Classroom.objects.filter(school=school)
+            if c.campus_id:
+                room_query = room_query.filter(campus_id=c.campus_id)
+            elif school.campuses.filter(is_active=True).count() > 1:
+                return SchoolGenerationOutcome(False, conflicts=[{"type": "MISSING_CAMPUS", "description": f"{c.class_name} has no campus assignment."}], message="Assign every class to a campus before generating a multi-campus timetable.")
+            rooms_by_campus[c.campus_id] = list(room_query)
         if not rooms_by_campus[c.campus_id]:
             return SchoolGenerationOutcome(False, conflicts=[{"type": "NO_ROOMS", "description": f"No classrooms are configured for {c.class_name}'s campus."}], message=f"No classrooms are available for {c.class_name}.")
 
