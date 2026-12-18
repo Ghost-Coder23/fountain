@@ -1,4 +1,5 @@
 from datetime import date, timedelta, time
+from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
@@ -123,6 +124,44 @@ def load_demo_data(*, school, actor, size="small"):
                 status="absent" if index % 9 == 0 else ("late" if index % 7 == 0 else "present"),
                 notes="Demo attendance record",
             ), counts)
+
+    # HR sample master data. Payroll runs, payments and statutory calculations are never created.
+    from hr.models import Department, Employee, JobPosition
+    department = Department.objects.filter(school=school, code="DEMO-OPS").first()
+    if department is None:
+        department = _track(batch, Department.objects.create(
+            school=school, campus=campus, code="DEMO-OPS",
+            name="Demo School Operations", description="Synthetic demo department.",
+        ), counts)
+    position = JobPosition.objects.filter(school=school, code="DEMO-TEACH").first()
+    if position is None:
+        position = _track(batch, JobPosition.objects.create(
+            school=school, campus=campus, department=department,
+            code="DEMO-TEACH", title="Demo Teacher", approved_headcount=3,
+            description="Synthetic demo position.",
+        ), counts)
+    for index, (first_name, last_name) in enumerate([
+        ("Demo", "Teacher"), ("Demo", "Bursar"), ("Demo", "Administrator"),
+    ], start=1):
+        employee_number = f"DEMO-EMP-{school.pk}-{index:03d}"
+        if not Employee.objects.filter(school=school, employee_number=employee_number).exists():
+            _track(batch, Employee.objects.create(
+                school=school, employee_number=employee_number,
+                first_name=first_name, last_name=f"{last_name} {index}",
+                hire_date=date(today.year, 1, 15), primary_campus=campus,
+                department=department, position=position,
+                notes="Fictional demo employee record.",
+            ), counts)
+
+    # Fee setup only. We intentionally do not issue invoices or create ledger entries.
+    from fees.models import FeeStructure
+    if not FeeStructure.objects.filter(school=school, academic_year=academic_year, name="Demo Tuition Fee").exists():
+        _track(batch, FeeStructure.objects.create(
+            school=school, name="Demo Tuition Fee", class_level=level,
+            academic_year=academic_year, billing_cycle="termly",
+            amount=Decimal("250.00"), currency="USD", is_mandatory=True,
+            description="Synthetic demonstration fee structure; no invoice has been issued.",
+        ), counts)
 
     # Timetable configuration only. No timetable or timetable entries are created.
     from timetable.models import Classroom, Period, Subject as TimetableSubject, Teacher
