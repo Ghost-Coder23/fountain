@@ -10,7 +10,7 @@ from core.models import ModuleDefinition
 from core.navigation import NavigationGate
 from core.platform_views import MODULE_NAVIGATION
 from core.services import user_can_access_module
-from .models import SettingDefinition
+from .models import DemoDataBatch, SettingDefinition
 from .services import setting_value_for_scope, update_setting
 
 
@@ -24,6 +24,40 @@ def configuration_dashboard(request, module_key=None):
     ).first()
     if not membership and not request.user.is_superuser:
         raise PermissionDenied("You are not an active member of this school.")
+
+    if request.resolver_match and request.resolver_match.url_name == "demo_data":
+        if request.method == "POST":
+            if not request.user.is_superuser and (membership is None or membership.role not in {"admin", "headmaster"}):
+                raise PermissionDenied("Only school administrators can manage demo data.")
+            from .demo_data import clear_demo_data, load_demo_data
+            try:
+                action = request.POST.get("action")
+                if action == "load":
+                    batch, created = load_demo_data(
+                        school=school, actor=request.user,
+                        size=request.POST.get("size", "small"),
+                    )
+                    messages.success(
+                        request,
+                        "Demo data loaded." if created else "A demo dataset is already loaded; no duplicate records were created.",
+                    )
+                elif action == "clear":
+                    batch = get_object_or_404(
+                        DemoDataBatch, pk=request.POST.get("batch_id"),
+                        school=school, status="loaded",
+                    )
+                    clear_demo_data(batch=batch)
+                    messages.success(request, "Only records tracked by that demo batch were cleared.")
+                else:
+                    raise ValidationError("Choose a valid demo data action.")
+            except (ValidationError, PermissionDenied, ValueError) as exc:
+                messages.error(request, " ".join(getattr(exc, "messages", [str(exc)])))
+            return redirect("configcenter:demo_data")
+        return render(request, "configcenter/demo_data.html", {
+            "school": school,
+            "batches": DemoDataBatch.objects.filter(school=school).order_by("-created_at"),
+            "can_manage": request.user.is_superuser or (membership and membership.role in {"admin", "headmaster"}),
+        })
 
     module = None
     if module_key:
