@@ -13,6 +13,7 @@ from core.utils import get_default_school
 from schools.models import SchoolUser, CampusUserAssignment
 from .models import Account, JournalEntry, JournalLine, SupplierBill
 from .services import CURRENCIES, ensure_finance_setup, exclude_year_end_closing
+from fees.models import FeeInvoice
 
 
 def _school_membership(request):
@@ -210,4 +211,90 @@ def accounting_dashboard(request):
         "open_bills": open_bills.count(),
         "recent_entries": recent_entries,
         "can_manage": _can_manage(membership, request.user),
+    })
+
+
+@login_required
+def financial_overview(request):
+    """Owner/bursar overview of school money, sourced from the shared ledger."""
+    school, membership = _school_membership(request)
+    if not _can_record_basic(membership, request.user):
+        raise PermissionDenied("You are not authorised to view the school's financial overview.")
+
+    currency = _currency(request)
+    today = timezone.localdate()
+    year_start = date(today.year, 1, 1)
+    entries = JournalEntry.objects.filter(
+        school=school, currency=currency, status__in=("posted", "reversed")
+    )
+    invoices = FeeInvoice.objects.filter(school=school, currency=currency, is_void=False)
+    bills = SupplierBill.objects.filter(
+        school=school, currency=currency, status__in=("posted", "partial")
+    )
+
+    if membership and membership.role not in {"admin", "headmaster", "central_bursar"}:
+        campus_ids = list(CampusUserAssignment.objects.filter(
+            school_user=membership, is_active=True, role="bursar"
+        ).values_list("campus_id", flat=True))
+        entries = entries.filter(campus_id__in=campus_ids)
+        invoices = invoices.filter(student__current_class__campus_id__in=campus_ids)
+        # Supplier bills are school-level records; scope them through their ledger campus.
+        bills = bills.filter(journal_entry__campus_id__in=campus_ids)
+
+    # This is a cumulative balance, not the current year's cash movement.
+    cash_totals = JournalLine.objects.filter(
+        entry__in=entries, account__is_cash_account=True
+    ).aggregate(debit=Sum("debit"), credit=Sum("credit"))
+    cash_position = (cash_totals["debit"] or Decimal("0.00")) - (cash_totals["credit"] or Decimal("0.00"))
+
+    year_entries = entries.filter(entry_date__gte=year_start, entry_date__lte=today)
+    year_lines = exclude_year_end_closing(JournalLine.objects.filter(entry__in=year_entries))
+    income = year_lines.filter(account__account_type="income").aggregate(
+        value=Sum("credit") - Sum("debit")
+    )["value"] or Decimal("0.00")
+    expenses = year_lines.filter(account__account_type="expense").aggregate(
+        value=Sum("debit") - Sum("credit")
+    )["value"] or Decimal("0.00")
+    cash_year = year_lines.filter(account__is_cash_account=True).aggregate(
+        received=Sum("debit"), spent=Sum("credit")
+    )
+    cash_received = cash_year["received"] or Decimal("0.00")
+    cash_spent = cash_year["spent"] or Decimal("0.00")
+
+    fee_outstanding = invoices.aggregate(value=Sum("balance"))["value"] or Decimal("0.00")
+    unpaid_invoices = invoices.filter(status__in=("unpaid", "partial", "overdue")).count()
+    supplier_outstanding = sum((bill.balance for bill in bills), Decimal("0.00"))
+    open_bills = bills.count()
+
+    source_rows = year_lines.values("entry__source").annotate(
+        income=Sum("credit", filter=Q(account__account_type="income")) - Sum("debit", filter=Q(account__account_type="income")),
+        expenses=Sum("debit", filter=Q(account__account_type="expense")) - Sum("credit", filter=Q(account__account_type="expense")),
+    ).order_by("entry__source")
+    labels = {
+        "fee_invoice": "School fees", "fee_payment": "Fee collections",
+        "hr_payroll": "Payroll", "supplier_bill": "Supplier bills",
+        "supplier_payment": "Supplier payments", "basic_income": "Other money received",
+        "basic_expense": "Recorded expenses", "manual": "Manual accounting entries",
+        "opening_balance": "Opening balances", "reversal": "Reversals",
+    }
+    source_breakdown = []
+    for row in source_rows:
+        inc = row["income"] or Decimal("0.00")
+        exp = row["expenses"] or Decimal("0.00")
+        if inc or exp:
+            source_breakdown.append({
+                "label": labels.get(row["entry__source"], row["entry__source"].replace("_", " ").capitalize()),
+                "income": inc, "expenses": exp,
+            })
+
+    recent_entries = entries.select_related("journal", "campus").order_by("-entry_date", "-id")[:10]
+    return render(request, "finance/financial_overview.html", {
+        "school": school, "currency": currency, "currencies": CURRENCIES,
+        "year": today.year, "cash_position": cash_position,
+        "cash_received": cash_received, "cash_spent": cash_spent,
+        "net_cash_movement": cash_received - cash_spent,
+        "income": income, "expenses": expenses, "net": income - expenses,
+        "fee_outstanding": fee_outstanding, "unpaid_invoices": unpaid_invoices,
+        "supplier_outstanding": supplier_outstanding, "open_bills": open_bills,
+        "source_breakdown": source_breakdown, "recent_entries": recent_entries,
     })
