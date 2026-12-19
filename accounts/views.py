@@ -2,7 +2,7 @@
 Accounts views - Authentication and user management
 """
 from django.shortcuts import render, redirect
-from django.contrib.auth import login, logout, authenticate
+from django.contrib.auth import login, logout, authenticate, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.views.generic import TemplateView
@@ -41,28 +41,24 @@ class CustomLoginView(LoginView):
     def form_valid(self, form):
         """Check if user has access to the school context"""
         response = super().form_valid(form)
-        # School computers are shared, so the session ends with the browser
-        # unless the person asks to stay signed in.
         self.request.session.set_expiry(None if self.request.POST.get('remember') else 0)
         school = getattr(self.request, 'school', None)
 
         if school:
             from schools.models import SchoolUser
             try:
-                membership = SchoolUser.objects.get(
+                SchoolUser.objects.get(
                     user=self.request.user,
                     school=school,
                     is_active=True
                 )
                 messages.success(
-                    self.request, 
+                    self.request,
                     f'Welcome back, {self.request.user.get_full_name() or self.request.user.username}!'
                 )
             except SchoolUser.DoesNotExist:
                 if self.request.user.is_superuser:
-                    # Platform owners manage the installation without being members.
                     return response
-                # User exists but doesn't belong to this school
                 logout(self.request)
                 messages.error(
                     self.request,
@@ -81,7 +77,7 @@ class CustomLogoutView(LogoutView):
         from django.urls import reverse
         try:
             return reverse('home')
-        except:
+        except Exception:
             return '/'
 
     def get(self, request, *args, **kwargs):
@@ -97,44 +93,43 @@ class CustomLogoutView(LogoutView):
 
 @login_required
 def profile_view(request):
-    """User profile view"""
+    """View and update the signed-in user's profile."""
+    profile = request.user.profile
     if request.method == 'POST':
         form = UserProfileForm(
-            request.POST, 
-            request.FILES, 
-            instance=request.user.profile
+            request.POST,
+            request.FILES,
+            instance=profile
         )
         if form.is_valid():
-            # Update user fields
             request.user.first_name = form.cleaned_data['first_name']
             request.user.last_name = form.cleaned_data['last_name']
             request.user.email = form.cleaned_data['email']
             request.user.save()
-
-            # Update profile
             form.save()
-            messages.success(request, 'Profile updated successfully!')
+            messages.success(request, 'Your profile has been updated.')
             return redirect('accounts:profile')
     else:
-        form = UserProfileForm(instance=request.user.profile, initial={
+        form = UserProfileForm(instance=profile, initial={
             'first_name': request.user.first_name,
             'last_name': request.user.last_name,
             'email': request.user.email,
         })
 
-    return render(request, 'accounts/profile.html', {'form': form})
+    return render(request, 'accounts/profile.html', {'form': form, 'profile': profile})
 
 
 @login_required
 def change_password_view(request):
-    """Change password view"""
+    """Change password without unexpectedly signing the user out."""
     if request.method == 'POST':
         form = PasswordChangeForm(user=request.user, data=request.POST)
         if form.is_valid():
             request.user.set_password(form.cleaned_data['new_password'])
-            request.user.save()
-            messages.success(request, 'Password changed successfully! Please login again.')
-            return redirect('accounts:login')
+            request.user.save(update_fields=['password'])
+            update_session_auth_hash(request, request.user)
+            messages.success(request, 'Your password has been changed successfully.')
+            return redirect('accounts:profile')
     else:
         form = PasswordChangeForm(user=request.user)
 
