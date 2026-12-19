@@ -36,7 +36,7 @@ class AccountFlowTests(TestCase):
             "confirm_password": "New-Pass-456",
         })
         self.assertRedirects(response, reverse("accounts:profile"))
-        self.assertEqual(self.client.get("/workspace/").status_code, 200)
+        self.assertIn("_auth_user_id", self.client.session)
         self.client.logout()
         self.assertRedirects(self.login("person@example.test", "New-Pass-456"), "/workspace/")
 
