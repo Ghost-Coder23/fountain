@@ -91,7 +91,14 @@ class AccountFlowTests(TestCase):
         uid = urlsafe_base64_encode(force_bytes(self.user.pk))
         token = default_token_generator.make_token(self.user)
         url = reverse("accounts:password_reset_confirm", kwargs={"uidb64": uid, "token": token})
-        response = self.client.post(url, {
+        # Django first exchanges the emailed token for a one-time session token.
+        # Follow that redirect before submitting the new password.
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 302)
+        confirm_url = response.url
+        response = self.client.get(confirm_url)
+        self.assertEqual(response.status_code, 200)
+        response = self.client.post(confirm_url, {
             "new_password1": "Different-Secure-Password-2026!",
             "new_password2": "Different-Secure-Password-2026!",
         })
