@@ -29,14 +29,32 @@ class AccountFlowTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.email, "person@example.test")
 
-    def test_changed_password_works_for_the_next_sign_in(self):
+    def test_changed_password_keeps_the_current_session_active(self):
         self.client.force_login(self.user)
-        self.client.post(reverse("accounts:change_password"), {
+        response = self.client.post(reverse("accounts:change_password"), {
             "current_password": "Old-Pass-123", "new_password": "New-Pass-456",
             "confirm_password": "New-Pass-456",
         })
-        self.assertEqual(self.client.get("/workspace/").status_code, 302)
+        self.assertRedirects(response, reverse("accounts:profile"))
+        self.assertEqual(self.client.get("/workspace/").status_code, 200)
+        self.client.logout()
         self.assertRedirects(self.login("person@example.test", "New-Pass-456"), "/workspace/")
+
+    def test_profile_page_accepts_profile_picture_uploads(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("accounts:profile"))
+        self.assertContains(response, 'enctype="multipart/form-data"')
+        self.assertContains(response, 'name="profile_picture"')
+
+    def test_password_change_rejects_a_mismatched_confirmation(self):
+        self.client.force_login(self.user)
+        response = self.client.post(reverse("accounts:change_password"), {
+            "current_password": "Old-Pass-123", "new_password": "New-Pass-456",
+            "confirm_password": "Different-Password-789",
+        })
+        self.assertContains(response, "New passwords do not match.")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Old-Pass-123"))
 
     def test_platform_owner_without_membership_can_sign_in(self):
         User.objects.create_superuser("owner", "owner@example.test", "Own-Pass-123")
