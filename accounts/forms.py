@@ -1,7 +1,8 @@
 """Accounts forms"""
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm, SetPasswordForm
+from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
 from .models import UserProfile
 
 
@@ -39,8 +40,6 @@ class CustomAuthenticationForm(AuthenticationForm):
             )
         user = matches.first()
         if user is None:
-            # Returning the email makes authentication fail normally without
-            # revealing whether an account exists.
             return email
         return user.get_username()
 
@@ -52,7 +51,7 @@ class UserProfileForm(forms.ModelForm):
 
     class Meta:
         model = UserProfile
-        fields = ["phone", "address", "bio", "date_of_birth"]
+        fields = ["phone", "address", "bio", "date_of_birth", "profile_picture"]
         widgets = {
             "address": forms.Textarea(attrs={"rows": 3}),
             "date_of_birth": forms.DateInput(attrs={"type": "date"}),
@@ -60,8 +59,6 @@ class UserProfileForm(forms.ModelForm):
         }
 
     def clean_email(self):
-        # People sign in with their email address, so two accounts sharing one
-        # would both be locked out.
         email = self.cleaned_data["email"].strip()
         if User.objects.filter(email__iexact=email).exclude(pk=self.instance.user_id).exists():
             raise forms.ValidationError("Another account already uses this email address.")
@@ -69,7 +66,7 @@ class UserProfileForm(forms.ModelForm):
 
 
 class PasswordChangeForm(forms.Form):
-    """Custom password change form"""
+    """Validate the current password and apply configured Django password rules."""
     current_password = forms.CharField(
         widget=forms.PasswordInput(attrs={"class": "form-control"}),
         label="Current Password"
@@ -90,16 +87,20 @@ class PasswordChangeForm(forms.Form):
 
     def clean_current_password(self):
         current = self.cleaned_data.get("current_password")
-        if not self.user.check_password(current):
+        if not self.user or not self.user.check_password(current):
             raise forms.ValidationError("Current password is incorrect.")
         return current
+
+    def clean_new_password(self):
+        password = self.cleaned_data.get("new_password")
+        if password:
+            validate_password(password, user=self.user)
+        return password
 
     def clean(self):
         cleaned_data = super().clean()
         new = cleaned_data.get("new_password")
         confirm = cleaned_data.get("confirm_password")
-
         if new and confirm and new != confirm:
-            raise forms.ValidationError("New passwords do not match.")
-
+            self.add_error("confirm_password", "New passwords do not match.")
         return cleaned_data
