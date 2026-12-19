@@ -32,6 +32,15 @@ class AccountFlowTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.email, "person@example.test")
 
+    def test_change_password_page_renders_with_profile_return_path(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("accounts:change_password"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Current password")
+        self.assertContains(response, "New password")
+        self.assertContains(response, "Confirm new password")
+        self.assertContains(response, reverse("accounts:profile"))
+
     def test_changed_password_keeps_the_current_session_active(self):
         self.client.force_login(self.user)
         response = self.client.post(reverse("accounts:change_password"), {
