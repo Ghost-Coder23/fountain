@@ -3,6 +3,7 @@ from . import views, module_views
 
 app_name = "finance"
 urlpatterns = [
+    path("overview/", module_views.financial_overview, name="financial_overview"),
     path("basic/", views.basic_dashboard, name="basic_dashboard"),
     path("basic/transactions/", module_views.basic_transactions, name="basic_transactions"),
     path("basic/transactions/<int:entry_id>/", module_views.basic_transaction_detail, name="basic_transaction_detail"),
