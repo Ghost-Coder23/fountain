@@ -10,6 +10,7 @@ urlpatterns=[
  path("assignments/<int:pk>/edit/",views.assignment_edit,name="assignment_edit"),
  path("courses/<int:pk>/lessons/add/",views.lesson_add,name="lesson_add"),
  path("lessons/<int:pk>/complete/",views.lesson_complete,name="lesson_mark_done"),
+ path("lessons/<int:pk>/progress/",views.lesson_progress_update,name="lesson_progress_update"),
  path("courses/<int:pk>/assignments/add/",views.assignment_add,name="assignment_add"),
  path("assignments/<int:pk>/submit/",views.assignment_submit,name="assignment_submit"),
  path("submissions/<int:pk>/grade/",views.submission_grade,name="submission_grade"),
