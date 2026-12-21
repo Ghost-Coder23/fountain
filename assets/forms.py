@@ -1,4 +1,5 @@
 from django import forms
+from django.contrib.auth import get_user_model
 
 from .models import Asset, MaintenanceWorkOrder
 
@@ -23,11 +24,11 @@ class AssetForm(forms.ModelForm):
         self.school = school
         self.fields["campus"].queryset = campuses
         from schools.models import SchoolUser
-        self.fields["assigned_to"].queryset = SchoolUser.objects.filter(
+        active_user_ids = SchoolUser.objects.filter(
             school=school, is_active=True
-        ).select_related("user").values_list("user_id", flat=True)
-        self.fields["assigned_to"].queryset = __import__("django.contrib.auth", fromlist=["get_user_model"]).get_user_model().objects.filter(
-            pk__in=self.fields["assigned_to"].queryset
+        ).values_list("user_id", flat=True)
+        self.fields["assigned_to"].queryset = get_user_model().objects.filter(
+            pk__in=active_user_ids
         ).order_by("first_name", "last_name", "username")
 
     def save(self, commit=True):
