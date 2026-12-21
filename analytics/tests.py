@@ -142,3 +142,37 @@ class ParentPortalLinkSecurityTests(TestCase):
         )
         response = self._parent_response()
         self.assertContains(response, "Unlinked Child")
+
+    def test_link_from_another_parent_does_not_grant_access(self):
+        other_parent_user = User.objects.create_user(
+            username="another-parent", email="another-parent@example.test", password="test-pass"
+        )
+        other_parent = SchoolUser.objects.create(
+            user=other_parent_user, school=self.school, role="parent", is_active=True
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=other_parent, student=self.student
+        )
+        response = self._parent_response()
+        self.assertNotContains(response, "Unlinked Child")
+
+    def test_parent_student_link_cannot_cross_school_boundary(self):
+        other_school = School.objects.create(
+            name="Separate School", subdomain="separate-parent-school",
+            email="separate@example.test", status="active",
+        )
+        other_student_user = User.objects.create_user(
+            username="separate-child", password="test-pass"
+        )
+        other_student_membership = SchoolUser.objects.create(
+            user=other_student_user, school=other_school, role="student", is_active=True
+        )
+        other_student = Student.objects.create(
+            user=other_student_user, school=other_school,
+            school_user=other_student_membership, admission_number="OTHER-PORTAL-001",
+            gender="M", address="",
+        )
+        with self.assertRaises(Exception):
+            ParentStudentLink.objects.create(
+                school=self.school, parent=self.parent_membership, student=other_student
+            )
