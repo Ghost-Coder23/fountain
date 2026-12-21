@@ -201,6 +201,26 @@
   </div>
   {% endif %}
 
+  {% if student_courses %}
+  <div class="card dashboard-card mb-4">
+    <div class="card-header"><i class="bi bi-book me-2"></i>My Learning Courses</div>
+    <div class="card-body">
+      <div class="row g-3">
+        {% for course in student_courses %}
+        <div class="col-md-6 col-xl-4">
+          <div class="border rounded-3 p-3 h-100">
+            <div class="fw-semibold mb-1">{{ course.title }}</div>
+            <div class="small text-muted mb-2">{{ course.subject.name }}</div>
+            <div class="small text-muted mb-3">{{ course.available_lesson_count }} learning resource{{ course.available_lesson_count|pluralize }} available</div>
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'lms:course_detail' course.pk %}">Open course</a>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
   {% if student_assignments %}
   <div class="card dashboard-card mb-4">
     <div class="card-header"><i class="bi bi-journal-check me-2"></i>My Assignments</div>
