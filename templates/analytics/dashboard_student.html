@@ -201,6 +201,36 @@
   </div>
   {% endif %}
 
+  {% if student_assignments %}
+  <div class="card dashboard-card mb-4">
+    <div class="card-header"><i class="bi bi-journal-check me-2"></i>My Assignments</div>
+    <div class="card-body p-0">
+      <div class="list-group list-group-flush">
+        {% for assignment in student_assignments %}
+        <div class="list-group-item d-flex justify-content-between align-items-start gap-3 flex-wrap">
+          <div>
+            <div class="fw-semibold">{{ assignment.title }}</div>
+            <small class="text-muted">{{ assignment.course.subject.name }} · Due {{ assignment.due_at|date:"d M Y, H:i" }}</small>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            {% if assignment.my_submission %}
+              {% if assignment.my_submission.status == 'graded' %}
+                <span class="badge bg-success">Graded: {{ assignment.my_submission.score }}/{{ assignment.max_score }}</span>
+              {% else %}
+                <span class="badge bg-primary">Submitted</span>
+              {% endif %}
+            {% else %}
+              <span class="badge bg-warning text-dark">Not submitted</span>
+            {% endif %}
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'lms:course_detail' assignment.course_id %}">Open course</a>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
   {% if announcements %}
   <div class="card dashboard-card">
     <div class="card-header"><i class="bi bi-megaphone me-2"></i>Announcements</div>
