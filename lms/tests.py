@@ -312,6 +312,25 @@ class LMSVideoStorageGuardTests(LMSIntegrityTests):
   self.assertTrue(form.is_valid(),form.errors)
   self.assertEqual(form.cleaned_data["video_file"].name,"fractions.mp4")
 
+ def test_course_teacher_can_see_student_video_progress(self):
+  from django.test import RequestFactory
+  from unittest.mock import patch
+  from schools.models import Campus
+  from . import views
+  lesson=Lesson.objects.create(course=self.course,title="Teacher-visible video",order=1,is_published=True)
+  LessonProgress.objects.create(
+   lesson=lesson,student=self.student,watched_seconds=90,duration_seconds=90,
+   is_completed=True,completed_at=timezone.now(),
+  )
+  request=RequestFactory().get(f"/lms/courses/{self.course.pk}/")
+  request.user=self.teacher_user
+  with patch("lms.views._scope",return_value=(self.school,self.teacher,Campus.objects.filter(pk=self.campus.pk))):
+   response=views.course_detail(request,self.course.pk)
+  self.assertEqual(response.status_code,200)
+  self.assertContains(response,"Learner video progress")
+  self.assertContains(response,"100%")
+  self.assertContains(response,"LMS-001")
+
  def test_student_playback_position_is_saved_for_resume(self):
   from django.test import RequestFactory
   from unittest.mock import patch
