@@ -674,7 +674,9 @@ This README describes the product vision, architecture and development direction
 
 LMS lessons support secure YouTube and Vimeo embeds, plus uploaded MP4, WebM, and OGV videos (up to 500 MB). Uploaded videos and lesson resources use Django's default media storage backend.
 
-For production, configure an S3-compatible bucket before enabling uploads. Set these environment variables on the application service:
+For the current Render staging test service, direct local uploads are enabled when Render reports a service name containing `staging`. You can also explicitly set `LMS_ALLOW_LOCAL_VIDEO_UPLOADS=true`. These test uploads are stored on the service filesystem and can be lost after a restart, redeploy, or instance replacement; use small test clips and do not treat this as durable storage.
+
+For production, configure an S3-compatible bucket and set `LMS_ALLOW_LOCAL_VIDEO_UPLOADS=false` before accepting real school content. Set these environment variables on the application service:
 
 - `AWS_STORAGE_BUCKET_NAME` — bucket name (enables durable LMS uploads)
 - `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` — storage credentials
@@ -682,6 +684,6 @@ For production, configure an S3-compatible bucket before enabling uploads. Set t
 - `AWS_S3_ENDPOINT_URL` — optional endpoint for S3-compatible providers
 - `AWS_S3_CUSTOM_DOMAIN` — optional CDN/custom media domain
 
-Keep the bucket private and allow the application credentials to read/write objects. Media URLs are signed by default. Do not enable local video uploads in production on an ephemeral filesystem; the application enables LMS uploads automatically when `AWS_STORAGE_BUCKET_NAME` is configured. In development, local uploads can be enabled explicitly with `LMS_ALLOW_LOCAL_VIDEO_UPLOADS=true`.
+Keep the bucket private and allow the application credentials to read/write objects. Media URLs are signed by default. Do not enable local video uploads in production on an ephemeral filesystem; the application enables LMS uploads automatically when `AWS_STORAGE_BUCKET_NAME` is configured. In development, local uploads can also be enabled explicitly with `LMS_ALLOW_LOCAL_VIDEO_UPLOADS=true`.
 
 Students can watch uploaded videos in the built-in HTML5 player. Completing playback marks that lesson complete automatically; embedded YouTube/Vimeo lessons retain the explicit **Mark as complete** action because provider-specific playback tracking is not enabled yet.
