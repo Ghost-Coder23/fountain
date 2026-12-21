@@ -110,6 +110,8 @@ def course_detail(request,pk):
   progress_records=LessonProgress.objects.filter(student=student,lesson__in=lessons)
   lesson_progress=progress_records.in_bulk(field_name="lesson_id")
   completed_lesson_ids={lesson_id for lesson_id,record in lesson_progress.items() if record.is_completed}
+ for lesson in lessons:
+  lesson.playback_progress=lesson_progress.get(lesson.pk)
  lesson_total=lessons.count()
  lesson_completion_percent=round((len(completed_lesson_ids)/lesson_total)*100) if student and lesson_total else 0
  for assignment in assignments: assignment.my_submission=own_submissions.get(assignment.pk)
