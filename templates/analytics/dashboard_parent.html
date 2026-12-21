@@ -215,6 +215,8 @@
                   <div class="small fw-semibold">{{ course.title }}</div>
                   <div class="text-muted small">{{ course.subject.name }}</div>
                   <div class="text-muted small">{{ course.available_lesson_count }} learning resource{{ course.available_lesson_count|pluralize }} available</div>
+                  <div class="d-flex justify-content-between align-items-center small mt-2"><span class="text-muted">Lessons completed</span><strong>{{ course.completed_lesson_count }}/{{ course.available_lesson_count }}</strong></div>
+                  <div class="progress mt-1" role="progressbar" aria-label="Learning progress" aria-valuenow="{{ course.learning_progress_percent }}" aria-valuemin="0" aria-valuemax="100" style="height:6px"><div class="progress-bar" style="width:{{ course.learning_progress_percent }}%"></div></div>
                 </div>
               </div>
               {% endfor %}
