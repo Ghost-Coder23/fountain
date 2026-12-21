@@ -1040,11 +1040,10 @@ def student_dashboard(request, school, membership):
     ).count()
 
     # Published assignments for the authenticated student's current class.
-    from lms.models import Assignment, Submission
+    from lms.models import Assignment, LearningCourse, Submission, LessonProgress
     student_assignments = []
     student_courses = []
     if student.current_class_id and lms_active:
-        from lms.models import LearningCourse
         student_courses = list(
             LearningCourse.objects.filter(
                 school=school, class_section_id=student.current_class_id, is_published=True
