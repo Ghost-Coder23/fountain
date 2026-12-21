@@ -129,7 +129,8 @@ class ParentPortalLinkSecurityTests(TestCase):
     def _parent_response(self):
         request = RequestFactory().get("/workspace/")
         request.user = self.parent_user
-        return parent_dashboard(request, self.school, self.parent_membership)
+        with patch("analytics.views.module_is_active", return_value=True):
+            return parent_dashboard(request, self.school, self.parent_membership)
 
     def test_matching_parent_email_alone_does_not_grant_child_access(self):
         response = self._parent_response()
