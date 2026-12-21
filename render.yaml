@@ -14,6 +14,9 @@ services:
         value: "3.12.8"
       - key: DJANGO_DEBUG
         value: "false"
+      # Temporary local video uploads for LMS staging tests only.
+      - key: LMS_ALLOW_LOCAL_VIDEO_UPLOADS
+        value: "true"
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
