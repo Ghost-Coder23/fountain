@@ -860,20 +860,17 @@ def parent_dashboard(request, school, membership):
                     'balance': bal
                 })
         
-        # High-level summary for the child
-        total_owed = invoices.aggregate(t=Sum('amount'))['t'] or 0
-        # Sum of all confirmed payments across all currencies (might be mixed, but used for 'outstanding' check)
-        total_paid_amt = FeePayment.objects.filter(
-            invoice__in=invoices, status='confirmed'
-        ).aggregate(t=Sum('amount'))['t'] or 0
-        balance = total_owed - total_paid_amt
-        
+        # Never offset one currency against another when determining whether
+        # a child still owes fees.
+        balance = sum((item['balance'] for item in child_balances), 0)
+        has_outstanding_balance = any(item['balance'] > 0 for item in child_balances)
+
         overdue_invoices = invoices.filter(
             status__in=['unpaid', 'partial', 'overdue'], due_date__lt=today
         ).count()
-        if balance > 0:
+        if has_outstanding_balance:
             outstanding_fee_children += 1
-        
+
         # Aggregate totals per currency
         for b in child_balances:
             curr = b['currency']
