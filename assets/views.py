@@ -103,14 +103,13 @@ def work_order_update(request, pk):
         messages.error(request, "That maintenance status transition is not allowed.")
         return redirect("assets:dashboard")
     order.status = status
-    if status == MaintenanceWorkOrder.Status.COMPLETED:
-        order.completed_at = timezone.now()
-        order.asset.status = Asset.Status.ACTIVE
-        order.asset.save(update_fields=["status", "updated_at"])
-    elif status == MaintenanceWorkOrder.Status.CANCELLED:
-        order.completed_at = None
-    else:
-        order.completed_at = None
+    order.completed_at = timezone.now() if status == MaintenanceWorkOrder.Status.COMPLETED else None
     order.save()
+    # An asset remains under maintenance while any non-terminal work order is open.
+    has_open_orders = order.asset.work_orders.exclude(
+        status__in=[MaintenanceWorkOrder.Status.COMPLETED, MaintenanceWorkOrder.Status.CANCELLED]
+    ).exists()
+    order.asset.status = Asset.Status.MAINTENANCE if has_open_orders else Asset.Status.ACTIVE
+    order.asset.save()
     messages.success(request, "Maintenance work order updated.")
     return redirect("assets:dashboard")
