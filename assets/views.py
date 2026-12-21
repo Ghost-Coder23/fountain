@@ -137,6 +137,24 @@ def schedule_create(request):
     return render(request, "assets/schedule_form.html", {"form": form})
 
 
+@login_required
+def schedule_edit(request, pk):
+    school, membership, campuses = _scope(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only school administrators can edit preventive maintenance schedules.")
+    schedule = get_object_or_404(
+        MaintenanceSchedule, pk=pk, school=school, campus__in=campuses
+    )
+    form = MaintenanceScheduleForm(
+        request.POST or None, instance=schedule, school=school, campuses=campuses
+    )
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Preventive maintenance schedule updated.")
+        return redirect("assets:dashboard")
+    return render(request, "assets/schedule_form.html", {"form": form, "heading": "Edit preventive maintenance schedule"})
+
+
 def _advance_schedule_date(value, months):
     month_index = value.month - 1 + months
     year = value.year + month_index // 12
