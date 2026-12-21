@@ -9,7 +9,7 @@ from core.utils import get_default_school
 from schools.campus_services import get_accessible_campuses
 from schools.models import SchoolUser
 
-from .forms import AssetForm, MaintenanceWorkOrderForm
+from .forms import AssetForm, MaintenanceWorkOrderForm, MaintenanceManagementForm
 from .models import Asset, MaintenanceWorkOrder
 
 
@@ -63,6 +63,58 @@ def asset_create(request):
         messages.success(request, "Asset registered successfully.")
         return redirect("assets:dashboard")
     return render(request, "assets/asset_form.html", {"form": form, "heading": "Register asset"})
+
+
+@login_required
+def asset_edit(request, pk):
+    school, membership, campuses = _scope(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only school administrators can edit school assets.")
+    asset = get_object_or_404(Asset, pk=pk, school=school, campus__in=campuses)
+    form = AssetForm(request.POST or None, instance=asset, school=school, campuses=campuses)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Asset details updated.")
+        return redirect("assets:dashboard")
+    return render(request, "assets/asset_form.html", {"form": form, "heading": "Edit asset"})
+
+
+@login_required
+def work_order_manage(request, pk):
+    school, membership, campuses = _scope(request)
+    if not _can_manage(membership, request.user):
+        raise PermissionDenied("Only school administrators can manage maintenance work orders.")
+    order = get_object_or_404(
+        MaintenanceWorkOrder.objects.select_related("asset"),
+        pk=pk, school=school, campus__in=campuses,
+    )
+    transitions = {
+        MaintenanceWorkOrder.Status.REQUESTED: {MaintenanceWorkOrder.Status.REQUESTED, MaintenanceWorkOrder.Status.APPROVED, MaintenanceWorkOrder.Status.CANCELLED},
+        MaintenanceWorkOrder.Status.APPROVED: {MaintenanceWorkOrder.Status.APPROVED, MaintenanceWorkOrder.Status.SCHEDULED, MaintenanceWorkOrder.Status.IN_PROGRESS, MaintenanceWorkOrder.Status.CANCELLED},
+        MaintenanceWorkOrder.Status.SCHEDULED: {MaintenanceWorkOrder.Status.SCHEDULED, MaintenanceWorkOrder.Status.IN_PROGRESS, MaintenanceWorkOrder.Status.CANCELLED},
+        MaintenanceWorkOrder.Status.IN_PROGRESS: {MaintenanceWorkOrder.Status.IN_PROGRESS, MaintenanceWorkOrder.Status.COMPLETED, MaintenanceWorkOrder.Status.CANCELLED},
+        MaintenanceWorkOrder.Status.COMPLETED: {MaintenanceWorkOrder.Status.COMPLETED},
+        MaintenanceWorkOrder.Status.CANCELLED: {MaintenanceWorkOrder.Status.CANCELLED},
+    }
+    form = MaintenanceManagementForm(
+        request.POST or None, instance=order, school=school
+    )
+    if request.method == "POST" and form.is_valid():
+        new_status = form.cleaned_data["status"]
+        if new_status not in transitions.get(order.status, set()):
+            form.add_error("status", "That status transition is not allowed.")
+        else:
+            managed_order = form.save(commit=False)
+            managed_order.school = school
+            managed_order.save()
+            has_open_orders = order.asset.work_orders.exclude(
+                status__in=[MaintenanceWorkOrder.Status.COMPLETED, MaintenanceWorkOrder.Status.CANCELLED]
+            ).exists()
+            order.asset.status = Asset.Status.MAINTENANCE if has_open_orders else Asset.Status.ACTIVE
+            order.asset.save()
+            messages.success(request, "Maintenance work order updated.")
+            return redirect("assets:dashboard")
+    return render(request, "assets/work_order_manage.html", {"form": form, "order": order})
 
 
 @login_required
