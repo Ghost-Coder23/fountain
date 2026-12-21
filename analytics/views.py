@@ -1,5 +1,6 @@
 from core.utils import get_default_school
 from core.permissions import has_school_permission, school_permission_required
+from core.services import module_is_active
 """
 Analytics views - Role-specific dashboards with real data
 """
@@ -795,6 +796,7 @@ def teacher_dashboard(request, school, membership):
 
 def parent_dashboard(request, school, membership):
     today = date.today()
+    lms_active = module_is_active(school=school, module_key="lms")
     current_term = Term.objects.filter(academic_year__school=school, is_current=True).first()
     # Only an explicit, school-scoped parent-student relationship grants portal access.
     # Legacy parent_email values are contact details, not an authorisation mechanism.
@@ -888,7 +890,7 @@ def parent_dashboard(request, school, membership):
         from lms.models import Assignment, LearningCourse, Submission
         child_assignments = []
         child_courses = []
-        if child.current_class_id:
+        if child.current_class_id and lms_active:
             child_courses = list(
                 LearningCourse.objects.filter(
                     school=school,
@@ -961,6 +963,7 @@ def parent_dashboard(request, school, membership):
 
 def student_dashboard(request, school, membership):
     today = date.today()
+    lms_active = module_is_active(school=school, module_key="lms")
     try:
         student = Student.objects.get(school_user=membership, school=school, is_active=True)
     except Student.DoesNotExist:
@@ -1033,7 +1036,7 @@ def student_dashboard(request, school, membership):
     from lms.models import Assignment, Submission
     student_assignments = []
     student_courses = []
-    if student.current_class_id:
+    if student.current_class_id and lms_active:
         from lms.models import LearningCourse
         student_courses = list(
             LearningCourse.objects.filter(
