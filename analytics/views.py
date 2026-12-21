@@ -890,7 +890,19 @@ def parent_dashboard(request, school, membership):
         # Published LMS assignments for this child's current class only.
         from lms.models import Assignment, Submission
         child_assignments = []
+        child_courses = []
         if child.current_class_id:
+            child_courses = list(
+                LearningCourse.objects.filter(
+                    school=school,
+                    class_section_id=child.current_class_id,
+                    is_published=True,
+                ).select_related("subject").order_by("subject__name", "title")
+            )
+            for course in child_courses:
+                course.available_lesson_count = course.lessons.filter(
+                    is_published=True
+                ).filter(Q(release_at__isnull=True) | Q(release_at__lte=timezone.now())).count()
             published_assignments = Assignment.objects.filter(
                 course__school=school,
                 course__class_section_id=child.current_class_id,
@@ -908,6 +920,7 @@ def parent_dashboard(request, school, membership):
         children_data.append({
             'student': child,
             'assignments': child_assignments,
+            'courses': child_courses,
             'att_pct': att_pct,
             'att_present': att_present,
             'att_total': att_total,
@@ -1015,7 +1028,18 @@ def student_dashboard(request, school, membership):
     # Published assignments for the authenticated student's current class.
     from lms.models import Assignment, Submission
     student_assignments = []
+    student_courses = []
     if student.current_class_id:
+        from lms.models import LearningCourse
+        student_courses = list(
+            LearningCourse.objects.filter(
+                school=school, class_section_id=student.current_class_id, is_published=True
+            ).select_related("subject").order_by("subject__name", "title")
+        )
+        for course in student_courses:
+            course.available_lesson_count = course.lessons.filter(
+                is_published=True
+            ).filter(Q(release_at__isnull=True) | Q(release_at__lte=timezone.now())).count()
         student_assignments = list(Assignment.objects.filter(
             course__school=school,
             course__class_section_id=student.current_class_id,
@@ -1040,6 +1064,7 @@ def student_dashboard(request, school, membership):
         'current_term': current_term,
         'current_results': current_results,
         'student_assignments': student_assignments,
+        'student_courses': student_courses,
         'subject_count': subject_count,
         'pass_count': pass_count,
         'fail_count': fail_count,
