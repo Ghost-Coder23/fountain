@@ -887,7 +887,7 @@ def parent_dashboard(request, school, membership):
             weak_result = min(latest_results, key=lambda r: r.total_score)
 
         # Published LMS assignments for this child's current class only.
-        from lms.models import Assignment, LearningCourse, Submission, LessonProgress, LessonProgress
+        from lms.models import Assignment, LearningCourse, Submission, LessonProgress
         child_assignments = []
         child_courses = []
         if child.current_class_id and lms_active:
