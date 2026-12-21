@@ -60,3 +60,29 @@ class MaintenanceWorkOrderForm(forms.ModelForm):
         if campus and asset and asset.campus_id != campus.pk:
             self.add_error("asset", "Choose an asset at the selected campus.")
         return cleaned
+
+class MaintenanceManagementForm(forms.ModelForm):
+    class Meta:
+        model = MaintenanceWorkOrder
+        fields = ("status", "assigned_to", "scheduled_for", "cost", "currency", "resolution_notes")
+        widgets = {
+            "scheduled_for": forms.DateInput(attrs={"type": "date"}),
+            "resolution_notes": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        from schools.models import SchoolUser
+        active_user_ids = SchoolUser.objects.filter(
+            school=school, is_active=True
+        ).values_list("user_id", flat=True)
+        self.fields["assigned_to"].queryset = get_user_model().objects.filter(
+            pk__in=active_user_ids
+        ).order_by("first_name", "last_name", "username")
+        self.fields["currency"].help_text = "Use the currency of the maintenance cost (for example USD or ZiG)."
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("status") == MaintenanceWorkOrder.Status.SCHEDULED and not cleaned.get("scheduled_for"):
+            self.add_error("scheduled_for", "Choose a date for scheduled maintenance.")
+        return cleaned
