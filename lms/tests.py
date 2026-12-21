@@ -298,6 +298,20 @@ class LMSLessonMarkdownTests(LMSIntegrityTests):
   self.assertNotIn("javascript:",rendered)
 
 class LMSVideoStorageGuardTests(LMSIntegrityTests):
+ def test_enabled_form_accepts_a_direct_video_file_upload(self):
+  from django.core.files.uploadedfile import SimpleUploadedFile
+  from django.test import override_settings
+  from .forms import LessonForm
+  upload=SimpleUploadedFile("fractions.mp4",b"test-video-bytes",content_type="video/mp4")
+  with override_settings(LMS_ALLOW_LOCAL_VIDEO_UPLOADS=True):
+   form=LessonForm(
+    data={"title":"Fractions video","content":"","video_url":"","order":"1","release_at":"","is_published":"on"},
+    files={"video_file":upload},
+    instance=Lesson(course=self.course),
+   )
+  self.assertTrue(form.is_valid(),form.errors)
+  self.assertEqual(form.cleaned_data["video_file"].name,"fractions.mp4")
+
  def test_student_playback_position_is_saved_for_resume(self):
   from django.test import RequestFactory
   from unittest.mock import patch
@@ -380,6 +394,13 @@ class LMSVideoStorageGuardTests(LMSIntegrityTests):
   self.assertFalse(form.fields["video_file"].disabled)
 
 class LMSMarkdownTemplateDiscoveryTests(TestCase):
+ def test_video_player_saves_and_restores_student_playback_position(self):
+  from django.template.loader import get_template
+  template=get_template("lms/course_detail.html")
+  self.assertIn("data-progress-url",template.template.source)
+  self.assertIn("data-resume-seconds",template.template.source)
+  self.assertIn('video.addEventListener("loadedmetadata"',template.template.source)
+  self.assertIn("watched_seconds",template.template.source)
  def test_course_detail_template_loads_markdown_filter(self):
   from django.template.loader import get_template
   template=get_template("lms/course_detail.html")
