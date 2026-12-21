@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     "analytics",
     "superadmin",
     "inventory.apps.InventoryConfig",
+    "assets.apps.AssetsConfig",
     "core",
     "audittrail",
     "configcenter",
