@@ -45,6 +45,7 @@ def dashboard(request):
         "maintenance_count": assets.filter(status=Asset.Status.MAINTENANCE).count(),
         "open_work_orders": orders.exclude(status__in=[MaintenanceWorkOrder.Status.COMPLETED, MaintenanceWorkOrder.Status.CANCELLED]).count(),
         "can_manage": _can_manage(membership, request.user),
+        "work_order_status_choices": MaintenanceWorkOrder.Status.choices,
     }
     return render(request, "assets/dashboard.html", context)
 
@@ -92,9 +93,14 @@ def work_order_update(request, pk):
         pk=pk, school=school, campus__in=campuses,
     )
     status = request.POST.get("status", "")
-    allowed = {choice for choice, _label in MaintenanceWorkOrder.Status.choices}
-    if status not in allowed:
-        messages.error(request, "Choose a valid work-order status.")
+    transitions = {
+        MaintenanceWorkOrder.Status.REQUESTED: {MaintenanceWorkOrder.Status.APPROVED, MaintenanceWorkOrder.Status.CANCELLED},
+        MaintenanceWorkOrder.Status.APPROVED: {MaintenanceWorkOrder.Status.SCHEDULED, MaintenanceWorkOrder.Status.IN_PROGRESS, MaintenanceWorkOrder.Status.CANCELLED},
+        MaintenanceWorkOrder.Status.SCHEDULED: {MaintenanceWorkOrder.Status.IN_PROGRESS, MaintenanceWorkOrder.Status.CANCELLED},
+        MaintenanceWorkOrder.Status.IN_PROGRESS: {MaintenanceWorkOrder.Status.COMPLETED, MaintenanceWorkOrder.Status.CANCELLED},
+    }
+    if status not in transitions.get(order.status, set()):
+        messages.error(request, "That maintenance status transition is not allowed.")
         return redirect("assets:dashboard")
     order.status = status
     if status == MaintenanceWorkOrder.Status.COMPLETED:
