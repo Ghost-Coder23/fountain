@@ -846,7 +846,6 @@ def parent_dashboard(request, school, membership):
             owed = curr_invoices.aggregate(t=Sum('amount'))['t'] or 0
             # Calculate paid amount by summing confirmed payments directly
             # This avoids issues if FeeInvoice.amount_paid is out of sync
-            from fees.models import FeePayment
             paid = FeePayment.objects.filter(
                 invoice__in=curr_invoices, 
                 status='confirmed',
