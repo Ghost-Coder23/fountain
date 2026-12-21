@@ -9,12 +9,30 @@
   <div class="col-6 col-xl-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Open work orders</div><div class="fs-3 fw-bold">{{ open_work_orders }}</div></div></div></div>
 </div>
 <div class="d-flex flex-wrap gap-2 mb-3">
-  {% if can_manage %}<a class="btn btn-primary" href="{% url 'assets:asset_create' %}"><i class="bi bi-plus-lg me-1"></i>Register asset</a>{% endif %}
+  {% if can_manage %}<a class="btn btn-primary" href="{% url 'assets:asset_create' %}"><i class="bi bi-plus-lg me-1"></i>Register asset</a><a class="btn btn-outline-primary" href="{% url 'assets:schedule_create' %}"><i class="bi bi-calendar2-check me-1"></i>Preventive schedule</a>{% endif %}
   <a class="btn btn-outline-primary" href="{% url 'assets:work_order_create' %}"><i class="bi bi-wrench-adjustable me-1"></i>Request maintenance</a>
 </div>
 <div class="card mb-4"><div class="card-header fw-semibold">Asset register</div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Asset</th><th>Tag</th><th>Campus</th><th>Location</th><th>Condition / status</th><th>Warranty</th></tr></thead><tbody>
 {% for asset in assets %}<tr><td><div class="fw-semibold">{{ asset.name }}</div><small class="text-muted">{{ asset.category }}</small>{% if can_manage %}<div><a class="small" href="{% url 'assets:asset_edit' asset.pk %}">Edit asset</a></div>{% endif %}</td><td>{{ asset.asset_tag }}</td><td>{{ asset.campus.name }}</td><td>{{ asset.location|default:"—" }}</td><td><span class="badge text-bg-secondary">{{ asset.get_status_display }}</span></td><td>{% if asset.warranty_expires_on %}{{ asset.warranty_expires_on }}{% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No assets have been registered yet.</td></tr>{% endfor %}
 </tbody></table></div></div>
+<div class="card mb-4">
+  <div class="card-header fw-semibold">Preventive maintenance schedules</div>
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th>Schedule</th><th>Asset</th><th>Frequency</th><th>Next due</th><th>Assigned to</th>{% if can_manage %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+      {% for schedule in schedules %}
+      <tr>
+        <td><div class="fw-semibold">{{ schedule.title }}</div><small class="text-muted">{{ schedule.campus.name }}</small></td>
+        <td>{{ schedule.asset.asset_tag }} · {{ schedule.asset.name }}</td>
+        <td>{{ schedule.get_frequency_display }}</td>
+        <td>{% if schedule.next_due_date <= today %}<span class="badge text-bg-warning">Due {{ schedule.next_due_date }}</span>{% else %}{{ schedule.next_due_date }}{% endif %}</td>
+        <td>{% if schedule.assigned_to %}{{ schedule.assigned_to.get_full_name|default:schedule.assigned_to.username }}{% else %}—{% endif %}</td>
+        {% if can_manage %}<td>{% if schedule.next_due_date <= today %}<form method="post" action="{% url 'assets:schedule_generate' schedule.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary">Generate work order</button></form>{% else %}<span class="text-muted small">Not due</span>{% endif %}</td>{% endif %}
+      </tr>
+      {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No preventive maintenance schedules configured.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
 <div class="card"><div class="card-header fw-semibold">Maintenance work orders</div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Request</th><th>Asset</th><th>Priority</th><th>Status</th><th>Requested</th>{% if can_manage %}<th>Manage</th>{% endif %}</tr></thead><tbody>
 {% for order in work_orders %}<tr><td><div class="fw-semibold">{{ order.title }}</div><small class="text-muted">{{ order.created_at|date:"d M Y" }}</small></td><td>{{ order.asset.asset_tag }} · {{ order.asset.name }}</td><td>{{ order.get_priority_display }}</td><td>{{ order.get_status_display }}</td><td>{{ order.requested_by.get_full_name|default:order.requested_by.username }}</td>{% if can_manage %}<td><a class="btn btn-sm btn-outline-primary" href="{% url 'assets:work_order_manage' order.pk %}">Manage</a></td>{% endif %}</tr>{% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No maintenance requests yet.</td></tr>{% endfor %}
 </tbody></table></div></div>
