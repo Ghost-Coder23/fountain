@@ -144,6 +144,29 @@ class ParentPortalLinkSecurityTests(TestCase):
         response = self._parent_response()
         self.assertContains(response, "Unlinked Child")
 
+    def test_parent_dashboard_lists_multiple_explicitly_linked_children(self):
+        second_user = User.objects.create_user(
+            username="second-linked-child", first_name="Second", last_name="Child",
+            password="test-pass",
+        )
+        second_membership = SchoolUser.objects.create(
+            user=second_user, school=self.school, role="student", is_active=True
+        )
+        second_student = Student.objects.create(
+            user=second_user, school=self.school, school_user=second_membership,
+            admission_number="PORTAL-002", gender="M", address="",
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=self.parent_membership, student=self.student
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=self.parent_membership, student=second_student
+        )
+        response = self._parent_response()
+        self.assertContains(response, "Unlinked Child")
+        self.assertContains(response, "Second Child")
+        self.assertEqual(len(response.context["children_data"]), 2)
+
     def test_link_from_another_parent_does_not_grant_access(self):
         other_parent_user = User.objects.create_user(
             username="another-parent", email="another-parent@example.test", password="test-pass"
