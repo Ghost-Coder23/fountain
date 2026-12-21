@@ -412,6 +412,15 @@ class LMSVideoStorageGuardTests(LMSIntegrityTests):
    form=LessonForm()
   self.assertFalse(form.fields["video_file"].disabled)
 
+ def test_video_upload_picker_accepts_supported_video_formats(self):
+  from django.test import override_settings
+  from .forms import LessonForm
+  with override_settings(LMS_ALLOW_LOCAL_VIDEO_UPLOADS=True):
+   form=LessonForm()
+  self.assertIn(".mp4",form.fields["video_file"].widget.attrs["accept"])
+  self.assertIn(".webm",form.fields["video_file"].widget.attrs["accept"])
+  self.assertIn(".ogv",form.fields["video_file"].widget.attrs["accept"])
+
 class LMSMarkdownTemplateDiscoveryTests(TestCase):
  def test_video_player_saves_and_restores_student_playback_position(self):
   from django.template.loader import get_template
