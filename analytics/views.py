@@ -887,7 +887,7 @@ def parent_dashboard(request, school, membership):
             weak_result = min(latest_results, key=lambda r: r.total_score)
 
         # Published LMS assignments for this child's current class only.
-        from lms.models import Assignment, LearningCourse, Submission, LessonProgress
+        from lms.models import Assignment, LearningCourse, Submission, LessonProgress, LessonProgress
         child_assignments = []
         child_courses = []
         if child.current_class_id and lms_active:
@@ -1051,9 +1051,16 @@ def student_dashboard(request, school, membership):
             ).select_related("subject").order_by("subject__name", "title")
         )
         for course in student_courses:
-            course.available_lesson_count = course.lessons.filter(
+            available_lessons = course.lessons.filter(
                 is_published=True
-            ).filter(Q(release_at__isnull=True) | Q(release_at__lte=timezone.now())).count()
+            ).filter(Q(release_at__isnull=True) | Q(release_at__lte=timezone.now()))
+            course.available_lesson_count = available_lessons.count()
+            course.completed_lesson_count = LessonProgress.objects.filter(
+                student=student, lesson__in=available_lessons, is_completed=True
+            ).count()
+            course.learning_progress_percent = round(
+                course.completed_lesson_count / course.available_lesson_count * 100
+            ) if course.available_lesson_count else 0
         student_assignments = list(Assignment.objects.filter(
             course__school=school,
             course__class_section_id=student.current_class_id,
