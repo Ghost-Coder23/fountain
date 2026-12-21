@@ -887,8 +887,27 @@ def parent_dashboard(request, school, membership):
             best_result = max(latest_results, key=lambda r: r.total_score)
             weak_result = min(latest_results, key=lambda r: r.total_score)
 
+        # Published LMS assignments for this child's current class only.
+        from lms.models import Assignment, Submission
+        child_assignments = []
+        if child.current_class_id:
+            published_assignments = Assignment.objects.filter(
+                course__school=school,
+                course__class_section_id=child.current_class_id,
+                course__is_published=True,
+                is_published=True,
+            ).select_related('course', 'course__subject').order_by('due_at')[:10]
+            child_submissions = {
+                item.assignment_id: item
+                for item in Submission.objects.filter(student=child, assignment__in=published_assignments)
+            }
+            for assignment in published_assignments:
+                assignment.child_submission = child_submissions.get(assignment.pk)
+                child_assignments.append(assignment)
+
         children_data.append({
             'student': child,
+            'assignments': child_assignments,
             'att_pct': att_pct,
             'att_present': att_present,
             'att_total': att_total,
@@ -993,6 +1012,23 @@ def student_dashboard(request, school, membership):
         status__in=['unpaid', 'partial', 'overdue'], due_date__lt=today
     ).count()
 
+    # Published assignments for the authenticated student's current class.
+    from lms.models import Assignment, Submission
+    student_assignments = []
+    if student.current_class_id:
+        student_assignments = list(Assignment.objects.filter(
+            course__school=school,
+            course__class_section_id=student.current_class_id,
+            course__is_published=True,
+            is_published=True,
+        ).select_related('course', 'course__subject').order_by('due_at')[:15])
+        submissions = {
+            item.assignment_id: item
+            for item in Submission.objects.filter(student=student, assignment__in=student_assignments)
+        }
+        for assignment in student_assignments:
+            assignment.my_submission = submissions.get(assignment.pk)
+
     unread_notifications = Notification.objects.filter(
         recipient=request.user, school=school, is_read=False
     ).order_by('-created_at')[:5]
@@ -1003,6 +1039,7 @@ def student_dashboard(request, school, membership):
         'student': student,
         'current_term': current_term,
         'current_results': current_results,
+        'student_assignments': student_assignments,
         'subject_count': subject_count,
         'pass_count': pass_count,
         'fail_count': fail_count,
