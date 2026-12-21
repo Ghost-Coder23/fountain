@@ -1,0 +1,30 @@
+{% extends "base_dashboard.html" %}
+{% block title %}Preventive maintenance schedule{% endblock %}
+{% block page_title %}Preventive maintenance schedule{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-xl-8 col-lg-10">
+    <div class="card border-0 shadow-sm"><div class="card-body p-4">
+      <p class="text-muted">Set a recurring maintenance interval for an asset. When it becomes due, an administrator can generate a scheduled work order from the dashboard.</p>
+      <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="row g-3">
+          {% for field in form %}
+          <div class="{% if field.name == 'description' or field.name == 'notes' %}col-12{% else %}col-md-6{% endif %}">
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+            {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+        <div class="d-flex justify-content-end gap-2 mt-4">
+          <a class="btn btn-light" href="{% url 'assets:dashboard' %}">Cancel</a>
+          <button class="btn btn-primary" type="submit">Save schedule</button>
+        </div>
+      </form>
+    </div></div>
+  </div>
+</div>
+{% endblock %}
