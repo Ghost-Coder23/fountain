@@ -8,6 +8,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.db import transaction
 
+from core.services import user_can_access_module
 from core.utils import get_default_school
 from schools.campus_services import get_accessible_campuses
 from schools.models import SchoolUser
@@ -20,6 +21,8 @@ def _scope(request):
     school = get_default_school()
     if school is None:
         raise PermissionDenied("No school is available for this account.")
+    if not user_can_access_module(user=request.user, school=school, module_key="assets-maintenance"):
+        raise PermissionDenied("Assets & Maintenance is not enabled for this account.")
     membership = SchoolUser.objects.filter(
         user=request.user, school=school, is_active=True
     ).first()
