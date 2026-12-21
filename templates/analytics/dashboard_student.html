@@ -222,7 +222,9 @@
           <div class="border rounded-3 p-3 h-100">
             <div class="fw-semibold mb-1">{{ course.title }}</div>
             <div class="small text-muted mb-2">{{ course.subject.name }}</div>
-            <div class="small text-muted mb-3">{{ course.available_lesson_count }} learning resource{{ course.available_lesson_count|pluralize }} available</div>
+            <div class="small text-muted">{{ course.available_lesson_count }} learning resource{{ course.available_lesson_count|pluralize }} available</div>
+            <div class="d-flex justify-content-between align-items-center small mt-2"><span class="text-muted">Lessons completed</span><strong>{{ course.completed_lesson_count }}/{{ course.available_lesson_count }}</strong></div>
+            <div class="progress mt-1 mb-3" role="progressbar" aria-label="Learning progress" aria-valuenow="{{ course.learning_progress_percent }}" aria-valuemin="0" aria-valuemax="100" style="height:6px"><div class="progress-bar" style="width:{{ course.learning_progress_percent }}%"></div></div>
             <a class="btn btn-sm btn-outline-primary" href="{% url 'lms:course_detail' course.pk %}">Open course</a>
           </div>
         </div>
