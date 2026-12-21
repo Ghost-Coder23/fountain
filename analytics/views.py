@@ -952,7 +952,7 @@ def parent_dashboard(request, school, membership):
 def student_dashboard(request, school, membership):
     today = date.today()
     try:
-        student = Student.objects.get(user=request.user, school=school)
+        student = Student.objects.get(school_user=membership, school=school, is_active=True)
     except Student.DoesNotExist:
         return redirect('home')
 
