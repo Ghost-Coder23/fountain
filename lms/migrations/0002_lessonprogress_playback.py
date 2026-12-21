@@ -33,6 +33,11 @@ class Migration(migrations.Migration):
         ),
         migrations.AlterField(
             model_name="lessonprogress",
+            name="updated_at",
+            field=models.DateTimeField(auto_now=True),
+        ),
+        migrations.AlterField(
+            model_name="lessonprogress",
             name="is_completed",
             field=models.BooleanField(default=False),
         ),
