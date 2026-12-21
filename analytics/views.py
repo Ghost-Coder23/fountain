@@ -1010,16 +1010,23 @@ def student_dashboard(request, school, membership):
     if latest_summary and previous_summary:
         trend_delta = round(latest_summary.average - previous_summary.average, 1)
 
-    # Fee balance
-    invoices = FeeInvoice.objects.filter(student=student)
-    total_owed = invoices.aggregate(t=Sum('amount'))['t'] or 0
+    # Fee balances must remain separated by currency; USD and ZiG must never
+    # be added together or offset against one another.
+    invoices = FeeInvoice.objects.filter(student=student, school=school)
     from fees.models import FeePayment
-    total_paid_amt = FeePayment.objects.filter(
-        invoice__in=invoices, status='confirmed'
-    ).aggregate(t=Sum('amount'))['t'] or 0
-    fee_balance = total_owed - total_paid_amt
+    student_fee_balances = []
+    for currency in invoices.values_list("currency", flat=True).distinct():
+        currency_invoices = invoices.filter(currency=currency)
+        owed = currency_invoices.aggregate(total=Sum("amount"))["total"] or 0
+        paid = FeePayment.objects.filter(
+            invoice__in=currency_invoices, status="confirmed", currency=currency
+        ).aggregate(total=Sum("amount"))["total"] or 0
+        student_fee_balances.append({
+            "currency": currency, "owed": owed, "paid": paid, "balance": owed - paid,
+        })
+    fee_balance = sum((item["balance"] for item in student_fee_balances), 0)
     overdue_invoices = invoices.filter(
-        status__in=['unpaid', 'partial', 'overdue'], due_date__lt=today
+        status__in=["unpaid", "partial", "overdue"], due_date__lt=today
     ).count()
 
     # Published assignments for the authenticated student's current class.
@@ -1078,6 +1085,7 @@ def student_dashboard(request, school, membership):
         'att_absent': att_absent,
         'att_late': att_late,
         'fee_balance': fee_balance,
+        'student_fee_balances': student_fee_balances,
         'overdue_invoices': overdue_invoices,
         'announcements': announcements,
         'unread_notifications': unread_notifications,
