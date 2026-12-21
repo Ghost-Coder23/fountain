@@ -1,0 +1,5 @@
+{% extends "base_dashboard.html" %}
+{% load crispy_forms_tags %}
+{% block title %}{{ heading }}{% endblock %}
+{% block page_title %}{{ heading }}{% endblock %}
+{% block content %}<div class="card"><div class="card-body"><form method="post">{% csrf_token %}{{ form|crispy }}<div class="d-flex gap-2"><button class="btn btn-primary" type="submit">Save asset</button><a class="btn btn-outline-secondary" href="{% url 'assets:dashboard' %}">Cancel</a></div></form></div></div>{% endblock %}
