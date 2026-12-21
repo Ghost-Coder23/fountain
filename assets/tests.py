@@ -79,3 +79,43 @@ class AssetMaintenanceIntegrityTests(TestCase):
             requested_by=self.user, status=MaintenanceWorkOrder.Status.COMPLETED,
         )
         self.assertIsNotNone(order.completed_at)
+
+
+class MaintenanceManagementFormTests(AssetMaintenanceIntegrityTests):
+    def setUp(self):
+        super().setUp()
+        from assets.forms import MaintenanceManagementForm
+        self.form_class = MaintenanceManagementForm
+        self.order = MaintenanceWorkOrder.objects.create(
+            school=self.school, campus=self.campus, asset=self.asset,
+            title="Repair microscope", description="Focus mechanism needs repair.",
+            requested_by=self.user,
+        )
+
+    def test_scheduled_work_order_requires_a_scheduled_date(self):
+        form = self.form_class(
+            data={
+                "status": MaintenanceWorkOrder.Status.SCHEDULED,
+                "assigned_to": "", "scheduled_for": "", "cost": "0",
+                "currency": "USD", "resolution_notes": "",
+            },
+            instance=self.order, school=self.school,
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("scheduled_for", form.errors)
+
+    def test_management_form_accepts_assignment_schedule_and_cost(self):
+        form = self.form_class(
+            data={
+                "status": MaintenanceWorkOrder.Status.SCHEDULED,
+                "assigned_to": str(self.user.pk), "scheduled_for": "2026-12-28",
+                "cost": "125.00", "currency": "USD",
+                "resolution_notes": "Replacement part ordered.",
+            },
+            instance=self.order, school=self.school,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        updated = form.save(commit=False)
+        self.assertEqual(updated.assigned_to, self.user)
+        self.assertEqual(updated.cost, 125)
+        self.assertEqual(updated.scheduled_for, date(2026, 12, 28))
