@@ -63,6 +63,9 @@
 {% endblock %}
 {% block content %}
 <div class="parent-dashboard">
+  <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
+    <a class="btn btn-outline-primary btn-sm" href="{% url 'messaging:list' %}"><i class="bi bi-chat-dots me-1"></i>Message the school</a>
+  </div>
   <div class="row g-3 mb-4">
     <div class="col-6 col-lg-3">
       <div class="metric-tile">
