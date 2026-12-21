@@ -50,8 +50,9 @@ class LessonForm(forms.ModelForm):
   super().__init__(*args,**kwargs)
   self.fields["content"].label="Lesson content"
   self.fields["content"].help_text="Write lesson notes using the formatting toolbar. Markdown headings, bold, italic, lists, links and code are supported. Unsafe HTML is removed before students see the lesson."
-  self.fields["video_file"].label="Upload a video"
-  self.fields["video_file"].help_text="MP4, WebM or OGV video; maximum 500 MB."
+  self.fields["video_file"].label="Upload a video file"
+  self.fields["video_file"].widget.attrs.update({"accept":"video/mp4,video/webm,video/ogg,.mp4,.webm,.ogv"})
+  self.fields["video_file"].help_text="Upload MP4, WebM or OGV directly (maximum 500 MB). On the staging test service, files use temporary local storage and may be cleared by a redeploy or restart."
   if not getattr(settings,"LMS_ALLOW_LOCAL_VIDEO_UPLOADS",False):
    self.fields["video_file"].disabled=True
    self.fields["video_file"].help_text="Video file uploads are disabled until durable media storage is configured. Add a secure YouTube or Vimeo link instead."
