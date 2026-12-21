@@ -200,3 +200,44 @@ class ParentPortalLinkSecurityTests(TestCase):
             ParentStudentLink.objects.create(
                 school=self.school, parent=self.parent_membership, student=other_student
             )
+
+
+class StudentPortalMembershipScopeTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Student Portal School", subdomain="student-portal-scope",
+            email="student-portal@example.test", status="active",
+        )
+        self.student_user = User.objects.create_user(
+            username="portal-student", password="test-pass"
+        )
+        self.student_membership = SchoolUser.objects.create(
+            user=self.student_user, school=self.school, role="student", is_active=True
+        )
+        self.student = Student.objects.create(
+            user=self.student_user, school=self.school,
+            school_user=self.student_membership, admission_number="STUDENT-PORTAL-001",
+            gender="F", address="",
+        )
+
+    def test_student_dashboard_resolves_student_from_active_school_membership(self):
+        from analytics.views import student_dashboard
+        request = RequestFactory().get("/workspace/")
+        request.user = self.student_user
+        response = student_dashboard(request, self.school, self.student_membership)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context_data["student"], self.student)
+
+    def test_unrelated_membership_cannot_open_another_students_dashboard(self):
+        from analytics.views import student_dashboard
+        parent_user = User.objects.create_user(
+            username="not-the-student", password="test-pass"
+        )
+        parent_membership = SchoolUser.objects.create(
+            user=parent_user, school=self.school, role="parent", is_active=True
+        )
+        request = RequestFactory().get("/workspace/")
+        request.user = parent_user
+        response = student_dashboard(request, self.school, parent_membership)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "/")
