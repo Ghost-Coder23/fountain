@@ -100,7 +100,15 @@
     <div class="col-6 col-lg-3">
       <div class="metric">
         <div class="label">Fee Balance</div>
-        <div class="value {% if fee_balance > 0 %}text-danger{% else %}text-success{% endif %}">${{ fee_balance|floatformat:2 }}</div>
+        <div class="value">
+          {% if student_fee_balances %}
+            {% for item in student_fee_balances %}
+            <div class="{% if item.balance > 0 %}text-danger{% else %}text-success{% endif %}" style="font-size:.95rem;">{{ item.currency }} {{ item.balance|floatformat:2 }}</div>
+            {% endfor %}
+          {% else %}
+            <span class="text-success">No fees due</span>
+          {% endif %}
+        </div>
         <small class="text-muted">{% if overdue_invoices > 0 %}{{ overdue_invoices }} overdue invoice{{ overdue_invoices|pluralize }}{% else %}No overdue invoices{% endif %}</small>
       </div>
     </div>
