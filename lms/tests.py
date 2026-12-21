@@ -298,6 +298,72 @@ class LMSLessonMarkdownTests(LMSIntegrityTests):
   self.assertNotIn("javascript:",rendered)
 
 class LMSVideoStorageGuardTests(LMSIntegrityTests):
+ def test_student_playback_position_is_saved_for_resume(self):
+  from django.test import RequestFactory
+  from unittest.mock import patch
+  from . import views
+  lesson=Lesson.objects.create(course=self.course,title="Video chapter",order=1,is_published=True)
+  request=RequestFactory().post(
+   f"/lms/lessons/{lesson.pk}/progress/",
+   {"watched_seconds":"83","duration_seconds":"240"},
+  )
+  request.user=self.student_user
+  with patch("lms.views.get_default_school",return_value=self.school), patch("lms.views.user_can_access_module",return_value=True):
+   response=views.lesson_progress_update(request,lesson.pk)
+  self.assertEqual(response.status_code,200)
+  progress=LessonProgress.objects.get(lesson=lesson,student=self.student)
+  self.assertEqual(progress.watched_seconds,83)
+  self.assertEqual(progress.duration_seconds,240)
+  self.assertFalse(progress.is_completed)
+
+ def test_playback_progress_cannot_be_saved_for_another_class(self):
+  from django.test import RequestFactory
+  from django.core.exceptions import PermissionDenied
+  from unittest.mock import patch
+  from . import views
+  other_level=ClassLevel.objects.create(school=self.school,name="Grade 6",education_stage="primary",order=6)
+  other_section=ClassSection.objects.create(school=self.school,class_level=other_level,section_name="A",academic_year=self.year,campus=self.campus)
+  other_user=get_user_model().objects.create_user(username="lms-progress-outsider")
+  other_member=SchoolUser.objects.create(user=other_user,school=self.school,role="student")
+  Student.objects.create(user=other_user,school=self.school,school_user=other_member,admission_number="LMS-003",gender="M",address="",current_class=other_section)
+  lesson=Lesson.objects.create(course=self.course,title="Restricted video",order=1,is_published=True)
+  request=RequestFactory().post(f"/lms/lessons/{lesson.pk}/progress/",{"watched_seconds":"10","duration_seconds":"100"})
+  request.user=other_user
+  with patch("lms.views.get_default_school",return_value=self.school), patch("lms.views.user_can_access_module",return_value=True):
+   with self.assertRaises(PermissionDenied):
+    views.lesson_progress_update(request,lesson.pk)
+
+ def test_playback_progress_rejects_position_beyond_duration(self):
+  from django.test import RequestFactory
+  from unittest.mock import patch
+  from . import views
+  lesson=Lesson.objects.create(course=self.course,title="Video chapter",order=1,is_published=True)
+  request=RequestFactory().post(f"/lms/lessons/{lesson.pk}/progress/",{"watched_seconds":"101","duration_seconds":"100"})
+  request.user=self.student_user
+  with patch("lms.views.get_default_school",return_value=self.school), patch("lms.views.user_can_access_module",return_value=True):
+   response=views.lesson_progress_update(request,lesson.pk)
+  self.assertEqual(response.status_code,400)
+  self.assertFalse(LessonProgress.objects.filter(lesson=lesson,student=self.student).exists())
+
+ def test_lesson_completion_marks_existing_playback_record_complete(self):
+  lesson=Lesson.objects.create(course=self.course,title="Video chapter",order=1,is_published=True)
+  progress=LessonProgress.objects.create(lesson=lesson,student=self.student,watched_seconds=100,duration_seconds=100)
+  from django.test import RequestFactory
+  from django.contrib.messages.storage.fallback import FallbackStorage
+  from django.contrib.sessions.backends.db import SessionStore
+  from unittest.mock import patch
+  from . import views
+  request=RequestFactory().post(f"/lms/lessons/{lesson.pk}/complete/")
+  request.user=self.student_user
+  request.session=SessionStore()
+  request._messages=FallbackStorage(request)
+  with patch("lms.views.get_default_school",return_value=self.school), patch("lms.views.user_can_access_module",return_value=True):
+   response=views.lesson_complete(request,lesson.pk)
+  progress.refresh_from_db()
+  self.assertEqual(response.status_code,302)
+  self.assertTrue(progress.is_completed)
+  self.assertIsNotNone(progress.completed_at)
+
  def test_local_video_upload_field_is_disabled_without_durable_storage(self):
   from django.test import override_settings
   from .forms import LessonForm
