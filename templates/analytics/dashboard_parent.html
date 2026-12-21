@@ -202,6 +202,23 @@
           </div>
           {% endif %}
 
+          {% if cd.courses %}
+          <div class="border rounded-3 p-3 mb-3">
+            <div class="fw-semibold mb-2"><i class="bi bi-book me-2"></i>Learning Courses</div>
+            <div class="row g-2">
+              {% for course in cd.courses %}
+              <div class="col-sm-6">
+                <div class="bg-light rounded-3 p-2 h-100">
+                  <div class="small fw-semibold">{{ course.title }}</div>
+                  <div class="text-muted small">{{ course.subject.name }}</div>
+                  <div class="text-muted small">{{ course.available_lesson_count }} learning resource{{ course.available_lesson_count|pluralize }} available</div>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          {% endif %}
+
           {% if cd.assignments %}
           <div class="border rounded-3 p-3 mb-3">
             <div class="fw-semibold mb-2"><i class="bi bi-journal-check me-2"></i>Learning & Assignments</div>
