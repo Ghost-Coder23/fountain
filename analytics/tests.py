@@ -8,7 +8,7 @@ from analytics.views import _analytics_campus_scope
 
 from results.test_results_access import ResultsAccessTestCase
 from schools.models import School, SchoolUser
-from academics.models import Student, ParentStudentLink
+from academics.models import Student, ParentStudentLink, AcademicYear, ClassLevel, ClassSection, Subject
 from analytics.views import parent_dashboard
 
 
@@ -178,6 +178,67 @@ class ParentPortalLinkSecurityTests(TestCase):
         )
         response = self._parent_response()
         self.assertNotContains(response, "Unlinked Child")
+
+    def test_parent_sees_only_published_courses_resources_and_assignments(self):
+        from datetime import date, timedelta
+        from django.utils import timezone
+        from lms.models import LearningCourse, Lesson, Assignment
+
+        campus = self.school.campuses.get(code="MAIN")
+        academic_year = AcademicYear.objects.create(
+            school=self.school, campus=campus, name="2026",
+            start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+            education_stage="primary",
+        )
+        level = ClassLevel.objects.create(
+            school=self.school, name="Grade 5", education_stage="primary", order=5
+        )
+        class_section = ClassSection.objects.create(
+            school=self.school, class_level=level, section_name="A",
+            academic_year=academic_year, campus=campus,
+        )
+        self.student.current_class = class_section
+        self.student.save(update_fields=["current_class"])
+
+        teacher_user = User.objects.create_user(
+            username="portal-course-teacher", password="test-pass"
+        )
+        teacher = SchoolUser.objects.create(
+            user=teacher_user, school=self.school, role="teacher", is_active=True
+        )
+        subject = Subject.objects.create(school=self.school, name="Mathematics")
+        course = LearningCourse.objects.create(
+            school=self.school, campus=campus, class_section=class_section,
+            subject=subject, teacher=teacher, title="Published Mathematics",
+            code="PORTAL-MATH", is_published=True,
+        )
+        Lesson.objects.create(
+            course=course, title="Available lesson", order=1, is_published=True
+        )
+        Lesson.objects.create(
+            course=course, title="Hidden lesson", order=2, is_published=False
+        )
+        Assignment.objects.create(
+            course=course, title="Published fractions task",
+            instructions="Complete the questions.",
+            due_at=timezone.now() + timedelta(days=2), is_published=True,
+        )
+        Assignment.objects.create(
+            course=course, title="Draft fractions task",
+            instructions="This is not released.",
+            due_at=timezone.now() + timedelta(days=3), is_published=False,
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=self.parent_membership, student=self.student
+        )
+
+        response = self._parent_response()
+
+        self.assertContains(response, "Published Mathematics")
+        self.assertContains(response, "1 learning resource available")
+        self.assertContains(response, "Published fractions task")
+        self.assertNotContains(response, "Draft fractions task")
+        self.assertNotContains(response, "Hidden lesson")
 
     def test_parent_student_link_cannot_cross_school_boundary(self):
         other_school = School.objects.create(
