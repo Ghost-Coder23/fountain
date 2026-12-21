@@ -318,3 +318,16 @@ class LMSMarkdownTemplateDiscoveryTests(TestCase):
   from django.template.loader import get_template
   template=get_template("lms/course_detail.html")
   self.assertIsNotNone(template)
+
+ def test_uploaded_video_player_marks_lesson_complete_when_playback_ends(self):
+  from django.template.loader import get_template
+  template=get_template("lms/course_detail.html")
+  self.assertIn("data-lms-complete-on-ended",template.template.source)
+  self.assertIn('video.addEventListener("ended"',template.template.source)
+  self.assertIn('form[action*="/complete/"]',template.template.source)
+
+ def test_external_video_embed_keeps_manual_completion_action(self):
+  from django.template.loader import get_template
+  template=get_template("lms/course_detail.html")
+  self.assertIn("lesson.video_embed_url",template.template.source)
+  self.assertIn("Mark as complete",template.template.source)
