@@ -49,6 +49,7 @@ def dashboard(request):
         "open_work_orders": orders.exclude(status__in=[MaintenanceWorkOrder.Status.COMPLETED, MaintenanceWorkOrder.Status.CANCELLED]).count(),
         "can_manage": _can_manage(membership, request.user),
         "work_order_status_choices": MaintenanceWorkOrder.Status.choices,
+        "today": timezone.localdate(),
         "schedules": MaintenanceSchedule.objects.filter(school=school, campus__in=campuses, is_active=True).select_related("asset", "campus", "assigned_to")[:100],
     }
     return render(request, "assets/dashboard.html", context)
