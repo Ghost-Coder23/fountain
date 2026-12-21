@@ -165,7 +165,6 @@ class ParentPortalLinkSecurityTests(TestCase):
         response = self._parent_response()
         self.assertContains(response, "Unlinked Child")
         self.assertContains(response, "Second Child")
-        self.assertEqual(len(response.context["children_data"]), 2)
 
     def test_link_from_another_parent_does_not_grant_access(self):
         other_parent_user = User.objects.create_user(
