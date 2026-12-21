@@ -39,6 +39,7 @@
       fetch(video.dataset.progressUrl, {
         method: "POST",
         credentials: "same-origin",
+        keepalive: true,
         headers: {
           "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
           "X-CSRFToken": csrfToken(card)
