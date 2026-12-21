@@ -796,30 +796,19 @@ def teacher_dashboard(request, school, membership):
 def parent_dashboard(request, school, membership):
     today = date.today()
     current_term = Term.objects.filter(academic_year__school=school, is_current=True).first()
-    # Backward compatibility and auto-sync for records where only parent_email was set.
-    legacy_children = Student.objects.filter(
-        school=school,
-        parent_email__iexact=request.user.email,
-        is_active=True,
-    ).select_related('user', 'current_class')
-    for child in legacy_children:
-        ParentStudentLink.objects.get_or_create(
-            school=school,
-            parent=membership,
-            student=child,
-            defaults={'relationship': 'parent'},
-        )
-
-    # Find children via explicit links OR matching parent email
+    # Only an explicit, school-scoped parent-student relationship grants portal access.
+    # Legacy parent_email values are contact details, not an authorisation mechanism.
     link_student_ids = ParentStudentLink.objects.filter(
         school=school,
         parent=membership,
+        student__school=school,
+        student__is_active=True,
     ).values_list('student_id', flat=True)
 
     children = Student.objects.filter(
-        Q(id__in=link_student_ids) | Q(parent_email=request.user.email),
+        id__in=link_student_ids,
         school=school,
-        is_active=True
+        is_active=True,
     ).select_related('user', 'current_class').distinct()
 
     children_data = []
