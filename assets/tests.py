@@ -1,8 +1,9 @@
 from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.core.exceptions import ValidationError, PermissionDenied
+from django.test import TestCase, RequestFactory
+from unittest.mock import patch
 
 from schools.models import School, SchoolUser
 from assets.models import Asset, MaintenanceWorkOrder, MaintenanceSchedule
@@ -31,6 +32,17 @@ class AssetMaintenanceIntegrityTests(TestCase):
             location="Science lab", purchase_date=date(2025, 1, 10),
             warranty_expires_on=date(2027, 1, 10),
         )
+
+    def test_assets_scope_requires_module_access(self):
+        from assets.views import _scope
+
+        request = RequestFactory().get("/assets/")
+        request.user = self.user
+        with patch("assets.views.get_default_school", return_value=self.school), patch(
+            "assets.views.user_can_access_module", return_value=False
+        ):
+            with self.assertRaises(PermissionDenied):
+                _scope(request)
 
     def test_asset_tag_is_unique_within_school(self):
         duplicate = Asset(
@@ -156,6 +168,8 @@ class PreventiveMaintenanceScheduleTests(AssetMaintenanceIntegrityTests):
         )
         self.client.force_login(self.user)
         with patch("assets.views.get_default_school", return_value=self.school), patch(
+            "assets.views.user_can_access_module", return_value=True
+        ), patch(
             "assets.views.get_accessible_campuses", return_value=self.school.campuses.all()
         ):
             response = self.client.post(
