@@ -64,6 +64,9 @@
     <span class="badge bg-light text-dark">{{ current_term.name }}</span>
     {% endif %}
   </div>
+  <div class="d-flex justify-content-end mb-3">
+    <a class="btn btn-outline-primary btn-sm" href="{% url 'messaging:list' %}"><i class="bi bi-chat-dots me-1"></i>Message a teacher</a>
+  </div>
 
   <div class="row g-3 mb-4">
     <div class="col-6 col-lg-3">
