@@ -183,7 +183,7 @@ class ParentPortalLinkSecurityTests(TestCase):
     def test_parent_sees_only_published_courses_resources_and_assignments(self):
         from datetime import date, timedelta
         from django.utils import timezone
-        from lms.models import LearningCourse, Lesson, Assignment
+        from lms.models import LearningCourse, Lesson, Assignment, LessonProgress
 
         campus = self.school.campuses.get(code="MAIN")
         academic_year = AcademicYear.objects.create(
@@ -213,8 +213,13 @@ class ParentPortalLinkSecurityTests(TestCase):
             subject=subject, teacher=teacher, title="Published Mathematics",
             code="PORTAL-MATH", is_published=True,
         )
-        Lesson.objects.create(
+        available_lesson = Lesson.objects.create(
             course=course, title="Available lesson", order=1, is_published=True
+        )
+        LessonProgress.objects.create(
+            lesson=available_lesson, student=self.student,
+            watched_seconds=120, duration_seconds=120,
+            is_completed=True, completed_at=timezone.now(),
         )
         Lesson.objects.create(
             course=course, title="Hidden lesson", order=2, is_published=False
@@ -237,6 +242,7 @@ class ParentPortalLinkSecurityTests(TestCase):
 
         self.assertContains(response, "Published Mathematics")
         self.assertContains(response, "1 learning resource available")
+        self.assertContains(response, "1/1")
         self.assertContains(response, "Published fractions task")
         self.assertNotContains(response, "Draft fractions task")
         self.assertNotContains(response, "Hidden lesson")
