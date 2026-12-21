@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -152,7 +152,7 @@ class PreventiveMaintenanceScheduleTests(AssetMaintenanceIntegrityTests):
             school=self.school, campus=self.campus, asset=self.asset,
             title="Annual safety check",
             frequency=MaintenanceSchedule.Frequency.ANNUAL,
-            next_due_date=timezone.localdate() - __import__("datetime").timedelta(days=1),
+            next_due_date=timezone.localdate() - timedelta(days=1),
         )
         self.client.force_login(self.user)
         with patch("assets.views.get_default_school", return_value=self.school), patch(
