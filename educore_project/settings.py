@@ -157,12 +157,16 @@ if AWS_STORAGE_BUCKET_NAME:
         "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
     }
 
-# Never enable uploads on an ephemeral production filesystem. Local uploads
-# are allowed in development only when explicitly opted in; production uploads
-# become available automatically once an object-storage bucket is configured.
+# The Render staging service uses local media for hands-on upload testing.
+# Its filesystem is ephemeral: test uploads can disappear after a restart or
+# deploy. Production should configure object storage and explicitly disable
+# local uploads (LMS_ALLOW_LOCAL_VIDEO_UPLOADS=false).
+_local_upload_setting = os.environ.get("LMS_ALLOW_LOCAL_VIDEO_UPLOADS")
+_is_render_staging = "staging" in os.environ.get("RENDER_SERVICE_NAME", "").lower()
 LMS_ALLOW_LOCAL_VIDEO_UPLOADS = bool(AWS_STORAGE_BUCKET_NAME) or (
-    DEBUG and os.environ.get("LMS_ALLOW_LOCAL_VIDEO_UPLOADS", "false").strip().lower()
-    in {"1", "true", "yes"}
+    _local_upload_setting.strip().lower() in {"1", "true", "yes"}
+    if _local_upload_setting is not None
+    else (DEBUG or _is_render_staging)
 )
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
