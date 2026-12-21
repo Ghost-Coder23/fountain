@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Asset, MaintenanceWorkOrder
+from .models import Asset, MaintenanceWorkOrder, MaintenanceSchedule
 
 
 @admin.register(Asset)
@@ -17,3 +17,11 @@ class MaintenanceWorkOrderAdmin(admin.ModelAdmin):
     list_filter = ("school", "campus", "priority", "status")
     search_fields = ("title", "asset__asset_tag", "asset__name", "description")
     readonly_fields = ("created_at", "updated_at", "completed_at")
+
+
+@admin.register(MaintenanceSchedule)
+class MaintenanceScheduleAdmin(admin.ModelAdmin):
+    list_display = ("title", "asset", "campus", "frequency", "next_due_date", "is_active")
+    list_filter = ("school", "campus", "frequency", "is_active")
+    search_fields = ("title", "asset__asset_tag", "asset__name", "description")
+    readonly_fields = ("created_at", "updated_at", "last_generated_for")
