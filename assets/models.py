@@ -129,3 +129,53 @@ class MaintenanceWorkOrder(models.Model):
 
     def __str__(self):
         return f"WO-{self.pk or 'new'} · {self.title}"
+
+
+class MaintenanceSchedule(models.Model):
+    class Frequency(models.TextChoices):
+        MONTHLY = "monthly", "Monthly"
+        QUARTERLY = "quarterly", "Every 3 months"
+        SEMIANNUAL = "semiannual", "Every 6 months"
+        ANNUAL = "annual", "Annually"
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="maintenance_schedules")
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="maintenance_schedules")
+    asset = models.ForeignKey(Asset, on_delete=models.CASCADE, related_name="maintenance_schedules")
+    title = models.CharField(max_length=180)
+    description = models.TextField(blank=True)
+    frequency = models.CharField(max_length=16, choices=Frequency.choices, default=Frequency.QUARTERLY)
+    next_due_date = models.DateField()
+    last_generated_for = models.DateField(null=True, blank=True)
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="assigned_maintenance_schedules",
+    )
+    is_active = models.BooleanField(default=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("next_due_date", "title")
+        indexes = [
+            models.Index(fields=("school", "campus", "is_active", "next_due_date"), name="maint_sched_due_idx"),
+        ]
+
+    def clean(self):
+        if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
+            raise ValidationError({"campus": "The campus must belong to this school."})
+        if self.asset_id and (self.asset.school_id != self.school_id or self.asset.campus_id != self.campus_id):
+            raise ValidationError({"asset": "The asset must belong to the selected school and campus."})
+        if self.assigned_to_id and self.school_id:
+            from schools.models import SchoolUser
+            if not SchoolUser.objects.filter(
+                user_id=self.assigned_to_id, school_id=self.school_id, is_active=True
+            ).exists():
+                raise ValidationError({"assigned_to": "The assignee must be an active user of this school."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.asset.asset_tag} · {self.title}"
