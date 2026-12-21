@@ -52,6 +52,7 @@ urlpatterns = [
     path('manifest.json', school_views.manifest, name='manifest'),
     path('offline/', school_views.offline_view, name='offline'),
     path('inventory/', include('inventory.urls')),
+    path('assets/', include('assets.urls')),
     path('messages/', include('messaging.urls')),
     path('api/', include('api.urls')),
     # Timetable
