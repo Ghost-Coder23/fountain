@@ -4,7 +4,7 @@ from django.core.exceptions import PermissionDenied,ValidationError
 from django.shortcuts import get_object_or_404,redirect,render
 from django.utils import timezone
 from django.db.models import Max,Q
-from django.http import Http404
+from django.http import Http404,JsonResponse
 from django.views.decorators.http import require_POST
 from academics.models import Student
 from core.services import user_can_access_module
@@ -105,8 +105,11 @@ def course_detail(request,pk):
  own_submissions={s.assignment_id:s for s in Submission.objects.filter(student=student,assignment__course=course)} if student else {}
  assignments=list(assignments.prefetch_related("submissions__student__user"))
  completed_lesson_ids=set()
+ lesson_progress={}
  if student:
-  completed_lesson_ids=set(LessonProgress.objects.filter(student=student,lesson__in=lessons).values_list("lesson_id",flat=True))
+  progress_records=LessonProgress.objects.filter(student=student,lesson__in=lessons)
+  lesson_progress=progress_records.in_bulk(field_name="lesson_id")
+  completed_lesson_ids={lesson_id for lesson_id,record in lesson_progress.items() if record.is_completed}
  lesson_total=lessons.count()
  lesson_completion_percent=round((len(completed_lesson_ids)/lesson_total)*100) if student and lesson_total else 0
  for assignment in assignments: assignment.my_submission=own_submissions.get(assignment.pk)
@@ -114,7 +117,7 @@ def course_detail(request,pk):
  for assignment in assignments:
   assignment.accepts_work=now<=assignment.due_at or assignment.allow_late_submissions
  quizzes=course.quizzes.all() if manager else course.quizzes.filter(is_published=True)
- return render(request,"lms/course_detail.html",{"course":course,"lessons":lessons,"assignments":assignments,"quizzes":quizzes,"manager":manager,"can_edit_course":bool(request.user.is_superuser or member and member.role in {"admin","headmaster"}),"student":student,"completed_lesson_ids":completed_lesson_ids,"lesson_total":lesson_total,"lesson_completion_percent":lesson_completion_percent})
+ return render(request,"lms/course_detail.html",{"course":course,"lessons":lessons,"assignments":assignments,"quizzes":quizzes,"manager":manager,"can_edit_course":bool(request.user.is_superuser or member and member.role in {"admin","headmaster"}),"student":student,"completed_lesson_ids":completed_lesson_ids,"lesson_progress":lesson_progress,"lesson_total":lesson_total,"lesson_completion_percent":lesson_completion_percent})
 
 @login_required
 def lesson_add(request,pk):
@@ -433,6 +436,39 @@ def quiz_answer_grade(request,pk):
 
 @login_required
 @require_POST
+def lesson_progress_update(request,pk):
+ school,member,campuses=_scope(request)
+ if not member or member.role!="student": raise PermissionDenied
+ student=Student.objects.filter(school=school,school_user=member,is_active=True).first()
+ lesson=get_object_or_404(
+  Lesson.objects.select_related("course"),
+  pk=pk,course__school=school,course__campus__in=campuses,is_published=True,
+ )
+ if not student or student.current_class_id!=lesson.course.class_section_id or not lesson.is_available:
+  raise PermissionDenied
+ try:
+  watched=int(request.POST.get("watched_seconds","0"))
+  duration=int(request.POST.get("duration_seconds","0"))
+ except (TypeError,ValueError):
+  return JsonResponse({"error":"Invalid playback position."},status=400)
+ if watched<0 or duration<0 or duration>86400 or watched>duration:
+  return JsonResponse({"error":"Playback position or duration is invalid."},status=400)
+ progress,created=LessonProgress.objects.get_or_create(
+  lesson=lesson,student=student,
+  defaults={"watched_seconds":watched,"duration_seconds":duration},
+ )
+ if not progress.is_completed:
+  progress.watched_seconds=watched
+  progress.duration_seconds=duration
+  progress.save(update_fields=["watched_seconds","duration_seconds","updated_at"])
+ return JsonResponse({
+  "saved":True,"watched_seconds":progress.watched_seconds,
+  "duration_seconds":progress.duration_seconds,"completed":progress.is_completed,
+ })
+
+
+@login_required
+@require_POST
 def lesson_complete(request,pk):
  school,member,campuses=_scope(request)
  if not member or member.role!="student": raise PermissionDenied
@@ -444,6 +480,13 @@ def lesson_complete(request,pk):
  )
  if not student or student.current_class_id!=lesson.course.class_section_id or not lesson.is_available:
   raise PermissionDenied
- LessonProgress.objects.get_or_create(lesson=lesson,student=student)
+ progress,created=LessonProgress.objects.get_or_create(
+  lesson=lesson,student=student,
+  defaults={"is_completed":True,"completed_at":timezone.now()},
+ )
+ if not progress.is_completed:
+  progress.is_completed=True
+  progress.completed_at=timezone.now()
+  progress.save(update_fields=["is_completed","completed_at","updated_at"])
  messages.success(request,"Lesson marked as complete.")
  return redirect("lms:course_detail",pk=lesson.course_id)
