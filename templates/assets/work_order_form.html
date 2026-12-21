@@ -1,0 +1,5 @@
+{% extends "base_dashboard.html" %}
+{% load crispy_forms_tags %}
+{% block title %}Request maintenance{% endblock %}
+{% block page_title %}Request maintenance{% endblock %}
+{% block content %}<div class="card"><div class="card-body"><p class="text-muted">Describe the problem and select the affected asset. A school administrator can review and assign the request.</p><form method="post">{% csrf_token %}{{ form|crispy }}<div class="d-flex gap-2"><button class="btn btn-primary" type="submit">Submit request</button><a class="btn btn-outline-secondary" href="{% url 'assets:dashboard' %}">Cancel</a></div></form></div></div>{% endblock %}
