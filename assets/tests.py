@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from schools.models import School, SchoolUser
-from assets.models import Asset, MaintenanceWorkOrder
+from assets.models import Asset, MaintenanceWorkOrder, MaintenanceSchedule
 
 
 class AssetMaintenanceIntegrityTests(TestCase):
@@ -119,3 +119,34 @@ class MaintenanceManagementFormTests(AssetMaintenanceIntegrityTests):
         self.assertEqual(updated.assigned_to, self.user)
         self.assertEqual(updated.cost, 125)
         self.assertEqual(updated.scheduled_for, date(2026, 12, 28))
+
+
+class PreventiveMaintenanceScheduleTests(AssetMaintenanceIntegrityTests):
+    def test_schedule_must_match_asset_campus(self):
+        invalid = MaintenanceSchedule(
+            school=self.school,
+            campus=self.other_school.campuses.get(is_default=True),
+            asset=self.asset,
+            title="Annual inspection",
+            frequency=MaintenanceSchedule.Frequency.ANNUAL,
+            next_due_date=date(2027, 1, 10),
+        )
+        with self.assertRaises(ValidationError):
+            invalid.save()
+
+    def test_valid_preventive_schedule_is_persisted(self):
+        schedule = MaintenanceSchedule.objects.create(
+            school=self.school, campus=self.campus, asset=self.asset,
+            title="Quarterly safety inspection",
+            frequency=MaintenanceSchedule.Frequency.QUARTERLY,
+            next_due_date=date(2027, 1, 10),
+        )
+        self.assertTrue(schedule.is_active)
+        self.assertEqual(schedule.next_due_date, date(2027, 1, 10))
+
+    def test_month_end_schedule_date_advances_without_invalid_calendar_day(self):
+        from assets.views import _advance_schedule_date
+        self.assertEqual(
+            _advance_schedule_date(date(2027, 1, 31), 1),
+            date(2027, 2, 28),
+        )
