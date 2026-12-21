@@ -144,6 +144,33 @@ class PreventiveMaintenanceScheduleTests(AssetMaintenanceIntegrityTests):
         self.assertTrue(schedule.is_active)
         self.assertEqual(schedule.next_due_date, date(2027, 1, 10))
 
+    def test_due_schedule_generates_only_one_work_order_for_its_due_date(self):
+        from unittest.mock import patch
+        from django.urls import reverse
+        from django.utils import timezone
+        schedule = MaintenanceSchedule.objects.create(
+            school=self.school, campus=self.campus, asset=self.asset,
+            title="Annual safety check",
+            frequency=MaintenanceSchedule.Frequency.ANNUAL,
+            next_due_date=timezone.localdate() - __import__("datetime").timedelta(days=1),
+        )
+        self.client.force_login(self.user)
+        with patch("assets.views.get_default_school", return_value=self.school), patch(
+            "assets.views.get_accessible_campuses", return_value=self.school.campuses.all()
+        ):
+            response = self.client.post(
+                reverse("assets:schedule_generate", kwargs={"pk": schedule.pk})
+            )
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(MaintenanceWorkOrder.objects.filter(asset=self.asset).count(), 1)
+            schedule.refresh_from_db()
+            self.assertGreater(schedule.next_due_date, timezone.localdate())
+            response = self.client.post(
+                reverse("assets:schedule_generate", kwargs={"pk": schedule.pk})
+            )
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(MaintenanceWorkOrder.objects.filter(asset=self.asset).count(), 1)
+
     def test_month_end_schedule_date_advances_without_invalid_calendar_day(self):
         from assets.views import _advance_schedule_date
         self.assertEqual(
