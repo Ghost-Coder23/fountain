@@ -212,18 +212,26 @@ class QuizAnswer(models.Model):
 
 
 class LessonProgress(models.Model):
-    """A student's completion record for an available lesson."""
+    """Playback position and completion state for one student and lesson."""
     lesson=models.ForeignKey(Lesson,on_delete=models.CASCADE,related_name="progress_records")
     student=models.ForeignKey(Student,on_delete=models.CASCADE,related_name="lms_lesson_progress")
-    completed_at=models.DateTimeField(default=timezone.now)
+    watched_seconds=models.PositiveIntegerField(default=0)
+    duration_seconds=models.PositiveIntegerField(default=0)
+    is_completed=models.BooleanField(default=False)
+    completed_at=models.DateTimeField(null=True,blank=True)
+    updated_at=models.DateTimeField(auto_now=True)
     class Meta:
         constraints=[models.UniqueConstraint(fields=("lesson","student"),name="unique_lms_lesson_progress")]
-        ordering=("-completed_at",)
+        ordering=("-updated_at",)
     def clean(self):
         if self.lesson_id and self.student_id:
             course=self.lesson.course
             if self.student.school_id!=course.school_id or self.student.current_class_id!=course.class_section_id:
                 raise ValidationError("Student must be enrolled in the lesson course's class.")
+        if self.duration_seconds and self.watched_seconds>self.duration_seconds:
+            raise ValidationError({"watched_seconds":"Playback position cannot exceed the video duration."})
+        if self.is_completed and not self.completed_at:
+            self.completed_at=timezone.now()
     def save(self,*args,**kwargs):
         self.full_clean()
         return super().save(*args,**kwargs)
