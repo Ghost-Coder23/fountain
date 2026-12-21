@@ -457,6 +457,8 @@ def lesson_progress_update(request,pk):
  )
  if not student or student.current_class_id!=lesson.course.class_section_id or not lesson.is_available:
   raise PermissionDenied
+ if not lesson.video_file:
+  return JsonResponse({"error":"Playback tracking is available for uploaded videos."},status=400)
  try:
   watched=int(request.POST.get("watched_seconds","0"))
   duration=int(request.POST.get("duration_seconds","0"))
