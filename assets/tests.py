@@ -1,0 +1,81 @@
+from datetime import date
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+
+from schools.models import School, SchoolUser
+from assets.models import Asset, MaintenanceWorkOrder
+
+
+class AssetMaintenanceIntegrityTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Asset Test School", subdomain="asset-test-school",
+            email="assets@example.test", status="active",
+        )
+        self.campus = self.school.campuses.get(is_default=True)
+        self.other_school = School.objects.create(
+            name="Other Asset School", subdomain="other-asset-school",
+            email="other-assets@example.test", status="active",
+        )
+        self.user = get_user_model().objects.create_user(
+            username="asset-admin", email="asset-admin@example.test", password="test-pass"
+        )
+        SchoolUser.objects.create(
+            user=self.user, school=self.school, role="admin", is_active=True
+        )
+        self.asset = Asset.objects.create(
+            school=self.school, campus=self.campus, asset_tag="SCI-001",
+            name="Laboratory microscope", category="Science equipment",
+            location="Science lab", purchase_date=date(2025, 1, 10),
+            warranty_expires_on=date(2027, 1, 10),
+        )
+
+    def test_asset_tag_is_unique_within_school(self):
+        duplicate = Asset(
+            school=self.school, campus=self.campus, asset_tag="SCI-001",
+            name="Second microscope", category="Science equipment",
+        )
+        with self.assertRaises(ValidationError):
+            duplicate.save()
+
+    def test_asset_cannot_be_assigned_to_another_school_campus(self):
+        invalid = Asset(
+            school=self.school,
+            campus=self.other_school.campuses.get(is_default=True),
+            asset_tag="BAD-001",
+            name="Invalid asset",
+            category="Equipment",
+        )
+        with self.assertRaises(ValidationError):
+            invalid.save()
+
+    def test_warranty_cannot_expire_before_purchase(self):
+        invalid = Asset(
+            school=self.school, campus=self.campus, asset_tag="BAD-002",
+            name="Invalid warranty", category="Equipment",
+            purchase_date=date(2025, 5, 1), warranty_expires_on=date(2025, 4, 1),
+        )
+        with self.assertRaises(ValidationError):
+            invalid.save()
+
+    def test_work_order_must_match_asset_school_and_campus(self):
+        invalid = MaintenanceWorkOrder(
+            school=self.school,
+            campus=self.other_school.campuses.get(is_default=True),
+            asset=self.asset,
+            title="Repair microscope",
+            description="The focus mechanism is damaged.",
+            requested_by=self.user,
+        )
+        with self.assertRaises(ValidationError):
+            invalid.save()
+
+    def test_completed_work_order_gets_completion_timestamp(self):
+        order = MaintenanceWorkOrder.objects.create(
+            school=self.school, campus=self.campus, asset=self.asset,
+            title="Replace lamp", description="Replace failed lamp.",
+            requested_by=self.user, status=MaintenanceWorkOrder.Status.COMPLETED,
+        )
+        self.assertIsNotNone(order.completed_at)
