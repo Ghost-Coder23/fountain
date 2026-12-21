@@ -1,5 +1,5 @@
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, RequestFactory
 from django.urls import reverse
 from unittest.mock import patch
 
@@ -7,6 +7,8 @@ from analytics.views import _analytics_campus_scope
 
 from results.test_results_access import ResultsAccessTestCase
 from schools.models import School, SchoolUser
+from academics.models import Student, ParentStudentLink
+from analytics.views import parent_dashboard
 
 
 class CreateSeniorAccountTests(TestCase):
@@ -91,3 +93,52 @@ class ChartAccessTests(ResultsAccessTestCase):
                 self.assertEqual(self.client.get(reverse('analytics:api_fees')).status_code, 403)
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get(reverse('analytics:api_fees')).status_code, 200)
+
+
+class ParentPortalLinkSecurityTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Parent Portal School",
+            subdomain="parent-portal-security",
+            email="portal@example.test",
+            status="active",
+        )
+        self.parent_user = User.objects.create_user(
+            username="portal-parent", email="parent@example.test", password="test-pass"
+        )
+        self.parent_membership = SchoolUser.objects.create(
+            user=self.parent_user, school=self.school, role="parent", is_active=True
+        )
+        self.student_user = User.objects.create_user(
+            username="unlinked-child", first_name="Unlinked", last_name="Child", password="test-pass"
+        )
+        self.student_membership = SchoolUser.objects.create(
+            user=self.student_user, school=self.school, role="student", is_active=True
+        )
+        self.student = Student.objects.create(
+            user=self.student_user,
+            school=self.school,
+            school_user=self.student_membership,
+            admission_number="PORTAL-001",
+            gender="F",
+            address="",
+            parent_email=self.parent_user.email,
+        )
+
+    def _parent_response(self):
+        request = RequestFactory().get("/workspace/")
+        request.user = self.parent_user
+        return parent_dashboard(request, self.school, self.parent_membership)
+
+    def test_matching_parent_email_alone_does_not_grant_child_access(self):
+        response = self._parent_response()
+        self.assertNotContains(response, "Unlinked Child")
+
+    def test_explicit_parent_student_link_grants_child_access(self):
+        ParentStudentLink.objects.create(
+            school=self.school,
+            parent=self.parent_membership,
+            student=self.student,
+        )
+        response = self._parent_response()
+        self.assertContains(response, "Unlinked Child")
