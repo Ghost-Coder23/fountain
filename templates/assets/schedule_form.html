@@ -1,6 +1,6 @@
 {% extends "base_dashboard.html" %}
-{% block title %}Preventive maintenance schedule{% endblock %}
-{% block page_title %}Preventive maintenance schedule{% endblock %}
+{% block title %}{{ heading|default:'Preventive maintenance schedule' }}{% endblock %}
+{% block page_title %}{{ heading|default:'Preventive maintenance schedule' }}{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
   <div class="col-xl-8 col-lg-10">
