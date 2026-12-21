@@ -137,11 +137,33 @@ STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
-# Local video uploads are opt-in outside development. Enable only after durable
-# media storage (object storage or a persistent disk) has been configured.
-LMS_ALLOW_LOCAL_VIDEO_UPLOADS = os.environ.get(
-    "LMS_ALLOW_LOCAL_VIDEO_UPLOADS", "false"
-).strip().lower() in {"1", "true", "yes"}
+# LMS media: use S3-compatible object storage when configured. This keeps
+# uploaded lesson videos and learning resources available across deploys.
+AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME", "").strip()
+AWS_S3_REGION_NAME = os.environ.get("AWS_S3_REGION_NAME", "").strip() or None
+AWS_S3_ENDPOINT_URL = os.environ.get("AWS_S3_ENDPOINT_URL", "").strip() or None
+AWS_S3_CUSTOM_DOMAIN = os.environ.get("AWS_S3_CUSTOM_DOMAIN", "").strip() or None
+AWS_ACCESS_KEY_ID = os.environ.get("AWS_ACCESS_KEY_ID", "").strip()
+AWS_SECRET_ACCESS_KEY = os.environ.get("AWS_SECRET_ACCESS_KEY", "").strip()
+AWS_S3_FILE_OVERWRITE = False
+AWS_DEFAULT_ACL = None
+AWS_QUERYSTRING_AUTH = True
+AWS_QUERYSTRING_EXPIRE = 3600
+AWS_S3_OBJECT_PARAMETERS = {"CacheControl": "max-age=86400"}
+
+if AWS_STORAGE_BUCKET_NAME:
+    STORAGES = {
+        "default": {"BACKEND": "storages.backends.s3.S3Storage"},
+        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    }
+
+# Never enable uploads on an ephemeral production filesystem. Local uploads
+# are allowed in development only when explicitly opted in; production uploads
+# become available automatically once an object-storage bucket is configured.
+LMS_ALLOW_LOCAL_VIDEO_UPLOADS = bool(AWS_STORAGE_BUCKET_NAME) or (
+    DEBUG and os.environ.get("LMS_ALLOW_LOCAL_VIDEO_UPLOADS", "false").strip().lower()
+    in {"1", "true", "yes"}
+)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "/accounts/login/"
