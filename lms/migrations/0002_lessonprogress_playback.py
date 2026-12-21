@@ -2,6 +2,11 @@ from django.db import migrations, models
 import django.utils.timezone
 
 
+def populate_progress_timestamps(apps, schema_editor):
+    LessonProgress = apps.get_model("lms", "LessonProgress")
+    LessonProgress.objects.filter(updated_at__isnull=True).update(updated_at=django.utils.timezone.now())
+
+
 class Migration(migrations.Migration):
     dependencies = [("lms", "0001_initial")]
 
@@ -26,6 +31,7 @@ class Migration(migrations.Migration):
             name="updated_at",
             field=models.DateTimeField(auto_now=True, null=True),
         ),
+        migrations.RunPython(populate_progress_timestamps, migrations.RunPython.noop),
         migrations.AlterField(
             model_name="lessonprogress",
             name="completed_at",
