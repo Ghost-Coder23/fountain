@@ -1,4 +1,5 @@
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.test import TestCase, RequestFactory
 from django.urls import reverse
 from unittest.mock import patch
@@ -172,7 +173,7 @@ class ParentPortalLinkSecurityTests(TestCase):
             school_user=other_student_membership, admission_number="OTHER-PORTAL-001",
             gender="M", address="",
         )
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             ParentStudentLink.objects.create(
                 school=self.school, parent=self.parent_membership, student=other_student
             )
