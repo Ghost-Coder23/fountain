@@ -31,6 +31,11 @@ class AIProductKnowledgeTests(SimpleTestCase):
             with self.subTest(term=term):
                 self.assertIn(term, guide)
 
+    def test_financial_trend_questions_resolve_live_financial_data(self):
+        for prompt in ("Show me our financial trends", "Analyse monthly income and expenses", "What is the revenue trend?"):
+            with self.subTest(prompt=prompt):
+                self.assertIn("financial_statements", detect_data_questions(prompt))
+
     def test_contextual_retrieval_returns_relevant_module_workflow(self):
         guide = retrieve_product_documentation(
             "How do I publish a timetable?", context_module="timetable", limit=3
