@@ -247,6 +247,12 @@ class SchoolSettingsView(UpdateView):
     def get_object(self):
         return get_default_school()
 
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        if self.request.method in ("POST", "PUT"):
+            kwargs["files"] = self.request.FILES
+        return kwargs
+
     def dispatch(self, request, *args, **kwargs):
         school = get_default_school()
         if not school:
