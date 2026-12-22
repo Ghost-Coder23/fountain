@@ -52,10 +52,10 @@ DATA_QUESTION_KEYWORDS = {
     # Every dataset exposed by the Report Builder has a matching AI data intent.
     "financial_statements": ("financial trend", "financial trends", "finance trend", "finance trends", "income trend", "expense trend", "cash flow trend", "revenue trend", "profit trend", "financial performance over time", "monthly income", "monthly expenses", "monthly income and expenses", "income and expenses"),
     "students": ("student", "enrolment", "enrollment", "learner", "admission register"),
-    "attendance": ("attendance", "absent", "absence", "present", "late", "class register"),
-    "fee_invoices": ("fee", "invoice", "outstanding", "unpaid", "arrears", "balance", "school fees"),
-    "fee_payments": ("collection", "receipt", "payment received", "fees paid", "payments"),
-    "results": ("exam", "result", "marks", "grades", "performance", "subject", "academic"),
+    "attendance": ("attendance", "attendance rate", "absent", "absence", "absenteeism", "present", "late", "punctuality", "class register"),
+    "fee_invoices": ("fee", "invoice", "outstanding", "unpaid", "arrears", "balance", "school fees", "overdue invoices", "fees due"),
+    "fee_payments": ("collection", "collection rate", "fee collection", "receipt", "payment received", "fees paid", "payments"),
+    "results": ("exam", "result", "marks", "grades", "performance", "subject", "academic", "pass rate", "grade average", "subject averages", "average marks"),
     "transport_allocations": ("transport allocation", "bus allocation", "route passenger", "transport students"),
     "transport_runs": ("transport run", "daily run", "bus trip", "vehicle trip"),
     "transport_maintenance": ("vehicle maintenance", "fleet maintenance", "vehicle service", "maintenance cost"),
@@ -89,7 +89,7 @@ DATA_QUESTION_KEYWORDS = {
     "hr_attendance": ("staff attendance", "employee attendance", "staff absences"),
     "hr_leave": ("staff leave", "employee leave", "leave balances"),
     "hr_overtime": ("staff overtime", "overtime requests", "overtime hours"),
-    "hr_payroll": ("payroll", "payslips", "net pay", "gross pay", "salary costs"),
+    "hr_payroll": ("payroll", "payroll total", "payroll totals", "payslips", "net pay", "gross pay", "salary costs", "salary expenditure", "wage bill"),
     "hr_loans": ("employee loans", "staff advances", "salary advances", "loan repayments"),
 }
 
