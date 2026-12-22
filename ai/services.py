@@ -50,6 +50,7 @@ REPORT_KEYWORDS = {
 
 DATA_QUESTION_KEYWORDS = {
     # Every dataset exposed by the Report Builder has a matching AI data intent.
+    "financial_statements": ("financial trend", "financial trends", "finance trend", "finance trends", "income trend", "expense trend", "cash flow trend", "revenue trend", "profit trend", "financial performance over time", "monthly income", "monthly expenses", "monthly income and expenses", "income and expenses"),
     "students": ("student", "enrolment", "enrollment", "learner", "admission register"),
     "attendance": ("attendance", "absent", "absence", "present", "late", "class register"),
     "fee_invoices": ("fee", "invoice", "outstanding", "unpaid", "arrears", "balance", "school fees"),
