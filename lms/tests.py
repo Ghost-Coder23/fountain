@@ -336,6 +336,8 @@ class LMSVideoStorageGuardTests(LMSIntegrityTests):
   from unittest.mock import patch
   from . import views
   lesson=Lesson.objects.create(course=self.course,title="Video chapter",order=1,is_published=True)
+  lesson.video_file=SimpleUploadedFile("chapter.mp4",b"test-video-bytes",content_type="video/mp4")
+  lesson.save(update_fields=["video_file"])
   request=RequestFactory().post(
    f"/lms/lessons/{lesson.pk}/progress/",
    {"watched_seconds":"83","duration_seconds":"240"},
