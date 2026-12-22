@@ -1,5 +1,18 @@
 {% extends "base_academialink.html" %}
 {% block title %}Settings Centre | AcademiaLink{% endblock %}
+{% block extra_js %}
+<script>
+(function(){
+ const primary=document.getElementById("id_theme_color"), secondary=document.getElementById("id_secondary_color"), accent=document.getElementById("id_accent_color");
+ const bar=document.getElementById("brand-preview-bar"), chip=document.getElementById("brand-preview-accent");
+ function update(){if(bar&&secondary)bar.style.background=secondary.value;if(chip&&accent)chip.style.background=accent.value;}
+ [primary,secondary,accent].forEach(el=>el&&el.addEventListener("input",update));
+ const logoInput=document.getElementById("id_logo"), logoPreview=document.getElementById("brand-preview-logo");
+ if(logoInput&&logoPreview)logoInput.addEventListener("change",function(){const file=this.files&&this.files[0];if(file){const reader=new FileReader();reader.onload=e=>{logoPreview.src=e.target.result};reader.readAsDataURL(file)}});
+ update();
+})();
+</script>
+{% endblock %}
 {% block page_title %}Settings Centre{% endblock %}
 {% block extra_css %}
 <style>
@@ -27,17 +40,30 @@
     <a href="#data-security"><i class="bi bi-shield-lock"></i>Data & security</a>
   </nav>
   <div>
-    <form class="al-form-shell" method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}
+    <form class="al-form-shell" method="post" enctype="multipart/form-data">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger al-form-nonfield-errors">{{ form.non_field_errors }}</div>{% endif %}
     <section class="settings-panel" id="school-profile">
-      <h2>School profile and identity</h2><p>These details identify your school across the workspace, reports and communications.</p>
+      <h2>School profile and identity</h2><p>Set the school identity used throughout its workspace. Branding is stored centrally for this school.</p>
       <div class="settings-grid">
-          <div class="settings-field"><label for="{{ form.theme_color.id_for_label }}">Workspace theme colour</label>{{ form.theme_color }}{{ form.theme_color.errors }}</div>
+          <div class="settings-field"><label for="{{ form.logo.id_for_label }}">School logo</label>{% if object.logo %}<img src="{{ object.logo.url }}" alt="{{ object.name }} logo" style="display:block;max-width:150px;max-height:70px;object-fit:contain;margin:0 0 8px">{% endif %}{{ form.logo }}{{ form.logo.errors }}<div class="helptext">PNG, JPG or WebP · maximum 2 MB.</div></div>
+          <div class="settings-field"><label for="{{ form.logo_dark.id_for_label }}">Logo for dark backgrounds (optional)</label>{% if object.logo_dark %}<img src="{{ object.logo_dark.url }}" alt="{{ object.name }} dark logo" style="display:block;max-width:150px;max-height:70px;object-fit:contain;margin:0 0 8px">{% endif %}{{ form.logo_dark }}{{ form.logo_dark.errors }}</div>
+          <div class="settings-field"><label for="{{ form.favicon.id_for_label }}">Browser favicon (optional)</label>{% if object.favicon %}<img src="{{ object.favicon.url }}" alt="Current favicon" style="display:block;width:32px;height:32px;object-fit:contain;margin:0 0 8px">{% endif %}{{ form.favicon }}{{ form.favicon.errors }}</div>
+          <div class="settings-field"><label for="{{ form.theme_color.id_for_label }}">Primary brand colour</label>{{ form.theme_color }}{{ form.theme_color.errors }}</div>
+          <div class="settings-field"><label for="{{ form.secondary_color.id_for_label }}">Secondary brand colour</label>{{ form.secondary_color }}{{ form.secondary_color.errors }}</div>
+          <div class="settings-field"><label for="{{ form.accent_color.id_for_label }}">Accent brand colour</label>{{ form.accent_color }}{{ form.accent_color.errors }}</div>
           <div class="settings-field"><label for="{{ form.motto.id_for_label }}">School motto</label>{{ form.motto }}{{ form.motto.errors }}</div>
           <div class="settings-field"><label for="{{ form.phone.id_for_label }}">Contact phone</label>{{ form.phone }}{{ form.phone.errors }}</div>
           <div class="settings-field"><label for="{{ form.email.id_for_label }}">Contact email</label>{{ form.email }}{{ form.email.errors }}</div>
           <div class="settings-field"><label for="{{ form.website.id_for_label }}">Website</label>{{ form.website }}{{ form.website.errors }}</div>
           <div class="settings-field"><label for="{{ form.address.id_for_label }}">School address</label>{{ form.address }}{{ form.address.errors }}</div>
         </div>
+          <div class="mt-4 p-3 rounded-3 border" id="school-brand-preview" style="background:#f8fafc">
+        <div class="small fw-bold text-secondary mb-2">Brand preview</div>
+        <div class="d-flex align-items-center gap-3 p-3 rounded-3" id="brand-preview-bar" style="background:{{ object.secondary_color|default:'#172B4D' }};color:white">
+          {% if object.logo %}<img id="brand-preview-logo" src="{{ object.logo.url }}" alt="" style="max-width:54px;max-height:42px;object-fit:contain">{% else %}<span class="fw-bold">LOGO</span>{% endif %}
+          <div><strong>{{ object.name }}</strong><div class="small opacity-75">School workspace</div></div>
+          <span class="ms-auto px-3 py-2 rounded-2" id="brand-preview-accent" style="background:{{ object.accent_color|default:'#3978C5' }}">Preview</span>
+        </div>
+      </div>
     </section>
     <section class="settings-panel" id="education-structure">
       <h2>Education structure</h2>
