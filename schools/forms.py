@@ -77,15 +77,33 @@ class SchoolBrandingForm(forms.ModelForm):
 
     class Meta:
         model = School
-        fields = ['theme_color', 'motto', 'address', 'phone', 'email', 'website', 'education_types', 'grading_system', 'ca_weight', 'exam_weight']
+        fields = ['logo', 'logo_dark', 'favicon', 'theme_color', 'secondary_color', 'accent_color', 'motto', 'address', 'phone', 'email', 'website', 'education_types', 'grading_system', 'ca_weight', 'exam_weight']
         widgets = {
             'theme_color': forms.TextInput(attrs={'type': 'color'}),
+            'secondary_color': forms.TextInput(attrs={'type': 'color'}),
+            'accent_color': forms.TextInput(attrs={'type': 'color'}),
             'ca_weight': forms.NumberInput(attrs={'min': 0, 'max': 100, 'step': 0.5}),
             'exam_weight': forms.NumberInput(attrs={'min': 0, 'max': 100, 'step': 0.5}),
         }
     
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ("logo", "logo_dark", "favicon"):
+            self.fields[name].required = False
+            self.fields[name].widget.attrs.update({"accept": "image/png,image/jpeg,image/webp,image/x-icon,image/vnd.microsoft.icon"})
+        for name in ("theme_color", "secondary_color", "accent_color"):
+            self.fields[name].widget.attrs.update({"type": "color"})
+
     def clean(self):
         cleaned_data = super().clean()
+        for name in ("theme_color", "secondary_color", "accent_color"):
+            value = (cleaned_data.get(name) or "").strip()
+            if not __import__("re").fullmatch(r"#[0-9A-Fa-f]{6}", value):
+                self.add_error(name, "Enter a valid six-digit hexadecimal colour.")
+        for name in ("logo", "logo_dark", "favicon"):
+            uploaded = cleaned_data.get(name)
+            if uploaded and uploaded.size > 2 * 1024 * 1024:
+                self.add_error(name, "Branding images must be 2 MB or smaller.")
         grading_system = cleaned_data.get('grading_system')
         ca_weight = cleaned_data.get('ca_weight')
         exam_weight = cleaned_data.get('exam_weight')
