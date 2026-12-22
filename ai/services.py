@@ -256,7 +256,13 @@ def _financial_data_context(request, prompt):
         raise PermissionDenied("Your role is not allowed to analyse financial statements. Accounting read access is required.")
     filters = _prompt_filters(prompt, "financial_statements")
     end_date = date.fromisoformat(filters["date_to"]) if filters["date_to"] else date.today()
-    start_date = date.fromisoformat(filters["date_from"]) if filters["date_from"] else date(end_date.year, 1, 1)
+    if filters["date_from"]:
+        start_date = date.fromisoformat(filters["date_from"])
+    elif any(term in prompt.lower() for term in ("trend", "over time", "last 12 months", "past 12 months", "monthly")):
+        month_index = end_date.year * 12 + end_date.month - 1 - 11
+        start_date = date(month_index // 12, month_index % 12 + 1, 1)
+    else:
+        start_date = date(end_date.year, 1, 1)
     currency_match = re.search(r"\b(USD|ZWG|ZAR|BWP)\b", prompt.upper())
     currency = currency_match.group(1) if currency_match else "USD"
     statuses = ("posted", "reversed")
