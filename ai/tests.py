@@ -270,6 +270,32 @@ class AIReportIntentTests(SimpleTestCase):
 
 
 
+    def test_detects_common_school_management_analysis_phrases(self):
+        examples = {
+            "attendance": "What is our attendance rate and absenteeism?",
+            "fee_invoices": "List overdue invoices and fees due",
+            "fee_payments": "Analyse our fee collection rate",
+            "results": "Compare pass rates and subject averages",
+            "hr_payroll": "What is our monthly salary expenditure?",
+        }
+        for expected, question in examples.items():
+            with self.subTest(question=question):
+                self.assertIn(expected, detect_data_questions(question))
+
+    def test_ai_analysis_instructions_require_grounded_dataset_comparisons(self):
+        from pathlib import Path
+        source = (Path(__file__).parent / "views.py").read_text()
+        for instruction in (
+            "answer the actual question using those figures",
+            "State the dataset, currency where applicable, date range and campus scope",
+            "distinguish invoiced amounts, payments received and outstanding balances",
+            "Do not invent missing months, causes, forecasts, benchmarks or currency conversions",
+            "say exactly what cannot be established",
+        ):
+            with self.subTest(instruction=instruction):
+                self.assertIn(instruction, source)
+
+
 class AIProviderTokenEncryptionTests(SimpleTestCase):
     @override_settings(ACADEMIALINK_AI_ENCRYPTION_KEY="test-only-stable-encryption-secret")
     def test_provider_token_is_encrypted_and_can_be_decrypted(self):
