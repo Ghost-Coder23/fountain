@@ -108,7 +108,7 @@ def course_detail(request,pk):
  lesson_progress={}
  if student:
   progress_records=LessonProgress.objects.filter(student=student,lesson__in=lessons)
-  lesson_progress=progress_records.in_bulk(field_name="lesson_id")
+  lesson_progress={record.lesson_id: record for record in progress_records}
   completed_lesson_ids={lesson_id for lesson_id,record in lesson_progress.items() if record.is_completed}
  progress_by_lesson={}
  if manager:
