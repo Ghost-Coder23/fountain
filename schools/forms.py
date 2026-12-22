@@ -92,12 +92,14 @@ class SchoolBrandingForm(forms.ModelForm):
             self.fields[name].required = False
             self.fields[name].widget.attrs.update({"accept": "image/png,image/jpeg,image/webp,image/x-icon,image/vnd.microsoft.icon"})
         for name in ("theme_color", "secondary_color", "accent_color"):
+            self.fields[name].required = False
             self.fields[name].widget.attrs.update({"type": "color"})
 
     def clean(self):
         cleaned_data = super().clean()
-        for name in ("theme_color", "secondary_color", "accent_color"):
-            value = (cleaned_data.get(name) or "").strip()
+        for name, fallback in (("theme_color", "#4F46E5"), ("secondary_color", "#172B4D"), ("accent_color", "#3978C5")):
+            value = (cleaned_data.get(name) or getattr(self.instance, name, "") or fallback).strip()
+            cleaned_data[name] = value
             if not __import__("re").fullmatch(r"#[0-9A-Fa-f]{6}", value):
                 self.add_error(name, "Enter a valid six-digit hexadecimal colour.")
         for name in ("logo", "logo_dark", "favicon"):
