@@ -34,7 +34,7 @@ REPORT_KEYWORDS = {
     "inventory_assets": ("inventory assets", "asset register", "asset report", "inventory report"),
     "inventory_stocktakes": ("stocktake", "stock take", "stock variance"),
     "canteen_sales": ("canteen sales", "meal sales", "pos sales", "canteen report"),
-    "financial_statements": ("financial statements", "profit and loss", "profit & loss", "balance sheet", "income statement", "finance report", "accounting report"),
+    "financial_statements": ("financial statements", "profit and loss", "profit & loss", "balance sheet", "income statement", "finance report", "accounting report", "financial trend", "financial trends", "finance trends", "income trend", "expense trend", "cash flow trend", "revenue trend", "profit trend", "financial performance over time", "monthly income and expenses"),
     "lms_submissions": ("lms submissions", "assignment submissions", "assignment report", "learning management report", "course progress"),
     "lms_quiz_attempts": ("lms quiz", "quiz attempts", "quiz report"),
     "discipline_cases": ("discipline report", "discipline cases", "safeguarding report", "behaviour incidents", "behavior incidents"),
@@ -248,7 +248,8 @@ def _aggregate_context(labels, rows, filters):
 
 
 def _financial_data_context(request, prompt):
-    from django.db.models import Sum
+    from django.db.models import Sum, F, Q
+    from django.db.models.functions import ExtractYear, ExtractMonth
     from finance.models import JournalLine
     school = get_default_school()
     if school is None or not has_school_permission(request.user, "accounting", "read", school):
@@ -269,6 +270,13 @@ def _financial_data_context(request, prompt):
     cash_movement = (cash_totals["debit"] or 0) - (cash_totals["credit"] or 0)
     income = (totals.get("income", {}).get("credit") or 0) - (totals.get("income", {}).get("debit") or 0)
     expenses = (totals.get("expense", {}).get("debit") or 0) - (totals.get("expense", {}).get("credit") or 0)
+    monthly_rows = period.annotate(trend_year=ExtractYear("entry__entry_date"), trend_month=ExtractMonth("entry__entry_date")).values("trend_year", "trend_month").annotate(income=Sum(F("credit") - F("debit"), filter=Q(account__account_type="income")), expenses=Sum(F("debit") - F("credit"), filter=Q(account__account_type="expense")), cash_in=Sum("debit", filter=Q(account__is_cash_account=True)), cash_out=Sum("credit", filter=Q(account__is_cash_account=True))).order_by("trend_year", "trend_month")
+    monthly_trend = [{"month": str(row["trend_year"]) + "-" + str(row["trend_month"]).zfill(2), "income": str(row["income"] or 0), "expenses": str(row["expenses"] or 0), "net": str((row["income"] or 0) - (row["expenses"] or 0)), "cash_movement": str((row["cash_in"] or 0) - (row["cash_out"] or 0))} for row in monthly_rows]
+    if len(monthly_trend) >= 2:
+        previous, latest = monthly_trend[-2], monthly_trend[-1]
+        for metric in ("income", "expenses", "net"):
+            before, after = float(previous[metric]), float(latest[metric])
+            latest[metric + "_change_percent"] = round((after - before) / abs(before) * 100, 2) if before else None
     cumulative = JournalLine.objects.filter(
         entry__school=school, entry__currency=currency, entry__status__in=statuses,
         entry__entry_date__lte=end_date,
@@ -289,11 +297,13 @@ def _financial_data_context(request, prompt):
             "currency": currency, "period_start": start_date.isoformat(), "period_end": end_date.isoformat(),
             "period_income": str(income), "period_expenses": str(expenses), "net_profit_or_loss": str(income - expenses),
             "cash_accounts_movement": str(cash_movement),
+            "monthly_trend": monthly_trend,
+            "trend_period_months": len(monthly_trend),
             "assets_as_at_period_end": str(assets), "liabilities_as_at_period_end": str(liabilities),
             "equity_accounts": str(equity), "accumulated_results": str(accumulated),
             "balance_sheet_difference": str(assets - liabilities - equity - accumulated),
         },
-        "instruction": "Values are calculated from posted/reversed journal lines in this school and currency. Explain them as supplied; do not alter accounting records.",
+        "instruction": "Values are calculated from posted/reversed journal lines in this school and currency. monthly_trend is the measured time series; compare actual months, identify direction and percentage changes where supplied, and state when too few months exist. Never invent missing months or forecasts. Explain them as supplied; do not alter accounting records.",
     }
 
 
