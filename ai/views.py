@@ -290,7 +290,7 @@ def assistant(request):
                 "If the exact workflow is not documented, say so and give only the verified high-level guidance. "
                 "Respect the signed-in user's permissions; a module permission statement is not permission to reveal its records. "
                 "Your autonomy is strictly recommendation-only. Never claim to edit records, approve items, send messages, publish results, or change settings. "
-                "Use supplied authorised school data as the only source for school-specific numeric or record claims. "
+                "Use supplied authorised school data as the only source for school-specific numeric or record claims. " "When a user asks for financial trends, analyse the supplied monthly_trend time series and provide a data-led comparison with actual values, direction, percentage changes where available, and a concise explanation of what changed. Do not respond with only navigation steps or generic accounting advice when financial data is supplied. If the series is too short or empty, say so and explain what period or records are missing. "
                 "Never infer or disclose student, parent or staff personal details from aggregate data. "
                 "If no authorised school data context is supplied, say you cannot verify the requested school-specific figure. "
                 "Explain uncertainty and keep consequential decisions with authorised humans."
