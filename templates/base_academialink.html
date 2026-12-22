@@ -4,13 +4,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#172b4d">
+  <meta name="theme-color" content="{{ school.secondary_color|default:'#172b4d' }}">
+  {% if school and school.favicon %}<link rel="icon" href="{{ school.favicon.url }}">{% endif %}
   <title>{% block title %}AcademiaLink{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'bootstrap/css/bootstrap.min.css' %}">
   <link rel="stylesheet" href="{% static 'bootstrap-icons/bootstrap-icons-1.11.0/font/bootstrap-icons.css' %}">
   <link rel="stylesheet" href="{% static 'css/academialink-ai-drawer.css' %}?v=2">
   <style>
-    :root{--al-navy:#172b4d;--al-navy-2:#203b60;--al-accent:#3978c5;--al-bg:#f4f7fb;--al-border:#e5eaf1;--al-text:#172033;--al-muted:#718096;--al-sidebar:264px}
+    :root{--al-navy:{{ school.secondary_color|default:"#172b4d" }};--al-navy-2:{{ school.theme_color|default:"#203b60" }};--al-accent:{{ school.accent_color|default:"#3978c5" }};--al-bg:#f4f7fb;--al-border:#e5eaf1;--al-text:#172033;--al-muted:#718096;--al-sidebar:264px}
     *{box-sizing:border-box}body{margin:0;background:var(--al-bg);color:var(--al-text);font-family:Inter,"Segoe UI",system-ui,sans-serif}
     .al-sidebar{position:fixed;inset:0 auto 0 0;width:var(--al-sidebar);background:var(--al-navy);color:#fff;display:flex;flex-direction:column;z-index:100;overflow-y:auto}
     .al-brand{display:flex;align-items:center;gap:12px;padding:22px 20px;border-bottom:1px solid rgba(255,255,255,.09);text-decoration:none;color:#fff}
@@ -330,8 +331,8 @@
 <body data-ai-module="{% if active_sidebar_module %}{{ active_sidebar_module.module.key }}{% endif %}" class="{% if request.resolver_match.namespace and request.resolver_match.namespace != 'core' %}al-app-view{% endif %}{% if request.path == '/apps/' %} al-apps-catalogue{% endif %}{% if request.GET.embedded == '1' %} al-ai-embedded{% endif %}">
 <aside class="al-sidebar" id="al-sidebar">
   <a class="al-brand" href="/workspace/">
-    <span class="al-mark">AL</span>
-    <span><strong>AcademiaLink</strong><small>School ERP · BC Labs</small></span>
+    {% if school and school.logo_dark %}<img src="{{ school.logo_dark.url }}" alt="{{ school.name }} logo" style="width:44px;height:44px;object-fit:contain;border-radius:9px;background:rgba(255,255,255,.08)">{% elif school and school.logo %}<img src="{{ school.logo.url }}" alt="{{ school.name }} logo" style="width:44px;height:44px;object-fit:contain;border-radius:9px;background:#fff;padding:3px">{% else %}<span class="al-mark">AL</span>{% endif %}
+    <span><strong>{{ school.name|default:"AcademiaLink" }}</strong><small>Powered by AcademiaLink · BC Labs</small></span>
   </a>
   <nav class="al-nav">
     <div class="al-nav-label">Workspace</div>
