@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from academics.models import AcademicYear,ClassLevel,ClassSection,Student,Subject
 from schools.models import School,SchoolUser
