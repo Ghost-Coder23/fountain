@@ -10,7 +10,7 @@ from .models import AIWorkspaceAccess, AIImportBatch, AIConversation
 from schools.models import School
 from academics.models import Student, StudentCampusEnrollment
 from .student_imports import prepare_student_roster, create_student_roster
-from .services import DATA_QUESTION_KEYWORDS, REPORT_PERMISSION_MODULES, _aggregate_context, detect_report_request, detect_report_requests, detect_data_question, detect_data_questions, request_completion
+from .services import DATA_QUESTION_KEYWORDS, REPORT_PERMISSION_MODULES, _aggregate_context, require_ai_dataset_permission, detect_report_request, detect_report_requests, detect_data_question, detect_data_questions, request_completion
 from reports.report_builder_views import REPORTS
 from .knowledge import retrieve_product_documentation, _documentation_sections
 from core.permissions import default_role_permissions
@@ -269,6 +269,65 @@ class AIReportIntentTests(SimpleTestCase):
                 self.assertEqual(detect_data_question(question), expected)
 
 
+
+
+    @patch("ai.services.get_default_school")
+    @patch("schools.models.SchoolUser.objects.filter")
+    def test_student_and_parent_accounts_are_blocked_before_dataset_access(self, membership_filter, get_school):
+        from types import SimpleNamespace
+        from django.core.exceptions import PermissionDenied
+
+        get_school.return_value = SimpleNamespace(pk=1, name="Example School")
+        request = SimpleNamespace(user=SimpleNamespace(is_authenticated=True, is_superuser=False))
+        for role in ("student", "parent"):
+            with self.subTest(role=role):
+                membership_filter.return_value.first.return_value = SimpleNamespace(role=role)
+                with self.assertRaises(PermissionDenied):
+                    require_ai_dataset_permission(request, "fee_invoices", "read")
+
+    @patch("ai.services.has_school_permission")
+    @patch("ai.services.get_default_school")
+    @patch("schools.models.SchoolUser.objects.filter")
+    def test_staff_dataset_access_requires_both_reports_and_module_permission(
+        self, membership_filter, get_school, permission_check
+    ):
+        from types import SimpleNamespace
+        from django.core.exceptions import PermissionDenied
+
+        get_school.return_value = SimpleNamespace(pk=1, name="Example School")
+        membership_filter.return_value.first.return_value = SimpleNamespace(role="teacher")
+        request = SimpleNamespace(user=SimpleNamespace(is_authenticated=True, is_superuser=False))
+        permission_check.side_effect = lambda user, module, action, school: (
+            module == "reports" and action == "read"
+        )
+        with self.assertRaises(PermissionDenied):
+            require_ai_dataset_permission(request, "fee_invoices", "read")
+        self.assertEqual(
+            [call.args[1:3] for call in permission_check.call_args_list],
+            [("reports", "read"), ("fees", "read")],
+        )
+
+    @patch("ai.services.has_school_permission")
+    @patch("ai.services.get_default_school")
+    @patch("schools.models.SchoolUser.objects.filter")
+    def test_ai_report_exports_require_export_permission_on_dataset_module(
+        self, membership_filter, get_school, permission_check
+    ):
+        from types import SimpleNamespace
+        from django.core.exceptions import PermissionDenied
+
+        get_school.return_value = SimpleNamespace(pk=1, name="Example School")
+        membership_filter.return_value.first.return_value = SimpleNamespace(role="teacher")
+        request = SimpleNamespace(user=SimpleNamespace(is_authenticated=True, is_superuser=False))
+        permission_check.side_effect = lambda user, module, action, school: (
+            module == "reports" and action == "export"
+        )
+        with self.assertRaises(PermissionDenied):
+            require_ai_dataset_permission(request, "hr_payroll", "export")
+        self.assertEqual(
+            [call.args[1:3] for call in permission_check.call_args_list],
+            [("reports", "export"), ("hr-payroll", "export")],
+        )
 
     def test_detects_common_school_management_analysis_phrases(self):
         examples = {
