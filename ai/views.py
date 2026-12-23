@@ -23,7 +23,7 @@ from .models import AIWorkspaceAccess, AIProviderCredential, AIConversation, AIM
 from .student_imports import prepare_student_roster, create_student_roster
 from .staff_imports import prepare_staff_roster, create_staff_roster
 from .services import (
-    build_school_data_context, create_report_for_chat, detect_data_questions,
+    build_school_data_context, create_report_for_chat, detect_data_questions, require_ai_dataset_permission,
     detect_report_request, detect_report_requests, get_max_response_tokens, request_completion,
 )
 
@@ -330,39 +330,52 @@ def assistant(request):
                     'content': 'The authorised administrator uploaded a school spreadsheet. Explain the proposed destination and field mapping, identify limitations, and remind the administrator that no records are written until they confirm. Do not claim that the import has happened. For student roster files, the application deliberately withholds all student personal data from the AI provider; only column names and row count are shared. Spreadsheet metadata (JSON): ' + json.dumps(upload_context, default=str),
                 })
             data_types = detect_data_questions(prompt) if (membership is None or membership.role not in {"student", "parent"}) else []
+            denied_dataset = None
             for data_type in data_types:
                 try:
+                    require_ai_dataset_permission(request, data_type, "read")
                     context = build_school_data_context(request, data_type, prompt)
                     provider_messages.append({
                         "role": "system",
                         "content": "Authorised live school data context (aggregate only): " + __import__("json").dumps(context, default=str),
                     })
+                except PermissionDenied:
+                    denied_dataset = data_type
+                    break
                 except Exception as exc:
                     provider_messages.append({
                         "role": "system",
-                        "content": f"The {data_type} dataset could not be accessed for this question: {exc}. Do not guess figures from it.",
+                        "content": f"The {data_type} dataset could not be accessed for this question. Do not guess figures from it.",
                     })
-            provider_messages.extend({"role": item.role, "content": item.content} for item in history)
-            month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-            month_tokens = AIUsageEvent.objects.filter(school=school, created_at__gte=month_start).aggregate(total=Sum("total_tokens"))["total"] or 0
-            estimated_prompt_tokens = sum(len(str(item.get("content", ""))) for item in provider_messages) // 4
-            reserved_tokens = estimated_prompt_tokens + get_max_response_tokens()
-            if access.monthly_token_limit and month_tokens + reserved_tokens > access.monthly_token_limit:
-                answer = "The school has reached its monthly AI token limit. An AcademiaLink platform administrator can review or adjust the limit."
+            if denied_dataset:
+                answer = (
+                    "I can't access that school information because your current role does not have "
+                    "the required permission. You can ask an authorised school administrator to review "
+                    "your access. I have not retrieved or shared the requested records."
+                )
                 AIMessage.objects.create(conversation=conversation, role="assistant", content=answer)
             else:
-                try:
-                    answer, usage, model = request_completion(provider_messages, access)
-                    AIUsageEvent.objects.create(
-                        school=school, user=request.user, conversation=conversation, provider=access.provider_name, model=model,
-                        prompt_tokens=int(usage.get("prompt_tokens") or 0),
-                        completion_tokens=int(usage.get("completion_tokens") or 0),
-                        total_tokens=int(usage.get("total_tokens") or 0),
-                        provider_cost=usage.get("cost") or None,
-                    )
-                except RuntimeError as exc:
-                    answer = str(exc)
-                AIMessage.objects.create(conversation=conversation, role="assistant", content=answer)
+                provider_messages.extend({"role": item.role, "content": item.content} for item in history)
+                month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+                month_tokens = AIUsageEvent.objects.filter(school=school, created_at__gte=month_start).aggregate(total=Sum("total_tokens"))["total"] or 0
+                estimated_prompt_tokens = sum(len(str(item.get("content", ""))) for item in provider_messages) // 4
+                reserved_tokens = estimated_prompt_tokens + get_max_response_tokens()
+                if access.monthly_token_limit and month_tokens + reserved_tokens > access.monthly_token_limit:
+                    answer = "The school has reached its monthly AI token limit. An AcademiaLink platform administrator can review or adjust the limit."
+                    AIMessage.objects.create(conversation=conversation, role="assistant", content=answer)
+                else:
+                    try:
+                        answer, usage, model = request_completion(provider_messages, access)
+                        AIUsageEvent.objects.create(
+                            school=school, user=request.user, conversation=conversation, provider=access.provider_name, model=model,
+                            prompt_tokens=int(usage.get("prompt_tokens") or 0),
+                            completion_tokens=int(usage.get("completion_tokens") or 0),
+                            total_tokens=int(usage.get("total_tokens") or 0),
+                            provider_cost=usage.get("cost") or None,
+                        )
+                    except RuntimeError as exc:
+                        answer = str(exc)
+                    AIMessage.objects.create(conversation=conversation, role="assistant", content=answer)
             if import_batch:
                 assistant_message = conversation.messages.filter(role='assistant').order_by('-created_at').first()
                 if assistant_message:
