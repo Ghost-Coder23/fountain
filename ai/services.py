@@ -494,7 +494,37 @@ def _operational_data_context(request, data_type, prompt):
         "instruction": "Read-only aggregates from live records in the authorised school/campus scope. No names, contact details, notes, or row-level personal information are sent to the AI provider. State any scope limitations explicitly.",
     }
 
+def require_ai_dataset_permission(request, report_type, action="read"):
+    """Fail closed before any school dataset is queried or exported."""
+    from schools.models import SchoolUser
+
+    school = get_default_school()
+    if school is None or not getattr(request.user, "is_authenticated", False):
+        raise PermissionDenied("You are not authorised to access school data through AcademiaLink AI.")
+    if getattr(request.user, "is_superuser", False):
+        return school
+
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if membership is None:
+        raise PermissionDenied("An active school membership is required to access school data.")
+
+    # Student and parent AI accounts are limited to product guidance. They must
+    # not reach school-wide datasets, even if a custom role grants broad reads.
+    if membership.role in {"student", "parent"}:
+        raise PermissionDenied("School-wide data analysis is not available to student or parent accounts.")
+
+    required_module = REPORT_PERMISSION_MODULES.get(report_type)
+    if not has_school_permission(request.user, "reports", action, school):
+        raise PermissionDenied("Your role does not allow this Reports & Analytics action.")
+    if required_module and not has_school_permission(request.user, required_module, action, school):
+        raise PermissionDenied(f"Your role does not allow this action on {required_module} data.")
+    return school
+
+
 def build_school_data_context(request, report_type, prompt):
+    require_ai_dataset_permission(request, report_type, "read")
     if report_type in {"admission_applications", "parent_links", "timetable_entries", "supplier_bills", "supplier_payments", "bank_reconciliations", "library_purchase_orders", "notifications", "announcements", "audit_events", "staff_directory"}:
         return _operational_data_context(request, report_type, prompt)
     if report_type == "financial_statements":
@@ -513,14 +543,8 @@ def create_report_for_chat(request, report_type, prompt):
     """Create a saved Report Builder definition, using its existing scoped dataset."""
     from reports.report_builder_views import REPORTS, _accessible_campus_ids
 
-    school = get_default_school()
-    if school is None or not has_school_permission(request.user, "reports", "export", school):
-        raise PermissionDenied("Your role is not allowed to export school reports.")
+    school = require_ai_dataset_permission(request, report_type, "export")
     required_module = REPORT_PERMISSION_MODULES.get(report_type)
-    if report_type.startswith("hr_") and required_module and not has_school_permission(
-        request.user, required_module, "export", school
-    ):
-        raise PermissionDenied("Your role is not allowed to export HR and payroll data.")
     filters = _prompt_filters(prompt, report_type)
     if report_type == "financial_statements":
         currency_match = re.search(r"\b(USD|ZWG|ZAR|BWP)\b", prompt.upper())
