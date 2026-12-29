@@ -463,7 +463,7 @@ def _accessible_campus_ids(request, school):
     ).first()
     if membership is None:
         raise PermissionDenied("You do not have access to this school's reports.")
-    if membership.role in {"admin", "headmaster"}:
+    if membership.role in {"admin", "headmaster", "central_bursar"}:
         return None
     return list(CampusUserAssignment.objects.filter(
         school_user=membership, is_active=True
@@ -529,7 +529,10 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if date_to:
             qs = qs.filter(date_joined__lte=date_to)
         if campus_ids is not None:
-            qs = qs.filter(current_class__campus_id__in=campus_ids)
+            qs = qs.filter(
+                Q(current_class__campus_id__in=campus_ids)
+                | Q(campus_enrollments__is_current=True, campus_enrollments__campus_id__in=campus_ids)
+            ).distinct()
         return qs.order_by('admission_number')
     if report_type == 'attendance':
         qs = AttendanceRecord.objects.filter(session__school=school).select_related(
@@ -553,7 +556,10 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if date_to:
             qs = qs.filter(issued_date__lte=date_to)
         if campus_ids is not None:
-            qs = qs.filter(student__current_class__campus_id__in=campus_ids)
+            qs = qs.filter(
+                Q(student__current_class__campus_id__in=campus_ids)
+                | Q(student__campus_enrollments__is_current=True, student__campus_enrollments__campus_id__in=campus_ids)
+            ).distinct()
         return qs.order_by('-issued_date', 'invoice_number')
     if report_type == 'results':
         qs = StudentResult.objects.filter(
@@ -577,7 +583,10 @@ def _queryset(report_type, school, filters, campus_ids=None):
         if date_to:
             qs = qs.filter(payment_date__date__lte=date_to)
         if campus_ids is not None:
-            qs = qs.filter(invoice__student__current_class__campus_id__in=campus_ids)
+            qs = qs.filter(
+                Q(invoice__student__current_class__campus_id__in=campus_ids)
+                | Q(invoice__student__campus_enrollments__is_current=True, invoice__student__campus_enrollments__campus_id__in=campus_ids)
+            ).distinct()
         return qs.order_by('-payment_date', 'invoice__invoice_number')
     if report_type == 'transport_allocations':
         qs = StudentTransportAllocation.objects.filter(school=school).select_related(
