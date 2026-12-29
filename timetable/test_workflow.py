@@ -108,3 +108,20 @@ class TimetableWorkflowTests(ResultsAccessTestCase):
         self._call("timetable-generate", args=[timetable.pk])
         body = self.client.get(reverse("timetable:timetable-view", args=[timetable.pk])).content.decode()
         self.assertRegex(body, r"openEditEntry\(\s*(&#x27;|&quot;|['\"])")
+
+    def test_parent_can_view_only_an_explicitly_linked_child_timetable(self):
+        timetables = self._prepare()
+        for timetable in timetables:
+            self._call("timetable-generate", args=[timetable.pk])
+            self._call("timetable-publish", args=[timetable.pk])
+        self.client.force_login(self.parent)
+        linked = self.client.get(
+            reverse("timetable:parent_timetable", args=[self.student_a.pk])
+        )
+        unlinked = self.client.get(
+            reverse("timetable:parent_timetable", args=[self.student_b.pk])
+        )
+        self.assertEqual(linked.status_code, 200)
+        self.assertContains(linked, "Mathematics")
+        self.assertEqual(unlinked.status_code, 403)
+
