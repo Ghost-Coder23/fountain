@@ -292,6 +292,16 @@ class AIReportIntentTests(SimpleTestCase):
                 with self.assertRaises(PermissionDenied):
                     require_ai_dataset_permission(request, "fee_invoices", "export")
 
+    def test_ai_financial_statements_apply_authorised_campus_scope(self):
+        from pathlib import Path
+        source = (Path(__file__).parent / "services.py").read_text()
+        start = source.index("def _financial_data_context(")
+        end = source.index("\ndef ", start + 5)
+        financial_context = source[start:end]
+        self.assertIn("_accessible_campus_ids(request, school)", financial_context)
+        self.assertIn("period.filter(entry__campus_id__in=campus_ids)", financial_context)
+        self.assertIn("cumulative.filter(entry__campus_id__in=campus_ids)", financial_context)
+
     def test_teacher_ai_context_is_scoped_to_assigned_classes_and_subjects(self):
         from pathlib import Path
         source = (Path(__file__).parent / "services.py").read_text()
