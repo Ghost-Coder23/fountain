@@ -173,8 +173,14 @@ def user_can_access_module(*, user, school, module_key):
     ).first()
     if membership is None:
         return False
-    if membership.role in {"parent", "student"} and not portal_is_enabled_for_role(
-        school=school, role=membership.role
+    # Messaging and announcements are independent school apps, not part of the
+    # installable portal shell. Keep their own app permissions authoritative.
+    # Only learner/family-facing academic apps are gated by portal entitlement.
+    portal_modules = {"students", "fees", "examinations", "attendance", "timetable", "lms"}
+    if (
+        membership.role in {"parent", "student"}
+        and module_key in portal_modules
+        and not portal_is_enabled_for_role(school=school, role=membership.role)
     ):
         return False
 
