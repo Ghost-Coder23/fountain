@@ -307,9 +307,12 @@ def assistant(request):
             )
             if membership and membership.role in {"student", "parent"}:
                 system_prompt += (
-                    " This account receives product-help guidance only. Do not generate school reports, "
-                    "retrieve school-wide operational data, or disclose other learners' or families' information. "
-                    "Direct the user to their own portal screens for their authorised personal information."
+                    " This account may receive product help and narrowly scoped personal portal information "
+                    "when an authorised personal data context is explicitly supplied. Never retrieve or disclose "
+                    "school-wide datasets, another learner's records, another parent's linked children, private "
+                    "teacher notes, draft/unapproved marks, or unrelated family information. If no authorised "
+                    "personal context is supplied, say that the information cannot be verified and direct the "
+                    "user to their own portal."
                 )
             if context_module:
                 system_prompt += (
@@ -329,7 +332,7 @@ def assistant(request):
                     'role': 'system',
                     'content': 'The authorised administrator uploaded a school spreadsheet. Explain the proposed destination and field mapping, identify limitations, and remind the administrator that no records are written until they confirm. Do not claim that the import has happened. For student roster files, the application deliberately withholds all student personal data from the AI provider; only column names and row count are shared. Spreadsheet metadata (JSON): ' + json.dumps(upload_context, default=str),
                 })
-            data_types = detect_data_questions(prompt) if (membership is None or membership.role not in {"student", "parent"}) else []
+            data_types = detect_data_questions(prompt)
             denied_dataset = None
             for data_type in data_types:
                 try:
