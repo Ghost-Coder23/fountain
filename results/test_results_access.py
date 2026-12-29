@@ -318,3 +318,32 @@ class ReportCardDownloadTests(ResultsAccessTestCase):
                         reverse(name, args=[self.class_a.pk, self.term1.pk])
                     )
                     self.assertEqual(response.status_code, 403)
+
+
+class PersonalResultsPortalAccessTests(ResultsAccessTestCase):
+    def test_parent_can_open_results_for_an_explicitly_linked_child(self):
+        self.client.force_login(self.parent)
+        response = self.client.get(
+            reverse("results:student_results", args=[self.student_a.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["is_portal_user"])
+
+    def test_parent_cannot_open_results_for_an_unlinked_child(self):
+        self.client.force_login(self.parent)
+        response = self.client.get(
+            reverse("results:student_results", args=[self.student_b.pk])
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_student_can_open_only_their_own_results_page(self):
+        self.client.force_login(self.student_a_user)
+        own_response = self.client.get(
+            reverse("results:student_results", args=[self.student_a.pk])
+        )
+        other_response = self.client.get(
+            reverse("results:student_results", args=[self.student_b.pk])
+        )
+        self.assertEqual(own_response.status_code, 200)
+        self.assertEqual(other_response.status_code, 404)
+        self.assertTrue(own_response.context["is_portal_user"])
