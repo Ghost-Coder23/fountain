@@ -608,7 +608,7 @@ class WorkspaceModuleVisibilityTests(TestCase):
         self.assertEqual(response.status_code, 403)
 
 
-    def test_parent_module_access_is_blocked_when_portal_is_not_installed(self):
+    def test_parent_module_route_uses_its_own_permission_when_portal_shell_is_disabled(self):
         from academics.models import ParentStudentLink, Student
         from .services import user_can_access_module
 
@@ -634,9 +634,9 @@ class WorkspaceModuleVisibilityTests(TestCase):
             school=self.school, module=fees_module,
             defaults={"is_installed": True, "is_enabled": True, "entitlement_status": "not_required", "allowed_roles": []},
         )
-        self.assertFalse(user_can_access_module(user=parent, school=self.school, module_key="fees"))
+        self.assertTrue(user_can_access_module(user=parent, school=self.school, module_key="fees"))
 
-    def test_parent_module_access_respects_portal_role_allow_list(self):
+    def test_portal_role_allow_list_controls_workspace_not_individual_module_routes(self):
         from academics.models import ParentStudentLink, Student
         from .services import user_can_access_module
 
@@ -663,7 +663,7 @@ class WorkspaceModuleVisibilityTests(TestCase):
             school=self.school, module=portal_module,
             defaults={"is_installed": True, "is_enabled": True, "entitlement_status": "not_required", "allowed_roles": ["student"]},
         )
-        self.assertFalse(user_can_access_module(user=parent, school=self.school, module_key="fees"))
+        self.assertTrue(user_can_access_module(user=parent, school=self.school, module_key="fees"))
 
 
 class HRPayrollDemoAvailabilityTests(TestCase):
