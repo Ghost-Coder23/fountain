@@ -266,7 +266,7 @@ class FamilyPortalAccessTests(MarketplaceTestCase):
     def setUp(self):
         super().setUp()
         from academics.models import ParentStudentLink
-        self.enable("communication", "timetable", "attendance", "fees")
+        self.enable("portals", "communication", "timetable", "attendance", "fees")
         self.parent = self.member("portal-parent", "parent")
         self.child = self.student("portal-child")
         self.stranger = self.student("portal-stranger")
