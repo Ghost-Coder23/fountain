@@ -494,6 +494,107 @@ def _operational_data_context(request, data_type, prompt):
         "instruction": "Read-only aggregates from live records in the authorised school/campus scope. No names, contact details, notes, or row-level personal information are sent to the AI provider. State any scope limitations explicitly.",
     }
 
+def _personal_student_ids(request, school):
+    """Return only the signed-in learner or explicitly linked children."""
+    from academics.models import ParentStudentLink, Student
+    from schools.models import SchoolUser
+
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if membership is None or membership.role not in {"student", "parent"}:
+        raise PermissionDenied("An active student or parent account is required.")
+    if membership.role == "student":
+        return list(Student.objects.filter(
+            school=school, school_user=membership, user=request.user, is_active=True
+        ).values_list("pk", flat=True))
+    return list(ParentStudentLink.objects.filter(
+        school=school, parent=membership, student__school=school, student__is_active=True
+    ).values_list("student_id", flat=True).distinct())
+
+
+def _personal_data_context(request, report_type, prompt):
+    """Provide minimal, read-only facts for the learner(s) linked to this account."""
+    from django.db.models import Count, Sum
+    from academics.models import Student
+    school = get_default_school()
+    student_ids = _personal_student_ids(request, school)
+    if not student_ids:
+        raise PermissionDenied("No active learner record is linked to this account.")
+
+    data = {"record_count": 0}
+    if report_type == "students":
+        learners = Student.objects.filter(pk__in=student_ids, school=school)
+        data["record_count"] = learners.count()
+        data["classes"] = list(learners.values_list("current_class__class_level__name", flat=True))
+    elif report_type == "attendance":
+        from attendance.models import AttendanceRecord
+        qs = AttendanceRecord.objects.filter(student_id__in=student_ids, session__school=school)
+        data["record_count"] = qs.count()
+        data["by_status"] = dict(qs.values("status").annotate(total=Count("id")).values_list("status", "total"))
+    elif report_type == "results":
+        from results.models import StudentResult
+        qs = StudentResult.objects.filter(
+            student_id__in=student_ids, class_section__school=school,
+            status__in=("approved", "locked"),
+        ).select_related("subject", "term")
+        data["record_count"] = qs.count()
+        data["results"] = [{
+            "subject": row.subject.name, "term": row.term.name,
+            "continuous_assessment": row.continuous_assessment,
+            "exam_score": row.exam_score, "total_score": row.total_score,
+            "grade": row.grade,
+        } for row in qs.order_by("-term__start_date", "subject__name")[:100]]
+        data["instruction"] = "Only approved or locked results belonging to the linked learner(s) are included."
+    elif report_type == "fee_invoices":
+        from fees.models import FeeInvoice
+        qs = FeeInvoice.objects.filter(
+            student_id__in=student_ids, school=school, is_void=False
+        )
+        data["record_count"] = qs.count()
+        data["totals_by_currency"] = list(qs.values("currency").annotate(
+            invoiced=Sum("amount"), paid=Sum("amount_paid"), outstanding=Sum("balance")
+        ).order_by("currency"))
+        data["by_status"] = dict(qs.values("status").annotate(total=Count("id")).values_list("status", "total"))
+    elif report_type == "fee_payments":
+        from fees.models import FeePayment
+        qs = FeePayment.objects.filter(invoice__student_id__in=student_ids, invoice__school=school, status="confirmed")
+        data["record_count"] = qs.count()
+        data["totals_by_currency"] = list(qs.values("currency").annotate(total=Sum("amount")).order_by("currency"))
+    elif report_type == "lms_submissions":
+        from lms.models import Submission
+        qs = Submission.objects.filter(
+            student_id__in=student_ids, assignment__is_published=True,
+            assignment__course__school=school, assignment__course__is_published=True,
+        ).select_related("assignment", "assignment__course__subject")
+        data["record_count"] = qs.count()
+        data["submissions"] = [{
+            "assignment": row.assignment.title, "subject": row.assignment.course.subject.name,
+            "status": row.status, "score": row.score,
+            "maximum_score": row.assignment.max_score,
+        } for row in qs.order_by("-submitted_at")[:100]]
+    elif report_type == "lms_quiz_attempts":
+        from lms.models import QuizAttempt
+        qs = QuizAttempt.objects.filter(
+            student_id__in=student_ids, quiz__is_published=True,
+            quiz__course__school=school, quiz__course__is_published=True,
+        ).select_related("quiz")
+        data["record_count"] = qs.count()
+        data["attempts"] = [{
+            "quiz": row.quiz.title, "status": row.status,
+            "mcq_score": row.mcq_score, "written_score": row.written_score,
+        } for row in qs.order_by("-started_at")[:100]]
+    else:
+        raise PermissionDenied("This dataset is not available to student or parent accounts.")
+
+    return {
+        "school": school.name, "dataset": report_type.replace("_", " ").title(),
+        "scope": "Only records belonging to the signed-in learner or explicitly linked children.",
+        "data": data,
+        "instruction": "This is private portal information for the authenticated learner/family only. Do not infer records for other learners or disclose unrelated personal information.",
+    }
+
+
 def require_ai_dataset_permission(request, report_type, action="read"):
     """Fail closed before any school dataset is queried or exported."""
     from schools.models import SchoolUser
@@ -510,10 +611,15 @@ def require_ai_dataset_permission(request, report_type, action="read"):
     if membership is None:
         raise PermissionDenied("An active school membership is required to access school data.")
 
-    # Student and parent AI accounts are limited to product guidance. They must
-    # not reach school-wide datasets, even if a custom role grants broad reads.
+    # Student and parent accounts may access only explicitly linked personal
+    # portal datasets. They never inherit school-wide Reports permissions.
     if membership.role in {"student", "parent"}:
-        raise PermissionDenied("School-wide data analysis is not available to student or parent accounts.")
+        if action != "read" or report_type not in {
+            "students", "attendance", "results", "fee_invoices", "fee_payments",
+            "lms_submissions", "lms_quiz_attempts",
+        }:
+            raise PermissionDenied("This dataset is not available to student or parent accounts.")
+        return school
 
     required_module = REPORT_PERMISSION_MODULES.get(report_type)
     if not has_school_permission(request.user, "reports", action, school):
@@ -524,7 +630,13 @@ def require_ai_dataset_permission(request, report_type, action="read"):
 
 
 def build_school_data_context(request, report_type, prompt):
-    require_ai_dataset_permission(request, report_type, "read")
+    school = require_ai_dataset_permission(request, report_type, "read")
+    from schools.models import SchoolUser
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if membership and membership.role in {"student", "parent"}:
+        return _personal_data_context(request, report_type, prompt)
     if report_type in {"admission_applications", "parent_links", "timetable_entries", "supplier_bills", "supplier_payments", "bank_reconciliations", "library_purchase_orders", "notifications", "announcements", "audit_events", "staff_directory"}:
         return _operational_data_context(request, report_type, prompt)
     if report_type == "financial_statements":
