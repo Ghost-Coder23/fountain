@@ -158,6 +158,17 @@ def workspace_dashboard(request):
         ).select_related("module")
     }
 
+    # Parent and student workspaces are a school-installable application.
+    # Keep the shell itself available only when the portal is enabled for
+    # this school and the signed-in portal role is permitted.
+    if membership and membership.role in {"parent", "student"}:
+        portal_module = ModuleDefinition.objects.filter(key="portals").first()
+        portal_installation = installations.get(portal_module.pk) if portal_module else None
+        if not portal_installation or not portal_installation.has_valid_entitlement:
+            raise PermissionDenied("The Parent & Student Portal is not enabled for this school.")
+        if portal_installation.allowed_roles and membership.role not in portal_installation.allowed_roles:
+            raise PermissionDenied("The school has not enabled portal access for your account type.")
+
     active_modules = []
     sidebar_modules = []
     active_keys = set()
