@@ -128,12 +128,12 @@ class LearningWorkflowTests(ResultsAccessTestCase):
     def test_student_course_page_does_not_disclose_another_learners_submission(self):
         assignment = self._assignment()
         Submission.objects.create(
-            assignment=assignment, student=self.student_b,
+            assignment=assignment, student=self.student_a2,
             response_text="PRIVATE-OTHER-LEARNER-ANSWER", status="submitted",
         )
         self.client.force_login(self.student_a_user)
         response = self.client.get(self.course_url)
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "PRIVATE-OTHER-LEARNER-ANSWER")
-        self.assertNotContains(response, self.student_b.user.get_full_name())
+        self.assertNotContains(response, self.student_a2.user.get_full_name())
 
