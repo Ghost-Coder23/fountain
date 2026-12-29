@@ -29,7 +29,7 @@ def _extension_version_tuple(value):
 
 from .services import (
     activate_module, deactivate_module, ensure_core_modules, install_module,
-    uninstall_module, user_can_access_module,
+    uninstall_module, user_can_access_module, portal_is_enabled_for_role,
 )
 
 
@@ -162,12 +162,8 @@ def workspace_dashboard(request):
     # Keep the shell itself available only when the portal is enabled for
     # this school and the signed-in portal role is permitted.
     if membership and membership.role in {"parent", "student"}:
-        portal_module = ModuleDefinition.objects.filter(key="portals").first()
-        portal_installation = installations.get(portal_module.pk) if portal_module else None
-        if not portal_installation or not portal_installation.has_valid_entitlement:
-            raise PermissionDenied("The Parent & Student Portal is not enabled for this school.")
-        if portal_installation.allowed_roles and membership.role not in portal_installation.allowed_roles:
-            raise PermissionDenied("The school has not enabled portal access for your account type.")
+        if not portal_is_enabled_for_role(school=school, role=membership.role):
+            raise PermissionDenied("The Parent & Student Portal is not enabled for this school or account type.")
 
     active_modules = []
     sidebar_modules = []
