@@ -474,6 +474,14 @@ class WorkspaceModuleVisibilityTests(TestCase):
 
 
     def test_parent_workspace_lists_only_explicitly_linked_children(self):
+        portal_module, _ = ModuleDefinition.objects.get_or_create(
+            key="portals",
+            defaults={"name": "Parent & Student Portal", "app_label": "portals", "category": "academic"},
+        )
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=portal_module,
+            defaults={"is_installed": True, "is_enabled": True, "entitlement_status": "not_required", "allowed_roles": []},
+        )
         from academics.models import ParentStudentLink, Student
         parent = get_user_model().objects.create_user(
             username="portal-parent", first_name="Parent", password="test-password"
@@ -513,6 +521,14 @@ class WorkspaceModuleVisibilityTests(TestCase):
         self.assertNotIn("Unlinked Child", html)
 
     def test_student_workspace_shows_only_the_authenticated_students_profile(self):
+        portal_module, _ = ModuleDefinition.objects.get_or_create(
+            key="portals",
+            defaults={"name": "Parent & Student Portal", "app_label": "portals", "category": "academic"},
+        )
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=portal_module,
+            defaults={"is_installed": True, "is_enabled": True, "entitlement_status": "not_required", "allowed_roles": []},
+        )
         from academics.models import Student
         student_user = get_user_model().objects.create_user(
             username="portal-own-student", first_name="Own", last_name="Student"
@@ -551,6 +567,47 @@ class WorkspaceModuleVisibilityTests(TestCase):
         self.assertContains(response, 'href="/lms/"')
         self.assertContains(response, "My learning")
 
+
+
+    def test_parent_portal_requires_school_installation(self):
+        from academics.models import ParentStudentLink, Student
+        parent = get_user_model().objects.create_user(username="portal-disabled-parent")
+        parent_membership = SchoolUser.objects.create(
+            user=parent, school=self.school, role="parent", is_active=True,
+        )
+        child_user = get_user_model().objects.create_user(username="portal-disabled-child")
+        child_membership = SchoolUser.objects.create(
+            user=child_user, school=self.school, role="student", is_active=True,
+        )
+        child = Student.objects.create(
+            user=child_user, school=self.school, school_user=child_membership,
+            admission_number="PORTAL-DISABLED", gender="F", address="Harare",
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=parent_membership, student=child,
+        )
+        self.client.force_login(parent)
+        with patch("core.platform_views.get_default_school", return_value=self.school):
+            response = self.client.get("/workspace/")
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "Parent & Student Portal is not enabled", status_code=403)
+
+    def test_portal_installation_can_be_limited_to_student_role(self):
+        portal_module, _ = ModuleDefinition.objects.get_or_create(
+            key="portals",
+            defaults={"name": "Parent & Student Portal", "app_label": "portals", "category": "academic"},
+        )
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=portal_module,
+            defaults={"is_installed": True, "is_enabled": True, "entitlement_status": "not_required", "allowed_roles": ["student"]},
+        )
+        parent = get_user_model().objects.create_user(username="portal-role-limited-parent")
+        SchoolUser.objects.create(user=parent, school=self.school, role="parent", is_active=True)
+        self.client.force_login(parent)
+        with patch("core.platform_views.get_default_school", return_value=self.school):
+            response = self.client.get("/workspace/")
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "not enabled for your account type", status_code=403)
 
 
 class HRPayrollDemoAvailabilityTests(TestCase):
