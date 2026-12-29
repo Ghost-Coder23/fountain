@@ -531,6 +531,8 @@ def invoice_list(request):
 def create_invoice(request):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
+    if not _fee_capabilities(request, school, school_user)["can_bill"]:
+        raise PermissionDenied("You do not have permission to create fee invoices.")
     billing_period = get_selected_billing_period(request, school)
     form = _scope_fee_form(FeeInvoiceForm(school=school, selected_period=billing_period), request, school)
     if request.method == 'POST':
@@ -586,6 +588,8 @@ def invoice_detail(request, pk):
 def record_payment(request, invoice_pk):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
+    if not _fee_capabilities(request, school, school_user)["can_bill"]:
+        raise PermissionDenied("You do not have permission to record fee payments.")
     invoice = get_object_or_404(_accessible_invoices(request, school).filter(is_void=False), pk=invoice_pk)
     if request.method == 'POST':
         form = FeePaymentForm(data=request.POST)
@@ -664,6 +668,9 @@ def record_payment(request, invoice_pk):
 def record_credit(request, invoice_pk):
     """Settle an open invoice from the student's stored overpayment credit."""
     school = get_default_school()
+    school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
+    if not _fee_capabilities(request, school, school_user)["can_bill"]:
+        raise PermissionDenied("You do not have permission to apply student fee credit.")
     invoice = get_object_or_404(_accessible_invoices(request, school).filter(is_void=False), pk=invoice_pk)
     paid_before = invoice.amount_paid
     invoice.apply_student_credit()
@@ -688,6 +695,8 @@ def record_credit(request, invoice_pk):
 def edit_payment(request, payment_pk):
     school = get_default_school()
     school_user = SchoolUser.objects.filter(user=request.user, school=school).first()
+    if not _fee_capabilities(request, school, school_user)["can_edit_fees"]:
+        raise PermissionDenied("You do not have permission to edit fee payments.")
     payment = get_object_or_404(_accessible_payments(request, school), pk=payment_pk)
     if payment.invoice.is_void:
         messages.error(request, "Payments attached to a voided invoice are locked.")
