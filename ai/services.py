@@ -252,9 +252,11 @@ def _financial_data_context(request, prompt):
     from django.db.models import Sum, F, Q
     from django.db.models.functions import ExtractYear, ExtractMonth
     from finance.models import JournalLine
+    from reports.report_builder_views import _accessible_campus_ids
     school = get_default_school()
     if school is None or not has_school_permission(request.user, "accounting", "read", school):
         raise PermissionDenied("Your role is not allowed to analyse financial statements. Accounting read access is required.")
+    campus_ids = _accessible_campus_ids(request, school)
     filters = _prompt_filters(prompt, "financial_statements")
     end_date = date.fromisoformat(filters["date_to"]) if filters["date_to"] else date.today()
     if filters["date_from"]:
@@ -271,6 +273,8 @@ def _financial_data_context(request, prompt):
         entry__school=school, entry__currency=currency, entry__status__in=statuses,
         entry__entry_date__gte=start_date, entry__entry_date__lte=end_date,
     )
+    if campus_ids is not None:
+        period = period.filter(entry__campus_id__in=campus_ids)
     period_totals = period.values("account__account_type").annotate(debit=Sum("debit"), credit=Sum("credit"))
     totals = {row["account__account_type"]: row for row in period_totals}
     cash_totals = period.filter(account__is_cash_account=True).aggregate(debit=Sum("debit"), credit=Sum("credit"))
@@ -287,7 +291,10 @@ def _financial_data_context(request, prompt):
     cumulative = JournalLine.objects.filter(
         entry__school=school, entry__currency=currency, entry__status__in=statuses,
         entry__entry_date__lte=end_date,
-    ).values("account__account_type").annotate(debit=Sum("debit"), credit=Sum("credit"))
+    )
+    if campus_ids is not None:
+        cumulative = cumulative.filter(entry__campus_id__in=campus_ids)
+    cumulative = cumulative.values("account__account_type").annotate(debit=Sum("debit"), credit=Sum("credit"))
     cumulative_totals = {row["account__account_type"]: row for row in cumulative}
     assets = (cumulative_totals.get("asset", {}).get("debit") or 0) - (cumulative_totals.get("asset", {}).get("credit") or 0)
     liabilities = (cumulative_totals.get("liability", {}).get("credit") or 0) - (cumulative_totals.get("liability", {}).get("debit") or 0)
