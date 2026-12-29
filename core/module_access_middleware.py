@@ -1,5 +1,6 @@
 """Server-side module entitlement and role enforcement for AcademiaLink routes."""
 from django.core.exceptions import PermissionDenied
+from django.http import Http404
 
 from core.utils import get_default_school
 from core.services import user_can_access_module
@@ -196,7 +197,7 @@ class ModuleAccessMiddleware:
                     student__school=school, student__is_active=True,
                     student__is_deleted=False,
                 ).exists():
-                    raise PermissionDenied("This record is not linked to your parent account.")
+                    raise Http404("This learner is not linked to your parent account.")
             return None
         if membership and membership.role not in {"admin", "headmaster"}:
             permission_module = permission_module_for(membership, module_key)
