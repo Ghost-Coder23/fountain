@@ -147,6 +147,20 @@ def module_is_active(*, school, module_key):
     return bool(installation and installation.has_valid_entitlement)
 
 
+def portal_is_enabled_for_role(*, school, role):
+    """Whether the school has enabled its installable family/learner portal."""
+    if role not in {"parent", "student"}:
+        return True
+    installation = SchoolModule.objects.select_related("module").filter(
+        school=school, module__key="portals", is_installed=True, is_enabled=True,
+    ).first()
+    return bool(
+        installation
+        and installation.has_valid_entitlement
+        and (not installation.allowed_roles or role in installation.allowed_roles)
+    )
+
+
 def user_can_access_module(*, user, school, module_key):
     """Shared entitlement and role check for web and API module boundaries."""
     if user.is_superuser:
@@ -158,6 +172,10 @@ def user_can_access_module(*, user, school, module_key):
         user=user, school=school, is_active=True
     ).first()
     if membership is None:
+        return False
+    if membership.role in {"parent", "student"} and not portal_is_enabled_for_role(
+        school=school, role=membership.role
+    ):
         return False
 
     installation = SchoolModule.objects.select_related("module").filter(
