@@ -6,7 +6,7 @@ from django.core.exceptions import PermissionDenied
 from django.test import SimpleTestCase
 
 from reports.models import ReportDefinition
-from reports.report_builder_views import REPORTS, _rows, _require_sensitive_report_access
+from reports.report_builder_views import REPORTS, _rows, _require_sensitive_report_access, _accessible_campus_ids
 
 
 class ReportBuilderRegistryTests(SimpleTestCase):
@@ -99,3 +99,32 @@ class HRReportAccessTests(SimpleTestCase):
         _require_sensitive_report_access(request, "hr_payroll", SimpleNamespace())
         permission.assert_called_once_with(request.user, "hr-payroll", "read", unittest.mock.ANY)
 
+
+
+class CampusReportScopeTests(SimpleTestCase):
+    @patch("reports.report_builder_views.CampusUserAssignment.objects.filter")
+    @patch("reports.report_builder_views.SchoolUser.objects.filter")
+    def test_central_bursar_has_school_wide_report_scope(self, membership_query, assignments_query):
+        membership_query.return_value.first.return_value = SimpleNamespace(role="central_bursar")
+        request = SimpleNamespace(user=SimpleNamespace(is_superuser=False))
+
+        self.assertIsNone(_accessible_campus_ids(request, SimpleNamespace()))
+        assignments_query.assert_not_called()
+
+    @patch("reports.report_builder_views.CampusUserAssignment.objects.filter")
+    @patch("reports.report_builder_views.SchoolUser.objects.filter")
+    def test_campus_bursar_is_limited_to_active_campus_assignments(self, membership_query, assignments_query):
+        membership_query.return_value.first.return_value = SimpleNamespace(role="secretary")
+        assignments_query.return_value.values_list.return_value = [3, 7]
+        request = SimpleNamespace(user=SimpleNamespace(is_superuser=False))
+
+        self.assertEqual(_accessible_campus_ids(request, SimpleNamespace()), [3, 7])
+        assignments_query.assert_called_once()
+
+    def test_fee_reports_include_current_campus_enrolments(self):
+        import inspect
+        from reports.report_builder_views import _queryset
+
+        source = inspect.getsource(_queryset)
+        self.assertIn("student__campus_enrollments__is_current=True", source)
+        self.assertIn("invoice__student__campus_enrollments__is_current=True", source)
