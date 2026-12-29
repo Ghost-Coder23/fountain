@@ -608,6 +608,64 @@ class WorkspaceModuleVisibilityTests(TestCase):
         self.assertEqual(response.status_code, 403)
 
 
+    def test_parent_module_access_is_blocked_when_portal_is_not_installed(self):
+        from academics.models import ParentStudentLink, Student
+        from .services import user_can_access_module
+
+        parent = get_user_model().objects.create_user(username="portal-gate-parent")
+        parent_membership = SchoolUser.objects.create(
+            user=parent, school=self.school, role="parent", is_active=True,
+        )
+        child_user = get_user_model().objects.create_user(username="portal-gate-child")
+        child_membership = SchoolUser.objects.create(
+            user=child_user, school=self.school, role="student", is_active=True,
+        )
+        child = Student.objects.create(
+            user=child_user, school=self.school, school_user=child_membership,
+            admission_number="PORTAL-GATE-001", gender="F", address="Harare",
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=parent_membership, student=child,
+        )
+        fees_module, _ = ModuleDefinition.objects.get_or_create(
+            key="fees", defaults={"name": "Fees", "app_label": "fees", "category": "finance"},
+        )
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=fees_module,
+            defaults={"is_installed": True, "is_enabled": True, "entitlement_status": "not_required", "allowed_roles": []},
+        )
+        self.assertFalse(user_can_access_module(user=parent, school=self.school, module_key="fees"))
+
+    def test_parent_module_access_respects_portal_role_allow_list(self):
+        from academics.models import ParentStudentLink, Student
+        from .services import user_can_access_module
+
+        parent = get_user_model().objects.create_user(username="portal-role-parent")
+        parent_membership = SchoolUser.objects.create(
+            user=parent, school=self.school, role="parent", is_active=True,
+        )
+        child_user = get_user_model().objects.create_user(username="portal-role-child")
+        child_membership = SchoolUser.objects.create(
+            user=child_user, school=self.school, role="student", is_active=True,
+        )
+        child = Student.objects.create(
+            user=child_user, school=self.school, school_user=child_membership,
+            admission_number="PORTAL-ROLE-001", gender="F", address="Harare",
+        )
+        ParentStudentLink.objects.create(
+            school=self.school, parent=parent_membership, student=child,
+        )
+        portal_module, _ = ModuleDefinition.objects.get_or_create(
+            key="portals",
+            defaults={"name": "Parent & Student Portal", "app_label": "portals", "category": "academic"},
+        )
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=portal_module,
+            defaults={"is_installed": True, "is_enabled": True, "entitlement_status": "not_required", "allowed_roles": ["student"]},
+        )
+        self.assertFalse(user_can_access_module(user=parent, school=self.school, module_key="fees"))
+
+
 class HRPayrollDemoAvailabilityTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(username="hr-demo-admin")
