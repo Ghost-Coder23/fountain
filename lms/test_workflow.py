@@ -114,3 +114,26 @@ class LearningWorkflowTests(ResultsAccessTestCase):
         self._post("quiz_publish", quiz.pk)
         self._post("quiz_question_add", quiz.pk, {**question, "order": 2, "correct_choice": 1})
         self.assertEqual(quiz.questions.count(), 1, "Questions are fixed once students have answered.")
+
+    def test_student_cannot_open_a_course_for_another_class(self):
+        other_course = LearningCourse.objects.create(
+            school=self.school, campus=self.campus, class_section=self.class_b,
+            subject=self.shona, teacher=self.teacher_membership,
+            title="Other class", code="M5-B", is_published=True,
+        )
+        self.client.force_login(self.student_a_user)
+        response = self.client.get(reverse("lms:course_detail", args=[other_course.pk]))
+        self.assertEqual(response.status_code, 403)
+
+    def test_student_course_page_does_not_disclose_another_learners_submission(self):
+        assignment = self._assignment()
+        Submission.objects.create(
+            assignment=assignment, student=self.student_b,
+            response_text="PRIVATE-OTHER-LEARNER-ANSWER", status="submitted",
+        )
+        self.client.force_login(self.student_a_user)
+        response = self.client.get(self.course_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "PRIVATE-OTHER-LEARNER-ANSWER")
+        self.assertNotContains(response, self.student_b.user.get_full_name())
+
