@@ -560,7 +560,7 @@ def _personal_data_context(request, report_type, prompt):
         from fees.models import FeePayment
         qs = FeePayment.objects.filter(invoice__student_id__in=student_ids, invoice__school=school, status="confirmed")
         data["record_count"] = qs.count()
-        data["totals_by_currency"] = list(qs.values("currency").annotate(total=Sum("amount")).order_by("currency"))
+        data["totals_by_currency"] = list(qs.values("currency").annotate(total=Sum("applied_amount")).order_by("currency"))
     elif report_type == "lms_submissions":
         from lms.models import Submission
         qs = Submission.objects.filter(
