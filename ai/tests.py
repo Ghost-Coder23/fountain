@@ -292,6 +292,17 @@ class AIReportIntentTests(SimpleTestCase):
                 with self.assertRaises(PermissionDenied):
                     require_ai_dataset_permission(request, "fee_invoices", "export")
 
+    def test_teacher_ai_context_is_scoped_to_assigned_classes_and_subjects(self):
+        from pathlib import Path
+        source = (Path(__file__).parent / "services.py").read_text()
+        self.assertIn("teacher=membership, school=school", source)
+        self.assertIn("class_teacher=membership", source)
+        self.assertIn("class_section_id__in=section_ids", source)
+        self.assertIn("subject_id__in=assigned_subject_ids", source)
+        self.assertIn('status__in=("approved", "locked")', source)
+        self.assertIn("Teachers may use AI analysis only for assigned-class academic data.", source)
+        self.assertIn("Do not reveal individual learner identities", source)
+
     def test_personal_ai_context_uses_explicit_linked_students_and_hides_unapproved_marks(self):
         from pathlib import Path
         source = (Path(__file__).parent / "services.py").read_text()
