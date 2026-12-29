@@ -629,6 +629,69 @@ def require_ai_dataset_permission(request, report_type, action="read"):
     return school
 
 
+def _teacher_data_context(request, report_type, prompt):
+    """Aggregate academic records only for classes/subjects assigned to this teacher."""
+    from django.db.models import Count, Avg
+    from academics.models import SchoolUser, TeacherSubjectAssignment, ClassSection
+
+    school = get_default_school()
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if membership is None or membership.role != "teacher":
+        raise PermissionDenied("An active teacher membership is required.")
+
+    assignments = TeacherSubjectAssignment.objects.filter(
+        teacher=membership, school=school,
+        class_section__school=school, subject__school=school,
+        academic_year__school=school,
+    )
+    section_ids = list(assignments.values_list("class_section_id", flat=True).distinct())
+    # A homeroom teacher may access the class they are explicitly assigned to lead.
+    section_ids += list(ClassSection.objects.filter(
+        school=school, class_teacher=membership
+    ).values_list("pk", flat=True))
+    section_ids = list(set(section_ids))
+    if not section_ids:
+        raise PermissionDenied("No assigned classes are available for AI analysis.")
+
+    data = {"assigned_class_count": len(section_ids)}
+    if report_type == "students":
+        from academics.models import Student
+        qs = Student.objects.filter(school=school, is_active=True, current_class_id__in=section_ids)
+        data["record_count"] = qs.count()
+        data["by_class"] = list(qs.values("current_class__class_level__name", "current_class__section_name").annotate(total=Count("id")).order_by("current_class__class_level__name"))
+    elif report_type == "attendance":
+        from attendance.models import AttendanceRecord
+        qs = AttendanceRecord.objects.filter(
+            session__school=school, session__class_section_id__in=section_ids
+        )
+        data["record_count"] = qs.count()
+        data["by_status"] = dict(qs.values("status").annotate(total=Count("id")).values_list("status", "total"))
+        data["by_class"] = list(qs.values("session__class_section__class_level__name").annotate(total=Count("id")).order_by("session__class_section__class_level__name"))
+    elif report_type == "results":
+        from results.models import StudentResult
+        assigned_subject_ids = assignments.values_list("subject_id", flat=True).distinct()
+        qs = StudentResult.objects.filter(
+            class_section__school=school, class_section_id__in=section_ids,
+            status__in=("approved", "locked"),
+        ).filter(subject_id__in=assigned_subject_ids)
+        data["record_count"] = qs.count()
+        data["by_subject"] = list(qs.values("subject__name").annotate(
+            records=Count("id"), average=Avg("total_score")
+        ).order_by("subject__name"))
+        data["instruction"] = "Only approved results for subjects assigned to this teacher are included."
+    else:
+        raise PermissionDenied("Teachers may use AI analysis only for assigned-class student, attendance and approved-result summaries.")
+
+    return {
+        "school": school.name, "dataset": report_type.replace("_", " ").title(),
+        "scope": "Only classes and subjects explicitly assigned to this teacher.",
+        "data": data,
+        "instruction": "Aggregate academic information only. Do not reveal individual learner identities or infer data outside the assigned classes and subjects.",
+    }
+
+
 def build_school_data_context(request, report_type, prompt):
     school = require_ai_dataset_permission(request, report_type, "read")
     from schools.models import SchoolUser
@@ -637,6 +700,10 @@ def build_school_data_context(request, report_type, prompt):
     ).first()
     if membership and membership.role in {"student", "parent"}:
         return _personal_data_context(request, report_type, prompt)
+    if membership and membership.role == "teacher":
+        if report_type not in {"students", "attendance", "results"}:
+            raise PermissionDenied("Teachers may use AI analysis only for assigned-class academic data.")
+        return _teacher_data_context(request, report_type, prompt)
     if report_type in {"admission_applications", "parent_links", "timetable_entries", "supplier_bills", "supplier_payments", "bank_reconciliations", "library_purchase_orders", "notifications", "announcements", "audit_events", "staff_directory"}:
         return _operational_data_context(request, report_type, prompt)
     if report_type == "financial_statements":
