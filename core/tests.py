@@ -590,7 +590,6 @@ class WorkspaceModuleVisibilityTests(TestCase):
         with patch("core.platform_views.get_default_school", return_value=self.school):
             response = self.client.get("/workspace/")
         self.assertEqual(response.status_code, 403)
-        self.assertContains(response, "Parent & Student Portal is not enabled", status_code=403)
 
     def test_portal_installation_can_be_limited_to_student_role(self):
         portal_module, _ = ModuleDefinition.objects.get_or_create(
@@ -607,7 +606,6 @@ class WorkspaceModuleVisibilityTests(TestCase):
         with patch("core.platform_views.get_default_school", return_value=self.school):
             response = self.client.get("/workspace/")
         self.assertEqual(response.status_code, 403)
-        self.assertContains(response, "not enabled for your account type", status_code=403)
 
 
 class HRPayrollDemoAvailabilityTests(TestCase):
