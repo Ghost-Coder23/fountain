@@ -69,6 +69,33 @@ class FeeMutationPermissionTests(TestCase):
             response = views.bulk_invoice(request)
         self.assertEqual(response.status_code, 302)
 
+    def test_fee_write_endpoints_enforce_create_permission(self):
+        from django.core.exceptions import PermissionDenied
+        from django.contrib.auth import get_user_model
+        from unittest.mock import patch
+
+        staff_user = get_user_model().objects.create_user(
+            username="fee-read-only-secretary", password="test-password",
+        )
+        SchoolUser.objects.create(
+            user=staff_user, school=self.school, role="secretary", is_active=True,
+        )
+        request = self._request("post", "/fees/invoices/1/pay/")
+        request.user = staff_user
+        with patch("fees.views.get_default_school", return_value=self.school), patch(
+            "fees.views._fee_capabilities", return_value={"can_bill": False},
+        ):
+            with self.assertRaises(PermissionDenied):
+                views.record_payment(request, invoice_pk=1)
+
+        request = self._request("post", "/fees/invoices/create/")
+        request.user = staff_user
+        with patch("fees.views.get_default_school", return_value=self.school), patch(
+            "fees.views._fee_capabilities", return_value={"can_bill": False},
+        ):
+            with self.assertRaises(PermissionDenied):
+                views.create_invoice(request)
+
 
 
 class FeePaymentMethodTests(TestCase):
