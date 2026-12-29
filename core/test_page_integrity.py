@@ -60,7 +60,7 @@ class CorePageSmokeTests(TestCase):
             email="smoke@example.test", status="active", is_demo=True,
         )
         for key in (
-            "students", "academics", "timetable", "communication", "accounting", "hr-payroll",
+            "students", "academics", "timetable", "communication", "accounting", "hr-payroll", "portals",
         ):
             module = ModuleDefinition.objects.get(key=key)
             SchoolModule.objects.update_or_create(
