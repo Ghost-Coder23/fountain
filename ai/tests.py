@@ -311,6 +311,8 @@ class AIReportIntentTests(SimpleTestCase):
         self.assertIn("subject_id__in=assigned_subject_ids", source)
         self.assertIn('status__in=("approved", "locked")', source)
         self.assertIn("Teachers may use AI analysis only for assigned-class academic data.", source)
+        self.assertIn("action != \"read\" or report_type not in {\"students\", \"attendance\", \"results\"}", source)
+        self.assertIn("exports are not enabled", source)
         self.assertIn("Do not reveal individual learner identities", source)
 
     def test_personal_ai_context_uses_explicit_linked_students_and_hides_unapproved_marks(self):
