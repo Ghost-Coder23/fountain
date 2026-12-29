@@ -340,7 +340,11 @@ def assistant(request):
                     context = build_school_data_context(request, data_type, prompt)
                     provider_messages.append({
                         "role": "system",
-                        "content": "Authorised live school data context (aggregate only): " + __import__("json").dumps(context, default=str),
+                        "content": (
+                            "Authorised personal portal context (linked learner records only): "
+                            if membership and membership.role in {"student", "parent"}
+                            else "Authorised live school data context (aggregate only): "
+                        ) + __import__("json").dumps(context, default=str),
                     })
                 except PermissionDenied:
                     denied_dataset = data_type
