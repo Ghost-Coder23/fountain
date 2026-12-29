@@ -198,6 +198,13 @@ def _report_rows(request, report_type, prompt=""):
     from reports.report_builder_views import REPORTS, _rows, _accessible_campus_ids
 
     school = get_default_school()
+    # Teacher AI reads are limited to assignment-scoped academic summaries.
+    # Report Builder exports are not yet class/subject scoped, so fail closed.
+    if membership.role == "teacher" and (
+        action != "read" or report_type not in {"students", "attendance", "results"}
+    ):
+        raise PermissionDenied("Teachers may use AI analysis only for assigned-class academic summaries; exports are not enabled.")
+
     required_module = REPORT_PERMISSION_MODULES.get(report_type)
     if school is None or not has_school_permission(request.user, "reports", "read", school):
         raise PermissionDenied("Your role is not allowed to analyse school reports.")
