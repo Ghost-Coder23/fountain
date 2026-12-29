@@ -869,6 +869,17 @@ class FeesScreenWorkflowTests(TestCase):
         response = self.client.get(reverse("fees:invoice_fragment"), {"status": "paid", "period": "2026-06"})
         self.assertNotIn("POP-UNPAID", response.json()["html"])
 
+
+
+    def test_parent_cannot_open_an_unlinked_child_fee_statement(self):
+        parent = self._user("fees-unlinked-parent", "parent")
+        other_student = self._student("fees-unlinked-child", "F-002")
+        self.client.force_login(parent.user)
+        response = self.client.get(
+            reverse("fees:student_statement", args=[other_student.pk])
+        )
+        self.assertEqual(response.status_code, 404)
+
     def test_parent_statement_shows_payments_without_locked_links(self):
         from academics.models import ParentStudentLink
         parent = self._user("fees-parent", "parent")
