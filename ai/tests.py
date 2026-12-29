@@ -273,17 +273,32 @@ class AIReportIntentTests(SimpleTestCase):
 
     @patch("ai.services.get_default_school")
     @patch("schools.models.SchoolUser.objects.filter")
-    def test_student_and_parent_accounts_are_blocked_before_dataset_access(self, membership_filter, get_school):
+    def test_student_and_parent_accounts_can_read_only_personal_datasets(self, membership_filter, get_school):
         from types import SimpleNamespace
         from django.core.exceptions import PermissionDenied
 
         get_school.return_value = SimpleNamespace(pk=1, name="Example School")
         request = SimpleNamespace(user=SimpleNamespace(is_authenticated=True, is_superuser=False))
+        personal = {"students", "attendance", "results", "fee_invoices", "fee_payments", "lms_submissions", "lms_quiz_attempts"}
         for role in ("student", "parent"):
             with self.subTest(role=role):
                 membership_filter.return_value.first.return_value = SimpleNamespace(role=role)
+                for dataset in personal:
+                    self.assertEqual(require_ai_dataset_permission(request, dataset, "read").pk, 1)
+                for dataset in ("staff_directory", "hr_payroll", "discipline_cases", "parent_links"):
+                    with self.subTest(dataset=dataset):
+                        with self.assertRaises(PermissionDenied):
+                            require_ai_dataset_permission(request, dataset, "read")
                 with self.assertRaises(PermissionDenied):
-                    require_ai_dataset_permission(request, "fee_invoices", "read")
+                    require_ai_dataset_permission(request, "fee_invoices", "export")
+
+    def test_personal_ai_context_uses_explicit_linked_students_and_hides_unapproved_marks(self):
+        from pathlib import Path
+        source = (Path(__file__).parent / "services.py").read_text()
+        self.assertIn("parent=membership, student__school=school, student__is_active=True", source)
+        self.assertIn('status__in=("approved", "locked")', source)
+        self.assertIn("student_id__in=student_ids", source)
+        self.assertIn("This dataset is not available to student or parent accounts.", source)
 
     @patch("ai.services.has_school_permission")
     @patch("ai.services.get_default_school")
