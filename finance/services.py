@@ -7,6 +7,8 @@ from .models import Account, Journal, JournalEntry, JournalLine, AccountingPerio
 
 
 CURRENCIES = ("USD", "ZWG", "ZAR", "BWP")
+# Legacy ZWL remains selectable in read-only reports; new transaction forms use CURRENCIES.
+REPORT_CURRENCIES = CURRENCIES + ("ZWL",)
 
 # Entries owned by another screen must be corrected there, otherwise the source
 # document (invoice, receipt, bill, payroll run) and the ledger stop agreeing.
