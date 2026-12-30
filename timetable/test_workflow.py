@@ -123,5 +123,5 @@ class TimetableWorkflowTests(ResultsAccessTestCase):
         )
         self.assertEqual(linked.status_code, 200)
         self.assertContains(linked, "Mathematics")
-        self.assertEqual(unlinked.status_code, 403)
+        self.assertEqual(unlinked.status_code, 404)
 
