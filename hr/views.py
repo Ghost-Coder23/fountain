@@ -291,6 +291,24 @@ def _payroll_workspace(request, action="read"):
     return school, member, campuses
 
 
+def _require_schoolwide_payroll_scope(request, member):
+    """Campus-assigned staff cannot inspect or operate a school-wide payroll run.
+
+    PayrollRun is currently a school-wide object. Until runs can be partitioned
+    safely by campus, only central school roles (or unassigned custom-role
+    operators with explicit HR permissions) may access run-level payroll data.
+    """
+    if request.user.is_superuser or (member and member.role in {"admin", "headmaster", "central_bursar"}):
+        return
+    if member and CampusUserAssignment.objects.filter(
+        school_user=member, is_active=True,
+    ).exists():
+        raise PermissionDenied(
+            "School-wide payroll is restricted to central payroll operators. "
+            "Campus-scoped payroll runs are not yet available."
+        )
+
+
 @login_required
 def leave_list(request):
     school, member, campuses = _workspace(request)
@@ -426,6 +444,7 @@ def payroll_period_list(request):
 @login_required
 def payroll_run_list(request):
     school, member, campuses = _payroll_workspace(request)
+    _require_schoolwide_payroll_scope(request, member)
     records = PayrollRun.objects.filter(school=school).select_related("period", "calculated_by", "reviewed_by", "approved_by")
     return render(request, "hr/operations_list.html", {
         "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit"),
@@ -639,6 +658,7 @@ def payroll_run_create(request):
 @login_required
 def payroll_run_detail(request, pk):
     school, member, campuses = _payroll_workspace(request)
+    _require_schoolwide_payroll_scope(request, member)
     run = get_object_or_404(
         PayrollRun.objects.select_related("period", "calculated_by", "reviewed_by"),
         school=school, pk=pk,
@@ -677,6 +697,7 @@ def payroll_run_detail(request, pk):
 @require_POST
 def payroll_run_calculate(request, pk):
     school, member, campuses = _payroll_workspace(request, "edit")
+    _require_schoolwide_payroll_scope(request, member)
     run = get_object_or_404(PayrollRun, school=school, pk=pk)
     try:
         result = calculate_payroll_run(run=run, actor=request.user)
@@ -699,6 +720,7 @@ def payroll_run_calculate(request, pk):
 @require_POST
 def payroll_run_review(request, pk):
     school, member, campuses = _payroll_workspace(request, "approve")
+    _require_schoolwide_payroll_scope(request, member)
     run = get_object_or_404(PayrollRun, school=school, pk=pk)
     try:
         mark_payroll_run_reviewed(run=run, actor=request.user)
@@ -719,6 +741,7 @@ def payroll_run_review(request, pk):
 @require_POST
 def payroll_run_approve(request, pk):
     school, member, campuses = _payroll_workspace(request, "approve")
+    _require_schoolwide_payroll_scope(request, member)
     run = get_object_or_404(PayrollRun, school=school, pk=pk)
     try:
         approve_payroll_run(run=run, actor=request.user)
@@ -739,6 +762,7 @@ def payroll_run_approve(request, pk):
 @require_POST
 def payroll_run_void(request, pk):
     school, member, campuses = _payroll_workspace(request, "approve")
+    _require_schoolwide_payroll_scope(request, member)
     run = get_object_or_404(PayrollRun, school=school, pk=pk)
     try:
         void_payroll_run(run=run, actor=request.user, reason=request.POST.get("reason", ""))
@@ -753,6 +777,7 @@ def payroll_run_void(request, pk):
 @require_POST
 def payroll_journal_reversal_request(request, pk):
     school, member, campuses = _payroll_workspace(request, "edit")
+    _require_schoolwide_payroll_scope(request, member)
     run = get_object_or_404(PayrollRun, school=school, pk=pk)
     from finance.models import JournalEntry
     entry = get_object_or_404(
@@ -775,6 +800,7 @@ def payroll_journal_reversal_request(request, pk):
 @require_POST
 def payroll_journal_reversal_decide(request, pk):
     school, member, campuses = _payroll_workspace(request, "approve")
+    _require_schoolwide_payroll_scope(request, member)
     reversal_request = get_object_or_404(
         PayrollJournalReversalRequest, pk=pk, payroll_run__school=school,
     )
@@ -810,6 +836,7 @@ def payroll_accounting_mapping(request):
 @require_POST
 def payroll_remittance_export(request, pk):
     school, member, campuses = _payroll_workspace(request, "export")
+    _require_schoolwide_payroll_scope(request, member)
     run = get_object_or_404(
         PayrollRun, school=school, pk=pk, status__in=("approved", "posted", "paid"),
     )
@@ -892,6 +919,7 @@ def payroll_remittance_export(request, pk):
 @require_POST
 def payroll_statutory_export(request, pk):
     school, member, campuses = _payroll_workspace(request, "export")
+    _require_schoolwide_payroll_scope(request, member)
     run = get_object_or_404(
         PayrollRun, school=school, pk=pk, status__in=("approved", "posted", "paid"),
     )
@@ -927,6 +955,7 @@ def payroll_statutory_export(request, pk):
 @require_POST
 def payroll_run_post(request, pk):
     school, member, campuses = _payroll_workspace(request, "approve")
+    _require_schoolwide_payroll_scope(request, member)
     run = get_object_or_404(PayrollRun, school=school, pk=pk)
     try:
         entries = post_payroll_run_to_accounting(run=run, actor=request.user)
@@ -947,6 +976,7 @@ def payroll_run_post(request, pk):
 @require_POST
 def payroll_payment_batch_create(request, pk):
     school, member, campuses = _payroll_workspace(request, "edit")
+    _require_schoolwide_payroll_scope(request, member)
     run = get_object_or_404(PayrollRun, school=school, pk=pk)
     currency = request.POST.get("currency", "")
     payment_method = request.POST.get("payment_method", "bank")
@@ -970,6 +1000,7 @@ def payroll_payment_batch_create(request, pk):
 @login_required
 def payroll_payment_batch_detail(request, pk):
     school, member, campuses = _payroll_workspace(request)
+    _require_schoolwide_payroll_scope(request, member)
     batch = get_object_or_404(
         PayrollPaymentBatch.objects.select_related("run", "run__period"),
         pk=pk, run__school=school,
@@ -984,6 +1015,7 @@ def payroll_payment_batch_detail(request, pk):
 @require_POST
 def payroll_payment_batch_export(request, pk):
     school, member, campuses = _payroll_workspace(request, "export")
+    _require_schoolwide_payroll_scope(request, member)
     batch = get_object_or_404(PayrollPaymentBatch, pk=pk, run__school=school)
     if batch.status not in ("ready", "exported"):
         messages.error(request, "Only ready payment batches can be exported.")
@@ -1022,6 +1054,7 @@ def payroll_payment_batch_export(request, pk):
 @require_POST
 def payroll_payment_mark_paid(request, pk):
     school, member, campuses = _payroll_workspace(request, "edit")
+    _require_schoolwide_payroll_scope(request, member)
     payment = get_object_or_404(PayrollPayment, pk=pk, batch__run__school=school)
     try:
         mark_payroll_payment_paid(
