@@ -6,7 +6,7 @@ from django.utils import timezone
 from .models import Account, Journal, JournalEntry, JournalLine, AccountingPeriod, AccountingPeriodClosing
 
 
-CURRENCIES = ("USD", "ZWG", "ZWL", "ZAR", "BWP")
+CURRENCIES = ("USD", "ZWG", "ZAR", "BWP")
 
 # Entries owned by another screen must be corrected there, otherwise the source
 # document (invoice, receipt, bill, payroll run) and the ledger stop agreeing.
