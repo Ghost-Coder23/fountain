@@ -15,7 +15,7 @@ import uuid
 
 class FeeStructure(models.Model):
     """Define what fees are charged for a class level in a term or month"""
-    CURRENCY_CHOICES = [('USD', 'USD'), ('ZWL', 'ZWL')]
+    CURRENCY_CHOICES = [('USD', 'USD'), ('ZWG', 'ZWG')]
     BILLING_CYCLE_CHOICES = [
         ('termly', 'Termly'),
         ('monthly', 'Monthly'),
