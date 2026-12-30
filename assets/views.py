@@ -104,12 +104,13 @@ def work_order_manage(request, pk):
         MaintenanceWorkOrder.Status.COMPLETED: {MaintenanceWorkOrder.Status.COMPLETED},
         MaintenanceWorkOrder.Status.CANCELLED: {MaintenanceWorkOrder.Status.CANCELLED},
     }
+    previous_status = order.status
     form = MaintenanceManagementForm(
         request.POST or None, instance=order, school=school
     )
     if request.method == "POST" and form.is_valid():
         new_status = form.cleaned_data["status"]
-        if new_status not in transitions.get(order.status, set()):
+        if new_status not in transitions.get(previous_status, set()):
             form.add_error("status", "That status transition is not allowed.")
         else:
             managed_order = form.save(commit=False)
@@ -133,6 +134,7 @@ def schedule_create(request):
     form = MaintenanceScheduleForm(
         request.POST or None, school=school, campuses=campuses
     )
+    form.instance.school = school
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "Preventive maintenance schedule created.")
@@ -151,6 +153,7 @@ def schedule_edit(request, pk):
     form = MaintenanceScheduleForm(
         request.POST or None, instance=schedule, school=school, campuses=campuses
     )
+    form.instance.school = school
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "Preventive maintenance schedule updated.")
@@ -217,6 +220,10 @@ def work_order_create(request):
     form = MaintenanceWorkOrderForm(
         request.POST or None, school=school, campuses=campuses
     )
+    # ModelForm validation calls model.clean(); set the excluded ownership
+    # fields before validation so a valid same-school asset is accepted.
+    form.instance.school = school
+    form.instance.requested_by = request.user
     if request.method == "POST" and form.is_valid():
         order = form.save(commit=False)
         order.school = school
