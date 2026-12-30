@@ -139,6 +139,12 @@ APP_NAVIGATION = {
     ],
     "ai": [("AI Assistant", "ai:assistant", "stars")],
     "access-control": [("Access Control", "access_control", "shield-lock")],
+    "assets-maintenance": [
+        ("Assets overview", "assets:dashboard", "boxes"),
+        ("Register asset", "assets:asset_create", "plus-circle"),
+        ("Maintenance requests", "assets:work_order_create", "wrench"),
+        ("Preventive maintenance", "assets:schedule_create", "calendar-clock"),
+    ],
     "hr-payroll": [
         ("HR overview", "hr:dashboard", "speedometer2"),
         ("Employees", "hr:employee_list", "people"),
