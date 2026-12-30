@@ -253,6 +253,29 @@ class AssetMaintenanceWorkflowTests(TestCase):
         self.asset.refresh_from_db()
         self.assertEqual(self.asset.status, Asset.Status.MAINTENANCE)
 
+    def test_asset_edit_hides_records_outside_accessible_campus(self):
+        from django.urls import reverse
+        from schools.models import Campus
+
+        other_campus = Campus.objects.create(
+            school=self.school, name="North Campus", code="NORTH",
+        )
+        other_asset = Asset.objects.create(
+            school=self.school, campus=other_campus, asset_tag="NORTH-001",
+            name="North campus generator", category="Facilities",
+        )
+        self._login()
+        with patch("assets.views.get_default_school", return_value=self.school), patch(
+            "assets.views.user_can_access_module", return_value=True
+        ), patch(
+            "assets.views.get_accessible_campuses",
+            return_value=self.school.campuses.filter(pk=self.campus.pk),
+        ):
+            response = self.client.get(
+                reverse("assets:asset_edit", kwargs={"pk": other_asset.pk})
+            )
+        self.assertEqual(response.status_code, 404)
+
     def test_manager_cannot_skip_required_work_order_states(self):
         from django.urls import reverse
         self._login()
