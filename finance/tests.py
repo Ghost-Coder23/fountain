@@ -1643,10 +1643,10 @@ class FinanceWorkflowTests(TestCase):
         check()
 
     def test_reports_accept_every_currency_fees_can_post(self):
-        self.post_journal(currency="ZWL")
+        self.post_journal(currency="ZWG")
         for name in ("trial_balance", "financial_reports", "basic_dashboard"):
-            self.assertEqual(self.client.get(self.url(name), {"currency": "ZWL"}).context["currency"], "ZWL")
-        ledger = self.client.get(self.url("ledger", self.accounts["1000"].pk), {"currency": "ZWL"})
+            self.assertEqual(self.client.get(self.url(name), {"currency": "ZWG"}).context["currency"], "ZWG")
+        ledger = self.client.get(self.url("ledger", self.accounts["1000"].pk), {"currency": "ZWG"})
         self.assertEqual(len(ledger.context["rows"]), 1)
 
     def test_accounts_can_be_edited_but_posting_accounts_are_protected(self):
