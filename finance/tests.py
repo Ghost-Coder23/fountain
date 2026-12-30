@@ -1649,6 +1649,17 @@ class FinanceWorkflowTests(TestCase):
         ledger = self.client.get(self.url("ledger", self.accounts["1000"].pk), {"currency": "ZWG"})
         self.assertEqual(len(ledger.context["rows"]), 1)
 
+    def test_historical_zwl_entries_remain_reportable_but_new_forms_use_iso_currencies(self):
+        self.post_journal(currency="ZWL")
+        for name in ("trial_balance", "financial_reports", "basic_dashboard"):
+            response = self.client.get(self.url(name), {"currency": "ZWL"})
+            self.assertEqual(response.context["currency"], "ZWL")
+        ledger = self.client.get(self.url("ledger", self.accounts["1000"].pk), {"currency": "ZWL"})
+        self.assertEqual(len(ledger.context["rows"]), 1)
+        from .forms import CURRENCY_CHOICES
+        self.assertNotIn("ZWL", dict(CURRENCY_CHOICES))
+        self.assertIn("ZWG", dict(CURRENCY_CHOICES))
+
     def test_accounts_can_be_edited_but_posting_accounts_are_protected(self):
         data = {"code": "5200", "name": "Transport", "account_type": "expense", "is_active": "on"}
         self.client.post(self.url("accounts"), data)
