@@ -235,6 +235,10 @@ class ModuleLifecycleTests(TestCase):
             "available",
         )
         self.assertEqual(
+            ModuleDefinition.objects.get(key="assets-maintenance").availability_status,
+            "available",
+        )
+        self.assertEqual(
             ModuleDefinition.objects.get(key="canteen").availability_status,
             "available",
         )
@@ -243,7 +247,7 @@ class ModuleLifecycleTests(TestCase):
             "available",
         )
         self.assertFalse(ModuleDefinition.objects.filter(
-            key__in=expected - {"transport", "hostel", "library", "lms", "canteen", "discipline", "hr-payroll", "portals"}
+            key__in=expected - {"transport", "hostel", "library", "lms", "assets-maintenance", "canteen", "discipline", "hr-payroll", "portals"}
         ).exclude(availability_status="planned").exists())
 
     def test_roadmap_module_cannot_be_installed_or_activated(self):
