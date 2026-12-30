@@ -15,7 +15,7 @@ from core.utils import get_default_school
 from schools.models import SchoolUser, CampusUserAssignment
 from .models import Account, Journal, JournalEntry, JournalLine, BankReconciliation, BankReconciliationItem, Supplier, SupplierBill, SupplierPayment, AccountingPeriod, OpeningBalanceBatch, TaxConfiguration, TaxRate
 from .forms import SimpleTransactionForm, AccountForm, JournalEntryForm, JournalLineForm, BankReconciliationForm, SupplierForm, SupplierBillForm, SupplierPaymentForm
-from .services import CURRENCIES, ensure_finance_setup, exclude_year_end_closing, post_entry, reverse_entry, post_supplier_bill, pay_supplier_bill, reverse_supplier_payment, reverse_supplier_bill, close_accounting_period, reopen_accounting_period, create_opening_balance_batch
+from .services import CURRENCIES, REPORT_CURRENCIES, ensure_finance_setup, exclude_year_end_closing, post_entry, reverse_entry, post_supplier_bill, pay_supplier_bill, reverse_supplier_payment, reverse_supplier_bill, close_accounting_period, reopen_accounting_period, create_opening_balance_batch
 from fees.models import FeeInvoice
 
 
