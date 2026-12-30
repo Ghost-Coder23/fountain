@@ -74,8 +74,6 @@ class FeeInvoiceForm(forms.ModelForm):
 
     def __init__(self, school=None, selected_period=None, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if self.instance.pk and self.instance.currency and self.instance.currency not in dict(self.fields['currency'].choices):
-            self.fields['currency'].choices = list(self.fields['currency'].choices) + [(self.instance.currency, self.instance.currency)]
         if school:
             from academics.models import Student
             self.fields['student'].queryset = Student.objects.filter(school=school, is_active=True).select_related('user')
@@ -194,6 +192,11 @@ class ExpenseCategoryForm(forms.ModelForm):
 
 class ExpenseForm(forms.ModelForm):
     currency = forms.ChoiceField(choices=FeeStructure.CURRENCY_CHOICES)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk and self.instance.currency and self.instance.currency not in dict(self.fields['currency'].choices):
+            self.fields['currency'].choices = list(self.fields['currency'].choices) + [(self.instance.currency, self.instance.currency)]
 
     class Meta:
         model = Expense
