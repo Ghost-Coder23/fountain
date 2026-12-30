@@ -255,7 +255,7 @@ def basic_dashboard(request):
     school, membership = _context(request)
     ensure_finance_setup(school)
     currency = request.GET.get("currency", "USD").upper()
-    currencies = CURRENCIES
+    currencies = REPORT_CURRENCIES
     if currency not in currencies:
         currency = "USD"
     entries = JournalEntry.objects.filter(school=school, currency=currency, status__in=("posted", "reversed"))
@@ -431,7 +431,7 @@ def trial_balance(request):
         raise PermissionDenied("Only authorised finance managers can view full accounting records.")
     ensure_finance_setup(school)
     currency = request.GET.get("currency", "USD").upper()
-    if currency not in CURRENCIES:
+    if currency not in REPORT_CURRENCIES:
         currency = "USD"
 
     today = timezone.localdate()
@@ -483,7 +483,7 @@ def trial_balance(request):
         "currency": currency,
         "as_at": as_at,
         "as_at_value": as_at_value,
-        "currencies": CURRENCIES,
+        "currencies": REPORT_CURRENCIES,
         "date_error": date_error,
     })
 
@@ -494,7 +494,7 @@ def ledger(request, account_id):
         raise PermissionDenied("Only authorised finance managers can view full accounting records.")
     account = get_object_or_404(Account, pk=account_id, school=school)
     currency = request.GET.get("currency", "USD").upper()
-    if currency not in CURRENCIES:
+    if currency not in REPORT_CURRENCIES:
         currency = "USD"
     lines = JournalLine.objects.filter(account=account, entry__currency=currency, entry__status__in=("posted", "reversed")).select_related("entry", "entry__journal").order_by("entry__entry_date", "id")
     balance = Decimal("0.00")
@@ -502,7 +502,7 @@ def ledger(request, account_id):
     for line in lines:
         balance += line.debit - line.credit
         rows.append({"line": line, "balance": balance})
-    return render(request, "finance/ledger.html", {"account": account, "rows": rows, "school": school, "currency": currency, "currencies": CURRENCIES})
+    return render(request, "finance/ledger.html", {"account": account, "rows": rows, "school": school, "currency": currency, "currencies": REPORT_CURRENCIES})
 
 
 @login_required
@@ -513,7 +513,7 @@ def financial_reports(request):
         raise PermissionDenied("Only authorised finance managers can view full accounting records.")
     ensure_finance_setup(school)
     currency = request.GET.get("currency", "USD").upper()
-    if currency not in CURRENCIES:
+    if currency not in REPORT_CURRENCIES:
         currency = "USD"
     today = timezone.localdate()
     date_error = False
@@ -580,7 +580,7 @@ def financial_reports(request):
     total_equity = equity_accounts + accumulated_results
     balance_difference = total_assets - total_liabilities - total_equity
     context = {
-        "school": school, "currency": currency, "currencies": CURRENCIES, "start_date": start_date, "end_date": end_date,
+        "school": school, "currency": currency, "currencies": REPORT_CURRENCIES, "start_date": start_date, "end_date": end_date,
         "date_error": date_error, "profit_loss": profit_loss, "balance_sheet": balance_sheet,
         "total_income": total_income, "total_expenses": total_expenses, "net_profit": net_profit,
         "cash_movement": cash_movement, "total_assets": total_assets, "total_liabilities": total_liabilities,
