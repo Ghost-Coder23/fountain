@@ -156,7 +156,7 @@ class PayrollConfigurationTests(HRFoundationTests):
             amount=Decimal("10"), currency="USD", effective_from=date(2025, 1, 1),
         )
         zig_component = SalaryComponent.objects.create(
-            school=self.school, code="TRANS-ZWG", name="ZiG transport", category="earning",
+            school=self.school, code="TRANS-ZWG", name="ZWG transport", category="earning",
         )
         EmployeePayItem.objects.create(
             employee=self.employee, component=zig_component, amount=Decimal("5000.00"),
@@ -779,7 +779,7 @@ class PAYECalculationEngineTests(HRFoundationTests):
         self._approved_rule_set(
             code="AIDS_LEVY", currency_scope="ZWG", version="TEST-ZWG-AIDS-1",
             items=[
-                {"code": "ZWG-AIDS", "label": "ZiG AIDS levy", "rule_type": "levy",
+                {"code": "ZWG-AIDS", "label": "ZWG AIDS levy", "rule_type": "levy",
                  "currency": "ZWG", "rate_percent": Decimal("3.00")},
             ],
         )
@@ -885,7 +885,7 @@ class StatutoryContributionCalculationTests(HRFoundationTests):
                 {"code": "USD-PENSION", "label": "USD pension", "rule_type": "contribution",
                  "currency": "USD", "employee_rate_percent": Decimal("4.5"),
                  "employer_rate_percent": Decimal("4.5"), "ceiling_amount": Decimal("700.00")},
-                {"code": "ZWG-PENSION", "label": "ZiG pension", "rule_type": "contribution",
+                {"code": "ZWG-PENSION", "label": "ZWG pension", "rule_type": "contribution",
                  "currency": "ZWG", "employee_rate_percent": Decimal("4.5"),
                  "employer_rate_percent": Decimal("4.5"), "ceiling_amount": Decimal("17500.00")},
             ],
