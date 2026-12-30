@@ -191,3 +191,86 @@ class PreventiveMaintenanceScheduleTests(AssetMaintenanceIntegrityTests):
             _advance_schedule_date(date(2027, 1, 31), 1),
             date(2027, 2, 28),
         )
+
+
+class AssetMaintenanceWorkflowTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Asset Workflow School", subdomain="asset-workflow-school",
+            email="asset-workflow@example.test", status="active",
+        )
+        self.campus = self.school.campuses.get(is_default=True)
+        self.user = get_user_model().objects.create_user(
+            username="asset-workflow-admin", password="test-pass"
+        )
+        self.membership = SchoolUser.objects.create(
+            user=self.user, school=self.school, role="admin", is_active=True
+        )
+        self.asset = Asset.objects.create(
+            school=self.school, campus=self.campus, asset_tag="WF-001",
+            name="Classroom projector", category="ICT",
+        )
+        self.module_patches = (
+            patch("assets.views.get_default_school", return_value=self.school),
+            patch("assets.views.user_can_access_module", return_value=True),
+            patch("assets.views.get_accessible_campuses", return_value=self.school.campuses.all()),
+        )
+
+    def _login(self, role=None):
+        if role:
+            self.membership.role = role
+            self.membership.save(update_fields=["role"])
+        self.client.force_login(self.user)
+
+    def test_admin_can_register_asset_through_workspace(self):
+        from django.urls import reverse
+        self._login()
+        data = {
+            "campus": str(self.campus.pk), "asset_tag": "WF-002",
+            "name": "Library laptop", "category": "ICT", "description": "",
+            "serial_number": "", "location": "Library", "assigned_to": "",
+            "purchase_date": "", "purchase_cost": "0", "currency": "USD",
+            "warranty_expires_on": "", "status": Asset.Status.ACTIVE, "notes": "",
+        }
+        with self.module_patches[0], self.module_patches[1], self.module_patches[2]:
+            response = self.client.post(reverse("assets:asset_create"), data)
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Asset.objects.filter(school=self.school, asset_tag="WF-002").exists())
+
+    def test_staff_can_submit_maintenance_request_and_asset_is_flagged(self):
+        from django.urls import reverse
+        self._login(role="teacher")
+        data = {
+            "campus": str(self.campus.pk), "asset": str(self.asset.pk),
+            "title": "Projector not displaying", "description": "No image from HDMI input.",
+            "priority": MaintenanceWorkOrder.Priority.HIGH,
+        }
+        with self.module_patches[0], self.module_patches[1], self.module_patches[2]:
+            response = self.client.post(reverse("assets:work_order_create"), data)
+        self.assertEqual(response.status_code, 302)
+        order = MaintenanceWorkOrder.objects.get(asset=self.asset)
+        self.assertEqual(order.requested_by, self.user)
+        self.asset.refresh_from_db()
+        self.assertEqual(self.asset.status, Asset.Status.MAINTENANCE)
+
+    def test_manager_cannot_skip_required_work_order_states(self):
+        from django.urls import reverse
+        self._login()
+        order = MaintenanceWorkOrder.objects.create(
+            school=self.school, campus=self.campus, asset=self.asset,
+            title="Repair projector", description="Replace HDMI board.",
+            requested_by=self.user,
+        )
+        data = {
+            "status": MaintenanceWorkOrder.Status.COMPLETED,
+            "assigned_to": "", "scheduled_for": "", "cost": "0",
+            "currency": "USD", "resolution_notes": "Completed without approval.",
+        }
+        with self.module_patches[0], self.module_patches[1], self.module_patches[2]:
+            response = self.client.post(
+                reverse("assets:work_order_manage", kwargs={"pk": order.pk}), data
+            )
+        self.assertEqual(response.status_code, 200)
+        order.refresh_from_db()
+        self.assertEqual(order.status, MaintenanceWorkOrder.Status.REQUESTED)
+
