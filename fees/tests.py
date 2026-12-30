@@ -749,6 +749,7 @@ class FeesScreenWorkflowTests(TestCase):
 
     def test_quick_payment_in_the_wrong_currency_is_explained(self):
         self.assertContains(self._quick(self._structure(currency="ZWG")), "Record the payment in ZWG")
+        self.assertEqual(dict(FeeStructure.CURRENCY_CHOICES), {"USD": "USD", "ZWG": "ZWG"})
         self.assertFalse(FeeInvoice.objects.exists())
 
     def test_quick_payment_for_a_settled_fee_does_not_bill_again(self):
@@ -758,7 +759,7 @@ class FeesScreenWorkflowTests(TestCase):
         self.assertEqual(FeeInvoice.objects.count(), 1)
 
     def test_payment_in_the_wrong_currency_shows_an_error(self):
-        invoice = self._invoice(currency="ZWG")
+        invoice = self._invoice(currency="ZWL")
         self.assertContains(self.client.get(reverse("fees:invoice_detail", args=[invoice.pk])), '<option value="ZWL">ZWL</option>')
         response = self.client.post(reverse("fees:record_payment", args=[invoice.pk]), {"amount": "5", "currency": "USD", "method": "cash"}, follow=True)
         self.assertContains(response, "Payment currency must match the invoice currency")
