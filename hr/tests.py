@@ -62,19 +62,19 @@ class HRFoundationTests(TestCase):
                 first_name="Wrong", last_name="School", hire_date=date(2025, 1, 1),
             )
 
-    def test_contract_accepts_usd_and_zig_and_validates_dates(self):
+    def test_contract_accepts_usd_and_zwg_and_validates_dates(self):
         usd = EmploymentContract.objects.create(
             employee=self.employee, contract_number="CON-001", contract_type="permanent",
             start_date=date(2024, 1, 8), base_salary=Decimal("650.00"), currency="USD",
             status="active", nec_classification="Independent B - Private Schools", nec_grade="B1",
         )
-        zig = EmploymentContract.objects.create(
+        zwg = EmploymentContract.objects.create(
             employee=self.employee, contract_number="CON-002", contract_type="fixed_term",
             start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
             base_salary=Decimal("18000.00"), currency="ZWG",
         )
         self.assertEqual(usd.currency, "USD")
-        self.assertEqual(zig.currency, "ZWG")
+        self.assertEqual(zwg.currency, "ZWG")
         with self.assertRaises(ValidationError):
             EmploymentContract.objects.create(
                 employee=self.employee, contract_number="CON-003", start_date=date(2025, 2, 1),
@@ -155,11 +155,11 @@ class PayrollConfigurationTests(HRFoundationTests):
             structure=self.structure, component=self.component, amount_type="percent_basic",
             amount=Decimal("10"), currency="USD", effective_from=date(2025, 1, 1),
         )
-        zig_component = SalaryComponent.objects.create(
+        zwg_component = SalaryComponent.objects.create(
             school=self.school, code="TRANS-ZWG", name="ZWG transport", category="earning",
         )
         EmployeePayItem.objects.create(
-            employee=self.employee, component=zig_component, amount=Decimal("5000.00"),
+            employee=self.employee, component=zwg_component, amount=Decimal("5000.00"),
             currency="ZWG", start_date=date(2025, 1, 1),
         )
         lines = build_employee_pay_lines(contract=self.contract, on_date=date(2025, 2, 1))
@@ -767,7 +767,7 @@ class PAYECalculationEngineTests(HRFoundationTests):
         self.assertEqual(result["aids_levy"], Decimal("1.80"))
         self.assertEqual(result["currency_liabilities"], {"USD": Decimal("61.80")})
 
-    def test_zig_only_paye_uses_approved_zig_table_without_exchange_rate(self):
+    def test_zwg_only_paye_uses_approved_zwg_table_without_exchange_rate(self):
         self._approved_rule_set(
             code="PAYE", currency_scope="ZWG", version="TEST-ZWG-1",
             items=[
@@ -793,7 +793,7 @@ class PAYECalculationEngineTests(HRFoundationTests):
         self.assertEqual(result["aids_levy"], Decimal("3.00"))
         self.assertEqual(result["currency_liabilities"], {"ZWG": Decimal("103.00")})
 
-    def test_mixed_usd_and_zig_uses_usd_table_and_apportions_liability(self):
+    def test_mixed_usd_and_zwg_uses_usd_table_and_apportions_liability(self):
         self._create_usd_tax_rules()
         rate = PayrollExchangeRate.objects.create(
             school=self.school, base_currency="USD", quote_currency="ZWG",
@@ -1719,7 +1719,7 @@ class PayrollJournalReversalWorkflowTests(PayrollConfigurationTests):
 
 
 class HRPayrollDemoSeederWorkflowTests(TestCase):
-    def test_demo_seeder_builds_calculable_usd_and_zig_payroll(self):
+    def test_demo_seeder_builds_calculable_usd_and_zwg_payroll(self):
         from io import StringIO
         from django.core.management import call_command
         from schools.models import School, SchoolUser
