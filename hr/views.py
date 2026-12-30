@@ -355,6 +355,7 @@ def overtime_list(request):
 @require_http_methods(["GET", "POST"])
 def payroll_calendar(request):
     school, member, campuses = _payroll_workspace(request, "edit")
+    _require_schoolwide_payroll_scope(request, member)
     if request.method == "POST" and request.POST.get("action") == "create":
         form = PayrollWorkCalendarDayForm(request.POST)
         if form.is_valid():
@@ -431,6 +432,7 @@ def payroll_calendar(request):
 @login_required
 def payroll_period_list(request):
     school, member, campuses = _payroll_workspace(request)
+    _require_schoolwide_payroll_scope(request, member)
     records = PayrollPeriod.objects.filter(school=school)
     return render(request, "hr/operations_list.html", {
         "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit"),
@@ -637,6 +639,7 @@ def overtime_review(request, pk):
 @require_http_methods(["GET", "POST"])
 def payroll_period_create(request):
     school, member, campuses = _payroll_workspace(request, "create")
+    _require_schoolwide_payroll_scope(request, member)
     form = PayrollPeriodForm(request.POST or None, school=school)
     if request.method == "POST" and form.is_valid() and _save_form(form):
         messages.success(request, "Payroll period created.")
@@ -648,6 +651,7 @@ def payroll_period_create(request):
 @require_http_methods(["GET", "POST"])
 def payroll_run_create(request):
     school, member, campuses = _payroll_workspace(request, "create")
+    _require_schoolwide_payroll_scope(request, member)
     form = PayrollRunForm(request.POST or None, school=school)
     if request.method == "POST" and form.is_valid() and _save_form(form):
         messages.success(request, "Payroll run created in draft.")
@@ -821,6 +825,7 @@ def payroll_journal_reversal_decide(request, pk):
 @require_http_methods(["GET", "POST"])
 def payroll_accounting_mapping(request):
     school, member, campuses = _payroll_workspace(request, "edit")
+    _require_schoolwide_payroll_scope(request, member)
     mapping = PayrollAccountingMapping.objects.filter(school=school).first() or PayrollAccountingMapping(school=school)
     form = PayrollAccountingMappingForm(request.POST or None, instance=mapping, school=school)
     if request.method == "POST" and form.is_valid():
@@ -1147,6 +1152,7 @@ def loan_review(request, pk):
 @login_required
 def statutory_rule_list(request):
     school, member, campuses = _payroll_workspace(request)
+    _require_schoolwide_payroll_scope(request, member)
     records = StatutoryRuleSet.objects.filter(school=school).prefetch_related("items")
     return render(request, "hr/operations_list.html", {
         "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit"),
@@ -1161,6 +1167,7 @@ def statutory_rule_list(request):
 @require_http_methods(["GET", "POST"])
 def statutory_rule_create(request):
     school, member, campuses = _payroll_workspace(request, "create")
+    _require_schoolwide_payroll_scope(request, member)
     form = StatutoryRuleSetForm(request.POST or None, school=school)
     if request.method == "POST" and form.is_valid():
         rule_set = _save_form(form)
@@ -1174,6 +1181,7 @@ def statutory_rule_create(request):
 @require_http_methods(["GET", "POST"])
 def statutory_rule_item_create(request, pk):
     school, member, campuses = _payroll_workspace(request, "edit")
+    _require_schoolwide_payroll_scope(request, member)
     rule_set = get_object_or_404(StatutoryRuleSet, school=school, pk=pk, status="draft")
     form = StatutoryRuleItemForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -1195,6 +1203,7 @@ def statutory_rule_item_create(request, pk):
 @require_POST
 def statutory_rule_approve(request, pk):
     school, member, campuses = _payroll_workspace(request, "approve")
+    _require_schoolwide_payroll_scope(request, member)
     rule_set = get_object_or_404(StatutoryRuleSet, school=school, pk=pk, status="draft")
     if not rule_set.items.exists():
         messages.error(request, "A statutory rule set must contain at least one rule item before approval.")
@@ -1214,6 +1223,7 @@ def statutory_rule_approve(request, pk):
 @login_required
 def payroll_exchange_rate_list(request):
     school, member, campuses = _payroll_workspace(request)
+    _require_schoolwide_payroll_scope(request, member)
     records = PayrollExchangeRate.objects.filter(school=school)
     return render(request, "hr/operations_list.html", {
         "can_create": _can(request, school, "create"), "can_edit": _can(request, school, "edit"),
@@ -1228,6 +1238,7 @@ def payroll_exchange_rate_list(request):
 @require_http_methods(["GET", "POST"])
 def exchange_rate_create(request):
     school, member, campuses = _payroll_workspace(request, "create")
+    _require_schoolwide_payroll_scope(request, member)
     form = PayrollExchangeRateForm(request.POST or None, school=school)
     if request.method == "POST" and form.is_valid() and _save_form(form):
         messages.success(request, "Draft exchange rate saved. It must be approved before mixed-currency payroll can use it.")
@@ -1239,6 +1250,7 @@ def exchange_rate_create(request):
 @require_POST
 def exchange_rate_approve(request, pk):
     school, member, campuses = _payroll_workspace(request, "approve")
+    _require_schoolwide_payroll_scope(request, member)
     rate = get_object_or_404(PayrollExchangeRate, school=school, pk=pk, status="draft")
     rate.status = "approved"
     rate.approved_by = request.user
