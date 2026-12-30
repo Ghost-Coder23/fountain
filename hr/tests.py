@@ -1126,6 +1126,14 @@ class PayrollRunDetailViewTests(HRFoundationTests):
         response = self.client.get(
             reverse("hr:payroll_run_detail", kwargs={"pk": self.run.pk})
         )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["employee_count"], 1)
+        self.assertEqual(response.context["line_count"], 1)
+        self.assertEqual(
+            response.context["currency_summary"]["USD"]["gross_earnings"],
+            Decimal("650.00"),
+        )
+        self.assertFalse(response.context["is_final_payroll"])
 
     def test_campus_assigned_staff_cannot_access_schoolwide_payroll(self):
         self.membership.role = "teacher"
@@ -1147,14 +1155,6 @@ class PayrollRunDetailViewTests(HRFoundationTests):
         self.assertEqual(statutory_rules.status_code, 403)
         self.run.refresh_from_db()
         self.assertEqual(self.run.status, "calculated")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["employee_count"], 1)
-        self.assertEqual(response.context["line_count"], 1)
-        self.assertEqual(
-            response.context["currency_summary"]["USD"]["gross_earnings"],
-            Decimal("650.00"),
-        )
-        self.assertFalse(response.context["is_final_payroll"])
 
     def test_approved_payroll_run_exposes_immutable_payslip(self):
         approver = get_user_model().objects.create_user(username="detail-approver")
