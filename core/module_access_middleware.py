@@ -162,6 +162,33 @@ class ModuleAccessMiddleware:
         school = get_default_school()
         if module_key == "reports" and self._is_linked_report_card(request, school, route_name, view_kwargs):
             return None
+
+        # Resolve the parent first so an unlinked learner identifier is hidden
+        # even when the parent has no other linked children (and therefore no
+        # general access to the module).
+        from schools.models import SchoolUser
+        membership = SchoolUser.objects.select_related("custom_role").filter(
+            user=request.user, school=school, is_active=True
+        ).first() if school is not None else None
+        parent_child_routes = {
+            "fees": {"student_statement"},
+            "examinations": {"student_results"},
+            "attendance": {"parent_attendance"},
+            "timetable": {"parent_timetable"},
+        }
+        if (
+            membership and membership.role == "parent"
+            and route_name in parent_child_routes.get(module_key, set())
+        ):
+            from academics.models import ParentStudentLink
+            student_id = view_kwargs.get("student_id") or view_kwargs.get("pk")
+            if not student_id or not ParentStudentLink.objects.filter(
+                parent=membership, student_id=student_id,
+                student__school=school, student__is_active=True,
+                student__is_deleted=False,
+            ).exists():
+                raise Http404("This learner is not linked to your parent account.")
+
         if school is None or not user_can_access_module(
             user=request.user, school=school, module_key=module_key
         ):
@@ -170,11 +197,7 @@ class ModuleAccessMiddleware:
             )
 
         # Every non-administrator receives the same action-level enforcement;
-        # built-in role presets and custom role profiles use one server boundary.
-        from schools.models import SchoolUser
-        membership = SchoolUser.objects.select_related("custom_role").filter(
-            user=request.user, school=school, is_active=True
-        ).first()
+        # built-in role presets and custom-role profiles use one server boundary.
         # Parent access is deliberately limited to the linked-child directory
         # and profile pages. All write, export and unrelated student routes stay
         # behind the normal staff/module permission rules.
