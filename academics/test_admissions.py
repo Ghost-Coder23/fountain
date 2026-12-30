@@ -717,7 +717,7 @@ class AdmissionsWorkflowTests(TestCase):
         self.client.force_login(parent_user)
         with patch("core.module_access_middleware.get_default_school", return_value=self.school):
             response = self.client.get(reverse("attendance:parent_attendance", args=[student.pk]))
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 404)
 
     def test_only_admin_or_headmaster_can_review_applications(self):
         teacher = get_user_model().objects.create_user(
