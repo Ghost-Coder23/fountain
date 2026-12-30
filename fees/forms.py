@@ -27,6 +27,8 @@ class FeeStructureForm(forms.ModelForm):
 
     def __init__(self, school=None, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.instance.pk and self.instance.currency and self.instance.currency not in dict(self.fields['currency'].choices):
+            self.fields['currency'].choices = list(self.fields['currency'].choices) + [(self.instance.currency, self.instance.currency)]
         if school:
             self.fields['class_level'].queryset = ClassLevel.objects.filter(school=school)
             self.fields['class_level'].empty_label = "All Classes"
@@ -72,6 +74,8 @@ class FeeInvoiceForm(forms.ModelForm):
 
     def __init__(self, school=None, selected_period=None, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.instance.pk and self.instance.currency and self.instance.currency not in dict(self.fields['currency'].choices):
+            self.fields['currency'].choices = list(self.fields['currency'].choices) + [(self.instance.currency, self.instance.currency)]
         if school:
             from academics.models import Student
             self.fields['student'].queryset = Student.objects.filter(school=school, is_active=True).select_related('user')
@@ -225,6 +229,8 @@ class QuickPaymentForm(forms.Form):
 
     def __init__(self, school=None, selected_period=None, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.instance.pk and self.instance.currency and self.instance.currency not in dict(self.fields['currency'].choices):
+            self.fields['currency'].choices = list(self.fields['currency'].choices) + [(self.instance.currency, self.instance.currency)]
         if school:
             from academics.models import Student
             self.fields['student'].queryset = Student.objects.filter(school=school, is_active=True).select_related('user')
