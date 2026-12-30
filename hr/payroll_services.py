@@ -604,7 +604,7 @@ def prepare_payroll_payment_batch(*, run, currency, payment_method="bank", actor
     if run.journal_reversal_requests.filter(status__in=("pending", "approved")).exists():
         raise ValidationError("Payment preparation is blocked while a payroll journal reversal is pending or completed.")
     if currency not in ("USD", "ZWG"):
-        raise ValidationError("Choose USD or ZiG for the payment batch.")
+        raise ValidationError("Choose USD or ZWG for the payment batch.")
     if payment_method not in dict(PayrollPaymentBatch._meta.get_field("payment_method").choices):
         raise ValidationError("Choose a valid payment method.")
     other = run.payment_batches.filter(currency=currency).exclude(
@@ -963,7 +963,7 @@ def _progressive_tax_amount(taxable_income, bands):
 def calculate_paye_from_approved_rules(*, school, taxable_by_currency, on_date, eligible_credit_codes=None):
     """Calculate PAYE/Aids Levy from approved, effective-dated ZIMRA rules.
 
-    For mixed USD/ZiG remuneration, ZiG taxable income is converted to USD
+    For mixed USD/ZWG remuneration, ZWG taxable income is converted to USD
     using the approved USD-to-ZWG rate effective on the payroll date; the
     USD table is used and the resulting liability is apportioned back to the
     original remuneration currencies. This follows the ZIMRA mixed-currency
@@ -971,7 +971,7 @@ def calculate_paye_from_approved_rules(*, school, taxable_by_currency, on_date, 
     and allowable deductions.
     """
     if set(taxable_by_currency) - {"USD", "ZWG"}:
-        raise ValidationError("PAYE supports only USD and ZiG remuneration.")
+        raise ValidationError("PAYE supports only USD and ZWG remuneration.")
     raw_amounts = {
         currency: Decimal(value).quantize(Decimal("0.01"))
         for currency, value in taxable_by_currency.items()
@@ -980,7 +980,7 @@ def calculate_paye_from_approved_rules(*, school, taxable_by_currency, on_date, 
         raise ValidationError("Taxable remuneration cannot be negative.")
     amounts = {currency: value for currency, value in raw_amounts.items() if value > 0}
     if not amounts:
-        raise ValidationError("PAYE requires positive taxable remuneration in USD and/or ZiG.")
+        raise ValidationError("PAYE requires positive taxable remuneration in USD and/or ZWG.")
     mixed = len(amounts) == 2
     table_currency = "USD" if mixed or "USD" in amounts else "ZWG"
     table = effective_rule_set(
@@ -1015,7 +1015,7 @@ def calculate_paye_from_approved_rules(*, school, taxable_by_currency, on_date, 
             status="approved", effective_date__lte=on_date,
         ).order_by("-effective_date", "-id").first()
         if exchange_rate is None:
-            raise ValidationError("An approved USD-to-ZiG exchange rate is required for mixed-currency PAYE.")
+            raise ValidationError("An approved USD-to-ZWG exchange rate is required for mixed-currency PAYE.")
         rate = Decimal(exchange_rate.rate)
         taxable_usd = amounts["USD"] + (amounts["ZWG"] / rate)
     else:
@@ -1095,7 +1095,7 @@ def calculate_contributions_from_approved_rules(
     if rule_type not in {"contribution", "levy"}:
         raise ValidationError("Contribution rules must be configured as contribution or levy items.")
     if set(bases_by_currency) - {"USD", "ZWG"}:
-        raise ValidationError("Contributions support only USD and ZiG remuneration.")
+        raise ValidationError("Contributions support only USD and ZWG remuneration.")
 
     rule_set = effective_rule_set(
         school=school, authority=authority, code=code,
