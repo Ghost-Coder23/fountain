@@ -40,6 +40,7 @@ MODULE_ROUTE_PREFIXES = (
     ("/transport/", "transport"),
     ("/canteen/", "canteen"),
     ("/discipline/", "discipline"),
+    ("/assets/", "assets-maintenance"),
     # Everyone may open their own leave and payslips; the pages check that the
     # HR application is active and only use the signed-in person's own record.
     ("/hr/me/", None),
