@@ -77,7 +77,10 @@ class ModuleLifecycleWorkflowTests(MarketplaceTestCase):
         for module in reversed(optional):
             with self.subTest(step="deactivate and reactivate", module=module.key):
                 self.assertEqual(self.post(module.key, "deactivate").status_code, 200)
-                self.assertEqual(self.client.get(homes[module.key]).status_code, 403)
+                # Administrators retain the school workspace; the portal gate
+                # applies to parent and student workspace accounts.
+                if module.key != "portals":
+                    self.assertEqual(self.client.get(homes[module.key]).status_code, 403)
                 self.assertEqual(self.post(module.key, "activate").status_code, 200)
                 self.assertEqual(self.client.get(homes[module.key]).status_code, 200)
                 # Dependencies below can only be switched off once this one is.
@@ -289,8 +292,15 @@ class FamilyPortalAccessTests(MarketplaceTestCase):
             with self.subTest(link=key):
                 self.assertEqual(self.client.get(card[key]).status_code, 200)
                 other = card[key].replace(str(self.child.pk), str(self.stranger.pk))
-                self.assertEqual(self.client.get(other).status_code, 403)
+                self.assertEqual(self.client.get(other).status_code, 404)
         self.assertEqual(self.client.get(reverse("timetable:dashboard")).status_code, 403)
+
+    def test_disabling_portal_blocks_parent_workspace_but_not_admin_workspace(self):
+        self.client.force_login(self.admin)
+        self.assertEqual(self.post("portals", "deactivate").status_code, 200)
+        self.assertEqual(self.client.get("/workspace/").status_code, 200)
+        self.client.force_login(self.parent)
+        self.assertEqual(self.client.get("/workspace/").status_code, 403)
 
     def test_linked_parent_can_open_messages_and_notifications(self):
         self.client.force_login(self.parent)
