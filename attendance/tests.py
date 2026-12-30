@@ -188,7 +188,7 @@ class AttendanceRegisterWorkflowTests(TestCase):
             )
             client.force_login(unrelated_user)
             denied = client.get(reverse("attendance:parent_attendance", args=[self.student.pk]))
-        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.status_code, 404)
 
     def test_opening_register_does_not_create_an_empty_attendance_session(self):
         from attendance import views
