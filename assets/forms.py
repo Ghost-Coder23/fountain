@@ -79,7 +79,7 @@ class MaintenanceManagementForm(forms.ModelForm):
         self.fields["assigned_to"].queryset = get_user_model().objects.filter(
             pk__in=active_user_ids
         ).order_by("first_name", "last_name", "username")
-        self.fields["currency"].help_text = "Use the currency of the maintenance cost (for example USD or ZiG)."
+        self.fields["currency"].help_text = "Use the currency of the maintenance cost (for example USD or ZWG)."
 
     def clean(self):
         cleaned = super().clean()
