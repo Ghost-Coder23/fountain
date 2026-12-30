@@ -8,6 +8,20 @@ from finance.models import Account, Journal
 from .models import Department, Employee, EmploymentContract, JobPosition, SalaryStructure, SalaryStructureLine, LeaveBalanceEntry, LeaveRequest, LeaveType, StaffAttendance, OvertimeRequest, PayrollPeriod, PayrollRun, EmployeePayrollProfile, StatutoryRuleSet, StatutoryRuleItem, PayrollExchangeRate, PayrollAccountingMapping, EmployeeLoan, PayrollWorkCalendarDay, SalaryAdjustmentRequest, SalaryComponent
 
 
+def _preserve_legacy_currency_choices(form, field_names=("currency", "base_currency", "quote_currency")):
+    """Keep historical currency codes editable without offering them for new records."""
+    if not form.instance.pk:
+        return
+    for field_name in field_names:
+        field = form.fields.get(field_name)
+        value = getattr(form.instance, field_name, None)
+        if field is None or not value:
+            continue
+        existing_values = {choice[0] for choice in field.choices}
+        if value not in existing_values:
+            field.choices = list(field.choices) + [(value, value)]
+
+
 class SchoolRecordForm(forms.ModelForm):
     """Form for a school-owned record.
 
@@ -19,6 +33,7 @@ class SchoolRecordForm(forms.ModelForm):
     def __init__(self, *args, school, **kwargs):
         super().__init__(*args, **kwargs)
         self.instance.school = school
+        _preserve_legacy_currency_choices(self)
 
     def _get_validation_exclusions(self):
         return super()._get_validation_exclusions() - {"school"}
@@ -97,6 +112,7 @@ class EmploymentContractForm(forms.ModelForm):
 
     def __init__(self, *args, school, employees, **kwargs):
         super().__init__(*args, **kwargs)
+        _preserve_legacy_currency_choices(self)
         self.fields["employee"].queryset = employees
         if self.instance.pk:
             self.fields["employee"].disabled = True
@@ -186,6 +202,7 @@ class SalaryStructureLineForm(forms.ModelForm):
     def __init__(self, *args, structure, **kwargs):
         super().__init__(*args, **kwargs)
         self.instance.structure = structure
+        _preserve_legacy_currency_choices(self)
         self.fields["component"].queryset = SalaryComponent.objects.filter(
             school_id=structure.school_id, active=True,
         ).order_by("name")
@@ -304,6 +321,10 @@ class StatutoryRuleSetForm(SchoolRecordForm):
 
 
 class StatutoryRuleItemForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _preserve_legacy_currency_choices(self)
+
     class Meta:
         model = StatutoryRuleItem
         fields = (
@@ -373,6 +394,7 @@ class EmployeeLoanForm(forms.ModelForm):
 
     def __init__(self, *args, employees, **kwargs):
         super().__init__(*args, **kwargs)
+        _preserve_legacy_currency_choices(self)
         self.fields["employee"].queryset = employees
 
 
@@ -407,5 +429,6 @@ class SalaryAdjustmentRequestForm(forms.ModelForm):
 
     def __init__(self, *args, employees, school, **kwargs):
         super().__init__(*args, **kwargs)
+        _preserve_legacy_currency_choices(self)
         self.fields["employee"].queryset = employees
         self.fields["component"].queryset = SalaryComponent.objects.filter(school=school, active=True).order_by("name")
