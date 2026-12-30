@@ -62,24 +62,6 @@ class HRFoundationTests(TestCase):
                 first_name="Wrong", last_name="School", hire_date=date(2025, 1, 1),
             )
 
-    def test_legacy_zwl_contract_remains_editable_but_new_contracts_use_iso_currency(self):
-        legacy = EmploymentContract.objects.create(
-            employee=self.employee, contract_number="CON-LEGACY-ZWL",
-            start_date=date(2020, 1, 1), base_salary=Decimal("500.00"),
-            currency="ZWL", status="active",
-        )
-        from .forms import EmploymentContractForm
-        employees = Employee.objects.filter(school=self.school)
-        edit_form = EmploymentContractForm(
-            instance=legacy, school=self.school, employees=employees,
-        )
-        new_form = EmploymentContractForm(
-            school=self.school, employees=employees,
-        )
-        self.assertIn(("ZWL", "ZWL"), list(edit_form.fields["currency"].choices))
-        self.assertNotIn("ZWL", dict(new_form.fields["currency"].choices))
-        self.assertIn("ZWG", dict(new_form.fields["currency"].choices))
-
     def test_contract_accepts_usd_and_zwg_and_validates_dates(self):
         usd = EmploymentContract.objects.create(
             employee=self.employee, contract_number="CON-001", contract_type="permanent",
@@ -129,6 +111,41 @@ from .models import (
     StaffAttendance, OvertimeRequest, WorkEntry,
 )
 from .payroll_services import (build_employee_pay_lines, effective_rule_set, calculate_payroll_run, mark_payroll_run_reviewed, approve_payroll_run, payroll_currency_summary, review_leave_request, record_staff_attendance, review_overtime_request, calculate_paye_from_approved_rules, calculate_contributions_from_approved_rules, calculate_employee_statutory_components, prepare_payroll_payment_batch, mark_payroll_payment_paid, post_payroll_run_to_accounting, approve_employee_loan, request_payroll_journal_reversal, decide_payroll_journal_reversal)
+
+
+class LegacyCurrencyCompatibilityTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(
+            name="Legacy Currency School", subdomain="legacy-currency-school",
+            email="legacy-currency@example.test", status="active",
+        )
+        self.campus = self.school.campuses.get(code="MAIN")
+        self.employee = Employee.objects.create(
+            school=self.school, employee_number="LEGACY-001",
+            first_name="Legacy", last_name="Employee",
+            hire_date=date(2020, 1, 1), primary_campus=self.campus,
+        )
+
+    def test_legacy_zwl_contract_remains_editable_but_new_contracts_use_iso_currency(self):
+        # Simulate a historical database row. Model validation correctly rejects
+        # ZWL for new records, while the edit form must preserve an existing code.
+        EmploymentContract.objects.bulk_create([EmploymentContract(
+            employee=self.employee, contract_number="CON-LEGACY-ZWL",
+            start_date=date(2020, 1, 1), base_salary=Decimal("500.00"),
+            currency="ZWL", status="active",
+        )])
+        legacy = EmploymentContract.objects.get(contract_number="CON-LEGACY-ZWL")
+        from .forms import EmploymentContractForm
+        employees = Employee.objects.filter(school=self.school)
+        edit_form = EmploymentContractForm(
+            instance=legacy, school=self.school, employees=employees,
+        )
+        new_form = EmploymentContractForm(
+            school=self.school, employees=employees,
+        )
+        self.assertIn(("ZWL", "ZWL"), list(edit_form.fields["currency"].choices))
+        self.assertNotIn("ZWL", dict(new_form.fields["currency"].choices))
+        self.assertIn("ZWG", dict(new_form.fields["currency"].choices))
 
 
 class PayrollConfigurationTests(HRFoundationTests):
