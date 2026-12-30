@@ -202,7 +202,7 @@ class EmploymentContract(models.Model):
         ("monthly", "Monthly"), ("fortnightly", "Fortnightly"),
         ("weekly", "Weekly"), ("daily", "Daily"), ("hourly", "Hourly"),
     ]
-    CURRENCIES = [("USD", "US Dollar"), ("ZWG", "Zimbabwe Gold (ZiG)")]
+    CURRENCIES = [("USD", "US Dollar"), ("ZWG", "Zimbabwe Gold (ZWG)")]
 
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="contracts")
     contract_number = models.CharField(max_length=50)
@@ -419,7 +419,7 @@ class SalaryAdjustmentRequest(models.Model):
 
 class StatutoryRuleSet(models.Model):
     AUTHORITIES = [("zimra", "ZIMRA"), ("nssa", "NSSA"), ("nec", "NEC"), ("apwcs", "APWCS"), ("other", "Other")]
-    CURRENCIES = [("USD", "USD"), ("ZWG", "ZiG"), ("BOTH", "Both"), ("ANY", "Not currency-specific")]
+    CURRENCIES = [("USD", "USD"), ("ZWG", "ZWG"), ("BOTH", "Both"), ("ANY", "Not currency-specific")]
     REMITTANCE_FREQUENCIES = [("monthly", "Monthly"), ("quarterly", "Quarterly"), ("annual", "Annual"), ("manual", "Manual / ad hoc")]
     STATUSES = [("draft", "Draft"), ("approved", "Approved"), ("retired", "Retired")]
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="hr_statutory_rule_sets")
@@ -482,7 +482,7 @@ class StatutoryRuleItem(models.Model):
     code = models.CharField(max_length=48)
     label = models.CharField(max_length=160)
     rule_type = models.CharField(max_length=16, choices=RULE_TYPES)
-    currency = models.CharField(max_length=8, choices=[("USD", "USD"), ("ZWG", "ZiG"), ("BOTH", "Both")], default="USD")
+    currency = models.CharField(max_length=8, choices=[("USD", "USD"), ("ZWG", "ZWG"), ("BOTH", "Both")], default="USD")
     threshold_from = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))])
     threshold_to = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))])
     rate_percent = models.DecimalField(max_digits=9, decimal_places=5, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))])
