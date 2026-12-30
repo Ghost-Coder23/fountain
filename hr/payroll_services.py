@@ -1039,10 +1039,10 @@ def calculate_paye_from_approved_rules(*, school, taxable_by_currency, on_date, 
 
         def apportion_component(component_amount):
             usd_amount = (component_amount * usd_share).quantize(Decimal("0.01"))
-            zig_usd_amount = component_amount - usd_amount
+            zwg_usd_amount = component_amount - usd_amount
             return {
                 "USD": usd_amount,
-                "ZWG": (zig_usd_amount * rate).quantize(Decimal("0.01")),
+                "ZWG": (zwg_usd_amount * rate).quantize(Decimal("0.01")),
             }
 
         currency_paye_liabilities = apportion_component(tax_after_credits)
