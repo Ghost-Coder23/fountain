@@ -8,7 +8,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from unittest.mock import patch
 
-from schools.models import Campus, School, SchoolUser
+from schools.models import Campus, CampusUserAssignment, School, SchoolUser
 
 from .models import Department, Employee, EmployeeCampusAssignment, EmploymentContract, JobPosition
 
@@ -1126,6 +1126,23 @@ class PayrollRunDetailViewTests(HRFoundationTests):
         response = self.client.get(
             reverse("hr:payroll_run_detail", kwargs={"pk": self.run.pk})
         )
+
+    def test_campus_assigned_staff_cannot_access_schoolwide_payroll(self):
+        self.membership.role = "teacher"
+        self.membership.save(update_fields=["role"])
+        CampusUserAssignment.objects.create(
+            school_user=self.membership, campus=self.campus, role="bursar",
+        )
+        detail = self.client.get(
+            reverse("hr:payroll_run_detail", kwargs={"pk": self.run.pk})
+        )
+        self.assertEqual(detail.status_code, 403)
+        calculate = self.client.post(
+            reverse("hr:payroll_run_calculate", kwargs={"pk": self.run.pk})
+        )
+        self.assertEqual(calculate.status_code, 403)
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.status, "calculated")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["employee_count"], 1)
         self.assertEqual(response.context["line_count"], 1)
