@@ -62,6 +62,24 @@ class HRFoundationTests(TestCase):
                 first_name="Wrong", last_name="School", hire_date=date(2025, 1, 1),
             )
 
+    def test_legacy_zwl_contract_remains_editable_but_new_contracts_use_iso_currency(self):
+        legacy = EmploymentContract.objects.create(
+            employee=self.employee, contract_number="CON-LEGACY-ZWL",
+            start_date=date(2020, 1, 1), base_salary=Decimal("500.00"),
+            currency="ZWL", status="active",
+        )
+        from .forms import EmploymentContractForm
+        employees = Employee.objects.filter(school=self.school)
+        edit_form = EmploymentContractForm(
+            instance=legacy, school=self.school, employees=employees,
+        )
+        new_form = EmploymentContractForm(
+            school=self.school, employees=employees,
+        )
+        self.assertIn(("ZWL", "ZWL"), list(edit_form.fields["currency"].choices))
+        self.assertNotIn("ZWL", dict(new_form.fields["currency"].choices))
+        self.assertIn("ZWG", dict(new_form.fields["currency"].choices))
+
     def test_contract_accepts_usd_and_zwg_and_validates_dates(self):
         usd = EmploymentContract.objects.create(
             employee=self.employee, contract_number="CON-001", contract_type="permanent",
