@@ -193,3 +193,61 @@ def mobile_driver_active_trips(request):
             "started_at": run.started_at.isoformat() if run.started_at else None,
         } for run in runs]
     })
+
+
+
+@require_POST
+def mobile_driver_location(request, run_id):
+    """Accept a native-app GPS ping only for the signed-in driver's active trip.
+
+    The Android client sends a non-simple custom header and uses the same
+    HttpOnly Django session cookie established by the CSRF-protected login.
+    This endpoint is separate from browser form routes and still performs
+    explicit user, school, campus, driver, trip and transport-entitlement checks.
+    """
+    if request.headers.get("X-AcademiaLink-Client") != "android":
+        return JsonResponse({"error": "Native AcademiaLink client header required."}, status=400)
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required."}, status=401)
+
+    school = get_default_school()
+    if school is None:
+        return JsonResponse({"error": "School context is not available."}, status=404)
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if membership is None:
+        return JsonResponse({"error": "Active school membership required."}, status=403)
+
+    from transport.models import TransportDriver, TransportLocationPing, TransportRun
+    driver = TransportDriver.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    installation = SchoolModule.objects.select_related("module").filter(
+        school=school, module__key="transport", is_installed=True, is_enabled=True,
+    ).first()
+    if driver is None or not installation or not installation.has_valid_entitlement:
+        return JsonResponse({"error": "Driver tracking is not enabled for this account."}, status=403)
+
+    run = TransportRun.objects.filter(
+        pk=run_id, school=school, route__driver=driver, status="in_progress"
+    ).select_related("campus", "route__vehicle").first()
+    if run is None:
+        return JsonResponse({"error": "This active trip is not assigned to your driver account."}, status=404)
+
+    from transport.views import _location_payload
+    payload = _location_payload(request)
+    if not payload:
+        return JsonResponse({"error": "Provide valid GPS coordinates."}, status=400)
+    ping = TransportLocationPing(
+        school=run.school, campus=run.campus, run=run,
+        vehicle=run.route.vehicle, source="driver_phone", **payload
+    )
+    try:
+        ping.save()
+    except Exception as exc:
+        from django.core.exceptions import ValidationError
+        if isinstance(exc, ValidationError):
+            return JsonResponse({"error": " ".join(exc.messages)}, status=400)
+        raise
+    return JsonResponse({"ok": True, "received_at": ping.received_at.isoformat()})
