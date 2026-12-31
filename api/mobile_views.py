@@ -14,7 +14,8 @@ from django.views.decorators.http import require_GET, require_POST
 from core.permissions import MODULES, has_school_permission
 from core.services import ensure_core_modules, user_can_access_module
 from core.utils import get_default_school
-from schools.models import SchoolModule, SchoolUser
+from core.models import SchoolModule
+from schools.models import SchoolUser
 
 from .views import _campus_ids_for_membership
 
