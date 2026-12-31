@@ -3,7 +3,7 @@ from .models import (
     TransportDriver, TransportVehicle, TransportRoute, RouteStop,
     StudentTransportAllocation, TransportRun, TransportRunAttendance,
     VehicleMaintenance, TransportIncident, TransportFeeSchedule,
-    TransportFeeCharge,
+    TransportFeeCharge, TransportTrackingDevice, TransportLocationPing,
 )
 
 
@@ -38,3 +38,28 @@ for model in (
     VehicleMaintenance, TransportIncident,
 ):
     admin.site.register(model)
+
+
+
+@admin.register(TransportTrackingDevice)
+class TransportTrackingDeviceAdmin(admin.ModelAdmin):
+    list_display = ("name", "vehicle", "campus", "is_active", "last_seen_at")
+    list_filter = ("is_active", "campus")
+    search_fields = ("name", "vehicle__registration_number")
+    readonly_fields = ("token_digest", "last_seen_at", "created_at")
+
+
+@admin.register(TransportLocationPing)
+class TransportLocationPingAdmin(admin.ModelAdmin):
+    list_display = ("vehicle", "run", "source", "recorded_at", "received_at")
+    list_filter = ("source", "campus")
+    readonly_fields = tuple(field.name for field in TransportLocationPing._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
