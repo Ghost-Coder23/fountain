@@ -49,6 +49,7 @@
 {% endblock %}
 {% block content %}
 <div class="al-home">
+  {% if driver_tracking_url %}<section class="al-home-section"><a class="btn btn-outline-primary" href="{{ driver_tracking_url }}"><i class="bi bi-geo-alt me-1"></i> Open driver trip tracking</a></section>{% endif %}
   {% if school_role == "parent" %}
   <section class="al-home-heading">
     <div><div class="al-home-eyebrow">{{ school.name }}</div><h1 class="al-home-title">Welcome, {{ request.user.first_name|default:request.user.username }}</h1><p class="al-home-subtitle">Your linked students and their school information.</p></div>
