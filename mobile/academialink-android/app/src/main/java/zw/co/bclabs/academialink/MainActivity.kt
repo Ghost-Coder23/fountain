@@ -463,7 +463,8 @@ private fun ModuleDataScreen(moduleKey: String, title: String, modifier: Modifie
         "results", "examinations" -> listOf("results")
         "fees", "basic-finance", "accounting" -> listOf("fee_invoices", "fee_payments", "expenses")
         "attendance" -> listOf("attendance_sessions")
-        "academics", "timetable" -> listOf("class_sections", "subjects", "academic_years")
+        "academics" -> listOf("class_sections", "subjects", "academic_years")
+        "timetable" -> listOf("timetable_entries")
         "communication", "notifications" -> listOf("announcements")
         else -> emptyList()
     }
@@ -515,6 +516,7 @@ private fun ModuleDataScreen(moduleKey: String, title: String, modifier: Modifie
                             "class_sections" -> "Class " + item.optString("section_name")
                             "subjects" -> item.optString("name", "Subject")
                             "academic_years" -> item.optString("name", "Academic year")
+                            "timetable_entries" -> "${item.optString("day")} • ${item.optString("period")} • ${item.optString("subject")} "
                             else -> snapshot.recordType.replace('_', ' ')
                         }
                         val detail = when (snapshot.recordType) {
@@ -526,6 +528,7 @@ private fun ModuleDataScreen(moduleKey: String, title: String, modifier: Modifie
                             "attendance_sessions" -> "Class ID: ${item.optString("class_section")}"
                             "class_sections" -> "Section: ${item.optString("section_name")} • Campus ID: ${item.optString("campus")}"
                             "subjects" -> item.optString("code")
+                            "timetable_entries" -> "${item.optString("start_time")}–${item.optString("end_time")} • ${item.optString("class_name")} • ${item.optString("classroom")}"
                             else -> ""
                         }
                         Card(
