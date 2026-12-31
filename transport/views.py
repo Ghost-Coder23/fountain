@@ -114,6 +114,7 @@ def driver_add(request):
     campuses = _campuses(request, school)
     form = DriverForm(request.POST or None)
     form.fields["campus"].queryset = campuses
+    form.fields["user"].queryset = form.fields["user"].queryset.filter(pk__in=SchoolUser.objects.filter(school=school, is_active=True).values_list("user_id", flat=True))
     if request.method == "POST" and form.is_valid():
         obj = form.save(commit=False); obj.school = school
         try:
@@ -241,6 +242,7 @@ def driver_edit(request, pk):
     obj = get_object_or_404(TransportDriver, pk=pk, school=school, campus__in=campuses)
     form = DriverForm(request.POST or None, instance=obj)
     form.fields["campus"].queryset = campuses
+    form.fields["user"].queryset = form.fields["user"].queryset.filter(pk__in=SchoolUser.objects.filter(school=school, is_active=True).values_list("user_id", flat=True))
     if request.method == "POST" and form.is_valid():
         try:
             form.save()
