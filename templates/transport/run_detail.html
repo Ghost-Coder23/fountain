@@ -3,5 +3,32 @@
 {% block content %}<div class="container-fluid py-4">
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4"><div><a class="small text-decoration-none" href="{% url 'transport:runs' %}">← Daily trips</a><h1 class="h3 mt-2 mb-1">{{ run.route.name }} · {{ run.get_direction_display }}</h1><p class="text-muted mb-0">{{ run.service_date }} · {{ run.campus.name }} · {{ run.route.vehicle|default:"No vehicle" }} · {{ run.route.driver|default:"No driver" }}</p></div><div class="d-flex gap-2">{% if run.status == "planned" %}<form method="post" action="{% url 'transport:run_start' run.pk %}">{% csrf_token %}<button class="btn btn-primary">Start trip</button></form><form method="post" action="{% url 'transport:run_cancel' run.pk %}">{% csrf_token %}<button class="btn btn-outline-danger">Cancel</button></form>{% elif run.status == "in_progress" %}<form method="post" action="{% url 'transport:run_complete' run.pk %}">{% csrf_token %}<button class="btn btn-success">Complete trip</button></form>{% endif %}</div></div>
 <div class="row g-3 mb-4"><div class="col-6 col-lg-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="small text-muted">Trip status</div><div class="fs-5 fw-semibold">{{ run.get_status_display }}</div></div></div></div><div class="col-6 col-lg-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="small text-muted">Students on route</div><div class="fs-5 fw-semibold">{{ rows|length }}</div></div></div></div><div class="col-6 col-lg-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="small text-muted">Departure</div><div class="fs-6">{{ run.started_at|date:"H:i"|default:"—" }}</div></div></div></div><div class="col-6 col-lg-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="small text-muted">Arrival</div><div class="fs-6">{{ run.completed_at|date:"H:i"|default:"—" }}</div></div></div></div></div>
+{% if run.status == "in_progress" %}
+<div class="card border-0 shadow-sm mb-4"><div class="card-header bg-white d-flex justify-content-between align-items-center"><strong>Live trip progress</strong><span class="badge bg-success">Trip active</span></div><div class="card-body"><div id="transport-live-map" style="height:360px;border-radius:12px" role="application" aria-label="Live vehicle location map"></div><div class="small text-muted mt-2" id="transport-live-status" aria-live="polite">Waiting for the first GPS update…</div></div></div>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(function(){
+ const map=L.map("transport-live-map").setView([-17.8252,31.0335],12);
+ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+ let marker=null;
+ const status=document.getElementById("transport-live-status");
+ async function refresh(){
+  try{
+   const response=await fetch("{% url 'transport:run_location_feed' run.pk %}",{headers:{"Accept":"application/json"}});
+   if(!response.ok)throw new Error("Location feed unavailable");
+   const data=await response.json();
+   if(!data.latest){status.textContent="Waiting for GPS. Start location sharing on the driver's phone or connect the vehicle GPS unit.";return;}
+   const point=[data.latest.latitude,data.latest.longitude];
+   if(!marker){marker=L.marker(point).addTo(map);map.setView(point,15);}else{marker.setLatLng(point);}
+   const age=Math.max(0,Math.round((Date.now()-new Date(data.latest.recorded_at).getTime())/1000));
+   marker.bindPopup(data.vehicle+" · "+data.latest.source);
+   status.textContent="Last GPS update "+age+" seconds ago · Source: "+data.latest.source+(data.latest.speed_kph===null?"":" · "+data.latest.speed_kph+" km/h");
+  }catch(error){status.textContent="Unable to refresh vehicle location. Check your connection and access permissions.";}
+ }
+ refresh();setInterval(refresh,15000);
+})();
+</script>
+{% endif %}
 <div class="card border-0 shadow-sm"><div class="card-header bg-white"><strong>Student journey register</strong><span class="text-muted small ms-2">Record pickup, drop-off or absence for each allocated learner.</span></div>{% if attendance_form %}<div class="alert alert-danger m-3">{{ attendance_form.errors }}</div>{% endif %}<div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Student</th><th>Pickup</th><th>Drop-off</th><th>Current status</th><th>Update status</th></tr></thead><tbody>{% for row in rows %}{% with allocation=row.allocation record=row.record %}<tr><td><strong>{{ allocation.student.user.get_full_name }}</strong><div class="small text-muted">{{ allocation.student.admission_number }}</div></td><td>{{ allocation.pickup_stop.name }}</td><td>{{ allocation.dropoff_stop.name }}</td><td>{{ record.get_status_display|default:"Not marked" }}</td><td>{% if run.status == "planned" or run.status == "in_progress" %}<form method="post" class="d-flex gap-2 flex-wrap">{% csrf_token %}<input type="hidden" name="allocation_id" value="{{ allocation.pk }}"><select name="status" class="form-select form-select-sm" style="max-width:150px"><option value="pending" {% if record.status == "pending" %}selected{% endif %}>Not marked</option>{% if run.direction == "pickup" %}<option value="picked_up" {% if record.status == "picked_up" %}selected{% endif %}>Picked up</option>{% else %}<option value="dropped_off" {% if record.status == "dropped_off" %}selected{% endif %}>Dropped off</option>{% endif %}<option value="absent" {% if record.status == "absent" %}selected{% endif %}>Absent</option></select><input name="notes" class="form-control form-control-sm" placeholder="Note" value="{{ record.notes|default:'' }}" style="max-width:160px"><button class="btn btn-sm btn-outline-primary">Save</button></form>{% else %}—{% endif %}</td></tr>{% endwith %}{% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No active student allocations are scheduled for this trip date.</td></tr>{% endfor %}</tbody></table></div></div>
 </div>{% endblock %}
