@@ -81,6 +81,35 @@ class MobileApi(context: Context) {
         return identity
     }
 
+    fun restoreSession(): MobileIdentity? {
+        val base = sessionStore.serverUrl()
+        if (base.isBlank()) return null
+        val payload = execute(Request.Builder().url("$base/api/mobile/bootstrap/").get().build())
+        val user = payload.getJSONObject("user")
+        val school = payload.getJSONObject("school")
+        val membership = payload.getJSONObject("membership")
+        val modulesJson = payload.optJSONArray("modules")
+        val modules = buildList {
+            if (modulesJson != null) {
+                for (index in 0 until modulesJson.length()) {
+                    val item = modulesJson.optJSONObject(index) ?: continue
+                    add(MobileModule(item.optString("key"), item.optString("label")))
+                }
+            }
+        }
+        return MobileIdentity(
+            userId = user.getString("id"),
+            displayName = user.optString("display_name", user.optString("username")),
+            username = user.optString("username"),
+            role = membership.optString("role"),
+            schoolId = school.getString("id"),
+            schoolName = school.optString("name"),
+            csrfToken = sessionStore.csrfToken(),
+            driverAccess = payload.optBoolean("driver_access", false),
+            modules = modules
+        )
+    }
+
     fun activeDriverTrips(): List<JSONObject> {
         val base = sessionStore.serverUrl()
         if (base.isBlank()) throw IOException("No school server is saved for this account.")
