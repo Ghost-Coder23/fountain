@@ -211,7 +211,7 @@ class MobileApi(context: Context) {
             if (!response.isSuccessful) {
                 val message = payload.optString(
                     "error",
-                    payload.optString("detail", "The school server returned HTTP ${response.code}.")
+                    payload.optString("message", payload.optString("detail", "The school server returned HTTP ${response.code}."))
                 )
                 throw MobileApiException(response.code, message)
             }
