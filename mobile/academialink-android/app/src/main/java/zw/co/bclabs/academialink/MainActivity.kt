@@ -10,6 +10,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import zw.co.bclabs.academialink.data.AcademiaLinkDatabase
+import zw.co.bclabs.academialink.data.CachedRecord
 import zw.co.bclabs.academialink.data.MobileApi
 import zw.co.bclabs.academialink.data.SessionStore
 import zw.co.bclabs.academialink.data.MobileIdentity
@@ -259,11 +262,11 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
                 DriverWorkspace(api, Modifier.fillMaxSize().padding(padding))
             }
             selectedApp != null -> {
-                Column(Modifier.fillMaxSize().padding(padding).padding(24.dp)) {
-                    Text(tiles.firstOrNull { it.key == selectedApp }?.name ?: selectedApp.orEmpty(), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Spacer(Modifier.height(8.dp))
-                    Text("This mobile workspace is being connected to the live AcademiaLink module. Use the web ERP for this module until its mobile workflows are released.", color = Muted)
-                }
+                ModuleDataScreen(
+                    moduleKey = selectedApp.orEmpty(),
+                    title = tiles.firstOrNull { it.key == selectedApp }?.name ?: selectedApp.orEmpty(),
+                    modifier = Modifier.fillMaxSize().padding(padding)
+                )
             }
             else -> {
                 Column(Modifier.fillMaxSize().padding(padding).padding(20.dp)) {
@@ -416,5 +419,117 @@ private fun DriverWorkspace(api: MobileApi, modifier: Modifier = Modifier) {
                 }
             }
         }) { Text("Refresh assigned trips") }
+    }
+}
+
+
+
+@Composable
+private fun ModuleDataScreen(moduleKey: String, title: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val store = remember { SessionStore(context) }
+    var records by remember { mutableStateOf<List<CachedRecord>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var lastSynced by remember { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(moduleKey) {
+        loading = true
+        records = withContext(Dispatchers.IO) {
+            AcademiaLinkDatabase.get(context).mobileDao().cachedRecords(
+                schoolId = store.schoolId(),
+                userId = store.userId()
+            )
+        }
+        lastSynced = records.maxOfOrNull { it.updatedAt }
+        loading = false
+    }
+
+    val contentTypes = when (moduleKey) {
+        "students", "portals" -> listOf("students")
+        "results", "examinations" -> listOf("results")
+        "fees", "basic-finance", "accounting" -> listOf("fee_invoices", "fee_payments", "expenses")
+        "attendance" -> listOf("attendance_sessions")
+        "academics", "timetable" -> listOf("class_sections", "subjects", "academic_years")
+        "communication", "notifications" -> listOf("announcements")
+        else -> emptyList()
+    }
+    val snapshots = records.filter { it.recordType in contentTypes }
+
+    Column(modifier.padding(20.dp).verticalScroll(rememberScrollState())) {
+        Text(title, color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text("Saved school information for this signed-in account.", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(12.dp))
+        if (loading) {
+            CircularProgressIndicator()
+        } else {
+            Text(
+                lastSynced?.let { "Last synced: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) }
+                    ?: "No offline snapshot yet. Connect to your school to synchronise.",
+                color = Muted, fontSize = 11.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            if (snapshots.isEmpty()) {
+                Text(
+                    if (contentTypes.isEmpty()) "This module's mobile data view is not connected yet. Use the web ERP for its full workflow."
+                    else "No records are available in the latest authorised offline snapshot.",
+                    color = Muted
+                )
+            } else {
+                snapshots.forEach { snapshot ->
+                    val array = try { org.json.JSONArray(snapshot.payload) } catch (_: Exception) { org.json.JSONArray() }
+                    if (array.length() > 0) {
+                        Text(
+                            snapshot.recordType.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                            color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 15.sp
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    for (index in 0 until array.length()) {
+                        val item = array.optJSONObject(index) ?: continue
+                        val heading = when (snapshot.recordType) {
+                            "students" -> {
+                                val user = item.optJSONObject("user")
+                                listOf(user?.optString("first_name"), user?.optString("last_name"))
+                                    .filterNot { it.isNullOrBlank() }.joinToString(" ")
+                                    .ifBlank { item.optString("admission_number", "Learner") }
+                            }
+                            "results" -> item.optString("subject", "Assessment result")
+                            "fee_invoices" -> item.optString("invoice_number", "Fee invoice")
+                            "fee_payments" -> item.optString("receipt_number", "Fee payment")
+                            "announcements" -> item.optString("title", "School announcement")
+                            "attendance_sessions" -> "Attendance • " + item.optString("date")
+                            "class_sections" -> "Class " + item.optString("section_name")
+                            "subjects" -> item.optString("name", "Subject")
+                            "academic_years" -> item.optString("name", "Academic year")
+                            else -> snapshot.recordType.replace('_', ' ')
+                        }
+                        val detail = when (snapshot.recordType) {
+                            "students" -> "Admission: ${item.optString("admission_number")} • Class ID: ${item.optString("current_class")}"
+                            "results" -> "Status: ${item.optString("status")} • Grade: ${item.optString("grade")}"
+                            "fee_invoices" -> "Amount: ${item.optString("currency")} ${item.optString("amount")} • Status: ${item.optString("status")}"
+                            "fee_payments" -> "Amount: ${item.optString("currency")} ${item.optString("amount")} • Status: ${item.optString("status")}"
+                            "announcements" -> item.optString("content")
+                            "attendance_sessions" -> "Class ID: ${item.optString("class_section")}"
+                            "class_sections" -> "Section: ${item.optString("section_name")} • Campus ID: ${item.optString("campus")}"
+                            "subjects" -> item.optString("code")
+                            else -> ""
+                        }
+                        Card(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                        ) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text(heading, color = Ink, fontWeight = FontWeight.SemiBold)
+                                if (detail.isNotBlank()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(detail, color = Muted, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
