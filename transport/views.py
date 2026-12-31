@@ -13,6 +13,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 import json
 import hashlib
+import secrets
 from decimal import InvalidOperation
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST, require_http_methods
@@ -883,6 +884,59 @@ def _tracking_snapshot(run):
         }
     return {"state": overall, "selected_source": selected.source if selected else None,
             "latest": latest, "sources": states}
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def tracking_devices(request):
+    """Manage vehicle GPS trackers; reveal a newly issued token only once."""
+    from .models import TransportTrackingDevice
+    school = _school(request, "edit")
+    campuses = _campuses(request, school)
+    devices = TransportTrackingDevice.objects.filter(
+        school=school, campus__in=campuses
+    ).select_related("vehicle", "campus")
+    new_token = None
+    if request.method == "POST":
+        vehicle = get_object_or_404(
+            TransportVehicle, pk=request.POST.get("vehicle"),
+            school=school, campus__in=campuses, status="available",
+        )
+        name = request.POST.get("name", "").strip()
+        if not name or len(name) > 120:
+            messages.error(request, "Enter a tracker name (up to 120 characters).")
+        else:
+            raw_token = secrets.token_urlsafe(32)
+            TransportTrackingDevice.objects.create(
+                school=school, campus=vehicle.campus, vehicle=vehicle,
+                name=name, token_digest=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+            )
+            new_token = raw_token
+            devices = TransportTrackingDevice.objects.filter(
+                school=school, campus__in=campuses
+            ).select_related("vehicle", "campus")
+            messages.success(request, "Tracker registered. Copy its token now; it will not be shown again.")
+    vehicles = TransportVehicle.objects.filter(
+        school=school, campus__in=campuses, status="available"
+    ).order_by("registration_number")
+    return render(request, "transport/tracking_devices.html", {
+        "devices": devices, "vehicles": vehicles, "new_token": new_token,
+    })
+
+
+@login_required
+@require_POST
+def tracking_device_revoke(request, pk):
+    from .models import TransportTrackingDevice
+    school = _school(request, "edit")
+    campuses = _campuses(request, school)
+    device = get_object_or_404(
+        TransportTrackingDevice, pk=pk, school=school, campus__in=campuses
+    )
+    device.is_active = False
+    device.save(update_fields=["is_active"])
+    messages.success(request, "Vehicle GPS tracker access has been revoked.")
+    return redirect("transport:tracking_devices")
 
 
 @login_required
