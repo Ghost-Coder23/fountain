@@ -23,6 +23,10 @@ data class MobileIdentity(
     val csrfToken: String,
     val driverAccess: Boolean,
     val modules: List<MobileModule>,
+    val primaryColor: String = "#356AE6",
+    val secondaryColor: String = "#172B4D",
+    val accentColor: String = "#3978C5",
+    val logoUrl: String? = null,
     val isOffline: Boolean = false
 )
 
@@ -78,7 +82,11 @@ class MobileApi(context: Context) {
             schoolName = school.optString("name"),
             csrfToken = loginResponse.optString("csrf_token"),
             driverAccess = loginResponse.optBoolean("driver_access", false),
-            modules = modules
+            modules = modules,
+            primaryColor = school.optString("theme_color", "#356AE6"),
+            secondaryColor = school.optString("secondary_color", "#172B4D"),
+            accentColor = school.optString("accent_color", "#3978C5"),
+            logoUrl = school.optString("logo_url").takeIf { it.isNotBlank() }
         )
         sessionStore.save(base, identity.csrfToken, identity.userId, identity.schoolId)
         sessionStore.saveIdentity(identity)
@@ -111,7 +119,11 @@ class MobileApi(context: Context) {
                 schoolName = school.optString("name"),
                 csrfToken = sessionStore.csrfToken(),
                 driverAccess = payload.optBoolean("driver_access", false),
-                modules = modules
+                modules = modules,
+                primaryColor = school.optString("theme_color", "#356AE6"),
+                secondaryColor = school.optString("secondary_color", "#172B4D"),
+                accentColor = school.optString("accent_color", "#3978C5"),
+                logoUrl = school.optString("logo_url").takeIf { it.isNotBlank() }
             )
             sessionStore.saveIdentity(identity)
             identity
