@@ -3,6 +3,8 @@ package zw.co.bclabs.academialink.data
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import org.json.JSONArray
+import org.json.JSONObject
 
 class SessionStore(context: Context) {
     private val prefs = EncryptedSharedPreferences.create(
@@ -33,6 +35,52 @@ class SessionStore(context: Context) {
     }
 
     fun clearActiveTrip() { prefs.edit().remove("active_trip_run_id").apply() }
+
+    fun saveIdentity(identity: MobileIdentity) {
+        val modules = JSONArray()
+        identity.modules.forEach { module ->
+            modules.put(JSONObject().put("key", module.key).put("label", module.label))
+        }
+        val payload = JSONObject()
+            .put("user_id", identity.userId)
+            .put("display_name", identity.displayName)
+            .put("username", identity.username)
+            .put("role", identity.role)
+            .put("school_id", identity.schoolId)
+            .put("school_name", identity.schoolName)
+            .put("csrf_token", identity.csrfToken)
+            .put("driver_access", identity.driverAccess)
+            .put("modules", modules)
+        prefs.edit().putString("cached_identity", payload.toString()).apply()
+    }
+
+    fun cachedIdentity(): MobileIdentity? {
+        val raw = prefs.getString("cached_identity", null) ?: return null
+        return try {
+            val payload = JSONObject(raw)
+            val modulesJson = payload.optJSONArray("modules") ?: JSONArray()
+            val modules = buildList {
+                for (index in 0 until modulesJson.length()) {
+                    val item = modulesJson.optJSONObject(index) ?: continue
+                    add(MobileModule(item.optString("key"), item.optString("label")))
+                }
+            }
+            MobileIdentity(
+                userId = payload.getString("user_id"),
+                displayName = payload.optString("display_name"),
+                username = payload.optString("username"),
+                role = payload.optString("role"),
+                schoolId = payload.getString("school_id"),
+                schoolName = payload.optString("school_name"),
+                csrfToken = payload.optString("csrf_token"),
+                driverAccess = false,
+                modules = modules,
+                isOffline = true
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     fun clear() { prefs.edit().clear().apply() }
 }
