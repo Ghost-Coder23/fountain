@@ -558,6 +558,24 @@ class TripProgressTrackingTests(TransportViewWorkflowTests):
         self.default_school_patch.start()
         self.addCleanup(self.default_school_patch.stop)
 
+    def test_transport_admin_can_provision_and_revoke_vehicle_tracker(self):
+        from django.urls import reverse
+        from .models import TransportTrackingDevice
+        import hashlib
+        response = self.client.post(reverse("transport:tracking_devices"), {
+            "name": "Main bus GPS", "vehicle": self.vehicle.pk,
+        })
+        self.assertEqual(response.status_code, 200)
+        token = response.context["new_token"]
+        self.assertTrue(token)
+        device = TransportTrackingDevice.objects.get(vehicle=self.vehicle)
+        self.assertEqual(device.token_digest, hashlib.sha256(token.encode()).hexdigest())
+        self.assertNotEqual(device.token_digest, token)
+        revoked = self.client.post(reverse("transport:tracking_device_revoke", kwargs={"pk": device.pk}))
+        self.assertEqual(revoked.status_code, 302)
+        device.refresh_from_db()
+        self.assertFalse(device.is_active)
+
     def _active_run(self):
         from .models import TransportRun
         return TransportRun.objects.create(school=self.school, campus=self.campus,
