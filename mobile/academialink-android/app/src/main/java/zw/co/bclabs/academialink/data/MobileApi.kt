@@ -79,11 +79,20 @@ class MobileApi(context: Context) {
         return identity
     }
 
+    fun fetchInitialSync(): JSONObject {
+        val base = sessionStore.serverUrl()
+        if (base.isBlank()) throw IOException("No school server is saved for this account.")
+        return execute(Request.Builder().url("$base/api/initial-sync/").get().build())
+    }
+
     fun signOut(serverAddress: String) {
         val base = normaliseServer(serverAddress)
         try {
+            val csrf = execute(Request.Builder().url("$base/api/mobile/csrf/").get().build())
+                .optString("csrf_token")
             execute(
                 Request.Builder().url("$base/api/mobile/session/logout/")
+                    .header("X-CSRFToken", csrf)
                     .post("{}".toRequestBody(jsonType)).build()
             )
         } finally {
