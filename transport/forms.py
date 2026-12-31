@@ -47,8 +47,8 @@ class RouteForm(StyledModelForm):
 class RouteStopForm(StyledModelForm):
     class Meta:
         model = RouteStop
-        fields = ("name", "sequence", "pickup_time", "dropoff_time")
-        widgets = {"pickup_time": forms.TimeInput(attrs={"type": "time"}), "dropoff_time": forms.TimeInput(attrs={"type": "time"})}
+        fields = ("name", "sequence", "pickup_time", "dropoff_time", "latitude", "longitude")
+        widgets = {"pickup_time": forms.TimeInput(attrs={"type": "time"}), "dropoff_time": forms.TimeInput(attrs={"type": "time"}), "latitude": forms.NumberInput(attrs={"step": "0.000001", "placeholder": "-17.8252"}), "longitude": forms.NumberInput(attrs={"step": "0.000001", "placeholder": "31.0335"})}
 
 
 class AllocationForm(StyledModelForm):
