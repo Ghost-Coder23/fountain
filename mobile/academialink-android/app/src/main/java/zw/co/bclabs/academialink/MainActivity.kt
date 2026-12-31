@@ -74,6 +74,23 @@ private fun AcademiaLinkRoot() {
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Sign in securely using your school's AcademiaLink account.") }
 
+    LaunchedEffect(Unit) {
+        val savedServer = SessionStore(context).serverUrl()
+        if (savedServer.isNotBlank()) {
+            server = savedServer
+            loading = true
+            message = "Restoring your secure school session..."
+            try {
+                identity = withContext(Dispatchers.IO) { api.restoreSession() }
+                if (identity != null) MobileSyncScheduler.schedule(context)
+            } catch (error: Exception) {
+                message = error.message ?: "Connect to the internet to validate your saved session."
+            } finally {
+                loading = false
+            }
+        }
+    }
+
     val signedIn = identity
     if (signedIn != null) {
         MobileWorkspace(signedIn, api) {
