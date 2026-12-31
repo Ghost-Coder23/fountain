@@ -22,7 +22,9 @@
           if(!data.latest){status.textContent="GPS offline · Waiting for the vehicle tracker or driver Android backup.";return;}
           const point=[data.latest.latitude,data.latest.longitude];
           if(!marker){marker=L.marker(point).addTo(map);map.setView(point,15);}else marker.setLatLng(point);
-          const age=Math.max(0,Math.round((Date.now()-new Date(data.latest.recorded_at).getTime())/1000));\n          const label=data.state==="live"?"LIVE":data.state==="delayed"?"DELAYED":"OFFLINE";\n          status.textContent=label+" · Last update "+age+" seconds ago · "+data.latest.source+(data.selected_source==="vehicle_device"?" · Primary tracker":" · Android backup");
+          const age=Math.max(0,Math.round((Date.now()-new Date(data.latest.recorded_at).getTime())/1000));
+          const label=data.state==="live"?"LIVE":data.state==="delayed"?"DELAYED":"OFFLINE";
+          status.textContent=label+" · Last update "+age+" seconds ago · "+data.latest.source+(data.selected_source==="vehicle_device"?" · Primary tracker":" · Android backup");
         }catch(error){status.textContent="Unable to load the vehicle location right now.";}
       }
       refresh();setInterval(refresh,15000);
