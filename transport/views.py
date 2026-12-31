@@ -877,12 +877,15 @@ def _parent_transport_runs(request):
     linked_ids = ParentStudentLink.objects.filter(
         school=school, parent=membership, student__is_active=True, student__is_deleted=False,
     ).values_list("student_id", flat=True)
-    return school, membership, TransportRun.objects.filter(
+    runs = TransportRun.objects.filter(
         school=school, status="in_progress", service_date=timezone.localdate(),
         route__allocations__student_id__in=linked_ids,
         route__allocations__is_active=True,
         route__allocations__start_date__lte=timezone.localdate(),
-    ).filter(Q(route__allocations__end_date__isnull=True) | Q(route__allocations__end_date__gte=timezone.localdate())).select_related("campus", "route__vehicle", "route__driver").distinct()
+    ).filter(
+        Q(route__allocations__end_date__isnull=True)
+        | Q(route__allocations__end_date__gte=timezone.localdate())
+    ).select_related("campus", "route__vehicle", "route__driver").distinct()
     return school, membership, runs
 
 
