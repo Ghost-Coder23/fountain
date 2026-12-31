@@ -13,6 +13,7 @@ urlpatterns = [
     path("routes/", views.routes, name="routes"),
     path("routes/add/", views.route_add, name="route_add"),
     path("routes/<int:pk>/edit/", views.route_edit, name="route_edit"),
+    path("routes/<int:pk>/map/", views.route_map, name="route_map"),
     path("routes/<int:pk>/stops/add/", views.stop_add, name="stop_add"),
     path("stops/<int:pk>/edit/", views.stop_edit, name="stop_edit"),
     path("allocations/", views.allocations, name="allocations"),
