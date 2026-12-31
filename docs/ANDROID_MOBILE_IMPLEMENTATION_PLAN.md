@@ -17,6 +17,8 @@ Consolidate the existing `mobile/driver-android/` GPS service, secure token hand
 
 The web ERP remains the full administration workspace. Android is the same AcademiaLink product optimised for mobile, not a second ERP or database. Both clients use the existing Django backend and its school, campus, role, module-entitlement and permission rules.
 
+The unified Android app must also support connecting to a school's local AcademiaLink server over the school LAN when mobile access is enabled. In that mode, Android authenticates against the local Django service and uses the local PostgreSQL-backed deployment as its source of truth; it must not require cloud connectivity. Outside the school LAN, access to a local-only installation is unavailable unless the school separately configures a secure remote-access service. Optional cloud backup does not automatically provide remote access or imply bidirectional record synchronisation. See `docs/LOCAL_DEPLOYMENT_ARCHITECTURE.md` for the local-first deployment design.
+
 ## 2. Visual and navigation consistency
 
 - Reuse the web ERP logo, design tokens, light-default premium visual direction, typography, colours, icons, component styling and terminology.
