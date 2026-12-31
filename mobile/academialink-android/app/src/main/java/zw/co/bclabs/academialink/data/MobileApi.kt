@@ -125,7 +125,7 @@ class MobileApi(context: Context) {
     fun fetchInitialSync(): JSONObject {
         val base = sessionStore.serverUrl()
         if (base.isBlank()) throw IOException("No school server is saved for this account.")
-        return execute(Request.Builder().url("$base/api/initial-sync/").get().build())
+        return execute(Request.Builder().url("$base/api/mobile/initial-sync/").get().build())
     }
 
     fun signOut(serverAddress: String) {
