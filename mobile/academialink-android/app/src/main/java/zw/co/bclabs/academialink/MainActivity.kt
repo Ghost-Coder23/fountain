@@ -630,7 +630,7 @@ private fun DriverWorkspace(api: MobileApi, modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier.padding(20.dp)) {
+    Column(modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
         Text("Driver workspace", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
         Text("Only trips assigned to your signed-in driver account appear here.", color = Muted)
         Spacer(Modifier.height(16.dp))
@@ -643,8 +643,8 @@ private fun DriverWorkspace(api: MobileApi, modifier: Modifier = Modifier) {
                 val runId = trip.optString("id")
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                    shape = RoundedCornerShape(13.dp),
+                    border = BorderStroke(1.dp, Color(0xFFE5EAF1)),\n                    colors = CardDefaults.cardColors(containerColor = Color.White)
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Text(trip.optString("route_name"), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
@@ -1002,7 +1002,7 @@ private fun AttendanceCaptureScreen(api: MobileApi, modifier: Modifier = Modifie
         }
     }
 
-    Column(modifier.padding(20.dp).verticalScroll(rememberScrollState())) {
+    Column(modifier.padding(horizontal = 16.dp, vertical = 18.dp).verticalScroll(rememberScrollState())) {
         Text("Attendance", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
         Text("Teacher register • Today's date", color = Muted)
         Spacer(Modifier.height(12.dp))
@@ -1019,8 +1019,8 @@ private fun AttendanceCaptureScreen(api: MobileApi, modifier: Modifier = Modifie
                             statuses[student.id] = existingMarks[student.id] ?: "present"
                         }
                     },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                    shape = RoundedCornerShape(13.dp),
+                    border = BorderStroke(1.dp, Color(0xFFE5EAF1)),\n                    colors = CardDefaults.cardColors(containerColor = Color.White)
                 ) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
