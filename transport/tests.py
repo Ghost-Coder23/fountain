@@ -545,3 +545,59 @@ class TransportScreenWorkflowTests(TransportIntegrityTests):
         self.assertEqual(self.client.post(f"/transport/allocations/{allocation.pk}/end/").status_code, 302)
         allocation.refresh_from_db()
         self.assertFalse(allocation.is_active)
+
+
+class TripProgressTrackingTests(TransportViewWorkflowTests):
+    def _active_run(self):
+        from .models import TransportRun
+        return TransportRun.objects.create(school=self.school, campus=self.campus,
+            route=self.route, service_date=timezone.localdate(), direction="pickup",
+            status="in_progress", started_at=timezone.now())
+
+    def test_only_assigned_driver_can_submit_phone_gps(self):
+        import json
+        from django.urls import reverse
+        from .models import TransportDriver, TransportLocationPing
+        driver_user = get_user_model().objects.create_user(username="gps-assigned-driver", password="test-pass")
+        TransportDriver.objects.filter(pk=self.driver.pk).update(user=driver_user)
+        run = self._active_run()
+        self.client.force_login(driver_user)
+        response = self.client.post(reverse("transport:driver_location_update", kwargs={"pk": run.pk}),
+            data=json.dumps({"latitude": "-17.8252", "longitude": "31.0335"}), content_type="application/json")
+        self.assertEqual(response.status_code, 200, response.content.decode())
+        self.assertEqual(TransportLocationPing.objects.get(run=run).source, "driver_phone")
+        self.client.force_login(self.admin_user)
+        denied = self.client.post(reverse("transport:driver_location_update", kwargs={"pk": run.pk}),
+            data=json.dumps({"latitude": "-17.8252", "longitude": "31.0335"}), content_type="application/json")
+        self.assertEqual(denied.status_code, 403)
+
+    def test_vehicle_device_token_is_required_and_scoped_to_its_active_vehicle_trip(self):
+        import hashlib, json
+        from django.test import Client
+        from .models import TransportTrackingDevice, TransportLocationPing
+        run = self._active_run()
+        token = "test-device-secret-token"
+        device = TransportTrackingDevice.objects.create(school=self.school, campus=self.campus,
+            vehicle=self.vehicle, name="Test GPS unit", token_digest=hashlib.sha256(token.encode()).hexdigest())
+        client = Client()
+        payload = json.dumps({"latitude": "-17.8252", "longitude": "31.0335"})
+        self.assertEqual(client.post("/transport/api/gps/location/", data=payload,
+            content_type="application/json").status_code, 401)
+        response = client.post("/transport/api/gps/location/", data=payload,
+            content_type="application/json", HTTP_X_TRANSPORT_DEVICE_TOKEN=token)
+        self.assertEqual(response.status_code, 200, response.content.decode())
+        self.assertEqual(TransportLocationPing.objects.get(run=run).source, "vehicle_device")
+        device.refresh_from_db()
+        self.assertIsNotNone(device.last_seen_at)
+
+    def test_location_feed_returns_latest_position_within_campus_scope(self):
+        from django.urls import reverse
+        from .models import TransportLocationPing
+        run = self._active_run()
+        TransportLocationPing.objects.create(school=self.school, campus=self.campus, run=run,
+            vehicle=self.vehicle, source="driver_phone", latitude="-17.8252",
+            longitude="31.0335", recorded_at=timezone.now())
+        response = self.client.get(reverse("transport:run_location_feed", kwargs={"pk": run.pk}))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["latest"]["source"], "Driver smartphone")
+        self.assertEqual(response.json()["vehicle"], self.vehicle.registration_number)
