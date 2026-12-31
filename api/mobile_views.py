@@ -50,7 +50,13 @@ def _mobile_identity(user, school):
             ):
                 modules.append({"key": key, "label": item["label"]})
 
+    from transport.models import TransportDriver
+    driver_access = TransportDriver.objects.filter(
+        user=user, school=school, is_active=True
+    ).exists()
+
     return {
+        "driver_access": driver_access,
         "user": {
             "id": str(user.pk),
             "username": user.get_username(),
