@@ -42,7 +42,6 @@ class DriverLocationService : Service() {
     private var locationCallback: LocationCallback? = null
     private var server = ""
     private var runId = ""
-    private var csrfToken = ""
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val http by lazy {
         OkHttpClient.Builder()
@@ -63,8 +62,7 @@ class DriverLocationService : Service() {
         val session = SessionStore(this)
         server = session.serverUrl()
         runId = intent?.getStringExtra(EXTRA_RUN_ID).orEmpty().ifBlank { session.activeTripRunId() }
-        csrfToken = session.csrfToken()
-        if (!server.startsWith("https://") || runId.isBlank() || csrfToken.isBlank()) {
+        if (!server.startsWith("https://") || runId.isBlank()) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -107,8 +105,8 @@ class DriverLocationService : Service() {
             .put("heading_degrees", if (location.hasBearing()) location.bearing.toDouble() else JSONObject.NULL)
             .put("recorded_at", java.time.Instant.ofEpochMilli(location.time).toString())
         val request = Request.Builder()
-            .url("$server/transport/runs/$runId/location/update/")
-            .header("X-CSRFToken", csrfToken)
+            .url("$server/api/mobile/driver/trips/$runId/location/")
+            .header("X-AcademiaLink-Client", "android")
             .post(payload.toString().toRequestBody(jsonType))
             .build()
         try {
