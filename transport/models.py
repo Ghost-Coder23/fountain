@@ -29,6 +29,8 @@ class TransportDriver(models.Model):
     def clean(self):
         if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
             raise ValidationError("Driver campus must belong to this school.")
+        if self.user_id and not SchoolUser.objects.filter(user_id=self.user_id, school_id=self.school_id, is_active=True).exists():
+            raise ValidationError({"user": "The driver account must be an active member of this school."})
         if self.user_id and TransportDriver.objects.filter(user_id=self.user_id).exclude(pk=self.pk).exists():
             raise ValidationError({"user": "This account is already linked to another transport driver."})
         if self.licence_number and self.school_id and TransportDriver.objects.filter(
