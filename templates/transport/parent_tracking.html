@@ -1,0 +1,35 @@
+{% extends "base_academialink.html" %}
+{% block title %}School transport tracking · AcademiaLink{% endblock %}
+{% block content %}
+<div class="container-fluid py-4">
+  <div class="mb-4"><p class="text-uppercase small text-primary fw-semibold mb-1">Parent portal</p><h1 class="h3 mb-1">School transport tracking</h1><p class="text-muted mb-0">Live locations are shown only for active trips carrying your linked children.</p></div>
+  {% for run in runs %}
+    <div class="card border-0 shadow-sm mb-4"><div class="card-header bg-white d-flex flex-wrap justify-content-between"><strong>{{ run.route.name }}</strong><span class="small text-muted">{{ run.route.vehicle.registration_number }} · {{ run.campus.name }}</span></div><div class="card-body">
+      <div id="parent-trip-map-{{ run.pk }}" style="height:320px;border-radius:12px" role="application" aria-label="Live school bus location"></div>
+      <div id="parent-trip-status-{{ run.pk }}" class="small text-muted mt-2" aria-live="polite">Waiting for GPS update…</div>
+    </div></div>
+    <script>
+    (function(){
+      const map=L.map("parent-trip-map-{{ run.pk }}").setView([-17.8252,31.0335],12);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+      let marker=null;const status=document.getElementById("parent-trip-status-{{ run.pk }}");
+      async function refresh(){
+        try{
+          const response=await fetch("{% url 'transport:parent_run_location_feed' run.pk %}",{headers:{"Accept":"application/json"}});
+          if(!response.ok)throw new Error();
+          const data=await response.json();
+          if(!data.latest){status.textContent="The driver or vehicle GPS unit has not sent a location yet.";return;}
+          const point=[data.latest.latitude,data.latest.longitude];
+          if(!marker){marker=L.marker(point).addTo(map);map.setView(point,15);}else marker.setLatLng(point);
+          status.textContent="Last update: "+new Date(data.latest.recorded_at).toLocaleTimeString()+" · "+data.latest.source;
+        }catch(error){status.textContent="Unable to load the vehicle location right now.";}
+      }
+      refresh();setInterval(refresh,15000);
+    })();
+    </script>
+  {% empty %}
+    <div class="alert alert-info">There are no active school transport trips carrying your linked children at the moment.</div>
+  {% endfor %}
+</div>
+{% if runs %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>{% endif %}
+{% endblock %}
