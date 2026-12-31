@@ -1,0 +1,138 @@
+"""Session-based mobile authentication and role-scoped bootstrap endpoints.
+
+The Android client uses Django's existing session security model. It does not
+receive a second source of truth or bypass school module/permission checks.
+"""
+import json
+
+from django.contrib.auth import authenticate, login, logout
+from django.http import JsonResponse
+from django.middleware.csrf import get_token
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_GET, require_POST
+
+from core.permissions import MODULES, has_school_permission
+from core.services import ensure_core_modules, user_can_access_module
+from core.utils import get_default_school
+from schools.models import SchoolUser
+
+from .views import _campus_ids_for_membership
+
+
+def _json_body(request):
+    try:
+        payload = json.loads(request.body or b"{}")
+    except (TypeError, ValueError, UnicodeDecodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _mobile_identity(user, school):
+    membership = SchoolUser.objects.select_related("custom_role").filter(
+        user=user, school=school, is_active=True
+    ).first()
+    if membership is None and not user.is_superuser:
+        return None
+
+    if user.is_superuser:
+        role = "platform_admin"
+        campus_ids = None
+        modules = [{"key": item["key"], "label": item["label"]} for item in MODULES]
+    else:
+        role = membership.role
+        campus_ids = _campus_ids_for_membership(membership)
+        modules = []
+        for item in MODULES:
+            key = item["key"]
+            if (
+                user_can_access_module(user=user, school=school, module_key=key)
+                and has_school_permission(user, key, "read", school)
+            ):
+                modules.append({"key": key, "label": item["label"]})
+
+    return {
+        "user": {
+            "id": str(user.pk),
+            "username": user.get_username(),
+            "display_name": user.get_full_name() or user.get_username(),
+            "email": user.email,
+        },
+        "school": {
+            "id": str(school.pk),
+            "name": school.name,
+            "logo_url": school.logo.url if getattr(school, "logo", None) else None,
+        },
+        "membership": {
+            "role": role,
+            "campus_scope": campus_ids,
+            "campus_ids": campus_ids or [],
+        },
+        "modules": modules,
+    }
+
+
+@require_GET
+def mobile_csrf(request):
+    """Return a CSRF token and set the matching cookie for native login."""
+    return JsonResponse({"csrf_token": get_token(request)})
+
+
+@csrf_protect
+@require_POST
+def mobile_session_login(request):
+    """Authenticate an Android client using the same Django session as the web."""
+    payload = _json_body(request)
+    if payload is None:
+        return JsonResponse({"error": "Request body must be a JSON object."}, status=400)
+
+    identifier = str(payload.get("username", "")).strip()
+    password = str(payload.get("password", ""))
+    if not identifier or not password:
+        return JsonResponse({"error": "Enter your username and password."}, status=400)
+
+    school = get_default_school()
+    if school is None:
+        return JsonResponse({"error": "School context is not available on this server."}, status=404)
+
+    user = authenticate(request, username=identifier, password=password)
+    if user is None and "@" in identifier:
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        matching_user = User.objects.filter(email__iexact=identifier, is_active=True).first()
+        if matching_user:
+            user = authenticate(request, username=matching_user.get_username(), password=password)
+
+    if user is None or not user.is_active:
+        return JsonResponse({"error": "The username or password is incorrect."}, status=401)
+
+    identity = _mobile_identity(user, school)
+    if identity is None:
+        return JsonResponse({"error": "This account is not an active member of this school."}, status=403)
+
+    ensure_core_modules(school)
+    login(request, user)
+    identity["csrf_token"] = get_token(request)
+    return JsonResponse(identity)
+
+
+@require_POST
+def mobile_session_logout(request):
+    """End the server-side Django session for this Android client."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"detail": "Already signed out."})
+    logout(request)
+    return JsonResponse({"detail": "Signed out."})
+
+
+@require_GET
+def mobile_bootstrap(request):
+    """Refresh role, campus and installed-module access from the server."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required."}, status=401)
+    school = get_default_school()
+    if school is None:
+        return JsonResponse({"error": "School context is not available on this server."}, status=404)
+    identity = _mobile_identity(request.user, school)
+    if identity is None:
+        return JsonResponse({"error": "This account is no longer an active member of this school."}, status=403)
+    return JsonResponse(identity)
