@@ -39,7 +39,7 @@ class EncryptedCookieJar(context: Context) : CookieJar {
             }
         }
         val updated = JSONArray()
-        items.values.forEach(updated::put)
+        items.values.forEach { updated.put(it) }
         prefs.edit().putString("items", updated.toString()).apply()
     }
 
