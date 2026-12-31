@@ -21,6 +21,10 @@ class SessionStore(context: Context) {
     fun schoolId(): String = prefs.getString("school_id", "").orEmpty()
     fun activeTripRunId(): String = prefs.getString("active_trip_run_id", "").orEmpty()
 
+    fun saveServerAddress(serverUrl: String) {
+        prefs.edit().putString("server_url", serverUrl.trim().trimEnd('/')).apply()
+    }
+
     fun save(serverUrl: String, csrfToken: String, userId: String, schoolId: String) {
         prefs.edit()
             .putString("server_url", serverUrl.trimEnd('/'))
