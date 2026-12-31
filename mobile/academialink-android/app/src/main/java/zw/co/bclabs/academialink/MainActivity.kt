@@ -127,7 +127,7 @@ private fun AcademiaLinkRoot() {
             ) {
                 Text("BC.Labs", color = Blue, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Spacer(Modifier.height(12.dp))
-                Text("AcademiaLink", color = schoolSecondary, fontWeight = FontWeight.Bold, fontSize = 32.sp)
+                Text("AcademiaLink", color = Navy, fontWeight = FontWeight.Bold, fontSize = 32.sp)
                 Text("Your school, connected.", color = Muted, fontSize = 16.sp)
                 Spacer(Modifier.height(28.dp))
                 Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
