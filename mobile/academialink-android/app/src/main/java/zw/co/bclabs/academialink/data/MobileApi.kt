@@ -18,6 +18,7 @@ data class MobileIdentity(
     val role: String,
     val schoolId: String,
     val schoolName: String,
+    val csrfToken: String,
     val driverAccess: Boolean,
     val modules: List<MobileModule>
 )
@@ -72,14 +73,15 @@ class MobileApi(context: Context) {
             role = membership.optString("role"),
             schoolId = school.getString("id"),
             schoolName = school.optString("name"),
+            csrfToken = loginResponse.optString("csrf_token"),
             driverAccess = loginResponse.optBoolean("driver_access", false),
             modules = modules
         )
-        sessionStore.save(base, "", identity.userId, identity.schoolId)
+        sessionStore.save(base, identity.csrfToken, identity.userId, identity.schoolId)
         return identity
     }
 
-    fun fetchInitialSync(): JSONObject {
+    fun activeDriverTrips(): List<JSONObject> {\n        val base = sessionStore.serverUrl()\n        if (base.isBlank()) throw IOException("No school server is saved for this account.")\n        val response = execute(Request.Builder().url("$base/api/mobile/driver/active-trips/").get().build())\n        val trips = response.optJSONArray("trips") ?: return emptyList()\n        return buildList { for (index in 0 until trips.length()) trips.optJSONObject(index)?.let(::add) }\n    }\n\n    fun fetchInitialSync(): JSONObject {
         val base = sessionStore.serverUrl()
         if (base.isBlank()) throw IOException("No school server is saved for this account.")
         return execute(Request.Builder().url("$base/api/initial-sync/").get().build())
