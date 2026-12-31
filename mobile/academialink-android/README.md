@@ -9,6 +9,8 @@ The unified native Android client lives here. It is a single Kotlin + Jetpack Co
 - Server-side bootstrap returns active school membership, role, accessible installed modules and driver-workspace eligibility.
 - Role-based app launcher displays only modules returned by the server.
 - Room database for school/user-scoped cache records and durable outbox records.
+- Offline relaunch can use the last verified encrypted identity for read-only cached access; driver tracking is disabled while offline.
+- Cached module views currently display scoped student, academic, attendance-session, published-result, fee and announcement snapshots.
 - WorkManager performs connected-only initial sync and periodic refresh from the existing `/api/initial-sync/` endpoint.
 - Logout invalidates the server session, stops driver tracking and clears that user's local cache/outbox.
 - Driver workspace lists only in-progress trips assigned to the authenticated driver.
@@ -41,7 +43,7 @@ CI workflow: `.github/workflows/academialink-android.yml`.
 - `POST /api/mobile/session/`
 - `POST /api/mobile/session/logout/`
 - `GET /api/mobile/bootstrap/`
-- `GET /api/initial-sync/`
+- `GET /api/mobile/initial-sync/` (teacher payloads are queried from assigned classes/subjects only)
 - `GET /api/mobile/driver/active-trips/`
 - `POST /api/mobile/driver/trips/<run_id>/location/`
 
@@ -51,11 +53,11 @@ The native GPS endpoint requires the authenticated Django session and the explic
 
 This is an active implementation, not a release-ready app.
 
-- Complete the mobile screens and real workflows for teachers, parents, students, bursars and administrators. The current launcher is role-filtered; most module destinations are still clearly marked as not yet connected.
+- Complete the remaining mobile screens and real workflows for teachers, parents, students, bursars and administrators. The current launcher is role-filtered and several read-only cached views are connected; timetable, full attendance workflows, finance actions and other operational screens remain to be implemented.
 - Build dedicated mobile read APIs for timetable, attendance registers, published results, fees, LMS resources, notifications and role dashboards rather than treating the general initial-sync payload as the final mobile contract.
 - Implement the attendance outbox with server-side idempotency, rejection/conflict states and safe replay. The Room outbox schema exists, but no write operation is enabled yet.
 - Buffer driver GPS pings durably during network outages and upload them with original timestamps after reconnection.
-- Add session restoration on app restart and robust token/session expiry handling.
+- Expand session restoration, including explicit UI handling for revoked access and cache invalidation.
 - Test background location on real Android devices and manufacturer battery-management settings.
 - Add UI, repository, API contract, offline/restart, tenant-isolation and security tests.
 - Produce a signed pilot APK/AAB with protected release signing configuration.
