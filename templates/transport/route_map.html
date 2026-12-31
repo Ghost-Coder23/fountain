@@ -1,0 +1,40 @@
+{% extends "base_academialink.html" %}
+{% block title %}{{ route.name }} map · Transport{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>#transport-route-map{height:min(68vh,620px);min-height:360px;border-radius:14px;z-index:1}</style>
+{% endblock %}
+{% block content %}
+<div class="container-fluid py-4">
+<a class="small text-decoration-none" href="{% url 'transport:routes' %}"><i class="bi bi-arrow-left"></i> Back to routes</a>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mt-3 mb-4"><div><p class="text-uppercase small text-primary fw-semibold mb-1">Transport route map</p><h1 class="h3 mb-1">{{ route.name }}</h1><p class="text-muted mb-0">{{ route.code }} · {{ route.campus.name }} · {{ route.vehicle|default:"No vehicle assigned" }}</p></div><a class="btn btn-outline-secondary" href="{% url 'transport:route_edit' route.pk %}">Edit route</a></div>
+<div class="row g-3 mb-3">
+<div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Stops with coordinates</div><div class="h4 mb-0">{{ mapped_stop_count }} / {{ stops|length }}</div></div></div></div>
+<div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Driver</div><div class="fw-semibold">{{ route.driver|default:"Not assigned" }}</div></div></div></div>
+<div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Schedule</div><div class="fw-semibold">{{ route.departure_time|default:"—" }} – {{ route.return_time|default:"—" }}</div></div></div></div>
+</div>
+<div class="card border-0 shadow-sm mb-3"><div class="card-body">
+{% if mapped_stop_count %}<div id="transport-route-map" role="application" aria-label="Interactive map showing route stops"></div>{% else %}<div class="alert alert-info mb-0">No stop coordinates have been entered yet. Edit each stop and add its latitude and longitude to display it on the map.</div>{% endif %}
+</div></div>
+<div class="card border-0 shadow-sm"><div class="card-header bg-white"><strong>Route stops</strong><span class="text-muted small ms-2">Add coordinates when editing a stop to place it on the map.</span></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Stop</th><th>Pickup</th><th>Drop-off</th><th>Coordinates</th><th></th></tr></thead><tbody>{% for stop in stops %}<tr><td>{{ stop.sequence }}. {{ stop.name }}</td><td>{{ stop.pickup_time|default:"—" }}</td><td>{{ stop.dropoff_time|default:"—" }}</td><td>{% if stop.latitude is not None and stop.longitude is not None %}{{ stop.latitude }}, {{ stop.longitude }}{% else %}<span class="text-muted">Not set</span>{% endif %}</td><td><a href="{% url 'transport:stop_edit' stop.pk %}">Edit stop</a></td></tr>{% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No stops have been added to this route.</td></tr>{% endfor %}</tbody></table></div></div>
+<p class="text-muted small mt-3">Map tiles © OpenStreetMap contributors. This displays planned stop locations; live vehicle GPS tracking is not enabled.</p>
+</div>
+{% endblock %}
+{% block extra_js %}
+{% if mapped_stop_count %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+{{ map_stops_json|json_script:"transport-route-stops" }}
+<script>
+(function(){
+ const stops=JSON.parse(document.getElementById("transport-route-stops").textContent);
+ if(!stops.length||!window.L)return;
+ const map=L.map("transport-route-map");
+ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+ const points=stops.map(stop=>[stop.latitude,stop.longitude]);
+ stops.forEach(stop=>L.marker([stop.latitude,stop.longitude]).addTo(map).bindPopup("<strong>"+stop.sequence+". "+String(stop.name).replace(/[&<>"]/g,"")+"</strong><br>Pickup: "+(stop.pickup_time||"—")+"<br>Drop-off: "+(stop.dropoff_time||"—")));
+ if(points.length>1)L.polyline(points,{color:"#2563eb",weight:4,opacity:.8}).addTo(map);
+ map.fitBounds(points,{padding:[28,28],maxZoom:14});
+})();
+</script>
+{% endif %}
+{% endblock %}
