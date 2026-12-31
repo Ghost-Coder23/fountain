@@ -138,7 +138,7 @@ def workspace_dashboard(request):
     from academics.models import AcademicYear, ClassSection
     from attendance.models import AttendanceRecord
     from fees.models import FeeInvoice
-    from transport.models import StudentTransportAllocation
+    from transport.models import StudentTransportAllocation, TransportDriver
 
     try:
         school, membership = _school_and_membership(request)
@@ -426,6 +426,10 @@ def workspace_dashboard(request):
         except NoReverseMatch:
             continue
 
+    driver_tracking_url = reverse("transport:driver_tracking") if TransportDriver.objects.filter(
+        user=request.user, school=school, is_active=True,
+    ).exists() else None
+
     return render(request, "core/workspace.html", {
         "school": school,
         "dashboard_role_title": role_title,
@@ -434,6 +438,7 @@ def workspace_dashboard(request):
         "parent_children": parent_children,
         "student_portal": student_portal,
         "teacher_timetable_url": teacher_timetable_url,
+        "driver_tracking_url": driver_tracking_url,
         "sidebar_modules": sidebar_modules,
         "active_modules": active_modules,
         "active_module_keys": sorted(active_keys),
