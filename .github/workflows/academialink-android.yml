@@ -30,10 +30,10 @@ jobs:
           packages: "platform-tools"
           accept-android-sdk-licenses: true
       - name: Install Android SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.11.1"
       - name: Assemble debug APK
         run: gradle --no-daemon -p mobile/academialink-android assembleDebug
       - uses: actions/upload-artifact@v4
