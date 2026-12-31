@@ -67,6 +67,7 @@
           {% if item.attendance_url %}{% include "core/_app_tile.html" with module="attendance" title="Attendance" href=item.attendance_url %}{% endif %}
           {% if item.fee_url %}{% include "core/_app_tile.html" with module="fees" title="Fees" href=item.fee_url %}{% endif %}
           {% if item.timetable_url %}{% include "core/_app_tile.html" with module="timetable" title="Timetable" href=item.timetable_url %}{% endif %}
+          {% if item.transport_tracking_url %}<a class="al-app-tile" href="{{ item.transport_tracking_url }}"><span class="al-app-tile-icon"><i class="bi bi-bus-front"></i></span><span class="al-app-tile-title">Transport tracking</span></a>{% endif %}
         </div>
       </article>
       {% endfor %}
