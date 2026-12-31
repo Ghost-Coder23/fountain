@@ -42,11 +42,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-private val Navy = Color(0xFF172B4D)
-private val Blue = Color(0xFF356AE6)
-private val Canvas = Color(0xFFF5F7FB)
-private val Ink = Color(0xFF182230)
-private val Muted = Color(0xFF667085)
+private val Navy = Color(0xFF142B49)
+private val Blue = Color(0xFF3978C5)
+private val Canvas = Color(0xFFF5F7FA)
+private val Ink = Color(0xFF182538)
+private val Muted = Color(0xFF738196)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -133,7 +133,7 @@ private fun AcademiaLinkRoot() {
                 Text("AcademiaLink", color = Navy, fontWeight = FontWeight.Bold, fontSize = 32.sp)
                 Text("Your school, connected.", color = Muted, fontSize = 16.sp)
                 Spacer(Modifier.height(28.dp))
-                Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text("Sign in to your school", fontWeight = FontWeight.SemiBold, fontSize = 19.sp)
                         if (!serverConfigured) {
@@ -265,7 +265,7 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
         topBar = {
             Surface(color = Color.White, shadowElevation = 1.dp) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (selectedApp != null) {
@@ -326,7 +326,7 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
                         ) {
                             items(tiles) { tile ->
                                 Card(
-                                    modifier = Modifier.fillMaxWidth().height(126.dp).clickable { selectedApp = tile.key },
+                                    modifier = Modifier.fillMaxWidth().height(132.dp).clickable { selectedApp = tile.key },
                                     shape = RoundedCornerShape(18.dp),
                                     colors = CardDefaults.cardColors(containerColor = Color.White)
                                 ) {
