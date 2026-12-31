@@ -209,10 +209,16 @@ class MobileApi(context: Context) {
             val body = response.body?.string().orEmpty()
             val payload = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
             if (!response.isSuccessful) {
-                val message = payload.optString(
+                val serverMessage = payload.optString(
                     "error",
-                    payload.optString("message", payload.optString("detail", "The school server returned HTTP ${response.code}."))
+                    payload.optString("message", payload.optString("detail", ""))
                 )
+                val message = when {
+                    response.code == 404 && serverMessage.isBlank() ->
+                        "This address did not return the AcademiaLink mobile sign-in service (HTTP 404). Check the school link, or tap Change school."
+                    serverMessage.isNotBlank() -> serverMessage
+                    else -> "The school server returned HTTP ${response.code}. Check the school link and try again."
+                }
                 throw MobileApiException(response.code, message)
             }
             return payload
