@@ -8,7 +8,7 @@ import json
 from django.contrib.auth import authenticate, login, logout
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
-from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_GET, require_POST
 
 from core.permissions import MODULES, has_school_permission
@@ -196,6 +196,7 @@ def mobile_driver_active_trips(request):
 
 
 
+@csrf_exempt
 @require_POST
 def mobile_driver_location(request, run_id):
     """Accept a native-app GPS ping only for the signed-in driver's active trip.
