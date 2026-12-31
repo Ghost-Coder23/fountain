@@ -1,126 +1,155 @@
-# AcademiaLink Android Mobile Implementation Plan
+# AcademiaLink Unified Android App Implementation Plan
 
 **Branch:** `academialink`  
-**Product direction:** Hybrid mobile companion  
+**Product:** One unified AcademiaLink Android app for all roles  
 **Offline policy:** Essential operations only  
-**Backend:** Existing AcademiaLink Django application and PostgreSQL database  
-**Navigation constraint:** Preserve the current web ERP navigation and app shell.
+**Backend:** Existing Django application and PostgreSQL database  
+**Design:** Match the AcademiaLink web ERP's branding, colours, typography, icons, terminology, module structure and familiar navigation. Adapt responsively for phones.  
+**Web constraint:** Preserve existing web navigation and app shell.
 
-## 1. Product boundary
+## 1. One app, not separate driver and ERP apps
 
-Build a native Android application alongside the existing web ERP. The web ERP remains the full administration workspace. The Android app is a role-aware companion for daily school operations. It must use the same school, campus, user, module-entitlement and permission rules as the Django application; it must not create a second source of truth.
+Build one native Android application at `mobile/academialink-android/`. There must be one AcademiaLink app identity, launcher, installation, package, release pipeline and APK/AAB.
 
-The existing `mobile/driver-android/` project remains a separate, focused driver GPS application. The full companion app will live in `mobile/academialink-android/`.
+The same app serves teachers, parents, students, bursars, administrators, headteachers, drivers and transport staff through role-authorised workspaces. Driver GPS tracking is a Driver workspace/mode inside the AcademiaLink app, not a separate product or installation. A driver signs into AcademiaLink and sees assigned trips and permitted GPS functions. Other users see only their authorised modules. Users with multiple authorised responsibilities can access those workspaces in the same app.
 
-## 2. Target users and first mobile workflows
+Consolidate the existing `mobile/driver-android/` GPS service, secure token handling and GPS API integration into the unified app. Reuse and adapt working code; do not discard it. Retire the standalone driver app project/build only after the integrated Driver workspace is tested and the unified app builds successfully.
 
-- **Teachers:** assigned timetable, assigned class lists, attendance capture, lesson notes and selected assessment capture.
+The web ERP remains the full administration workspace. Android is the same AcademiaLink product optimised for mobile, not a second ERP or database. Both clients use the existing Django backend and its school, campus, role, module-entitlement and permission rules.
+
+## 2. Visual and navigation consistency
+
+- Reuse the web ERP logo, design tokens, light-default premium visual direction, typography, colours, icons, component styling and terminology.
+- Preserve the familiar app/module information architecture and role-based visibility.
+- Use school-specific branding from the existing central settings, with tenant isolation.
+- Adapt navigation responsively (such as a mobile drawer or bottom navigation) without inventing a different module taxonomy.
+- Use Android-native interaction patterns only where needed for usability and accessibility; the app must still look and feel like AcademiaLink.
+- Do not modify existing web navigation as part of this work.
+
+## 3. Role workspaces
+
+- **Teachers:** assigned timetable, classes, attendance, lesson notes and selected assessment capture.
 - **Parents:** linked-child timetable, attendance, published results, fee statements, announcements and downloaded learning materials.
-- **Students:** own timetable, published results, own attendance, announcements and downloaded learning materials.
-- **Bursars:** read-only cached summaries initially; any permitted transaction capture must be queued and visibly pending until the server accepts it.
-- **School administrators:** role-permitted dashboards, alerts and read-only operational summaries initially.
+- **Students:** own timetable, results, attendance, announcements and downloaded learning materials.
+- **Bursars:** initially read-only cached summaries; permitted transaction capture must remain visibly pending until server acceptance.
+- **Administrators/headteachers:** role-permitted dashboards, alerts and operational summaries.
+- **Drivers/transport staff:** assigned trips, trip details, authorised trip actions, background GPS sharing, location-source health and tracking status.
 
-The mobile app must never broaden a role's web permissions. Campus and linked-child boundaries apply to every API request and every locally cached record.
+The app must never broaden web permissions. Enforce school, campus, teacher assignment, linked-child and driver-trip boundaries on every API request and in local cache.
 
-## 3. Offline-first design
+## 4. Essential offline behaviour
 
-Use Room (SQLite) as a local cache and durable outbox, WorkManager for constrained background synchronisation, Android Keystore-backed storage for credentials/tokens, and an explicit sync state for each queued operation.
+Use Room/SQLite for scoped local cache and durable outbox, WorkManager for constrained background sync, and Android Keystore-backed credential storage.
 
-Offline capabilities in the first release:
-- View previously synchronised timetable, class lists, linked-child information, published results, attendance summaries, announcements and downloaded LMS resources.
-- Teachers can record attendance for classes already synchronised to the device.
-- Queue only explicitly supported, idempotent write operations (initially attendance submissions and lesson notes).
-- Display pending, syncing, synced, rejected and conflict states with last successful sync time.
-- Retry safely after connectivity returns, including after the app is closed or the device restarts.
+Offline in the initial releases:
+- View previously synchronised permitted timetables, class lists, linked-child details, published results, attendance summaries and announcements.
+- Download and view selected LMS resources.
+- Teachers can capture attendance for previously synchronised class rosters.
+- Drivers can view previously downloaded trip/route details. GPS pings can be buffered during network outages and uploaded later with their original timestamps.
+- Show pending, syncing, synced, rejected and conflict states plus last successful sync.
+- Retry safely after connectivity returns, app closure and device restart.
 
-Online-only or server-confirmed operations:
-- Authentication, password changes, permission and entitlement changes.
-- Creating or editing school structure, users, campuses, classes and payroll configuration.
-- Finalising or confirming payments, posting accounting journals, approving payroll, publishing results and other high-impact actions.
-- Any operation whose data is stale, whose authority cannot be verified, or whose conflict cannot be resolved safely.
+Online/server-confirmed only:
+- Authentication, password changes, permissions and entitlements.
+- School structure, users, campuses, classes and payroll configuration changes.
+- Final payment confirmation, journal posting, payroll approval and result publication.
+- Starting/changing a trip if current assignment state cannot be verified.
+- Any action where authority or conflict safety cannot be established.
 
-The server remains authoritative. Every queued write must be re-authenticated, re-authorised, validated against current school/campus/role state and deduplicated on the server. Never represent an offline payment as paid or an offline attendance submission as accepted before server acknowledgement.
+The Django server remains authoritative. Every queued write must be re-authenticated, re-authorised, validated against current school/campus/role/assignment state and deduplicated. Never show an offline payment as paid or attendance as accepted before server acknowledgement. Delayed GPS must never be represented as live.
 
-## 4. Architecture
+## 5. Architecture
 
 ```
-AcademiaLink Android (Kotlin + Jetpack Compose)
-  ├── Role-aware mobile screens
-  ├── Room local database (scoped cache + outbox)
+ONE AcademiaLink Android app (Kotlin + Jetpack Compose)
+  ├── AcademiaLink design system + responsive module navigation
+  ├── Role workspaces (teacher, parent, student, bursar, admin, driver)
+  ├── Room local cache + durable outbox
   ├── Repository layer (local-first reads)
-  ├── WorkManager sync worker (network-constrained retries)
-  └── Secure session storage (Android Keystore)
+  ├── WorkManager synchronisation
+  ├── Android Keystore-backed session/token storage
+  └── Background GPS service for authorised driver roles
              ⇅ HTTPS / versioned JSON API
-Existing Django backend
-  ├── Authentication and session/token lifecycle
-  ├── School, campus and role permission checks
-  ├── Module installation and entitlement checks
+Existing AcademiaLink Django backend
+  ├── Authentication/session lifecycle
+  ├── School, campus, role, module and trip-assignment checks
+  ├── Existing transport GPS ingestion and monitoring
   ├── Validated, idempotent sync endpoints
   └── Existing domain services and audit trail
              ⇅
 Existing PostgreSQL database
 ```
 
-Do not duplicate business rules in the Android client. API serializers/services should call existing Django domain logic wherever possible. Use versioned endpoints under `/api/mobile/v1/`; document request/response contracts and error codes before implementing client screens.
+Do not duplicate business rules in Android. API services should call existing Django domain logic wherever possible. Use versioned endpoints under `/api/mobile/v1/` and document contracts and error codes.
 
-## 5. Delivery phases
+## 6. Delivery phases
 
-### Phase 0 — Foundation and contracts
-- Create `mobile/academialink-android/` as an independent Android application.
-- Establish package identity, build configuration, CI, app signing strategy and environment configuration.
-- Audit current authentication, school membership, module access, campus scoping and relevant domain services.
-- Define API contracts for sign-in/session refresh, bootstrap, profile, timetable, attendance, announcements, results, fees and LMS downloads.
-- Add API tests proving tenant, campus, teacher-assignment and parent-child isolation.
+### Phase 0 — Unified foundation
+- Create the single project at `mobile/academialink-android/`.
+- Consolidate existing driver GPS service and token/API functionality into the same project.
+- Establish one package identity, launcher, CI workflow, signing strategy and environment configuration.
+- Audit web design tokens, branding, navigation, authentication, module access, campus scoping, driver assignments and domain services.
+- Define API contracts for authentication/bootstrap, profile/roles, timetable, attendance, announcements, results, fees, LMS downloads, driver trips and GPS.
+- Test tenant, campus, teacher-assignment, parent-child and driver-trip isolation.
 
-### Phase 1 — Read-only companion MVP
-- Login and secure session lifecycle.
-- Role-aware home screen and permitted navigation within the app.
-- Online data refresh and locally cached read-only views.
-- Timetable, attendance summaries, published results, linked-child views and announcements.
-- Logout and account switching must clear the previous user's local data.
+### Phase 1 — Unified web-consistent MVP
+- Secure login/session lifecycle.
+- AcademiaLink-branded mobile shell and familiar module navigation.
+- Role-aware home and module destinations.
+- Driver workspace appears only for authorised users in the same app.
+- Online refresh and locally cached read-only views.
+- Timetable, attendance summaries, published results, linked-child views, announcements and assigned trip details.
+- Logout/account switching clears prior user cache and tracking credentials.
 
-### Phase 2 — Essential offline workflows
-- Room schema and scoped cache.
-- Teacher attendance capture for previously synchronised class rosters.
-- Durable outbox with idempotency keys, retries, server acknowledgements and conflict/rejection display.
-- WorkManager sync and reconnect/restart tests.
-- Audit trail records the acting user, school, campus, client operation ID and server acceptance time.
+### Phase 2 — Essential offline operations
+- Room cache and scoped durable outbox.
+- Teacher attendance capture for downloaded class rosters.
+- Idempotency keys, retries, acknowledgements and conflict/rejection display.
+- WorkManager reconnect/restart tests.
+- Integrated driver background GPS service and safe buffering/retry of GPS pings.
+- Audit actor, school, campus, operation ID and server acceptance time.
 
-### Phase 3 — Learning and family workflows
-- Downloadable LMS documents and videos with storage controls.
-- Parent/student views for linked children/self only.
-- Notifications and deep links into permitted mobile screens.
-- Add further offline workflows only after risk and conflict analysis.
+### Phase 3 — Learning, family and transport
+- Downloadable LMS documents/videos with storage controls.
+- Parent/student views restricted to linked children/self.
+- Notifications and permitted deep links.
+- Driver trip status, tracking health and route details within the same app.
 
 ### Phase 4 — Finance and wider operations
 - Read-only cached finance summaries first.
-- Consider queued transaction capture only with explicit pending status, idempotency, reconciliation and server confirmation.
-- Expand other modules only where the mobile experience adds clear value and the permission model is tested.
+- Consider transaction capture only with pending state, idempotency, reconciliation and server confirmation.
+- Expand other mobile workflows only after security and conflict tests.
 
 ### Phase 5 — Release readiness
-- Automated unit, repository, API contract, UI and sync tests.
-- Android emulator tests for airplane mode, flaky connectivity, app termination, device restart, token expiry and account switching.
-- Security review of local data, backups, screenshots, logs and stored credentials.
-- Signed APK for controlled pilots; signed AAB and Play Console release preparation later.
-- Pilot with a small number of schools before general availability.
+- Unit, repository, API contract, UI and sync tests.
+- Emulator tests for airplane mode, flaky connectivity, app termination, restart, token expiry and account switching.
+- Security review of local data, backups, screenshots, logs and credentials.
+- Verify background GPS on supported Android versions and battery-management configurations.
+- Produce one signed APK for pilots and one signed AAB for Play Store preparation.
+- Pilot before general availability.
 
-## 6. Acceptance criteria
+## 7. Acceptance criteria
 
-1. Web ERP routes, sidebar, app tiles and existing navigation remain unchanged.
-2. Android sign-in resolves the user's active school membership and permitted role.
-3. No cross-school, cross-campus, unassigned-class or unlinked-child data appears in API responses or local storage.
-4. Previously synchronised permitted read data remains available offline.
-5. A supported offline attendance action survives app closure and device restart.
-6. Repeated sync attempts cannot create duplicate attendance records.
-7. Rejected or conflicting operations are clearly shown and never silently discarded.
-8. User logout/account switch removes or isolates all private cached data.
-9. High-impact financial and payroll actions remain server-confirmed and online-only in the initial release.
-10. Android CI builds a debug APK; release builds are signed through protected release configuration.
+1. One AcademiaLink Android app and one installation; no separate driver app.
+2. Driver GPS is a role-authorised workspace/service inside the same app.
+3. Android matches the web ERP visual identity and familiar module information architecture, responsively adapted for phones.
+4. Existing web navigation and app shell remain unchanged.
+5. Sign-in resolves active school membership and permitted roles.
+6. No cross-school, cross-campus, unassigned-class, unlinked-child or unauthorised-trip data leaks into API responses or local storage.
+7. Previously synchronised permitted data remains available offline.
+8. Attendance actions and buffered GPS pings survive app closure/restart.
+9. Repeated sync cannot create duplicate attendance records or GPS events.
+10. Rejections/conflicts are visible and never silently discarded.
+11. Logout/account switch clears or isolates private cached data and local tracking credentials.
+12. High-impact finance/payroll actions remain server-confirmed and online-only initially.
+13. CI builds one unified debug APK; release builds use protected signing configuration.
 
-## 7. Immediate next engineering tasks
+## 8. Immediate next engineering tasks
 
-1. Resolve and verify the existing driver Android build pipeline separately; it is not the full companion app.
-2. Add `mobile/academialink-android/` with a minimal Compose shell, Gradle wrapper/build workflow and automated build.
-3. Audit Django authentication and API dependencies before choosing the mobile session mechanism.
-4. Implement and test the versioned mobile bootstrap/auth API before building feature screens.
-5. Deliver the read-only companion MVP, then add the attendance offline outbox.
+1. Verify and reuse the existing driver GPS implementation and Django GPS endpoints.
+2. Establish `mobile/academialink-android/` as the single Android project and integrate driver tracking as its Driver workspace.
+3. Apply the web ERP design language and responsive module navigation.
+4. Audit Django authentication/API dependencies and implement secure mobile bootstrap/auth.
+5. Implement and test role-scoped mobile data APIs.
+6. Deliver read-only unified mobile MVP, then attendance and GPS offline outbox.
+7. Retire standalone driver project/build only after the integrated Driver workspace passes tests and the unified APK builds.
