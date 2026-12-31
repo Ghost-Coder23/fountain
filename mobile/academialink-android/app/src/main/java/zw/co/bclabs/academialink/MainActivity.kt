@@ -72,6 +72,7 @@ private fun AcademiaLinkRoot() {
     val api = remember { MobileApi(context) }
     val scope = rememberCoroutineScope()
     var server by remember { mutableStateOf("") }
+    var serverConfigured by remember { mutableStateOf(false) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var identity by remember { mutableStateOf<MobileIdentity?>(null) }
@@ -82,6 +83,7 @@ private fun AcademiaLinkRoot() {
         val savedServer = SessionStore(context).serverUrl()
         if (savedServer.isNotBlank()) {
             server = savedServer
+            serverConfigured = true
             loading = true
             message = "Restoring your secure school session..."
             try {
@@ -134,13 +136,22 @@ private fun AcademiaLinkRoot() {
                 Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text("Sign in to your school", fontWeight = FontWeight.SemiBold, fontSize = 19.sp)
-                        OutlinedTextField(
-                            value = server, onValueChange = { server = it },
-                            modifier = Modifier.fillMaxWidth(), singleLine = true,
-                            label = { Text("School server address") },
-                            placeholder = { Text("https://school.academialink.co.zw") },
-                            enabled = !loading
-                        )
+                        if (!serverConfigured) {
+                            OutlinedTextField(
+                                value = server, onValueChange = { server = it },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                label = { Text("School server address") },
+                                placeholder = { Text("https://school.academialink.co.zw") },
+                                enabled = !loading
+                            )
+                        } else {
+                            Text("School server saved on this device", color = Muted, fontSize = 12.sp)
+                            TextButton(
+                                onClick = { serverConfigured = false; server = "" },
+                                enabled = !loading,
+                                contentPadding = PaddingValues(0.dp)
+                            ) { Text("Change school") }
+                        }
                         OutlinedTextField(
                             value = username, onValueChange = { username = it },
                             modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -166,8 +177,10 @@ private fun AcademiaLinkRoot() {
                                         message = "Connecting securely to your school..."
                                         try {
                                             identity = withContext(Dispatchers.IO) {
+                                                SessionStore(context).saveServerAddress(server)
                                                 api.signIn(server, username, password)
                                             }
+                                            serverConfigured = true
                                             MobileSyncScheduler.schedule(context)
                                             password = ""
                                         } catch (error: Exception) {
