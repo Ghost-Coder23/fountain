@@ -9,6 +9,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -75,6 +87,7 @@ private fun AcademiaLinkRoot() {
     var serverConfigured by remember { mutableStateOf(false) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var identity by remember { mutableStateOf<MobileIdentity?>(null) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Sign in securely using your school's AcademiaLink account.") }
@@ -123,48 +136,111 @@ private fun AcademiaLinkRoot() {
             }
         }
     } else {
-        Surface(Modifier.fillMaxSize(), color = Canvas) {
+        val errorMessage = message.startsWith("Unable") || message.startsWith("Use") ||
+            message.contains("incorrect", ignoreCase = true) || message.contains("HTTP")
+        Column(
+            Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState())
+        ) {
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.Center
+                Modifier.fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(Color(0xFF1C3C63), Navy, Color(0xFF0F2139))))
+                    .padding(horizontal = 24.dp, vertical = 22.dp)
             ) {
-                Text("BC.Labs", color = Blue, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Spacer(Modifier.height(12.dp))
-                Text("AcademiaLink", color = Navy, fontWeight = FontWeight.Bold, fontSize = 32.sp)
-                Text("Your school, connected.", color = Muted, fontSize = 16.sp)
-                Spacer(Modifier.height(28.dp))
-                Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("Sign in to your school", fontWeight = FontWeight.SemiBold, fontSize = 19.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(
+                        Modifier.size(42.dp).background(Color.White, RoundedCornerShape(13.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("AL", color = Navy, fontWeight = FontWeight.Black, fontSize = 17.sp)
+                    }
+                    Text("AcademiaLink", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                }
+                Spacer(Modifier.height(20.dp))
+                Text("Your school, connected.", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 23.sp)
+                Text(
+                    "One place for learning, school operations and communication.",
+                    color = Color(0xFFD0DCEC), fontSize = 13.sp, lineHeight = 19.sp
+                )
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                Text("Sign in", color = Ink, fontWeight = FontWeight.Bold, fontSize = 26.sp)
+                Text("Use your school account to continue.", color = Muted, fontSize = 14.sp)
+                Spacer(Modifier.height(20.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(15.dp),
+                    border = BorderStroke(1.dp, Color(0xFFE5EAF1)),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                         if (!serverConfigured) {
                             OutlinedTextField(
                                 value = server, onValueChange = { server = it },
                                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                                 label = { Text("School server address") },
                                 placeholder = { Text("https://school.academialink.co.zw") },
-                                enabled = !loading
+                                enabled = !loading,
+                                shape = RoundedCornerShape(11.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Blue, unfocusedBorderColor = Color(0xFFD8E1EB),
+                                    focusedLabelColor = Blue
+                                )
                             )
                         } else {
-                            Text("School server saved on this device", color = Muted, fontSize = 12.sp)
-                            TextButton(
-                                onClick = { serverConfigured = false; server = "" },
-                                enabled = !loading,
-                                contentPadding = PaddingValues(0.dp)
-                            ) { Text("Change school") }
+                            Row(
+                                Modifier.fillMaxWidth().background(Color(0xFFF6F8FB), RoundedCornerShape(10.dp)).padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.CloudDone, contentDescription = null, tint = Blue)
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("School server", color = Muted, fontSize = 11.sp)
+                                    Text(server, color = Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                TextButton(
+                                    onClick = { serverConfigured = false; server = "" },
+                                    enabled = !loading,
+                                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                                ) { Text("Change", fontSize = 12.sp) }
+                            }
                         }
                         OutlinedTextField(
                             value = username, onValueChange = { username = it },
                             modifier = Modifier.fillMaxWidth(), singleLine = true,
-                            label = { Text("Email or username") },
-                            enabled = !loading
+                            label = { Text("Email address or username") },
+                            enabled = !loading, shape = RoundedCornerShape(11.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Blue, unfocusedBorderColor = Color(0xFFD8E1EB),
+                                focusedLabelColor = Blue
+                            )
                         )
                         OutlinedTextField(
                             value = password, onValueChange = { password = it },
                             modifier = Modifier.fillMaxWidth(), singleLine = true,
                             label = { Text("Password") },
-                            enabled = !loading
+                            enabled = !loading, shape = RoundedCornerShape(11.dp),
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                    Icon(
+                                        if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                                        tint = Muted
+                                    )
+                                }
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Blue, unfocusedBorderColor = Color(0xFFD8E1EB),
+                                focusedLabelColor = Blue
+                            )
                         )
-                        Text(message, color = if (message.startsWith("Unable") || message.startsWith("Use")) MaterialTheme.colorScheme.error else Muted, fontSize = 12.sp)
+                        if (message.isNotBlank()) {
+                            Text(message, color = if (errorMessage) Color(0xFFB42318) else Muted, fontSize = 12.sp, lineHeight = 17.sp)
+                        }
                         Button(
                             onClick = {
                                 if (!server.trim().startsWith("https://")) {
@@ -192,20 +268,24 @@ private fun AcademiaLinkRoot() {
                                 }
                             },
                             enabled = !loading,
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                            shape = RoundedCornerShape(14.dp)
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = RoundedCornerShape(11.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Blue)
                         ) {
-                            if (loading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.dp
-                                )
-                            } else Text("Sign in")
+                            if (loading) CircularProgressIndicator(Modifier.size(19.dp), color = Color.White, strokeWidth = 2.dp)
+                            else Text("Sign in", fontWeight = FontWeight.Bold)
                         }
-                        Text("Access is controlled by your school's roles, campus assignments and installed apps.", color = Muted, fontSize = 12.sp)
+                        Text(
+                            "Access is controlled by your school's roles, campus assignments and installed apps.",
+                            color = Muted, fontSize = 11.sp, lineHeight = 16.sp
+                        )
                     }
                 }
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    "No account yet? Your school office creates accounts for staff, parents and students.",
+                    color = Muted, fontSize = 12.sp, lineHeight = 18.sp
+                )
             }
         }
     }
@@ -240,6 +320,8 @@ private fun iconFor(key: String): ImageVector = when (key) {
 @Composable
 private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut: () -> Unit) {
     var selectedApp by remember { mutableStateOf<String?>(null) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
     val tiles = identity.modules.map {
         AppTile(
             key = it.key,
@@ -254,86 +336,217 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
     val schoolPrimary = schoolColor(identity.primaryColor, Blue)
     val schoolSecondary = schoolColor(identity.secondaryColor, Navy)
     val schoolAccent = schoolColor(identity.accentColor, Blue)
+    val selectedTitle = tiles.firstOrNull { it.key == selectedApp }?.name ?: selectedApp.orEmpty()
+
     MaterialTheme(
         colorScheme = lightColorScheme(
             primary = schoolPrimary, onPrimary = Color.White, secondary = schoolSecondary,
             tertiary = schoolAccent, background = Canvas, surface = Color.White, onSurface = Ink
         )
     ) {
-    Scaffold(
-        containerColor = Canvas,
-        topBar = {
-            Surface(color = Color.White, shadowElevation = 1.dp) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = true,
+            drawerContent = {
+                ModalDrawerSheet(
+                    drawerContainerColor = schoolSecondary,
+                    drawerContentColor = Color.White,
+                    drawerShape = RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp)
                 ) {
-                    if (selectedApp != null) {
-                        IconButton(onClick = { selectedApp = null }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = schoolSecondary)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(40.dp).background(Color.White, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                                Text("AL", color = schoolSecondary, fontWeight = FontWeight.Black)
+                            }
+                            Spacer(Modifier.width(11.dp))
+                            Column {
+                                Text("AcademiaLink", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                Text(identity.schoolName, color = Color(0xFFCBD8E8), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Spacer(Modifier.height(25.dp))
+                        Text("WORKSPACE", color = Color(0xFF9FB4CE), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            Modifier.fillMaxWidth().background(if (selectedApp == null) Color(0xFF2D5685) else Color.Transparent, RoundedCornerShape(9.dp))
+                                .clickable { selectedApp = null; scope.launch { drawerState.close() } }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Home, contentDescription = null, tint = Color.White)
+                            Spacer(Modifier.width(12.dp))
+                            Text("Apps dashboard", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        tiles.forEach { tile ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .background(if (selectedApp == tile.key) Color(0xFF2D5685) else Color.Transparent, RoundedCornerShape(9.dp))
+                                    .clickable { selectedApp = tile.key; scope.launch { drawerState.close() } }
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(tile.icon, contentDescription = null, tint = Color(0xFFD7E1ED), modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Text(tile.name, color = Color(0xFFEAF0F7), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text("AcademiaLink", color = schoolSecondary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        Text(if (identity.isOffline) "${identity.schoolName} • Offline read-only" else identity.schoolName, color = Muted, fontSize = 12.sp)
-                    }
-                    IconButton(onClick = onSignOut) {
-                        Icon(Icons.Default.Logout, contentDescription = "Sign out", tint = schoolSecondary)
+                    Spacer(Modifier.weight(1f))
+                    HorizontalDivider(color = Color.White.copy(alpha = .12f))
+                    Row(
+                        Modifier.fillMaxWidth().clickable { scope.launch { drawerState.close() }; onSignOut() }
+                            .padding(horizontal = 24.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Logout, contentDescription = null, tint = Color.White)
+                        Spacer(Modifier.width(12.dp))
+                        Text("Sign out", color = Color.White, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
-        }
-    ) { padding ->
-        when {
-            selectedApp == "transport" && identity.driverAccess -> {
-                DriverWorkspace(api, Modifier.fillMaxSize().padding(padding))
-            }
-            selectedApp == "attendance" && identity.role == "teacher" && !identity.isOffline -> {
-                AttendanceCaptureScreen(api, Modifier.fillMaxSize().padding(padding))
-            }
-            selectedApp != null -> {
-                ModuleDataScreen(
-                    moduleKey = selectedApp.orEmpty(),
-                    title = tiles.firstOrNull { it.key == selectedApp }?.name ?: selectedApp.orEmpty(),
-                    modifier = Modifier.fillMaxSize().padding(padding)
-                )
-            }
-            else -> {
-                Column(Modifier.fillMaxSize().padding(padding).padding(20.dp)) {
-                    Text("Hello, ${identity.displayName}", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                    Text(identity.role.replace('_', ' ').replaceFirstChar { it.uppercase() }, color = Muted)
-                    Spacer(Modifier.height(20.dp))
-                    Card(colors = CardDefaults.cardColors(containerColor = schoolSecondary), shape = RoundedCornerShape(20.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                            Text("Your school workspace", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                if (identity.isOffline) "You are offline. Only previously synchronised information is available; actions are disabled until your session is verified online." else "Only apps enabled for your account are shown. Your school remains the source of truth.",
-                                color = Color(0xFFD9E2F2), fontSize = 13.sp
-                            )
+        ) {
+            Scaffold(
+                containerColor = Canvas,
+                topBar = {
+                    Surface(color = Color.White, shadowElevation = 1.dp) {
+                        Row(
+                            Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { scope.launch { if (drawerState.isClosed) drawerState.open() else drawerState.close() } }) {
+                                Icon(Icons.Default.Menu, contentDescription = "Open navigation", tint = schoolSecondary)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (selectedApp == null) "AcademiaLink" else selectedTitle,
+                                    color = schoolSecondary, fontWeight = FontWeight.Bold, fontSize = 17.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    if (identity.isOffline) "${identity.schoolName} • Offline read-only" else identity.schoolName,
+                                    color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (selectedApp != null) {
+                                IconButton(onClick = { selectedApp = null }) {
+                                    Icon(Icons.Default.Home, contentDescription = "Apps dashboard", tint = schoolSecondary)
+                                }
+                            }
+                            Box(
+                                Modifier.size(34.dp).background(Color(0xFFE8EEF7), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(identity.displayName.take(1).uppercase(), color = schoolSecondary, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(4.dp))
                         }
                     }
-                    Spacer(Modifier.height(20.dp))
-                    Text("Your apps", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                    Spacer(Modifier.height(12.dp))
-                    if (tiles.isEmpty()) {
-                        Text("No mobile apps are currently enabled for this account. Contact your school administrator.", color = Muted)
-                    } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                }
+            ) { padding ->
+                when {
+                    selectedApp == "transport" && identity.driverAccess -> {
+                        DriverWorkspace(api, Modifier.fillMaxSize().padding(padding))
+                    }
+                    selectedApp == "attendance" && identity.role == "teacher" && !identity.isOffline -> {
+                        AttendanceCaptureScreen(api, Modifier.fillMaxSize().padding(padding))
+                    }
+                    selectedApp != null -> {
+                        ModuleDataScreen(
+                            moduleKey = selectedApp.orEmpty(),
+                            title = selectedTitle,
+                            modifier = Modifier.fillMaxSize().padding(padding)
+                        )
+                    }
+                    else -> {
+                        Column(
+                            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 18.dp)
                         ) {
-                            items(tiles) { tile ->
+                            Text("Hello, ${identity.displayName}", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                            Text(identity.role.replace('_', ' ').replaceFirstChar { it.uppercase() }, color = Muted, fontSize = 12.sp)
+                            Spacer(Modifier.height(16.dp))
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(containerColor = schoolSecondary),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth()
+                                        .background(Brush.linearGradient(listOf(schoolSecondary, schoolSecondary.copy(alpha = .88f))))
+                                        .padding(17.dp)
+                                ) {
+                                    Text("Your school workspace", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        if (identity.isOffline) "You are offline. Previously synchronised information is available in read-only mode."
+                                        else "Your school apps, permissions and campus access are ready.",
+                                        color = Color(0xFFD9E2F2), fontSize = 12.sp, lineHeight = 18.sp
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(22.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Your apps", color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                Spacer(Modifier.weight(1f))
+                                Text("${tiles.size} available", color = Muted, fontSize = 11.sp)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            if (tiles.isEmpty()) {
                                 Card(
-                                    modifier = Modifier.fillMaxWidth().height(132.dp).clickable { selectedApp = tile.key },
-                                    shape = RoundedCornerShape(18.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(13.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFE5EAF1)),
                                     colors = CardDefaults.cardColors(containerColor = Color.White)
                                 ) {
-                                    Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                        Icon(tile.icon, contentDescription = null, tint = schoolAccent)
-                                        Text(tile.name, fontWeight = FontWeight.SemiBold, color = Ink)
+                                    Text(
+                                        "No mobile apps are currently enabled for this account. Contact your school administrator.",
+                                        Modifier.padding(16.dp), color = Muted, fontSize = 13.sp
+                                    )
+                                }
+                            } else {
+                                tiles.chunked(3).forEach { rowTiles ->
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        rowTiles.forEach { tile ->
+                                            Card(
+                                                modifier = Modifier.weight(1f).height(126.dp)
+                                                    .clickable { selectedApp = tile.key },
+                                                shape = RoundedCornerShape(13.dp),
+                                                border = BorderStroke(1.dp, Color(0xFFE4EAF1)),
+                                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                                            ) {
+                                                Column(
+                                                    Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 12.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.Center
+                                                ) {
+                                                    Box(
+                                                        Modifier.size(48.dp)
+                                                            .background(
+                                                                Brush.linearGradient(listOf(schoolAccent, schoolSecondary)),
+                                                                RoundedCornerShape(13.dp)
+                                                            ),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(tile.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(25.dp))
+                                                    }
+                                                    Spacer(Modifier.height(10.dp))
+                                                    Text(
+                                                        tile.name, color = Ink, fontWeight = FontWeight.SemiBold,
+                                                        fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        repeat(3 - rowTiles.size) { Spacer(Modifier.weight(1f)) }
                                     }
+                                    Spacer(Modifier.height(8.dp))
                                 }
                             }
                         }
@@ -341,7 +554,6 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
                 }
             }
         }
-    }
     }
 }
 
