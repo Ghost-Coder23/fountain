@@ -127,7 +127,7 @@ private fun AcademiaLinkRoot() {
             ) {
                 Text("BC.Labs", color = Blue, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Spacer(Modifier.height(12.dp))
-                Text("AcademiaLink", color = Navy, fontWeight = FontWeight.Bold, fontSize = 32.sp)
+                Text("AcademiaLink", color = schoolSecondary, fontWeight = FontWeight.Bold, fontSize = 32.sp)
                 Text("Your school, connected.", color = Muted, fontSize = 16.sp)
                 Spacer(Modifier.height(28.dp))
                 Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
@@ -197,7 +197,7 @@ private fun AcademiaLinkRoot() {
     }
 }
 
-private data class AppTile(val key: String, val name: String, val icon: ImageVector)
+private fun schoolColor(value: String, fallback: Color): Color = try {\n    Color(android.graphics.Color.parseColor(value))\n} catch (_: Exception) { fallback }\n\nprivate data class AppTile(val key: String, val name: String, val icon: ImageVector)
 
 private fun iconFor(key: String): ImageVector = when (key) {
     "students", "portals" -> Icons.Default.Groups
@@ -243,7 +243,7 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
                 ) {
                     if (selectedApp != null) {
                         IconButton(onClick = { selectedApp = null }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Navy)
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = schoolSecondary)
                         }
                     }
                     Column(Modifier.weight(1f)) {
@@ -273,7 +273,7 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
                     Text("Hello, ${identity.displayName}", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                     Text(identity.role.replace('_', ' ').replaceFirstChar { it.uppercase() }, color = Muted)
                     Spacer(Modifier.height(20.dp))
-                    Card(colors = CardDefaults.cardColors(containerColor = Navy), shape = RoundedCornerShape(20.dp)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = schoolSecondary), shape = RoundedCornerShape(20.dp)) {
                         Column(Modifier.fillMaxWidth().padding(20.dp)) {
                             Text("Your school workspace", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                             Spacer(Modifier.height(6.dp))
@@ -301,7 +301,7 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
                                     colors = CardDefaults.cardColors(containerColor = Color.White)
                                 ) {
                                     Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                        Icon(tile.icon, contentDescription = null, tint = Blue)
+                                        Icon(tile.icon, contentDescription = null, tint = schoolPrimary)
                                         Text(tile.name, fontWeight = FontWeight.SemiBold, color = Ink)
                                     }
                                 }
@@ -311,6 +311,7 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
                 }
             }
         }
+    }
     }
 }
 
