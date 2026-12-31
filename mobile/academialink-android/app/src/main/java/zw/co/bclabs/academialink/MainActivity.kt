@@ -699,34 +699,100 @@ private fun ModuleDataScreen(moduleKey: String, title: String, modifier: Modifie
     }
     val snapshots = records.filter { it.recordType in contentTypes }
 
-    Column(modifier.padding(20.dp).verticalScroll(rememberScrollState())) {
+    Column(
+        modifier.padding(horizontal = 16.dp, vertical = 18.dp).verticalScroll(rememberScrollState())
+    ) {
         Text(title, color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        Text("Saved school information for this signed-in account.", color = Muted, fontSize = 13.sp)
-        Spacer(Modifier.height(12.dp))
-        if (loading) {
-            CircularProgressIndicator()
-        } else {
-            Text(
-                lastSynced?.let { "Last synced: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) }
-                    ?: "No offline snapshot yet. Connect to your school to synchronise.",
-                color = Muted, fontSize = 11.sp
-            )
-            Spacer(Modifier.height(12.dp))
-            if (snapshots.isEmpty()) {
+        Text("Your authorised school information", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(15.dp))
+        Row(
+            Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(11.dp))
+                .border(1.dp, Color(0xFFE5EAF1), RoundedCornerShape(11.dp)).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(34.dp).background(Color(0xFFEDF4FB), RoundedCornerShape(9.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.CloudSync, contentDescription = null, tint = Blue, modifier = Modifier.size(19.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Offline data", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (contentTypes.isEmpty()) "This module's mobile data view is not connected yet. Use the web ERP for its full workflow."
-                    else "No records are available in the latest authorised offline snapshot.",
-                    color = Muted
+                    lastSynced?.let { "Last synced: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) }
+                        ?: "No offline snapshot yet",
+                    color = Muted, fontSize = 10.sp
                 )
-            } else {
+            }
+            if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else Text("Cached", color = Color(0xFF16866B), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(18.dp))
+        when {
+            loading -> {
+                repeat(3) {
+                    Card(
+                        Modifier.fillMaxWidth().padding(bottom = 9.dp).height(78.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White)
+                    ) {
+                        Row(Modifier.fillMaxSize().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Blue)
+                            Spacer(Modifier.width(12.dp))
+                            Text("Loading saved records...", color = Muted, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            snapshots.isEmpty() -> {
+                Card(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(13.dp),
+                    border = BorderStroke(1.dp, Color(0xFFE5EAF1)),
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            Modifier.size(52.dp).background(Color(0xFFEDF4FB), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Inbox, contentDescription = null, tint = Blue, modifier = Modifier.size(26.dp))
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            if (contentTypes.isEmpty()) "This mobile view is not available yet"
+                            else "No saved records yet",
+                            color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            if (contentTypes.isEmpty()) "Use the AcademiaLink web app for this module's full workflow. Mobile support will be added without changing your school data."
+                            else "Connect to your school and synchronise to make authorised records available offline.",
+                            color = Muted, fontSize = 12.sp, lineHeight = 17.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            }
+            else -> {
                 snapshots.forEach { snapshot ->
                     val array = try { org.json.JSONArray(snapshot.payload) } catch (_: Exception) { org.json.JSONArray() }
                     if (array.length() > 0) {
-                        Text(
-                            snapshot.recordType.replace('_', ' ').replaceFirstChar { it.uppercase() },
-                            color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp
-                        )
-                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            Modifier.fillMaxWidth().padding(bottom = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                snapshot.recordType.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                                color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text("${array.length()} records", color = Muted, fontSize = 10.sp)
+                        }
                     }
                     for (index in 0 until array.length()) {
                         val item = array.optJSONObject(index) ?: continue
@@ -746,7 +812,7 @@ private fun ModuleDataScreen(moduleKey: String, title: String, modifier: Modifie
                             "class_sections" -> "Class " + item.optString("section_name")
                             "subjects" -> item.optString("name", "Subject")
                             "academic_years" -> item.optString("name", "Academic year")
-                            "timetable_entries" -> "${item.optString("day")} • ${item.optString("period")} • ${item.optString("subject")} "
+                            "timetable_entries" -> "${item.optString("day")} • ${item.optString("period")} • ${item.optString("subject")}"
                             else -> snapshot.recordType.replace('_', ' ')
                         }
                         val detail = when (snapshot.recordType) {
@@ -759,23 +825,37 @@ private fun ModuleDataScreen(moduleKey: String, title: String, modifier: Modifie
                             "attendance_records" -> "Session: ${item.optString("session")} • Learner ID: ${item.optString("student")}" + item.optString("notes").takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
                             "class_sections" -> "Section: ${item.optString("section_name")} • Campus ID: ${item.optString("campus")}"
                             "subjects" -> item.optString("code")
+                            "academic_years" -> "Academic year"
                             "timetable_entries" -> "${item.optString("start_time")}–${item.optString("end_time")} • ${item.optString("class_name")} • ${item.optString("classroom")}"
                             else -> ""
                         }
                         Card(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Color(0xFFE5EAF1)),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                         ) {
-                            Column(Modifier.padding(14.dp)) {
-                                Text(heading, color = Ink, fontWeight = FontWeight.SemiBold)
-                                if (detail.isNotBlank()) {
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(detail, color = Muted, fontSize = 12.sp)
+                            Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.Top) {
+                                Box(
+                                    Modifier.size(36.dp).background(Color(0xFFEDF4FB), RoundedCornerShape(10.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(iconFor(snapshot.recordType), contentDescription = null, tint = Blue, modifier = Modifier.size(19.dp))
                                 }
+                                Spacer(Modifier.width(11.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(heading, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    if (detail.isNotBlank()) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(detail, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                                    }
+                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFF9AA8B8), modifier = Modifier.size(18.dp))
                             }
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
