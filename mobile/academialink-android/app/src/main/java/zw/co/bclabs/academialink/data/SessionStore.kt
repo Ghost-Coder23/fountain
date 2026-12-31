@@ -50,6 +50,10 @@ class SessionStore(context: Context) {
             .put("school_name", identity.schoolName)
             .put("csrf_token", identity.csrfToken)
             .put("driver_access", identity.driverAccess)
+            .put("primary_color", identity.primaryColor)
+            .put("secondary_color", identity.secondaryColor)
+            .put("accent_color", identity.accentColor)
+            .put("logo_url", identity.logoUrl)
             .put("modules", modules)
         prefs.edit().putString("cached_identity", payload.toString()).apply()
     }
@@ -75,6 +79,10 @@ class SessionStore(context: Context) {
                 csrfToken = payload.optString("csrf_token"),
                 driverAccess = false,
                 modules = modules,
+                primaryColor = payload.optString("primary_color", "#356AE6"),
+                secondaryColor = payload.optString("secondary_color", "#172B4D"),
+                accentColor = payload.optString("accent_color", "#3978C5"),
+                logoUrl = payload.optString("logo_url").takeIf { it.isNotBlank() },
                 isOffline = true
             )
         } catch (_: Exception) {
