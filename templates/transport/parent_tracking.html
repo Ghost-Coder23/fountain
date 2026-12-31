@@ -24,7 +24,7 @@
           if(!marker){marker=L.marker(point).addTo(map);map.setView(point,15);}else marker.setLatLng(point);
           const age=Math.max(0,Math.round((Date.now()-new Date(data.latest.recorded_at).getTime())/1000));
           const label=data.state==="live"?"LIVE":data.state==="delayed"?"DELAYED":"OFFLINE";
-          status.textContent=label+" · Last update "+age+" seconds ago · "+data.latest.source+(data.selected_source==="vehicle_device"?" · Primary tracker":" · Android backup");
+          status.textContent=label+" · Last update "+age+" seconds ago · "+data.latest.source+" · Vehicle tracker: "+data.sources.vehicle_device.state.toUpperCase()+" · Android backup: "+data.sources.driver_phone.state.toUpperCase();
         }catch(error){status.textContent="Unable to load the vehicle location right now.";}
       }
       refresh();setInterval(refresh,15000);
