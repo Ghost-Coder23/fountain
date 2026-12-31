@@ -9,7 +9,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-data class MobileModule(val key: String, val label: String)
+data class MobileModule(val key: String, val label: String)\n\nclass MobileApiException(val statusCode: Int, message: String) : IOException(message)
 
 data class MobileIdentity(
     val userId: String,
@@ -20,7 +20,8 @@ data class MobileIdentity(
     val schoolName: String,
     val csrfToken: String,
     val driverAccess: Boolean,
-    val modules: List<MobileModule>
+    val modules: List<MobileModule>,
+    val isOffline: Boolean = false
 )
 
 class MobileApi(context: Context) {
@@ -78,36 +79,49 @@ class MobileApi(context: Context) {
             modules = modules
         )
         sessionStore.save(base, identity.csrfToken, identity.userId, identity.schoolId)
+        sessionStore.saveIdentity(identity)
         return identity
     }
 
     fun restoreSession(): MobileIdentity? {
         val base = sessionStore.serverUrl()
         if (base.isBlank()) return null
-        val payload = execute(Request.Builder().url("$base/api/mobile/bootstrap/").get().build())
-        val user = payload.getJSONObject("user")
-        val school = payload.getJSONObject("school")
-        val membership = payload.getJSONObject("membership")
-        val modulesJson = payload.optJSONArray("modules")
-        val modules = buildList {
-            if (modulesJson != null) {
-                for (index in 0 until modulesJson.length()) {
-                    val item = modulesJson.optJSONObject(index) ?: continue
-                    add(MobileModule(item.optString("key"), item.optString("label")))
+        return try {
+            val payload = execute(Request.Builder().url("$base/api/mobile/bootstrap/").get().build())
+            val user = payload.getJSONObject("user")
+            val school = payload.getJSONObject("school")
+            val membership = payload.getJSONObject("membership")
+            val modulesJson = payload.optJSONArray("modules")
+            val modules = buildList {
+                if (modulesJson != null) {
+                    for (index in 0 until modulesJson.length()) {
+                        val item = modulesJson.optJSONObject(index) ?: continue
+                        add(MobileModule(item.optString("key"), item.optString("label")))
+                    }
                 }
             }
+            val identity = MobileIdentity(
+                userId = user.getString("id"),
+                displayName = user.optString("display_name", user.optString("username")),
+                username = user.optString("username"),
+                role = membership.optString("role"),
+                schoolId = school.getString("id"),
+                schoolName = school.optString("name"),
+                csrfToken = sessionStore.csrfToken(),
+                driverAccess = payload.optBoolean("driver_access", false),
+                modules = modules
+            )
+            sessionStore.saveIdentity(identity)
+            identity
+        } catch (error: MobileApiException) {
+            if (error.statusCode == 401 || error.statusCode == 403) {
+                sessionStore.clear()
+                cookieJar.clear()
+            }
+            throw error
+        } catch (error: IOException) {
+            sessionStore.cachedIdentity() ?: throw error
         }
-        return MobileIdentity(
-            userId = user.getString("id"),
-            displayName = user.optString("display_name", user.optString("username")),
-            username = user.optString("username"),
-            role = membership.optString("role"),
-            schoolId = school.getString("id"),
-            schoolName = school.optString("name"),
-            csrfToken = sessionStore.csrfToken(),
-            driverAccess = payload.optBoolean("driver_access", false),
-            modules = modules
-        )
     }
 
     fun activeDriverTrips(): List<JSONObject> {
@@ -153,7 +167,7 @@ class MobileApi(context: Context) {
                     "error",
                     payload.optString("detail", "The school server returned HTTP ${response.code}.")
                 )
-                throw IOException(message)
+                throw MobileApiException(response.code, message)
             }
             return payload
         }
