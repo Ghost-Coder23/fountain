@@ -519,6 +519,16 @@ class TransportScreenWorkflowTests(TransportIntegrityTests):
                 self.assertEqual(response.status_code, 200)
                 self.assertTrue(response.context["form"].errors)
 
+    def test_route_map_displays_only_coordinate_enabled_stops_in_campus_scope(self):
+        from django.urls import reverse
+        from .models import RouteStop
+        RouteStop.objects.filter(pk=self.pickup.pk).update(latitude="-17.8252", longitude="31.0335")
+        response = self.client.get(reverse("transport:route_map", kwargs={"pk": self.route.pk}))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "transport-route-map")
+        self.assertContains(response, "transport-route-stops")
+        self.assertEqual(response.context["mapped_stop_count"], 1)
+
     def test_allocation_without_a_stop_is_explained(self):
         response = self.allocate(pickup_stop="")
         self.assertEqual(response.status_code, 200)
