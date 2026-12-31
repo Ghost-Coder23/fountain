@@ -25,7 +25,7 @@ from django.middleware.csrf import get_token
 
 from schools.models import School, SchoolUser
 from academics.models import AcademicYear, ClassLevel, Subject, ClassSection, Student
-from attendance.models import AttendanceSession
+from attendance.models import AttendanceRecord, AttendanceSession
 from results.models import Term, GradeScale, StudentResult
 from results.services import PUBLISHED_STATUSES
 from notifications.models import Announcement
@@ -239,6 +239,21 @@ class InitialSyncView(APIView):
         data["attendance_sessions"] = AttendanceSessionSerializer(
             attendance_sessions.order_by("-date")[:100], many=True
         ).data
+        # Return only marks belonging to the already scoped sessions and student
+        # queryset. Parent/student mobile portals must never see another learner's
+        # attendance, and campus staff remain constrained by the session scope.
+        if access["attendance"]:
+            data["attendance_records"] = [{
+                "id": str(record.pk),
+                "session": str(record.session_id),
+                "student": str(record.student_id),
+                "status": record.status,
+                "notes": record.notes,
+            } for record in AttendanceRecord.objects.filter(
+                session__in=attendance_sessions,
+                student__in=student_records,
+            ).select_related("session", "student").order_by("-session__date")[:1000]]
+
         data["fee_invoices"] = FeeInvoiceSerializer(
             invoices.order_by("-issued_date")[:100], many=True
         ).data
@@ -260,7 +275,7 @@ class InitialSyncView(APIView):
         module_payloads = {
             "students": ("students",),
             "academics": ("academic_years", "class_levels", "subjects", "class_sections"),
-            "attendance": ("attendance_sessions",),
+            "attendance": ("attendance_sessions", "attendance_records"),
             "examinations": ("terms", "grade_scales", "results"),
             "fees": ("fee_structures", "fee_invoices", "fee_payments"),
             "basic-finance": ("expense_categories", "expenses"),
