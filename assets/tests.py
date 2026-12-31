@@ -231,6 +231,10 @@ class AssetMaintenanceWorkflowTests(TestCase):
             patch("assets.views.get_default_school", return_value=self.school),
             patch("assets.views.user_can_access_module", return_value=True),
             patch("assets.views.get_accessible_campuses", return_value=self.school.campuses.all()),
+            # Route-level module enforcement resolves the school independently
+            # from the view; keep that tenant context explicit in workflow tests.
+            patch("core.module_access_middleware.get_default_school", return_value=self.school),
+            patch("core.module_access_middleware.user_can_access_module", return_value=True),
         )
 
     def _login(self, role=None):
