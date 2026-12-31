@@ -612,3 +612,46 @@ class TripProgressTrackingTests(TransportViewWorkflowTests):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["latest"]["source"], "Driver smartphone")
         self.assertEqual(response.json()["vehicle"], self.vehicle.registration_number)
+
+
+    def test_parent_cannot_open_trip_that_does_not_carry_a_linked_child(self):
+        from django.urls import reverse
+        from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, TransportRun
+        other_vehicle = TransportVehicle.objects.create(
+            school=self.school, campus=self.campus, registration_number="OTHER-BUS",
+            capacity=10,
+        )
+        other_driver = TransportDriver.objects.create(
+            school=self.school, campus=self.campus, name="Other Driver",
+            phone="0770000099", licence_number="DL-OTHER-TRIP",
+        )
+        other_route = TransportRoute.objects.create(
+            school=self.school, campus=self.campus, name="Other route",
+            code="OTHER-TRIP", vehicle=other_vehicle, driver=other_driver,
+        )
+        pickup = RouteStop.objects.create(route=other_route, name="Other pickup", sequence=1)
+        dropoff = RouteStop.objects.create(route=other_route, name="Other school", sequence=2)
+        other_user = get_user_model().objects.create_user(username="unlinked-transport-learner")
+        other_membership = SchoolUser.objects.create(user=other_user, school=self.school, role="student")
+        other_student = Student.objects.create(
+            user=other_user, school=self.school, school_user=other_membership,
+            admission_number="UNLINKED-TR", gender="F", address="",
+        )
+        StudentTransportAllocation.objects.create(
+            school=self.school, campus=self.campus, student=other_student,
+            route=other_route, pickup_stop=pickup, dropoff_stop=dropoff,
+            start_date=timezone.localdate(),
+        )
+        other_run = TransportRun.objects.create(
+            school=self.school, campus=self.campus, route=other_route,
+            service_date=timezone.localdate(), direction="pickup",
+            status="in_progress", started_at=timezone.now(),
+        )
+        from unittest.mock import patch
+        from core.services import install_module, activate_module
+        install_module(school=self.school, module_key="portals")
+        activate_module(school=self.school, module_key="portals")
+        with patch("core.services.portal_is_enabled_for_role", return_value=True):
+            self.client.force_login(self.parent_user)
+            response = self.client.get(reverse("transport:parent_run_location_feed", kwargs={"pk": other_run.pk}))
+        self.assertEqual(response.status_code, 404)
