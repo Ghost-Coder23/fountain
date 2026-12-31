@@ -13,6 +13,8 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -43,6 +45,16 @@ class LocationTrackingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         server = intent?.getStringExtra(EXTRA_SERVER).orEmpty()
         token = intent?.getStringExtra(EXTRA_TOKEN).orEmpty()
+        if (server.isBlank() || token.isBlank()) {
+            val key = MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+            val prefs = EncryptedSharedPreferences.create(
+                this, "driver_tracking_secure", key,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+            server = prefs.getString("server", "").orEmpty()
+            token = prefs.getString("token", "").orEmpty()
+        }
         if (server.isBlank() || token.isBlank()) { stopSelf(); return START_NOT_STICKY }
         val notification = buildNotification("Sharing trip location with AcademiaLink")
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
