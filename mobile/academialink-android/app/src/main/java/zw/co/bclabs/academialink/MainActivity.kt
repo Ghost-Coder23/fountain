@@ -85,7 +85,7 @@ private fun AcademiaLinkRoot() {
             message = "Restoring your secure school session..."
             try {
                 identity = withContext(Dispatchers.IO) { api.restoreSession() }
-                if (identity != null) MobileSyncScheduler.schedule(context)
+                if (identity?.isOffline == false) MobileSyncScheduler.schedule(context)
             } catch (error: Exception) {
                 message = error.message ?: "Connect to the internet to validate your saved session."
             } finally {
@@ -248,7 +248,7 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
                     }
                     Column(Modifier.weight(1f)) {
                         Text("AcademiaLink", color = Navy, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        Text(identity.schoolName, color = Muted, fontSize = 12.sp)
+                        Text(if (identity.isOffline) "${identity.schoolName} • Offline read-only" else identity.schoolName, color = Muted, fontSize = 12.sp)
                     }
                     IconButton(onClick = onSignOut) {
                         Icon(Icons.Default.Logout, contentDescription = "Sign out", tint = Navy)
@@ -278,7 +278,7 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
                             Text("Your school workspace", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Only apps enabled for your account are shown. Your school remains the source of truth.",
+                                if (identity.isOffline) "You are offline. Only previously synchronised information is available; actions are disabled until your session is verified online." else "Only apps enabled for your account are shown. Your school remains the source of truth.",
                                 color = Color(0xFFD9E2F2), fontSize = 13.sp
                             )
                         }
