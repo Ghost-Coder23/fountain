@@ -14,7 +14,8 @@
     </div></div>
     <script>
     (function(){
-      const button=document.getElementById("start-location"),stop=document.getElementById("stop-location"),status=document.getElementById("driver-location-status");\n      let watchId=null;
+      const button=document.getElementById("start-location"),stop=document.getElementById("stop-location"),status=document.getElementById("driver-location-status");
+      let watchId=null;
       function cookie(name){const value=("; "+document.cookie).split("; "+name+"=");return value.length===2?value.pop().split(";").shift():"";}
       button.addEventListener("click",function(){
         if(!navigator.geolocation){status.textContent="This browser does not support GPS location.";return;}
