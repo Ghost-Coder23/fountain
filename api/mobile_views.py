@@ -74,6 +74,9 @@ def _mobile_identity(user, school):
             "id": str(school.pk),
             "name": school.name,
             "logo_url": school.logo.url if getattr(school, "logo", None) else None,
+            "theme_color": school.theme_color,
+            "secondary_color": school.secondary_color,
+            "accent_color": school.accent_color,
         },
         "membership": {
             "role": role,
