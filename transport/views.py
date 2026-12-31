@@ -9,6 +9,7 @@ from calendar import monthrange
 import uuid
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+import json
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST, require_http_methods
 from core.utils import get_default_school
@@ -151,6 +152,16 @@ def routes(request):
     campuses = _campuses(request, school)
     items = TransportRoute.objects.filter(school=school, campus__in=campuses).select_related("campus", "vehicle", "driver").annotate(student_count=Count("allocations", filter=Q(allocations__is_active=True)))
     return render(request, "transport/routes.html", {"routes": items})
+
+
+@login_required
+def route_map(request, pk):
+    school = _school(request, "read")
+    campuses = _campuses(request, school)
+    route = get_object_or_404(TransportRoute.objects.select_related("campus", "vehicle", "driver"), pk=pk, school=school, campus__in=campuses)
+    stops = list(route.stops.all())
+    map_stops = [{"name": stop.name, "sequence": stop.sequence, "latitude": float(stop.latitude), "longitude": float(stop.longitude), "pickup_time": stop.pickup_time.strftime("%H:%M") if stop.pickup_time else "", "dropoff_time": stop.dropoff_time.strftime("%H:%M") if stop.dropoff_time else ""} for stop in stops if stop.latitude is not None and stop.longitude is not None]
+    return render(request, "transport/route_map.html", {"route": route, "stops": stops, "map_stops_json": json.dumps(map_stops), "mapped_stop_count": len(map_stops)})
 
 
 @login_required
