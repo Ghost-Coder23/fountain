@@ -197,7 +197,11 @@ private fun AcademiaLinkRoot() {
     }
 }
 
-private fun schoolColor(value: String, fallback: Color): Color = try {\n    Color(android.graphics.Color.parseColor(value))\n} catch (_: Exception) { fallback }\n\nprivate data class AppTile(val key: String, val name: String, val icon: ImageVector)
+private fun schoolColor(value: String, fallback: Color): Color = try {
+    Color(android.graphics.Color.parseColor(value))
+} catch (_: Exception) { fallback }
+
+private data class AppTile(val key: String, val name: String, val icon: ImageVector)
 
 private fun iconFor(key: String): ImageVector = when (key) {
     "students", "portals" -> Icons.Default.Groups
