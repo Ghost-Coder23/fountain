@@ -856,3 +856,46 @@ def driver_tracking(request):
         school=school, campus=driver.campus, route__driver=driver, status="in_progress"
     ).select_related("route__vehicle", "campus").order_by("-started_at").first()
     return render(request, "transport/driver_tracking.html", {"driver": driver, "run": run})
+
+
+
+def _parent_transport_runs(request):
+    from core.services import portal_is_enabled_for_role
+    from core.models import SchoolModule
+    school = get_default_school()
+    membership = SchoolUser.objects.filter(user=request.user, school=school, role="parent", is_active=True).first() if school else None
+    if not membership or not portal_is_enabled_for_role(school=school, role="parent"):
+        raise PermissionDenied("The school has not enabled your parent portal.")
+    transport_installation = SchoolModule.objects.select_related("module").filter(
+        school=school, module__key="transport", is_installed=True, is_enabled=True,
+    ).first()
+    if not transport_installation or not transport_installation.has_valid_entitlement:
+        raise PermissionDenied("The school's Transport application is not active.")
+    linked_ids = ParentStudentLink.objects.filter(
+        school=school, parent=membership, student__is_active=True, student__is_deleted=False,
+    ).values_list("student_id", flat=True)
+    return school, membership, TransportRun.objects.filter(
+        school=school, status="in_progress", service_date=timezone.localdate(),
+        route__allocations__student_id__in=linked_ids,
+        route__allocations__is_active=True,
+    ).select_related("campus", "route__vehicle", "route__driver").distinct()
+
+
+@login_required
+def parent_tracking(request):
+    school, membership, runs = _parent_transport_runs(request)
+    return render(request, "transport/parent_tracking.html", {"runs": runs})
+
+
+@login_required
+def parent_run_location_feed(request, pk):
+    school, membership, runs = _parent_transport_runs(request)
+    run = get_object_or_404(runs, pk=pk)
+    latest = run.location_pings.order_by("-recorded_at").first()
+    return JsonResponse({
+        "run_id": run.pk, "route": run.route.name,
+        "vehicle": run.route.vehicle.registration_number if run.route.vehicle_id else None,
+        "latest": ({"latitude": float(latest.latitude), "longitude": float(latest.longitude),
+            "recorded_at": latest.recorded_at.isoformat(),
+            "source": latest.get_source_display()} if latest else None),
+    })
