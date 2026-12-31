@@ -1,0 +1,117 @@
+package zw.co.bclabs.academialink.data
+
+import android.content.Context
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+data class MobileModule(val key: String, val label: String)
+
+data class MobileIdentity(
+    val userId: String,
+    val displayName: String,
+    val username: String,
+    val role: String,
+    val schoolId: String,
+    val schoolName: String,
+    val driverAccess: Boolean,
+    val modules: List<MobileModule>
+)
+
+class MobileApi(context: Context) {
+    private val cookieJar = EncryptedCookieJar(context)
+    private val client = OkHttpClient.Builder()
+        .cookieJar(cookieJar)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .callTimeout(40, TimeUnit.SECONDS)
+        .build()
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+    private val sessionStore = SessionStore(context)
+
+    fun signIn(serverAddress: String, username: String, password: String): MobileIdentity {
+        val base = normaliseServer(serverAddress)
+        val csrfResponse = execute(
+            Request.Builder().url("$base/api/mobile/csrf/").get().build()
+        )
+        val csrf = csrfResponse.optString("csrf_token")
+        if (csrf.isBlank()) throw IOException("The school server did not provide a security token.")
+
+        val payload = JSONObject()
+            .put("username", username.trim())
+            .put("password", password)
+            .toString()
+            .toRequestBody(jsonType)
+        val loginResponse = execute(
+            Request.Builder()
+                .url("$base/api/mobile/session/")
+                .header("X-CSRFToken", csrf)
+                .post(payload)
+                .build()
+        )
+        val user = loginResponse.getJSONObject("user")
+        val school = loginResponse.getJSONObject("school")
+        val membership = loginResponse.getJSONObject("membership")
+        val modulesJson = loginResponse.optJSONArray("modules")
+        val modules = buildList {
+            if (modulesJson != null) {
+                for (index in 0 until modulesJson.length()) {
+                    val item = modulesJson.optJSONObject(index) ?: continue
+                    add(MobileModule(item.optString("key"), item.optString("label")))
+                }
+            }
+        }
+        val identity = MobileIdentity(
+            userId = user.getString("id"),
+            displayName = user.optString("display_name", user.optString("username")),
+            username = user.optString("username"),
+            role = membership.optString("role"),
+            schoolId = school.getString("id"),
+            schoolName = school.optString("name"),
+            driverAccess = loginResponse.optBoolean("driver_access", false),
+            modules = modules
+        )
+        sessionStore.save(base, "", identity.userId, identity.schoolId)
+        return identity
+    }
+
+    fun signOut(serverAddress: String) {
+        val base = normaliseServer(serverAddress)
+        try {
+            execute(
+                Request.Builder().url("$base/api/mobile/session/logout/")
+                    .post("{}".toRequestBody(jsonType)).build()
+            )
+        } finally {
+            sessionStore.clear()
+            cookieJar.clear()
+        }
+    }
+
+    private fun execute(request: Request): JSONObject {
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            val payload = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
+            if (!response.isSuccessful) {
+                val message = payload.optString(
+                    "error",
+                    payload.optString("detail", "The school server returned HTTP ${response.code}.")
+                )
+                throw IOException(message)
+            }
+            return payload
+        }
+    }
+
+    private fun normaliseServer(address: String): String {
+        val value = address.trim().trimEnd('/')
+        if (!value.startsWith("https://")) {
+            throw IOException("Use your school's secure HTTPS server address.")
+        }
+        return value
+    }
+}
