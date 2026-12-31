@@ -462,7 +462,7 @@ private fun ModuleDataScreen(moduleKey: String, title: String, modifier: Modifie
         "students", "portals" -> listOf("students")
         "results", "examinations" -> listOf("results")
         "fees", "basic-finance", "accounting" -> listOf("fee_invoices", "fee_payments", "expenses")
-        "attendance" -> listOf("attendance_sessions")
+        "attendance" -> listOf("attendance_sessions", "attendance_records")
         "academics" -> listOf("class_sections", "subjects", "academic_years")
         "timetable" -> listOf("timetable_entries")
         "communication", "notifications" -> listOf("announcements")
@@ -513,6 +513,7 @@ private fun ModuleDataScreen(moduleKey: String, title: String, modifier: Modifie
                             "fee_payments" -> item.optString("receipt_number", "Fee payment")
                             "announcements" -> item.optString("title", "School announcement")
                             "attendance_sessions" -> "Attendance • " + item.optString("date")
+                            "attendance_records" -> "Learner " + item.optString("student") + " • " + item.optString("status")
                             "class_sections" -> "Class " + item.optString("section_name")
                             "subjects" -> item.optString("name", "Subject")
                             "academic_years" -> item.optString("name", "Academic year")
@@ -526,6 +527,7 @@ private fun ModuleDataScreen(moduleKey: String, title: String, modifier: Modifie
                             "fee_payments" -> "Amount: ${item.optString("currency")} ${item.optString("amount")} • Status: ${item.optString("status")}"
                             "announcements" -> item.optString("content")
                             "attendance_sessions" -> "Class ID: ${item.optString("class_section")}"
+                            "attendance_records" -> item.optString("notes")
                             "class_sections" -> "Section: ${item.optString("section_name")} • Campus ID: ${item.optString("campus")}"
                             "subjects" -> item.optString("code")
                             "timetable_entries" -> "${item.optString("start_time")}–${item.optString("end_time")} • ${item.optString("class_name")} • ${item.optString("classroom")}"
