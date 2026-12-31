@@ -840,3 +840,19 @@ def run_location_feed(request, pk):
             "speed_kph": float(latest.speed_kph) if latest.speed_kph is not None else None,
             "recorded_at": latest.recorded_at.isoformat(), "source": latest.get_source_display()}
             if latest else None)})
+
+
+
+@login_required
+def driver_tracking(request):
+    """Small mobile-first GPS screen for a driver linked to a TransportDriver profile."""
+    school = get_default_school()
+    if not school:
+        raise PermissionDenied("No school is selected.")
+    driver = TransportDriver.objects.filter(user=request.user, school=school, is_active=True).first()
+    if not driver:
+        raise PermissionDenied("Your account is not linked to an active transport driver.")
+    run = TransportRun.objects.filter(
+        school=school, campus=driver.campus, route__driver=driver, status="in_progress"
+    ).select_related("route__vehicle", "campus").order_by("-started_at").first()
+    return render(request, "transport/driver_tracking.html", {"driver": driver, "run": run})
