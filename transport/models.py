@@ -11,6 +11,7 @@ class TransportDriver(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="transport_drivers")
     campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="transport_drivers")
     name = models.CharField(max_length=160)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="transport_driver_profiles")
     phone = models.CharField(max_length=30)
     licence_number = models.CharField(max_length=80, blank=True)
     licence_expiry = models.DateField(null=True, blank=True)
@@ -477,3 +478,83 @@ class TransportFeeCharge(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValidationError("Issued transport fee charges cannot be deleted.")
+
+
+class TransportTrackingDevice(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="transport_tracking_devices")
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="transport_tracking_devices")
+    vehicle = models.ForeignKey(TransportVehicle, on_delete=models.CASCADE, related_name="tracking_devices")
+    name = models.CharField(max_length=120)
+    token_digest = models.CharField(max_length=64, unique=True, editable=False)
+    is_active = models.BooleanField(default=True)
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("vehicle__registration_number", "name")
+
+    def clean(self):
+        if self.vehicle_id and (self.vehicle.school_id != self.school_id or self.vehicle.campus_id != self.campus_id):
+            raise ValidationError("Tracking device vehicle must belong to the selected school and campus.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.name} · {self.vehicle.registration_number}"
+
+
+class TransportLocationPing(models.Model):
+    SOURCE_CHOICES = [("driver_phone", "Driver smartphone"), ("vehicle_device", "Vehicle GPS device")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="transport_location_pings")
+    campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name="transport_location_pings")
+    run = models.ForeignKey(TransportRun, on_delete=models.CASCADE, related_name="location_pings")
+    vehicle = models.ForeignKey(TransportVehicle, on_delete=models.PROTECT, related_name="location_pings")
+    device = models.ForeignKey(TransportTrackingDevice, null=True, blank=True, on_delete=models.SET_NULL, related_name="location_pings")
+    source = models.CharField(max_length=20, choices=SOURCE_CHOICES)
+    latitude = models.DecimalField(max_digits=9, decimal_places=6)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    accuracy_metres = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    speed_kph = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    heading_degrees = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    recorded_at = models.DateTimeField()
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-recorded_at",)
+        indexes = [
+            models.Index(fields=("run", "-recorded_at"), name="transport_ping_run_time_idx"),
+            models.Index(fields=("school", "campus", "-recorded_at"), name="transport_ping_scope_time_idx"),
+        ]
+
+    def clean(self):
+        if not -90 <= self.latitude <= 90:
+            raise ValidationError({"latitude": "Latitude must be between -90 and 90."})
+        if not -180 <= self.longitude <= 180:
+            raise ValidationError({"longitude": "Longitude must be between -180 and 180."})
+        if self.accuracy_metres is not None and self.accuracy_metres < 0:
+            raise ValidationError({"accuracy_metres": "GPS accuracy cannot be negative."})
+        if self.speed_kph is not None and self.speed_kph < 0:
+            raise ValidationError({"speed_kph": "Speed cannot be negative."})
+        if self.heading_degrees is not None and not 0 <= self.heading_degrees < 360:
+            raise ValidationError({"heading_degrees": "Heading must be between 0 and 360 degrees."})
+        if self.run_id and (
+            self.run.school_id != self.school_id or self.run.campus_id != self.campus_id
+            or self.run.route.vehicle_id != self.vehicle_id
+        ):
+            raise ValidationError("GPS update must match the trip's school, campus and assigned vehicle.")
+        if self.run_id and self.run.status != "in_progress":
+            raise ValidationError("GPS updates are accepted only while a trip is in progress.")
+        if self.device_id and (
+            self.device.vehicle_id != self.vehicle_id or self.device.school_id != self.school_id
+            or self.device.campus_id != self.campus_id
+        ):
+            raise ValidationError("GPS device does not belong to this vehicle and campus.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.vehicle.registration_number} · {self.recorded_at}"
