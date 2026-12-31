@@ -32,6 +32,7 @@ import androidx.core.content.ContextCompat
 import zw.co.bclabs.academialink.data.AcademiaLinkDatabase
 import zw.co.bclabs.academialink.data.CachedRecord
 import zw.co.bclabs.academialink.data.MobileApi
+import zw.co.bclabs.academialink.data.AttendanceSubmission
 import zw.co.bclabs.academialink.data.SessionStore
 import zw.co.bclabs.academialink.data.MobileIdentity
 import zw.co.bclabs.academialink.sync.MobileSyncScheduler
