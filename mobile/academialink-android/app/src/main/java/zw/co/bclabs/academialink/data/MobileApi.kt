@@ -154,6 +154,9 @@ class MobileApi(context: Context) {
                     .header("X-CSRFToken", csrf)
                     .post("{}".toRequestBody(jsonType)).build()
             )
+        } catch (_: Exception) {
+            // Local sign-out must still complete when the device is offline.
+            // The unreachable server session expires according to Django policy.
         } finally {
             sessionStore.clear()
             cookieJar.clear()
