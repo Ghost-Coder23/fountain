@@ -283,7 +283,7 @@ def mobile_initial_sync(request):
             AcademicYear, ClassLevel, ClassSection, Student,
             Subject, TeacherSubjectAssignment,
         )
-        from attendance.models import AttendanceSession
+        from attendance.models import AttendanceRecord, AttendanceSession
         from notifications.utils import active_announcements
         from results.models import GradeScale, StudentResult, Term
         from timetable.models import TimetableEntry
@@ -326,6 +326,7 @@ def mobile_initial_sync(request):
             "academic_years": [],
             "class_levels": [],
             "attendance_sessions": [],
+            "attendance_records": [],
             "terms": [],
             "grade_scales": [],
             "results": [],
@@ -350,6 +351,15 @@ def mobile_initial_sync(request):
                 school=school, class_section__in=class_sections
             ).order_by("-date")[:100]
             data["attendance_sessions"] = list(AttendanceSessionSerializer(sessions, many=True).data)
+            data["attendance_records"] = [{
+                "id": str(record.pk),
+                "session": str(record.session_id),
+                "student": str(record.student_id),
+                "status": record.status,
+                "notes": record.notes,
+            } for record in AttendanceRecord.objects.filter(
+                session__in=sessions
+            ).select_related("session", "student")]
         if allowed["examinations"]:
             year_terms = Term.objects.filter(academic_year__school=school, academic_year_id__in=year_ids)
             results = StudentResult.objects.filter(student__in=students).order_by("-created_at")[:200]
