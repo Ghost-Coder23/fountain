@@ -21,7 +21,10 @@ class TransportDriver(models.Model):
 
     class Meta:
         ordering = ("name",)
-        constraints = [models.UniqueConstraint(fields=("school", "licence_number"), condition=~Q(licence_number=""), name="unique_transport_driver_licence_school")]
+        constraints = [
+            models.UniqueConstraint(fields=("school", "licence_number"), condition=~Q(licence_number=""), name="unique_transport_driver_licence_school"),
+            models.UniqueConstraint(fields=("user",), condition=Q(user__isnull=False), name="unique_transport_driver_user"),
+        ]
 
     def clean(self):
         if self.campus_id and self.school_id and self.campus.school_id != self.school_id:
