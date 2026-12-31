@@ -517,7 +517,7 @@ private fun ModuleDataScreen(moduleKey: String, title: String, modifier: Modifie
                             "fee_payments" -> item.optString("receipt_number", "Fee payment")
                             "announcements" -> item.optString("title", "School announcement")
                             "attendance_sessions" -> "Attendance • " + item.optString("date")
-                            "attendance_records" -> "Learner " + item.optString("student") + " • " + item.optString("status")
+                            "attendance_records" -> "Attendance mark • " + item.optString("status").replaceFirstChar { it.uppercase() }
                             "class_sections" -> "Class " + item.optString("section_name")
                             "subjects" -> item.optString("name", "Subject")
                             "academic_years" -> item.optString("name", "Academic year")
@@ -531,7 +531,7 @@ private fun ModuleDataScreen(moduleKey: String, title: String, modifier: Modifie
                             "fee_payments" -> "Amount: ${item.optString("currency")} ${item.optString("amount")} • Status: ${item.optString("status")}"
                             "announcements" -> item.optString("content")
                             "attendance_sessions" -> "Class ID: ${item.optString("class_section")}"
-                            "attendance_records" -> item.optString("notes")
+                            "attendance_records" -> "Session: ${item.optString("session")} • Learner ID: ${item.optString("student")}" + item.optString("notes").takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
                             "class_sections" -> "Section: ${item.optString("section_name")} • Campus ID: ${item.optString("campus")}"
                             "subjects" -> item.optString("code")
                             "timetable_entries" -> "${item.optString("start_time")}–${item.optString("end_time")} • ${item.optString("class_name")} • ${item.optString("classroom")}"
