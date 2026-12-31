@@ -400,3 +400,78 @@ class AnnouncementAndAttendanceSyncTests(ResultsAccessTestCase):
     def test_attendance_cannot_bypass_the_register(self):
         result = self._sync(self.admin, {"model": "attendance_session", "type": "create", "data": {}})
         self.assertEqual(result["message"], "Attendance must be submitted through the register page.")
+
+
+class MobileSessionAuthenticationTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from schools.models import School, SchoolUser
+        self.school = School.objects.create(
+            name="Mobile Login School",
+            subdomain="mobile-login-school",
+            email="mobile-login@example.test",
+            status="active",
+        )
+        self.user = get_user_model().objects.create_user(
+            username="mobile-login-user",
+            email="mobile-login@example.test",
+            password="Strong-mobile-password-123",
+        )
+        self.membership = SchoolUser.objects.create(
+            user=self.user, school=self.school, role="admin", is_active=True,
+        )
+
+    def test_mobile_login_requires_csrf_and_creates_a_web_compatible_session(self):
+        from unittest.mock import patch
+        from django.test import Client
+        client = Client(enforce_csrf_checks=True)
+        with patch("api.mobile_views.get_default_school", return_value=self.school), patch(
+            "api.mobile_views.ensure_core_modules"
+        ):
+            csrf_response = client.get("/api/mobile/csrf/")
+            self.assertEqual(csrf_response.status_code, 200)
+            token = csrf_response.json()["csrf_token"]
+
+            rejected = client.post(
+                "/api/mobile/session/",
+                data='{"username":"mobile-login-user","password":"Strong-mobile-password-123"}',
+                content_type="application/json",
+            )
+            self.assertEqual(rejected.status_code, 403)
+
+            response = client.post(
+                "/api/mobile/session/",
+                data='{"username":"mobile-login-user","password":"Strong-mobile-password-123"}',
+                content_type="application/json",
+                HTTP_X_CSRFTOKEN=token,
+            )
+
+        self.assertEqual(response.status_code, 200, response.content.decode())
+        self.assertEqual(response.json()["membership"]["role"], "admin")
+        self.assertEqual(response.json()["school"]["id"], str(self.school.pk))
+        self.assertTrue(response.json()["csrf_token"])
+        self.assertIn("sessionid", client.cookies)
+
+    def test_mobile_login_rejects_accounts_without_active_school_membership(self):
+        from django.contrib.auth import get_user_model
+        from unittest.mock import patch
+        from django.test import Client
+        get_user_model().objects.create_user(
+            username="mobile-outsider", password="Strong-mobile-password-123",
+        )
+        client = Client()
+        with patch("api.mobile_views.get_default_school", return_value=self.school), patch(
+            "api.mobile_views.ensure_core_modules"
+        ):
+            client.get("/api/mobile/csrf/")
+            response = client.post(
+                "/api/mobile/session/",
+                data='{"username":"mobile-outsider","password":"Strong-mobile-password-123"}',
+                content_type="application/json",
+                HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
+            )
+        self.assertEqual(response.status_code, 403)
+
+    def test_mobile_bootstrap_rejects_expired_or_missing_session(self):
+        response = self.client.get("/api/mobile/bootstrap/")
+        self.assertEqual(response.status_code, 401)
