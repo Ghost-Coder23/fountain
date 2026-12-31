@@ -30,7 +30,7 @@ The unified native Android client lives here. It is a single Kotlin + Jetpack Co
 
 ## Build
 
-Use JDK 17, Android SDK platform 35 and Gradle 8.9:
+Use JDK 17, Android SDK platform 36 and Gradle 8.11.1:
 
 ```sh
 gradle --no-daemon -p mobile/academialink-android assembleDebug
