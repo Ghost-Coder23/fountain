@@ -614,6 +614,49 @@ class TripProgressTrackingTests(TransportViewWorkflowTests):
         self.assertEqual(response.json()["vehicle"], self.vehicle.registration_number)
 
 
+    def test_vehicle_tracker_is_primary_and_driver_phone_is_automatic_fallback(self):
+        from datetime import timedelta
+        from django.urls import reverse
+        from .models import TransportLocationPing
+        run = self._active_run()
+        now = timezone.now()
+        # The dedicated tracker is stale, so the fresh phone signal is selected.
+        TransportLocationPing.objects.create(
+            school=self.school, campus=self.campus, run=run, vehicle=self.vehicle,
+            source="vehicle_device", latitude="-17.8200", longitude="31.0300",
+            recorded_at=now - timedelta(minutes=3),
+        )
+        TransportLocationPing.objects.create(
+            school=self.school, campus=self.campus, run=run, vehicle=self.vehicle,
+            source="driver_phone", latitude="-17.8252", longitude="31.0335",
+            recorded_at=now,
+        )
+        response = self.client.get(reverse("transport:run_location_feed", kwargs={"pk": run.pk}))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["state"], "live")
+        self.assertEqual(response.json()["selected_source"], "driver_phone")
+        self.assertEqual(response.json()["latest"]["source"], "Driver smartphone")
+
+    def test_fresh_vehicle_tracker_takes_priority_over_driver_phone(self):
+        from django.urls import reverse
+        from .models import TransportLocationPing
+        run = self._active_run()
+        now = timezone.now()
+        TransportLocationPing.objects.create(
+            school=self.school, campus=self.campus, run=run, vehicle=self.vehicle,
+            source="driver_phone", latitude="-17.8252", longitude="31.0335",
+            recorded_at=now,
+        )
+        TransportLocationPing.objects.create(
+            school=self.school, campus=self.campus, run=run, vehicle=self.vehicle,
+            source="vehicle_device", latitude="-17.8200", longitude="31.0300",
+            recorded_at=now,
+        )
+        response = self.client.get(reverse("transport:run_location_feed", kwargs={"pk": run.pk}))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["selected_source"], "vehicle_device")
+        self.assertEqual(response.json()["latest"]["source"], "Vehicle GPS device")
+
     def test_parent_cannot_open_trip_that_does_not_carry_a_linked_child(self):
         from django.urls import reverse
         from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, TransportRun
