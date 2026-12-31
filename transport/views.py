@@ -822,8 +822,11 @@ def vehicle_device_location_update(request):
     payload = _location_payload(request)
     if not payload:
         return JsonResponse({"error": "Provide valid GPS coordinates."}, status=400)
+    source = request.headers.get("X-Transport-Source", "vehicle_device").strip()
+    if source not in {"vehicle_device", "driver_phone"}:
+        return JsonResponse({"error": "Unsupported tracking source."}, status=400)
     ping = TransportLocationPing(school=device.school, campus=device.campus, run=run,
-        vehicle=device.vehicle, device=device, source="vehicle_device", **payload)
+        vehicle=device.vehicle, device=device, source=source, **payload)
     try:
         ping.save()
     except ValidationError as exc:
