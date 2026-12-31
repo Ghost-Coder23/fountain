@@ -21,7 +21,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import zw.co.bclabs.academialink.data.AcademiaLinkDatabase
 import zw.co.bclabs.academialink.data.MobileApi
+import zw.co.bclabs.academialink.data.SessionStore
 import zw.co.bclabs.academialink.data.MobileIdentity
 import zw.co.bclabs.academialink.sync.MobileSyncScheduler
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +68,27 @@ private fun AcademiaLinkRoot() {
 
     val signedIn = identity
     if (signedIn != null) {
-        MobileWorkspace(signedIn)
+        MobileWorkspace(signedIn) {
+            scope.launch {
+                loading = true
+                try {
+                    withContext(Dispatchers.IO) {
+                        val userId = SessionStore(context).userId()
+                        api.signOut(server)
+                        val dao = AcademiaLinkDatabase.get(context).mobileDao()
+                        dao.clearUserCache(userId)
+                        dao.clearUserOutbox(userId)
+                    }
+                    MobileSyncScheduler.cancel(context)
+                    identity = null
+                    message = "You have signed out securely."
+                } catch (error: Exception) {
+                    message = error.message ?: "Unable to sign out."
+                } finally {
+                    loading = false
+                }
+            }
+        }
     } else {
         Surface(Modifier.fillMaxSize(), color = Canvas) {
             Column(
@@ -168,7 +190,7 @@ private fun iconFor(key: String): ImageVector = when (key) {
 }
 
 @Composable
-private fun MobileWorkspace(identity: MobileIdentity) {
+private fun MobileWorkspace(identity: MobileIdentity, onSignOut: () -> Unit) {
     val tiles = identity.modules.map {
         AppTile(
             key = it.key,
@@ -192,7 +214,9 @@ private fun MobileWorkspace(identity: MobileIdentity) {
                         Text("AcademiaLink", color = Navy, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                         Text(identity.schoolName, color = Muted, fontSize = 12.sp)
                     }
-                    Icon(Icons.Default.NotificationsNone, contentDescription = "Notifications", tint = Navy)
+                    IconButton(onClick = onSignOut) {
+                        Icon(Icons.Default.Logout, contentDescription = "Sign out", tint = Navy)
+                    }
                 }
             }
         }
