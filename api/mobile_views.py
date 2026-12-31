@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET, require_POST
 from core.permissions import MODULES, has_school_permission
 from core.services import ensure_core_modules, user_can_access_module
 from core.utils import get_default_school
-from schools.models import SchoolUser
+from schools.models import SchoolModule, SchoolUser
 
 from .views import _campus_ids_for_membership
 
@@ -51,9 +51,15 @@ def _mobile_identity(user, school):
                 modules.append({"key": key, "label": item["label"]})
 
     from transport.models import TransportDriver
-    driver_access = TransportDriver.objects.filter(
-        user=user, school=school, is_active=True
-    ).exists()
+    transport_installation = SchoolModule.objects.select_related("module").filter(
+        school=school, module__key="transport", is_installed=True, is_enabled=True,
+    ).first()
+    driver_access = bool(
+        transport_installation and transport_installation.has_valid_entitlement
+        and TransportDriver.objects.filter(
+            user=user, school=school, is_active=True
+        ).exists()
+    )
 
     return {
         "driver_access": driver_access,
@@ -143,3 +149,47 @@ def mobile_bootstrap(request):
     if identity is None:
         return JsonResponse({"error": "This account is no longer an active member of this school."}, status=403)
     return JsonResponse(identity)
+
+
+
+@require_GET
+def mobile_driver_active_trips(request):
+    """Return only in-progress trips assigned to the signed-in driver account."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required."}, status=401)
+    school = get_default_school()
+    if school is None:
+        return JsonResponse({"error": "School context is not available."}, status=404)
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if membership is None:
+        return JsonResponse({"error": "This account is not an active school member."}, status=403)
+
+    from transport.models import TransportDriver, TransportRun
+    installation = SchoolModule.objects.select_related("module").filter(
+        school=school, module__key="transport", is_installed=True, is_enabled=True,
+    ).first()
+    driver = TransportDriver.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if not installation or not installation.has_valid_entitlement or driver is None:
+        return JsonResponse({"error": "Driver access is not enabled for this account."}, status=403)
+
+    runs = TransportRun.objects.filter(
+        school=school,
+        route__driver=driver,
+        status="in_progress",
+    ).select_related("campus", "route", "route__vehicle").order_by("-started_at")
+    return JsonResponse({
+        "trips": [{
+            "id": run.pk,
+            "route_name": run.route.name,
+            "vehicle_registration": run.route.vehicle.registration_number if run.route.vehicle else "",
+            "campus": run.campus.name,
+            "service_date": run.service_date.isoformat(),
+            "direction": run.direction,
+            "status": run.status,
+            "started_at": run.started_at.isoformat() if run.started_at else None,
+        } for run in runs]
+    })
