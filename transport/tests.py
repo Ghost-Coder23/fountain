@@ -569,6 +569,7 @@ class TripProgressTrackingTests(TransportViewWorkflowTests):
         from django.urls import reverse
         from .models import TransportDriver, TransportLocationPing
         driver_user = get_user_model().objects.create_user(username="gps-assigned-driver", password="test-pass")
+        SchoolUser.objects.create(user=driver_user, school=self.school, role="teacher", is_active=True)
         TransportDriver.objects.filter(pk=self.driver.pk).update(user=driver_user)
         run = self._active_run()
         self.client.force_login(driver_user)
