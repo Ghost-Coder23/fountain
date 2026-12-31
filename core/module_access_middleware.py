@@ -176,8 +176,11 @@ class ModuleAccessMiddleware:
                 raise PermissionDenied("The school's Transport application is not active.")
             if route_name in {"driver_tracking", "driver_location_update"}:
                 from transport.models import TransportDriver, TransportRun
+                active_school_member = SchoolUser.objects.filter(
+                    user=request.user, school=school, is_active=True,
+                ).exists()
                 if route_name == "driver_tracking":
-                    allowed = TransportDriver.objects.filter(
+                    allowed = active_school_member and TransportDriver.objects.filter(
                         user=request.user, school=school, is_active=True,
                     ).exists()
                 else:
@@ -185,7 +188,7 @@ class ModuleAccessMiddleware:
                         pk=view_kwargs.get("pk"), school=school, status="in_progress",
                         route__driver__user=request.user, route__driver__is_active=True,
                     ).exists()
-                    allowed = bool(run)
+                    allowed = active_school_member and bool(run)
                 if not allowed:
                     raise PermissionDenied("This driver account is not assigned to the requested trip.")
                 return None
