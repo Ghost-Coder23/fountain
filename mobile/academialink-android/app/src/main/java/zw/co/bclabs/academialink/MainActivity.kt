@@ -1,6 +1,11 @@
 package zw.co.bclabs.academialink
 
 import android.Manifest
+import java.net.URL
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.Image
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -318,6 +323,36 @@ private fun iconFor(key: String): ImageVector = when (key) {
 }
 
 @Composable
+private fun SchoolBrandMark(logoUrl: String?, schoolName: String, tint: Color, size: androidx.compose.ui.unit.Dp = 40.dp) {
+    var bitmap by remember(logoUrl) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(logoUrl) {
+        bitmap = if (logoUrl.isNullOrBlank()) null else withContext(Dispatchers.IO) {
+            try {
+                val connection = URL(logoUrl).openConnection()
+                connection.connectTimeout = 7000
+                connection.readTimeout = 7000
+                connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+            } catch (_: Exception) { null }
+        }
+    }
+    Box(
+        Modifier.size(size).background(Color.White, RoundedCornerShape(size * .28f)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap!!.asImageBitmap(),
+                contentDescription = "${schoolName} logo",
+                modifier = Modifier.fillMaxSize().padding(3.dp),
+                contentScale = ContentScale.Fit
+            )
+        } else {
+            Text(schoolName.trim().take(1).uppercase().ifBlank { "A" }, color = tint, fontWeight = FontWeight.Black, fontSize = (size.value * .42f).sp)
+        }
+    }
+}
+
+@Composable
 private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut: () -> Unit) {
     var selectedApp by remember { mutableStateOf<String?>(null) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -355,9 +390,7 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
                 ) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(40.dp).background(Color.White, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                                Text("AL", color = schoolSecondary, fontWeight = FontWeight.Black)
-                            }
+                            SchoolBrandMark(identity.logoUrl, identity.schoolName, schoolSecondary, 40.dp)
                             Spacer(Modifier.width(11.dp))
                             Column {
                                 Text("AcademiaLink", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
