@@ -1,4 +1,6 @@
-from django.contrib import admin
+from django.contrib import admin, messages
+import hashlib
+import secrets
 from .models import (
     TransportDriver, TransportVehicle, TransportRoute, RouteStop,
     StudentTransportAllocation, TransportRun, TransportRunAttendance,
@@ -47,6 +49,19 @@ class TransportTrackingDeviceAdmin(admin.ModelAdmin):
     list_filter = ("is_active", "campus")
     search_fields = ("name", "vehicle__registration_number")
     readonly_fields = ("token_digest", "last_seen_at", "created_at")
+
+    def save_model(self, request, obj, form, change):
+        if not change and not obj.token_digest:
+            raw_token = secrets.token_urlsafe(36)
+            obj.token_digest = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+            super().save_model(request, obj, form, change)
+            self.message_user(
+                request,
+                "Copy this device token now; it will not be shown again: " + raw_token,
+                level=messages.WARNING,
+            )
+            return
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(TransportLocationPing)
