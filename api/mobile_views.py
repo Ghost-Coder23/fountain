@@ -284,8 +284,9 @@ def mobile_initial_sync(request):
         from notifications.utils import active_announcements
         from results.models import GradeScale, StudentResult, Term
         from .serializers import (
-            AcademicYearSerializer, ClassLevelSerializer, SchoolSerializer,
-            StudentSerializer, SubjectSerializer, TermSerializer,
+            AcademicYearSerializer, ClassLevelSerializer, ClassSectionSerializer,
+            AnnouncementSerializer, SchoolSerializer, StudentSerializer,
+            SubjectSerializer, TermSerializer,
             GradeScaleSerializer, StudentResultSerializer,
             AttendanceSessionSerializer,
         )
@@ -327,9 +328,7 @@ def mobile_initial_sync(request):
             "announcements": [],
         }
         if allowed["academics"]:
-            data["class_sections"] = list(__import__(
-                "api.serializers", fromlist=["ClassSectionSerializer"]
-            ).ClassSectionSerializer(class_sections, many=True).data)
+            data["class_sections"] = list(ClassSectionSerializer(class_sections, many=True).data)
             data["subjects"] = list(SubjectSerializer(
                 Subject.objects.filter(school=school, pk__in=assigned_subject_ids), many=True
             ).data)
@@ -355,9 +354,9 @@ def mobile_initial_sync(request):
             ).data)
             data["results"] = list(StudentResultSerializer(results, many=True).data)
         if allowed["notifications"]:
-            data["announcements"] = list(active_announcements(school, "teacher").values(
-                "id", "title", "content", "created_at"
-            ))
+            data["announcements"] = list(AnnouncementSerializer(
+                active_announcements(school, "teacher"), many=True
+            ).data)
         return JsonResponse(data)
 
     response = InitialSyncView.as_view()(request)
