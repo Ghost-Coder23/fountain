@@ -1,0 +1,44 @@
+{% extends "base_academialink.html" %}
+{% block title %}Driver trip tracking · AcademiaLink{% endblock %}
+{% block content %}
+<div class="container py-4" style="max-width:620px">
+  <div class="mb-4"><p class="text-uppercase small text-primary fw-semibold mb-1">Driver workspace</p><h1 class="h3">Trip location sharing</h1><p class="text-muted">Share your location only while your assigned school trip is active.</p></div>
+  {% if run %}
+    <div class="card border-0 shadow-sm"><div class="card-body p-4">
+      <div class="small text-muted">Active trip</div><h2 class="h5 mt-1">{{ run.route.name }}</h2>
+      <p class="mb-1">{{ run.route.vehicle.registration_number }} · {{ run.campus.name }}</p>
+      <p class="small text-muted">Started {{ run.started_at|date:"H:i" }}. Keep this page open while the trip is underway.</p>
+      <button id="start-location" class="btn btn-primary btn-lg w-100" type="button">Start sharing my location</button>
+      <p id="driver-location-status" class="small text-muted mt-3 mb-0" aria-live="polite">Location sharing is off.</p>
+    </div></div>
+    <script>
+    (function(){
+      const button=document.getElementById("start-location"),status=document.getElementById("driver-location-status");
+      function cookie(name){const value=("; "+document.cookie).split("; "+name+"=");return value.length===2?value.pop().split(";").shift():"";}
+      button.addEventListener("click",function(){
+        if(!navigator.geolocation){status.textContent="This browser does not support GPS location.";return;}
+        button.disabled=true;status.textContent="Requesting location permission…";
+        navigator.geolocation.watchPosition(async function(position){
+          const c=position.coords;
+          try{
+            const response=await fetch("{% url 'transport:driver_location_update' run.pk %}",{
+              method:"POST",headers:{"Content-Type":"application/json","X-CSRFToken":cookie("csrftoken")},
+              body:JSON.stringify({latitude:c.latitude,longitude:c.longitude,accuracy_metres:c.accuracy,
+                speed_kph:c.speed===null?null:c.speed*3.6,heading_degrees:c.heading,recorded_at:new Date(position.timestamp).toISOString()})
+            });
+            if(!response.ok)throw new Error("Location update rejected");
+            status.textContent="Location shared · accuracy about "+Math.round(c.accuracy)+" metres · "+new Date().toLocaleTimeString();
+          }catch(error){status.textContent="Could not send location. Check your connection and try again.";}
+        },function(error){
+          button.disabled=false;
+          status.textContent=error.code===1?"Location permission was denied. Enable location access in your browser settings.":"Unable to obtain GPS location. Check your phone's location settings.";
+        },{enableHighAccuracy:true,maximumAge:10000,timeout:20000});
+        status.textContent="Location sharing is active. Keep this page open during the trip.";
+      });
+    })();
+    </script>
+  {% else %}
+    <div class="alert alert-info">You have no active trip assigned right now. Your location is not being collected.</div>
+  {% endif %}
+</div>
+{% endblock %}
