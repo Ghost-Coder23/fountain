@@ -9,12 +9,12 @@
       <p class="mb-1">{{ run.route.vehicle.registration_number }} · {{ run.campus.name }}</p>
       <p class="small text-muted">Started {{ run.started_at|date:"H:i" }}. Keep this page open while the trip is underway.</p>
       <form hidden>{% csrf_token %}</form>
-      <button id="start-location" class="btn btn-primary btn-lg w-100" type="button">Start sharing my location</button>
+      <div class="d-grid gap-2"><button id="start-location" class="btn btn-primary btn-lg" type="button">Start sharing my location</button><button id="stop-location" class="btn btn-outline-secondary" type="button" disabled>Stop sharing</button></div>
       <p id="driver-location-status" class="small text-muted mt-3 mb-0" aria-live="polite">Location sharing is off.</p>
     </div></div>
     <script>
     (function(){
-      const button=document.getElementById("start-location"),status=document.getElementById("driver-location-status");
+      const button=document.getElementById("start-location"),stop=document.getElementById("stop-location"),status=document.getElementById("driver-location-status");\n      let watchId=null;
       function cookie(name){const value=("; "+document.cookie).split("; "+name+"=");return value.length===2?value.pop().split(";").shift():"";}
       button.addEventListener("click",function(){
         if(!navigator.geolocation){status.textContent="This browser does not support GPS location.";return;}
