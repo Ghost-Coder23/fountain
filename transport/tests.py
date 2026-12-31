@@ -619,6 +619,26 @@ class TripProgressTrackingTests(TransportViewWorkflowTests):
         device.refresh_from_db()
         self.assertIsNotNone(device.last_seen_at)
 
+    def test_android_tracker_token_can_submit_backup_phone_source(self):
+        import hashlib, json
+        from django.test import Client
+        from .models import TransportTrackingDevice, TransportLocationPing
+        run = self._active_run()
+        token = "android-driver-backup-token"
+        TransportTrackingDevice.objects.create(
+            school=self.school, campus=self.campus, vehicle=self.vehicle,
+            name="Android backup", token_digest=hashlib.sha256(token.encode()).hexdigest(),
+        )
+        response = Client().post(
+            "/transport/api/gps/location/",
+            data=json.dumps({"latitude": "-17.8252", "longitude": "31.0335"}),
+            content_type="application/json",
+            HTTP_X_TRANSPORT_DEVICE_TOKEN=token,
+            HTTP_X_TRANSPORT_SOURCE="driver_phone",
+        )
+        self.assertEqual(response.status_code, 200, response.content.decode())
+        self.assertEqual(TransportLocationPing.objects.get(run=run).source, "driver_phone")
+
     def test_location_feed_returns_latest_position_within_campus_scope(self):
         from django.urls import reverse
         from .models import TransportLocationPing
