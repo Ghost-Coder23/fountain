@@ -534,3 +534,93 @@ class MobileDriverApiSecurityTests(TestCase):
                 content_type="application/json",
             )
         self.assertEqual(response.status_code, 400)
+
+
+class MobileTeacherSyncAssignmentScopeTests(TestCase):
+    def test_mobile_teacher_sync_contains_only_assigned_classes_and_learners(self):
+        from datetime import date
+        from unittest.mock import patch
+        from django.contrib.auth import get_user_model
+        from django.test import Client
+        from academics.models import (
+            AcademicYear, ClassLevel, ClassSection, Student, Subject,
+            TeacherSubjectAssignment,
+        )
+        from schools.models import Campus, School, SchoolUser
+
+        school = School.objects.create(
+            name="Mobile Teacher Scope School",
+            subdomain="mobile-teacher-scope",
+            email="mobile-teacher-scope@example.test",
+            status="active",
+        )
+        campus = Campus.objects.get(school=school, code="MAIN")
+        teacher_user = get_user_model().objects.create_user(
+            username="mobile-scoped-teacher", password="test-password",
+        )
+        teacher = SchoolUser.objects.create(
+            user=teacher_user, school=school, role="teacher", is_active=True,
+        )
+        level = ClassLevel.objects.create(
+            school=school, name="Grade 5", education_stage="primary",
+        )
+        year = AcademicYear.objects.create(
+            school=school, campus=campus, name="2026",
+            education_stage="primary",
+            start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+        )
+        assigned_class = ClassSection.objects.create(
+            school=school, campus=campus, class_level=level,
+            academic_year=year, section_name="A",
+        )
+        unassigned_class = ClassSection.objects.create(
+            school=school, campus=campus, class_level=level,
+            academic_year=year, section_name="B",
+        )
+        assigned_subject = Subject.objects.create(
+            school=school, name="Mathematics", code="MATH",
+        )
+        Subject.objects.create(school=school, name="Science", code="SCI")
+        TeacherSubjectAssignment.objects.create(
+            school=school, teacher=teacher, subject=assigned_subject,
+            class_section=assigned_class, academic_year=year,
+        )
+
+        learner_ids = []
+        for suffix, classroom in (("A", assigned_class), ("B", unassigned_class)):
+            learner_user = get_user_model().objects.create_user(
+                username=f"mobile-teacher-learner-{suffix}", password="test-password",
+            )
+            learner_membership = SchoolUser.objects.create(
+                user=learner_user, school=school, role="student", is_active=True,
+            )
+            learner = Student.objects.create(
+                user=learner_user, school=school, school_user=learner_membership,
+                admission_number=f"MOB-TEACH-{suffix}", gender="F",
+                address="Harare", current_class=classroom,
+            )
+            learner_ids.append(learner.pk)
+
+        client = Client()
+        client.force_login(teacher_user)
+        with patch("api.mobile_views.get_default_school", return_value=school), patch(
+            "api.mobile_views.user_can_access_module", return_value=True
+        ), patch("api.mobile_views.has_school_permission", return_value=True), patch(
+            "api.mobile_views.active_announcements", return_value=[]
+        ):
+            response = client.get("/api/mobile/initial-sync/")
+
+        self.assertEqual(response.status_code, 200, response.content.decode())
+        self.assertEqual(
+            {item["id"] for item in response.json()["class_sections"]},
+            {str(assigned_class.pk)},
+        )
+        self.assertEqual(
+            {item["id"] for item in response.json()["students"]},
+            {str(learner_ids[0])},
+        )
+        self.assertEqual(
+            {item["id"] for item in response.json()["subjects"]},
+            {str(assigned_subject.pk)},
+        )
+        self.assertNotIn("fee_invoices", response.json())
