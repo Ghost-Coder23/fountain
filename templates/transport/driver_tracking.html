@@ -8,6 +8,7 @@
       <div class="small text-muted">Active trip</div><h2 class="h5 mt-1">{{ run.route.name }}</h2>
       <p class="mb-1">{{ run.route.vehicle.registration_number }} · {{ run.campus.name }}</p>
       <p class="small text-muted">Started {{ run.started_at|date:"H:i" }}. Keep this page open while the trip is underway.</p>
+      <form hidden>{% csrf_token %}</form>
       <button id="start-location" class="btn btn-primary btn-lg w-100" type="button">Start sharing my location</button>
       <p id="driver-location-status" class="small text-muted mt-3 mb-0" aria-live="polite">Location sharing is off.</p>
     </div></div>
