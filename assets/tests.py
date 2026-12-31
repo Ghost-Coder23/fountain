@@ -253,7 +253,7 @@ class AssetMaintenanceWorkflowTests(TestCase):
             "purchase_date": "", "purchase_cost": "0", "currency": "USD",
             "warranty_expires_on": "", "status": Asset.Status.ACTIVE, "notes": "",
         }
-        with self.module_patches[0], self.module_patches[1], self.module_patches[2]:
+        with self.module_patches[0], self.module_patches[1], self.module_patches[2], self.module_patches[3], self.module_patches[4]:
             response = self.client.post(reverse("assets:asset_create"), data)
         self.assertEqual(response.status_code, 302)
         self.assertTrue(Asset.objects.filter(school=self.school, asset_tag="WF-002").exists())
@@ -266,7 +266,7 @@ class AssetMaintenanceWorkflowTests(TestCase):
             "title": "Projector not displaying", "description": "No image from HDMI input.",
             "priority": MaintenanceWorkOrder.Priority.HIGH,
         }
-        with self.module_patches[0], self.module_patches[1], self.module_patches[2]:
+        with self.module_patches[0], self.module_patches[1], self.module_patches[2], self.module_patches[3], self.module_patches[4]:
             response = self.client.post(reverse("assets:work_order_create"), data)
         self.assertEqual(response.status_code, 302)
         order = MaintenanceWorkOrder.objects.get(asset=self.asset)
@@ -310,7 +310,7 @@ class AssetMaintenanceWorkflowTests(TestCase):
             "assigned_to": "", "scheduled_for": "", "cost": "0",
             "currency": "USD", "resolution_notes": "Completed without approval.",
         }
-        with self.module_patches[0], self.module_patches[1], self.module_patches[2]:
+        with self.module_patches[0], self.module_patches[1], self.module_patches[2], self.module_patches[3], self.module_patches[4]:
             response = self.client.post(
                 reverse("assets:work_order_manage", kwargs={"pk": order.pk}), data
             )
