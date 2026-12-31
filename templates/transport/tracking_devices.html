@@ -1,0 +1,29 @@
+{% extends "base_academialink.html" %}
+{% block title %}Vehicle GPS trackers · Transport{% endblock %}
+{% block content %}
+<div class="container-fluid py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div><p class="text-uppercase small text-primary fw-semibold mb-1">Transport configuration</p><h1 class="h3 mb-1">Vehicle GPS trackers</h1><p class="text-muted mb-0">Register dedicated vehicle devices. Their signal is preferred over the driver's phone when live.</p></div>
+    <a class="btn btn-outline-secondary" href="{% url 'transport:dashboard' %}">Back to Transport</a>
+  </div>
+  {% if new_token %}
+  <div class="alert alert-warning">
+    <strong>Copy this device token now.</strong> It is shown only once. Configure the GPS tracker to send POST requests to <code>/transport/api/gps/location/</code> with the <code>X-Transport-Device-Token</code> header.
+    <div class="input-group mt-2"><input id="new-device-token" class="form-control font-monospace" readonly value="{{ new_token }}"><button class="btn btn-outline-dark" type="button" onclick="navigator.clipboard.writeText(document.getElementById('new-device-token').value)">Copy token</button></div>
+  </div>
+  {% endif %}
+  <div class="row g-4">
+    <div class="col-lg-5"><div class="card border-0 shadow-sm"><div class="card-header bg-white"><strong>Register a GPS tracker</strong></div><div class="card-body">
+      <form method="post">{% csrf_token %}
+        <div class="mb-3"><label class="form-label" for="tracker-name">Tracker name</label><input class="form-control" id="tracker-name" name="name" maxlength="120" required placeholder="e.g. Bus 01 GPS unit"></div>
+        <div class="mb-3"><label class="form-label" for="tracker-vehicle">Vehicle</label><select class="form-select" id="tracker-vehicle" name="vehicle" required><option value="">Choose a vehicle</option>{% for vehicle in vehicles %}<option value="{{ vehicle.pk }}">{{ vehicle.registration_number }} · {{ vehicle.campus.name }}</option>{% endfor %}</select></div>
+        <button class="btn btn-primary" type="submit" {% if not vehicles %}disabled{% endif %}>Generate device token</button>
+        {% if not vehicles %}<p class="small text-muted mt-2 mb-0">No available vehicles in your campus scope.</p>{% endif %}
+      </form>
+    </div></div><div class="alert alert-info small mt-3">A tracker token is a secret credential. Store it only on the assigned device. Revoke it immediately if the device is lost or replaced.</div></div>
+    <div class="col-lg-7"><div class="card border-0 shadow-sm"><div class="card-header bg-white"><strong>Registered devices</strong></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Device</th><th>Vehicle</th><th>Last signal</th><th>Status</th><th></th></tr></thead><tbody>
+      {% for device in devices %}<tr><td><strong>{{ device.name }}</strong><div class="small text-muted">{{ device.campus.name }}</div></td><td>{{ device.vehicle.registration_number }}</td><td>{{ device.last_seen_at|date:"d M Y H:i:s"|default:"Never" }}</td><td>{% if not device.is_active %}<span class="badge bg-secondary">Revoked</span>{% elif device.last_seen_at %}<span class="badge bg-success">Registered</span>{% else %}<span class="badge bg-warning text-dark">Awaiting signal</span>{% endif %}</td><td>{% if device.is_active %}<form method="post" action="{% url 'transport:tracking_device_revoke' device.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" onclick="return confirm('Revoke this tracker token?')">Revoke</button></form>{% endif %}</td></tr>{% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No vehicle GPS trackers registered yet.</td></tr>{% endfor %}
+    </tbody></table></div></div></div>
+  </div>
+</div>
+{% endblock %}
