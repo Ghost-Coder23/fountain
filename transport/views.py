@@ -881,7 +881,9 @@ def _parent_transport_runs(request):
         school=school, status="in_progress", service_date=timezone.localdate(),
         route__allocations__student_id__in=linked_ids,
         route__allocations__is_active=True,
-    ).select_related("campus", "route__vehicle", "route__driver").distinct()
+        route__allocations__start_date__lte=timezone.localdate(),
+    ).filter(Q(route__allocations__end_date__isnull=True) | Q(route__allocations__end_date__gte=timezone.localdate())).select_related("campus", "route__vehicle", "route__driver").distinct()
+    return school, membership, runs
 
 
 @login_required
@@ -902,3 +904,5 @@ def parent_run_location_feed(request, pk):
             "recorded_at": latest.recorded_at.isoformat(),
             "source": latest.get_source_display()} if latest else None),
     })
+
+
