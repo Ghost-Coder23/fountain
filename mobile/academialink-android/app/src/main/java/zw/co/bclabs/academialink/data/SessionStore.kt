@@ -14,17 +14,22 @@ class SessionStore(context: Context) {
     )
 
     fun serverUrl(): String = prefs.getString("server_url", "").orEmpty()
-    fun accessToken(): String = prefs.getString("access_token", "").orEmpty()
+    fun csrfToken(): String = prefs.getString("csrf_token", "").orEmpty()
     fun userId(): String = prefs.getString("user_id", "").orEmpty()
     fun schoolId(): String = prefs.getString("school_id", "").orEmpty()
+    fun activeTripRunId(): String = prefs.getString("active_trip_run_id", "").orEmpty()
 
-    fun save(serverUrl: String, accessToken: String, userId: String, schoolId: String) {
+    fun save(serverUrl: String, csrfToken: String, userId: String, schoolId: String) {
         prefs.edit()
             .putString("server_url", serverUrl.trimEnd('/'))
-            .putString("access_token", accessToken)
+            .putString("csrf_token", csrfToken)
             .putString("user_id", userId)
             .putString("school_id", schoolId)
             .apply()
+    }
+
+    fun saveActiveTrip(runId: String) {
+        prefs.edit().putString("active_trip_run_id", runId).apply()
     }
 
     fun clear() { prefs.edit().clear().apply() }
