@@ -475,3 +475,62 @@ class MobileSessionAuthenticationTests(TestCase):
     def test_mobile_bootstrap_rejects_expired_or_missing_session(self):
         response = self.client.get("/api/mobile/bootstrap/")
         self.assertEqual(response.status_code, 401)
+
+
+class MobileDriverApiSecurityTests(TestCase):
+    def test_active_trip_list_rejects_non_driver_accounts(self):
+        from unittest.mock import patch
+        from django.contrib.auth import get_user_model
+        from django.test import Client
+        from schools.models import School, SchoolUser
+
+        school = School.objects.create(
+            name="Mobile Driver Access School",
+            subdomain="mobile-driver-access",
+            email="mobile-driver-access@example.test",
+            status="active",
+        )
+        user = get_user_model().objects.create_user(
+            username="mobile-not-driver", password="test-password",
+        )
+        SchoolUser.objects.create(user=user, school=school, role="teacher", is_active=True)
+        client = Client()
+        client.force_login(user)
+        with patch("api.mobile_views.get_default_school", return_value=school):
+            response = client.get("/api/mobile/driver/active-trips/")
+        self.assertEqual(response.status_code, 403)
+
+    def test_native_location_endpoint_requires_authenticated_session(self):
+        response = self.client.post(
+            "/api/mobile/driver/trips/123/location/",
+            data='{"latitude":-17.8,"longitude":31.0}',
+            content_type="application/json",
+            HTTP_X_ACADEMIALINK_CLIENT="android",
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_native_location_endpoint_requires_explicit_android_client_header(self):
+        from django.contrib.auth import get_user_model
+        from django.test import Client
+        from schools.models import School, SchoolUser
+        from unittest.mock import patch
+
+        school = School.objects.create(
+            name="Mobile Driver Header School",
+            subdomain="mobile-driver-header",
+            email="mobile-driver-header@example.test",
+            status="active",
+        )
+        user = get_user_model().objects.create_user(
+            username="mobile-driver-header-user", password="test-password",
+        )
+        SchoolUser.objects.create(user=user, school=school, role="teacher", is_active=True)
+        client = Client()
+        client.force_login(user)
+        with patch("api.mobile_views.get_default_school", return_value=school):
+            response = client.post(
+                "/api/mobile/driver/trips/123/location/",
+                data='{"latitude":-17.8,"longitude":31.0}',
+                content_type="application/json",
+            )
+        self.assertEqual(response.status_code, 400)
