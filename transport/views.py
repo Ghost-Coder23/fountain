@@ -832,21 +832,71 @@ def vehicle_device_location_update(request):
     return JsonResponse({"ok": True, "received_at": ping.received_at.isoformat()})
 
 
+def _tracking_snapshot(run):
+    """Prefer a live vehicle tracker; fall back to the driver's phone when needed."""
+    from datetime import timedelta
+    from .models import TransportLocationPing
+
+    now = timezone.now()
+    pings = {
+        source: run.location_pings.filter(source=source).order_by("-recorded_at").first()
+        for source in ("vehicle_device", "driver_phone")
+    }
+    def age_seconds(ping):
+        return max(0, int((now - ping.recorded_at).total_seconds())) if ping else None
+
+    states = {}
+    for source, ping in pings.items():
+        age = age_seconds(ping)
+        states[source] = {
+            "label": "Vehicle GPS device" if source == "vehicle_device" else "Driver Android app",
+            "state": "live" if age is not None and age <= 90 else (
+                "delayed" if age is not None and age <= 300 else "offline"
+            ),
+            "last_seen_at": ping.recorded_at.isoformat() if ping else None,
+            "age_seconds": age,
+        }
+
+    device_ping = pings["vehicle_device"]
+    phone_ping = pings["driver_phone"]
+    # A fresh device signal is primary. The Android/phone signal is a backup.
+    selected = device_ping if states["vehicle_device"]["state"] == "live" else (
+        phone_ping if states["driver_phone"]["state"] == "live" else None
+    )
+    if selected is None:
+        candidates = [ping for ping in pings.values() if ping is not None]
+        selected = max(candidates, key=lambda ping: ping.recorded_at) if candidates else None
+    selected_age = age_seconds(selected)
+    overall = "live" if selected_age is not None and selected_age <= 90 else (
+        "delayed" if selected_age is not None and selected_age <= 300 else "offline"
+    )
+    latest = None
+    if selected:
+        latest = {
+            "latitude": float(selected.latitude),
+            "longitude": float(selected.longitude),
+            "accuracy_metres": float(selected.accuracy_metres) if selected.accuracy_metres is not None else None,
+            "speed_kph": float(selected.speed_kph) if selected.speed_kph is not None else None,
+            "recorded_at": selected.recorded_at.isoformat(),
+            "source": selected.get_source_display(),
+            "age_seconds": selected_age,
+        }
+    return {"state": overall, "selected_source": selected.source if selected else None,
+            "latest": latest, "sources": states}
+
+
 @login_required
 def run_location_feed(request, pk):
     school = _school(request, "read")
     campuses = _campuses(request, school)
     run = get_object_or_404(TransportRun.objects.select_related("route__vehicle"),
                              pk=pk, school=school, campus__in=campuses)
-    latest = run.location_pings.order_by("-recorded_at").first()
-    return JsonResponse({"run_id": run.pk, "status": run.status,
+    tracking = _tracking_snapshot(run)
+    return JsonResponse({
+        "run_id": run.pk, "status": run.status,
         "vehicle": run.route.vehicle.registration_number if run.route.vehicle_id else None,
-        "latest": ({"latitude": float(latest.latitude), "longitude": float(latest.longitude),
-            "accuracy_metres": float(latest.accuracy_metres) if latest.accuracy_metres is not None else None,
-            "speed_kph": float(latest.speed_kph) if latest.speed_kph is not None else None,
-            "recorded_at": latest.recorded_at.isoformat(), "source": latest.get_source_display()}
-            if latest else None)})
-
+        **tracking,
+    })
 
 
 @login_required
@@ -906,13 +956,11 @@ def parent_run_location_feed(request, pk):
         raise PermissionDenied("Parent trip tracking is read-only.")
     school, membership, runs = _parent_transport_runs(request)
     run = get_object_or_404(runs, pk=pk)
-    latest = run.location_pings.order_by("-recorded_at").first()
+    tracking = _tracking_snapshot(run)
     return JsonResponse({
         "run_id": run.pk, "route": run.route.name,
         "vehicle": run.route.vehicle.registration_number if run.route.vehicle_id else None,
-        "latest": ({"latitude": float(latest.latitude), "longitude": float(latest.longitude),
-            "recorded_at": latest.recorded_at.isoformat(),
-            "source": latest.get_source_display()} if latest else None),
+        **tracking,
     })
 
 
