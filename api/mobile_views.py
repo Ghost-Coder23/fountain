@@ -17,7 +17,7 @@ from core.utils import get_default_school
 from core.models import SchoolModule
 from schools.models import SchoolUser
 
-from .views import _campus_ids_for_membership
+from .views import InitialSyncView, _campus_ids_for_membership
 
 
 def _json_body(request):
@@ -258,3 +258,83 @@ def mobile_driver_location(request, run_id):
             return JsonResponse({"error": " ".join(exc.messages)}, status=400)
         raise
     return JsonResponse({"ok": True, "received_at": ping.received_at.isoformat()})
+
+
+
+@require_GET
+def mobile_initial_sync(request):
+    """Return the existing offline payload with stricter teacher assignment scope."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required."}, status=401)
+    school = get_default_school()
+    if school is None:
+        return JsonResponse({"error": "School context is not available."}, status=404)
+    membership = SchoolUser.objects.filter(
+        user=request.user, school=school, is_active=True
+    ).first()
+    if membership is None and not request.user.is_superuser:
+        return JsonResponse({"error": "Active school membership required."}, status=403)
+
+    # Reuse the established serializer and module/role gates, then apply the
+    # mobile-specific teacher assignment boundary before anything is cached.
+    response = InitialSyncView.as_view()(request)
+    if response.status_code != 200:
+        return JsonResponse(response.data, status=response.status_code)
+    data = dict(response.data)
+
+    if membership and membership.role == "teacher":
+        from academics.models import (
+            ClassSection, Student, TeacherSubjectAssignment,
+        )
+        assignments = TeacherSubjectAssignment.objects.filter(
+            school=school, teacher=membership
+        )
+        assigned_class_ids = set(assignments.values_list("class_section_id", flat=True))
+        assigned_class_ids.update(ClassSection.objects.filter(
+            school=school, class_teacher=membership
+        ).values_list("pk", flat=True))
+        assigned_subject_ids = set(assignments.values_list("subject_id", flat=True))
+        assigned_year_ids = set(assignments.values_list("academic_year_id", flat=True))
+        assigned_year_ids.update(ClassSection.objects.filter(
+            school=school, pk__in=assigned_class_ids
+        ).values_list("academic_year_id", flat=True))
+        student_ids = set(Student.objects.filter(
+            school=school, current_class_id__in=assigned_class_ids,
+            is_active=True, is_deleted=False,
+        ).values_list("pk", flat=True))
+
+        data["class_sections"] = [
+            item for item in data.get("class_sections", [])
+            if str(item.get("id")) in {str(value) for value in assigned_class_ids}
+        ]
+        data["students"] = [
+            item for item in data.get("students", [])
+            if str(item.get("id")) in {str(value) for value in student_ids}
+        ]
+        data["subjects"] = [
+            item for item in data.get("subjects", [])
+            if str(item.get("id")) in {str(value) for value in assigned_subject_ids}
+        ]
+        data["academic_years"] = [
+            item for item in data.get("academic_years", [])
+            if str(item.get("id")) in {str(value) for value in assigned_year_ids}
+        ]
+        data["terms"] = [
+            item for item in data.get("terms", [])
+            if str(item.get("academic_year")) in {str(value) for value in assigned_year_ids}
+        ]
+        visible_student_ids = {str(value) for value in student_ids}
+        visible_class_ids = {str(value) for value in assigned_class_ids}
+        data["attendance_sessions"] = [
+            item for item in data.get("attendance_sessions", [])
+            if str(item.get("class_section")) in visible_class_ids
+        ]
+        data["results"] = [
+            item for item in data.get("results", [])
+            if str(item.get("student")) in visible_student_ids
+        ]
+        # A teacher must never receive a campus-wide roster through mobile sync.
+        data.pop("school_users", None)
+        data.pop("teachers", None)
+
+    return JsonResponse(data)
