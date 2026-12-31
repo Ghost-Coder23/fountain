@@ -263,7 +263,7 @@ def mobile_driver_location(request, run_id):
 
 @require_GET
 def mobile_initial_sync(request):
-    """Return the existing offline payload with stricter teacher assignment scope."""
+    """Return role-safe offline data; teacher data is assignment-scoped at query time."""
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Authentication required."}, status=401)
     school = get_default_school()
@@ -275,66 +275,92 @@ def mobile_initial_sync(request):
     if membership is None and not request.user.is_superuser:
         return JsonResponse({"error": "Active school membership required."}, status=403)
 
-    # Reuse the established serializer and module/role gates, then apply the
-    # mobile-specific teacher assignment boundary before anything is cached.
-    response = InitialSyncView.as_view()(request)
-    if response.status_code != 200:
-        return JsonResponse(response.data, status=response.status_code)
-    data = dict(response.data)
-
     if membership and membership.role == "teacher":
         from academics.models import (
-            ClassSection, Student, TeacherSubjectAssignment,
+            AcademicYear, ClassLevel, ClassSection, Student,
+            Subject, TeacherSubjectAssignment,
         )
+        from attendance.models import AttendanceSession
+        from notifications.utils import active_announcements
+        from results.models import GradeScale, StudentResult, Term
+        from .serializers import (
+            AcademicYearSerializer, ClassLevelSerializer, SchoolSerializer,
+            StudentSerializer, SubjectSerializer, TermSerializer,
+            GradeScaleSerializer, StudentResultSerializer,
+            AttendanceSessionSerializer,
+        )
+
         assignments = TeacherSubjectAssignment.objects.filter(
             school=school, teacher=membership
-        )
+        ).select_related("class_section", "subject", "academic_year")
         assigned_class_ids = set(assignments.values_list("class_section_id", flat=True))
         assigned_class_ids.update(ClassSection.objects.filter(
             school=school, class_teacher=membership
         ).values_list("pk", flat=True))
         assigned_subject_ids = set(assignments.values_list("subject_id", flat=True))
-        assigned_year_ids = set(assignments.values_list("academic_year_id", flat=True))
-        assigned_year_ids.update(ClassSection.objects.filter(
+        class_sections = ClassSection.objects.filter(
             school=school, pk__in=assigned_class_ids
-        ).values_list("academic_year_id", flat=True))
-        student_ids = set(Student.objects.filter(
-            school=school, current_class_id__in=assigned_class_ids,
+        ).select_related("class_level", "academic_year", "campus")
+        students = Student.objects.filter(
+            school=school, current_class__in=class_sections,
             is_active=True, is_deleted=False,
-        ).values_list("pk", flat=True))
+        ).select_related("user", "current_class")
+        year_ids = set(class_sections.values_list("academic_year_id", flat=True))
+        class_level_ids = set(class_sections.values_list("class_level_id", flat=True))
 
-        data["class_sections"] = [
-            item for item in data.get("class_sections", [])
-            if str(item.get("id")) in {str(value) for value in assigned_class_ids}
-        ]
-        data["students"] = [
-            item for item in data.get("students", [])
-            if str(item.get("id")) in {str(value) for value in student_ids}
-        ]
-        data["subjects"] = [
-            item for item in data.get("subjects", [])
-            if str(item.get("id")) in {str(value) for value in assigned_subject_ids}
-        ]
-        data["academic_years"] = [
-            item for item in data.get("academic_years", [])
-            if str(item.get("id")) in {str(value) for value in assigned_year_ids}
-        ]
-        data["terms"] = [
-            item for item in data.get("terms", [])
-            if str(item.get("academic_year")) in {str(value) for value in assigned_year_ids}
-        ]
-        visible_student_ids = {str(value) for value in student_ids}
-        visible_class_ids = {str(value) for value in assigned_class_ids}
-        data["attendance_sessions"] = [
-            item for item in data.get("attendance_sessions", [])
-            if str(item.get("class_section")) in visible_class_ids
-        ]
-        data["results"] = [
-            item for item in data.get("results", [])
-            if str(item.get("student")) in visible_student_ids
-        ]
-        # A teacher must never receive a campus-wide roster through mobile sync.
-        data.pop("school_users", None)
-        data.pop("teachers", None)
+        allowed = {
+            key: user_can_access_module(user=request.user, school=school, module_key=key)
+                 and has_school_permission(request.user, key, "read", school)
+            for key in ("students", "academics", "attendance", "examinations", "notifications")
+        }
+        data = {
+            "school": SchoolSerializer(school).data,
+            "class_sections": [],
+            "students": [],
+            "subjects": [],
+            "academic_years": [],
+            "class_levels": [],
+            "attendance_sessions": [],
+            "terms": [],
+            "grade_scales": [],
+            "results": [],
+            "announcements": [],
+        }
+        if allowed["academics"]:
+            data["class_sections"] = list(__import__(
+                "api.serializers", fromlist=["ClassSectionSerializer"]
+            ).ClassSectionSerializer(class_sections, many=True).data)
+            data["subjects"] = list(SubjectSerializer(
+                Subject.objects.filter(school=school, pk__in=assigned_subject_ids), many=True
+            ).data)
+            data["academic_years"] = list(AcademicYearSerializer(
+                AcademicYear.objects.filter(school=school, pk__in=year_ids), many=True
+            ).data)
+            data["class_levels"] = list(ClassLevelSerializer(
+                ClassLevel.objects.filter(school=school, pk__in=class_level_ids), many=True
+            ).data)
+        if allowed["students"]:
+            data["students"] = list(StudentSerializer(students, many=True).data)
+        if allowed["attendance"]:
+            sessions = AttendanceSession.objects.filter(
+                school=school, class_section__in=class_sections
+            ).order_by("-date")[:100]
+            data["attendance_sessions"] = list(AttendanceSessionSerializer(sessions, many=True).data)
+        if allowed["examinations"]:
+            year_terms = Term.objects.filter(academic_year__school=school, academic_year_id__in=year_ids)
+            results = StudentResult.objects.filter(student__in=students).order_by("-created_at")[:200]
+            data["terms"] = list(TermSerializer(year_terms, many=True).data)
+            data["grade_scales"] = list(GradeScaleSerializer(
+                GradeScale.objects.filter(school=school), many=True
+            ).data)
+            data["results"] = list(StudentResultSerializer(results, many=True).data)
+        if allowed["notifications"]:
+            data["announcements"] = list(active_announcements(school, "teacher").values(
+                "id", "title", "content", "created_at"
+            ))
+        return JsonResponse(data)
 
-    return JsonResponse(data)
+    response = InitialSyncView.as_view()(request)
+    if response.status_code != 200:
+        return JsonResponse(response.data, status=response.status_code)
+    return JsonResponse(dict(response.data))
