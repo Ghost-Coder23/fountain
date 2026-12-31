@@ -237,6 +237,14 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
         tiles.add(AppTile("transport", "Driver Tracking", Icons.Default.DirectionsBus))
     }
 
+    val schoolPrimary = schoolColor(identity.primaryColor, Blue)
+    val schoolSecondary = schoolColor(identity.secondaryColor, Navy)
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = schoolPrimary, onPrimary = Color.White, secondary = schoolSecondary,
+            background = Canvas, surface = Color.White, onSurface = Ink
+        )
+    ) {
     Scaffold(
         containerColor = Canvas,
         topBar = {
@@ -251,11 +259,11 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
                         }
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("AcademiaLink", color = Navy, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Text("AcademiaLink", color = schoolSecondary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                         Text(if (identity.isOffline) "${identity.schoolName} • Offline read-only" else identity.schoolName, color = Muted, fontSize = 12.sp)
                     }
                     IconButton(onClick = onSignOut) {
-                        Icon(Icons.Default.Logout, contentDescription = "Sign out", tint = Navy)
+                        Icon(Icons.Default.Logout, contentDescription = "Sign out", tint = schoolSecondary)
                     }
                 }
             }
