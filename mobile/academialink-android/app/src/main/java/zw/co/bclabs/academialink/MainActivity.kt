@@ -274,6 +274,9 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
             selectedApp == "transport" && identity.driverAccess -> {
                 DriverWorkspace(api, Modifier.fillMaxSize().padding(padding))
             }
+            selectedApp == "attendance" && identity.role == "teacher" -> {
+                AttendanceCaptureScreen(api, Modifier.fillMaxSize().padding(padding))
+            }
             selectedApp != null -> {
                 ModuleDataScreen(
                     moduleKey = selectedApp.orEmpty(),
@@ -546,6 +549,231 @@ private fun ModuleDataScreen(moduleKey: String, title: String, modifier: Modifie
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+private data class RosterStudent(
+    val id: String,
+    val name: String,
+    val admissionNumber: String,
+    val currentClassId: String
+)
+private data class AttendanceClass(
+    val id: String,
+    val name: String,
+    val finalizedToday: Boolean,
+    val sessionId: String?
+)
+
+@Composable
+private fun AttendanceCaptureScreen(api: MobileApi, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var classes by remember { mutableStateOf<List<AttendanceClass>>(emptyList()) }
+    var students by remember { mutableStateOf<List<RosterStudent>>(emptyList()) }
+    var existingMarks by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var selectedClass by remember { mutableStateOf<AttendanceClass?>(null) }
+    val statuses = remember { mutableStateMapOf<String, String>() }
+    var loading by remember { mutableStateOf(true) }
+    var submitting by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("Loading your assigned class registers...") }
+
+    LaunchedEffect(Unit) {
+        loading = true
+        try {
+            val cached = withContext(Dispatchers.IO) {
+                val store = SessionStore(context)
+                AcademiaLinkDatabase.get(context).mobileDao().cachedRecords(
+                    schoolId = store.schoolId(), userId = store.userId()
+                )
+            }
+            fun array(type: String): org.json.JSONArray {
+                val raw = cached.firstOrNull { it.recordType == type }?.payload ?: "[]"
+                return try { org.json.JSONArray(raw) } catch (_: Exception) { org.json.JSONArray() }
+            }
+            val levelNames = mutableMapOf<String, String>()
+            val levels = array("class_levels")
+            for (index in 0 until levels.length()) {
+                val item = levels.optJSONObject(index) ?: continue
+                levelNames[item.optString("id")] = item.optString("name")
+            }
+            val today = java.time.LocalDate.now().toString()
+            val sessionByClass = mutableMapOf<String, Pair<String, Boolean>>()
+            val sessions = array("attendance_sessions")
+            for (index in 0 until sessions.length()) {
+                val item = sessions.optJSONObject(index) ?: continue
+                if (item.optString("date") == today) {
+                    sessionByClass[item.optString("class_section")] =
+                        item.optString("id") to item.optBoolean("is_finalized")
+                }
+            }
+            val sessionIds = sessionByClass.values.map { it.first }.toSet()
+            val marks = mutableMapOf<String, String>()
+            val markArray = array("attendance_records")
+            for (index in 0 until markArray.length()) {
+                val item = markArray.optJSONObject(index) ?: continue
+                if (item.optString("session") in sessionIds) {
+                    marks[item.optString("student")] = item.optString("status", "present")
+                }
+            }
+            existingMarks = marks
+
+            val classArray = array("class_sections")
+            classes = buildList {
+                for (index in 0 until classArray.length()) {
+                    val item = classArray.optJSONObject(index) ?: continue
+                    val id = item.optString("id")
+                    val section = item.optString("section_name")
+                    val level = levelNames[item.optString("class_level")].orEmpty()
+                    val todaySession = sessionByClass[id]
+                    add(AttendanceClass(
+                        id = id,
+                        name = listOf(level, section).filter { it.isNotBlank() }.joinToString(" "),
+                        finalizedToday = todaySession?.second == true,
+                        sessionId = todaySession?.first
+                    ))
+                }
+            }
+            val studentArray = array("students")
+            students = buildList {
+                for (index in 0 until studentArray.length()) {
+                    val item = studentArray.optJSONObject(index) ?: continue
+                    val user = item.optJSONObject("user")
+                    val name = listOf(user?.optString("first_name"), user?.optString("last_name"))
+                        .filterNot { it.isNullOrBlank() }.joinToString(" ")
+                        .ifBlank { item.optString("admission_number", "Learner") }
+                    add(RosterStudent(
+                        id = item.optString("id"),
+                        name = name,
+                        admissionNumber = item.optString("admission_number"),
+                        currentClassId = item.optString("current_class")
+                    ))
+                }
+            }
+            message = if (classes.isEmpty()) "No assigned classes are available in the latest offline snapshot." else "Choose a class to take today's register."
+        } catch (error: Exception) {
+            message = error.message ?: "Unable to load attendance data."
+        } finally {
+            loading = false
+        }
+    }
+
+    Column(modifier.padding(20.dp).verticalScroll(rememberScrollState())) {
+        Text("Attendance", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text("Teacher register • Today's date", color = Muted)
+        Spacer(Modifier.height(12.dp))
+        if (loading) {
+            CircularProgressIndicator()
+        } else if (selectedClass == null) {
+            if (classes.isEmpty()) Text(message, color = Muted)
+            classes.forEach { item ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).clickable {
+                        selectedClass = item
+                        statuses.clear()
+                        students.filter { it.currentClassId == item.id }.forEach { student ->
+                            statuses[student.id] = existingMarks[student.id] ?: "present"
+                        }
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.name, color = Ink, fontWeight = FontWeight.SemiBold)
+                            Text(if (item.finalizedToday) "Register already submitted" else "Ready to take attendance", color = Muted, fontSize = 12.sp)
+                        }
+                        Icon(Icons.Default.ChevronRight, contentDescription = "Open register", tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        } else {
+            val activeClass = selectedClass!!
+            val classStudents = students.filter { it.currentClassId == activeClass.id }
+            Text(activeClass.name, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = { selectedClass = null; statuses.clear() }) { Text("Back to classes") }
+            if (activeClass.finalizedToday) {
+                Text("Today's register is already finalised. Corrections must be made through the authorised web workflow.", color = MaterialTheme.colorScheme.error)
+            }
+            if (classStudents.isEmpty()) {
+                Text("No learners are available for this class in the latest sync.", color = Muted)
+            }
+            classStudents.forEach { student ->
+                AttendanceStudentRow(
+                    student = student,
+                    status = statuses[student.id] ?: "present",
+                    onStatusChange = { statuses[student.id] = it }
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = {
+                    scope.launch {
+                        submitting = true
+                        try {
+                            val response = withContext(Dispatchers.IO) {
+                                api.submitAttendance(
+                                    activeClass.id,
+                                    java.time.LocalDate.now().toString(),
+                                    classStudents.map { AttendanceSubmission(it.id, statuses[it.id] ?: "present") }
+                                )
+                            }
+                            message = response.optString("message", "Attendance submitted.")
+                            MobileSyncScheduler.schedule(context)
+                            selectedClass = null
+                            statuses.clear()
+                        } catch (error: Exception) {
+                            message = error.message ?: "Unable to submit attendance. Check your connection."
+                        } finally {
+                            submitting = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !submitting && !activeClass.finalizedToday && classStudents.isNotEmpty()
+            ) {
+                if (submitting) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                else Text("Submit attendance")
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(message, color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun AttendanceStudentRow(
+    student: RosterStudent,
+    status: String,
+    onStatusChange: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(student.name, color = Ink, fontWeight = FontWeight.SemiBold)
+                Text(student.admissionNumber, color = Muted, fontSize = 11.sp)
+            }
+            Box {
+                TextButton(onClick = { expanded = true }) { Text(status.replaceFirstChar { it.uppercase() }) }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    listOf("present", "absent", "late", "excused").forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option.replaceFirstChar { it.uppercase() }) },
+                            onClick = { onStatusChange(option); expanded = false }
+                        )
                     }
                 }
             }
