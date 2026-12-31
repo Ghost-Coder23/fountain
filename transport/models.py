@@ -143,6 +143,14 @@ class RouteStop(models.Model):
         ordering = ("sequence",)
         constraints = [models.UniqueConstraint(fields=("route", "sequence"), name="unique_transport_stop_sequence"), models.UniqueConstraint(fields=("route", "name"), name="unique_transport_stop_name")]
 
+    def clean(self):
+        if self.latitude is not None and not -90 <= self.latitude <= 90:
+            raise ValidationError({"latitude": "Latitude must be between -90 and 90."})
+        if self.longitude is not None and not -180 <= self.longitude <= 180:
+            raise ValidationError({"longitude": "Longitude must be between -180 and 180."})
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValidationError("Enter both latitude and longitude, or leave both blank.")
+
     def save(self, *args, **kwargs):
         self.full_clean()
         return super().save(*args, **kwargs)
