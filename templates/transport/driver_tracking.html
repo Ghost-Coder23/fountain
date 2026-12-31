@@ -28,7 +28,7 @@
               body:JSON.stringify({latitude:c.latitude,longitude:c.longitude,accuracy_metres:c.accuracy,
                 speed_kph:c.speed===null?null:c.speed*3.6,heading_degrees:c.heading,recorded_at:new Date(position.timestamp).toISOString()})
             });
-            if(!response.ok)throw new Error("Location update rejected");
+            if(!response.ok){\n              if(response.status===403||response.status===404){navigator.geolocation.clearWatch(watchId);watchId=null;button.disabled=true;stop.disabled=true;status.textContent="The trip is no longer active. Location sharing has stopped.";return;}\n              throw new Error("Location update rejected");\n            }
             status.textContent="Location shared · accuracy about "+Math.round(c.accuracy)+" metres · "+new Date().toLocaleTimeString();
           }catch(error){status.textContent="Could not send location. Check your connection and try again.";}
         },function(error){
