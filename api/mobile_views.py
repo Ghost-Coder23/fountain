@@ -286,6 +286,7 @@ def mobile_initial_sync(request):
         from attendance.models import AttendanceSession
         from notifications.utils import active_announcements
         from results.models import GradeScale, StudentResult, Term
+        from timetable.models import TimetableEntry
         from .serializers import (
             AcademicYearSerializer, ClassLevelSerializer, ClassSectionSerializer,
             AnnouncementSerializer, SchoolSerializer, StudentSerializer,
@@ -315,7 +316,7 @@ def mobile_initial_sync(request):
         allowed = {
             key: user_can_access_module(user=request.user, school=school, module_key=key)
                  and has_school_permission(request.user, key, "read", school)
-            for key in ("students", "academics", "attendance", "examinations", "notifications")
+            for key in ("students", "academics", "attendance", "examinations", "notifications", "timetable")
         }
         data = {
             "school": SchoolSerializer(school).data,
@@ -329,6 +330,7 @@ def mobile_initial_sync(request):
             "grade_scales": [],
             "results": [],
             "announcements": [],
+            "timetable_entries": [],
         }
         if allowed["academics"]:
             data["class_sections"] = list(ClassSectionSerializer(class_sections, many=True).data)
@@ -356,6 +358,25 @@ def mobile_initial_sync(request):
                 GradeScale.objects.filter(school=school), many=True
             ).data)
             data["results"] = list(StudentResultSerializer(results, many=True).data)
+        if allowed["timetable"] and request.user.email:
+            entries = TimetableEntry.objects.filter(
+                school=school, teacher__email__iexact=request.user.email,
+                timetable__published=True,
+            ).select_related(
+                "period", "subject", "classroom", "teacher", "timetable__school_class"
+            ).order_by("day_of_week", "period__order")
+            data["timetable_entries"] = [{
+                "id": str(entry.pk),
+                "day": entry.get_day_of_week_display(),
+                "period": entry.period.label,
+                "start_time": entry.period.start_time.strftime("%H:%M"),
+                "end_time": entry.period.end_time.strftime("%H:%M"),
+                "subject": entry.subject.name,
+                "class_name": entry.timetable.school_class.class_name,
+                "classroom": entry.classroom.room_name,
+                "term": entry.timetable.term,
+                "academic_year": entry.timetable.academic_year,
+            } for entry in entries]
         if allowed["notifications"]:
             data["announcements"] = list(AnnouncementSerializer(
                 active_announcements(school, "teacher"), many=True
