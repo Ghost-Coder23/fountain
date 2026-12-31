@@ -5,11 +5,13 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.FormBody
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 data class MobileModule(val key: String, val label: String)
+data class AttendanceSubmission(val studentId: String, val status: String, val notes: String = "")
 
 class MobileApiException(val statusCode: Int, message: String) : IOException(message)
 
@@ -136,6 +138,33 @@ class MobileApi(context: Context) {
         } catch (error: IOException) {
             sessionStore.cachedIdentity() ?: throw error
         }
+    }
+
+    fun submitAttendance(
+        classId: String,
+        date: String,
+        records: List<AttendanceSubmission>
+    ): JSONObject {
+        val base = sessionStore.serverUrl()
+        val csrf = sessionStore.csrfToken()
+        if (base.isBlank() || csrf.isBlank()) throw IOException("Your school session is not ready. Sign in again.")
+        val form = FormBody.Builder()
+            .add("reason", "")
+            .apply {
+                records.forEach { record ->
+                    add("status_${record.studentId}", record.status)
+                    if (record.notes.isNotBlank()) add("notes_${record.studentId}", record.notes.take(200))
+                }
+            }
+            .build()
+        return execute(
+            Request.Builder()
+                .url("$base/attendance/mark/$classId/?date=$date")
+                .header("X-CSRFToken", csrf)
+                .header("X-Requested-With", "XMLHttpRequest")
+                .post(form)
+                .build()
+        )
     }
 
     fun activeDriverTrips(): List<JSONObject> {
