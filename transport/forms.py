@@ -1,4 +1,5 @@
 from django import forms
+from django.contrib.auth import get_user_model
 from academics.models import Student
 from schools.models import Campus
 from .models import TransportDriver, TransportVehicle, TransportRoute, RouteStop, StudentTransportAllocation, VehicleMaintenance, TransportIncident, TransportFeeSchedule
@@ -14,8 +15,13 @@ class StyledModelForm(forms.ModelForm):
 class DriverForm(StyledModelForm):
     class Meta:
         model = TransportDriver
-        fields = ("campus", "name", "phone", "licence_number", "licence_expiry", "is_active", "notes")
+        fields = ("campus", "name", "user", "phone", "licence_number", "licence_expiry", "is_active", "notes")
         widgets = {"licence_expiry": forms.DateInput(attrs={"type": "date"})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["user"].required = False
+        self.fields["user"].queryset = get_user_model().objects.filter(is_active=True).order_by("username")
 
 
 class VehicleForm(StyledModelForm):
