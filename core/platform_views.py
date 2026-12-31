@@ -138,6 +138,7 @@ def workspace_dashboard(request):
     from academics.models import AcademicYear, ClassSection
     from attendance.models import AttendanceRecord
     from fees.models import FeeInvoice
+    from transport.models import StudentTransportAllocation
 
     try:
         school, membership = _school_and_membership(request)
@@ -321,6 +322,7 @@ def workspace_dashboard(request):
                 "fee_url": None,
                 "results_url": None,
                 "timetable_url": None,
+                "transport_tracking_url": None,
             }
             if "attendance" in active_keys:
                 child_item["attendance_url"] = reverse("attendance:parent_attendance", args=[child.pk])
@@ -336,6 +338,16 @@ def workspace_dashboard(request):
                     pass
             if portal_timetable_enabled and role == "parent":
                 child_item["timetable_url"] = reverse("timetable:parent_timetable", args=[child.pk])
+            transport_installation = SchoolModule.objects.filter(
+                school=school, module__key="transport", is_installed=True, is_enabled=True,
+            ).first()
+            if (
+                transport_installation and transport_installation.has_valid_entitlement
+                and StudentTransportAllocation.objects.filter(
+                    school=school, student=child, is_active=True,
+                ).exists()
+            ):
+                child_item["transport_tracking_url"] = reverse("transport:parent_tracking")
             parent_children.append(child_item)
     student_portal = None
     if role == "student" and membership:
