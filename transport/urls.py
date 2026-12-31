@@ -21,6 +21,7 @@ urlpatterns = [
     path("allocations/<int:pk>/edit/", views.allocation_edit, name="allocation_edit"),
     path("allocations/<int:pk>/end/", views.allocation_end, name="allocation_end"),
     path("runs/", views.runs, name="runs"),
+    path("driver/tracking/", views.driver_tracking, name="driver_tracking"),
     path("runs/add/", views.run_add, name="run_add"),
     path("runs/<int:pk>/", views.run_detail, name="run_detail"),
     path("runs/<int:pk>/start/", views.run_start, name="run_start"),
