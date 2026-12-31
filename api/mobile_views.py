@@ -117,6 +117,11 @@ def mobile_session_login(request):
     if user is None or not user.is_active:
         return JsonResponse({"error": "The username or password is incorrect."}, status=401)
 
+    if not user.is_superuser and not SchoolUser.objects.filter(
+        user=user, school=school, is_active=True
+    ).exists():
+        return JsonResponse({"error": "This account is not an active member of this school."}, status=403)
+
     ensure_core_modules(school)
     identity = _mobile_identity(user, school)
     if identity is None:
