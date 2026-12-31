@@ -136,6 +136,8 @@ class RouteStop(models.Model):
     sequence = models.PositiveSmallIntegerField(default=1)
     pickup_time = models.TimeField(null=True, blank=True)
     dropoff_time = models.TimeField(null=True, blank=True)
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True, help_text="Latitude in decimal degrees.")
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True, help_text="Longitude in decimal degrees.")
 
     class Meta:
         ordering = ("sequence",)
