@@ -169,6 +169,7 @@ class ModuleAccessMiddleware:
             "driver_tracking", "driver_location_update", "parent_tracking", "parent_run_location_feed",
         }:
             from core.models import SchoolModule
+            from schools.models import SchoolUser
             installation = SchoolModule.objects.select_related("module").filter(
                 school=school, module__key="transport", is_installed=True, is_enabled=True,
             ).first() if school else None
