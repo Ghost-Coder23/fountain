@@ -92,7 +92,7 @@ class MobileApi(context: Context) {
             primaryColor = school.optString("theme_color", "#356AE6"),
             secondaryColor = school.optString("secondary_color", "#172B4D"),
             accentColor = school.optString("accent_color", "#3978C5"),
-            logoUrl = school.optString("logo_url").takeIf { it.isNotBlank() }
+            logoUrl = school.optString("logo_url").takeIf { it.isNotBlank() }?.let { resolveLogoUrl(base, it) }
         )
         sessionStore.save(base, identity.csrfToken, identity.userId, identity.schoolId)
         sessionStore.saveIdentity(identity)
@@ -129,7 +129,7 @@ class MobileApi(context: Context) {
                 primaryColor = school.optString("theme_color", "#356AE6"),
                 secondaryColor = school.optString("secondary_color", "#172B4D"),
                 accentColor = school.optString("accent_color", "#3978C5"),
-                logoUrl = school.optString("logo_url").takeIf { it.isNotBlank() }
+                logoUrl = school.optString("logo_url").takeIf { it.isNotBlank() }?.let { resolveLogoUrl(base, it) }
             )
             sessionStore.saveIdentity(identity)
             identity
@@ -207,6 +207,10 @@ class MobileApi(context: Context) {
             cookieJar.clear()
         }
     }
+
+    private fun resolveLogoUrl(base: String, path: String): String =
+        if (path.startsWith("https://") || path.startsWith("http://")) path
+        else base.trimEnd('/') + "/" + path.trimStart('/')
 
     private fun execute(request: Request): JSONObject {
         client.newCall(request).execute().use { response ->
