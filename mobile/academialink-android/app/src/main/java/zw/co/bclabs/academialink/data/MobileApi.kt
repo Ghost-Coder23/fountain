@@ -9,7 +9,9 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-data class MobileModule(val key: String, val label: String)\n\nclass MobileApiException(val statusCode: Int, message: String) : IOException(message)
+data class MobileModule(val key: String, val label: String)
+
+class MobileApiException(val statusCode: Int, message: String) : IOException(message)
 
 data class MobileIdentity(
     val userId: String,
