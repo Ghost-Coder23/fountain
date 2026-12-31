@@ -176,10 +176,16 @@ class PreventiveMaintenanceScheduleTests(AssetMaintenanceIntegrityTests):
             next_due_date=timezone.localdate() - timedelta(days=1),
         )
         self.client.force_login(self.user)
+        # This test covers scheduled work-order generation, not the shared
+        # module-access middleware (covered by dedicated access-control tests).
         with patch("assets.views.get_default_school", return_value=self.school), patch(
             "assets.views.user_can_access_module", return_value=True
         ), patch(
             "assets.views.get_accessible_campuses", return_value=self.school.campuses.all()
+        ), patch(
+            "core.module_access_middleware.get_default_school", return_value=self.school
+        ), patch(
+            "core.module_access_middleware.user_can_access_module", return_value=True
         ):
             response = self.client.post(
                 reverse("assets:schedule_generate", kwargs={"pk": schedule.pk})
