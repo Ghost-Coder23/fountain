@@ -239,10 +239,11 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
 
     val schoolPrimary = schoolColor(identity.primaryColor, Blue)
     val schoolSecondary = schoolColor(identity.secondaryColor, Navy)
+    val schoolAccent = schoolColor(identity.accentColor, Blue)
     MaterialTheme(
         colorScheme = lightColorScheme(
             primary = schoolPrimary, onPrimary = Color.White, secondary = schoolSecondary,
-            background = Canvas, surface = Color.White, onSurface = Ink
+            tertiary = schoolAccent, background = Canvas, surface = Color.White, onSurface = Ink
         )
     ) {
     Scaffold(
@@ -313,7 +314,7 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
                                     colors = CardDefaults.cardColors(containerColor = Color.White)
                                 ) {
                                     Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                        Icon(tile.icon, contentDescription = null, tint = schoolPrimary)
+                                        Icon(tile.icon, contentDescription = null, tint = schoolAccent)
                                         Text(tile.name, fontWeight = FontWeight.SemiBold, color = Ink)
                                     }
                                 }
@@ -493,7 +494,7 @@ private fun ModuleDataScreen(moduleKey: String, title: String, modifier: Modifie
                     if (array.length() > 0) {
                         Text(
                             snapshot.recordType.replace('_', ' ').replaceFirstChar { it.uppercase() },
-                            color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 15.sp
+                            color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp
                         )
                         Spacer(Modifier.height(6.dp))
                     }
