@@ -384,6 +384,7 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
             gesturesEnabled = true,
             drawerContent = {
                 ModalDrawerSheet(
+                    modifier = Modifier.width(264.dp),
                     drawerContainerColor = schoolSecondary,
                     drawerContentColor = Color.White,
                     drawerShape = RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp)
