@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from schools.models import School, SchoolUser
 from assets.models import Asset, MaintenanceWorkOrder, MaintenanceSchedule
+from core.models import ModuleDefinition, SchoolModule
 
 
 class AssetMaintenanceIntegrityTests(TestCase):
@@ -14,6 +15,14 @@ class AssetMaintenanceIntegrityTests(TestCase):
         self.school = School.objects.create(
             name="Asset Test School", subdomain="asset-test-school",
             email="assets@example.test", status="active",
+        )
+        assets_module = ModuleDefinition.objects.get(key="assets-maintenance")
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=assets_module,
+            defaults={
+                "is_installed": True, "is_enabled": True,
+                "entitlement_status": "not_required", "allowed_roles": [],
+            },
         )
         self.campus = self.school.campuses.get(is_default=True)
         self.other_school = School.objects.create(
@@ -198,6 +207,14 @@ class AssetMaintenanceWorkflowTests(TestCase):
         self.school = School.objects.create(
             name="Asset Workflow School", subdomain="asset-workflow-school",
             email="asset-workflow@example.test", status="active",
+        )
+        assets_module = ModuleDefinition.objects.get(key="assets-maintenance")
+        SchoolModule.objects.update_or_create(
+            school=self.school, module=assets_module,
+            defaults={
+                "is_installed": True, "is_enabled": True,
+                "entitlement_status": "not_required", "allowed_roles": [],
+            },
         )
         self.campus = self.school.campuses.get(is_default=True)
         self.user = get_user_model().objects.create_user(
