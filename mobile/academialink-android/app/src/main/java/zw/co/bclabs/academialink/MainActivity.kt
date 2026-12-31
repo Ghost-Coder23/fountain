@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import zw.co.bclabs.academialink.data.MobileApi
 import zw.co.bclabs.academialink.data.MobileIdentity
+import zw.co.bclabs.academialink.sync.MobileSyncScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -114,6 +115,7 @@ private fun AcademiaLinkRoot() {
                                             identity = withContext(Dispatchers.IO) {
                                                 api.signIn(server, username, password)
                                             }
+                                            MobileSyncScheduler.schedule(context)
                                             password = ""
                                         } catch (error: Exception) {
                                             message = error.message ?: "Unable to sign in. Check your connection and try again."
