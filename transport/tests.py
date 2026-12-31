@@ -559,6 +559,9 @@ class TripProgressTrackingTests(TransportViewWorkflowTests):
         super().setUp()
         from core.services import install_module, activate_module
         from unittest.mock import patch
+        # Transport depends on Students; satisfy the production module lifecycle.
+        install_module(school=self.school, module_key="students")
+        activate_module(school=self.school, module_key="students")
         install_module(school=self.school, module_key="transport")
         activate_module(school=self.school, module_key="transport")
         self.default_school_patch = patch("transport.views.get_default_school", return_value=self.school)
