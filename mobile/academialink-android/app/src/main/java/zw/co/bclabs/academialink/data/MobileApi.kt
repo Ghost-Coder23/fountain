@@ -81,7 +81,19 @@ class MobileApi(context: Context) {
         return identity
     }
 
-    fun activeDriverTrips(): List<JSONObject> {\n        val base = sessionStore.serverUrl()\n        if (base.isBlank()) throw IOException("No school server is saved for this account.")\n        val response = execute(Request.Builder().url("$base/api/mobile/driver/active-trips/").get().build())\n        val trips = response.optJSONArray("trips") ?: return emptyList()\n        return buildList { for (index in 0 until trips.length()) trips.optJSONObject(index)?.let(::add) }\n    }\n\n    fun fetchInitialSync(): JSONObject {
+    fun activeDriverTrips(): List<JSONObject> {
+        val base = sessionStore.serverUrl()
+        if (base.isBlank()) throw IOException("No school server is saved for this account.")
+        val response = execute(Request.Builder().url("$base/api/mobile/driver/active-trips/").get().build())
+        val trips = response.optJSONArray("trips") ?: return emptyList()
+        return buildList {
+            for (index in 0 until trips.length()) {
+                trips.optJSONObject(index)?.let { add(it) }
+            }
+        }
+    }
+
+    fun fetchInitialSync(): JSONObject {
         val base = sessionStore.serverUrl()
         if (base.isBlank()) throw IOException("No school server is saved for this account.")
         return execute(Request.Builder().url("$base/api/initial-sync/").get().build())
