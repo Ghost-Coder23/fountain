@@ -15,23 +15,24 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import java.time.Instant
+import zw.co.bclabs.academialink.data.EncryptedCookieJar
+import zw.co.bclabs.academialink.data.SessionStore
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
- * Background location publisher used by the authorised Driver workspace.
- *
- * The backend remains responsible for validating the tracker token, school,
- * vehicle and active trip. The UI must only start this service after the
- * server has confirmed the driver's active assignment.
+ * Publishes GPS only for a trip returned by the authenticated driver's
+ * assigned-trip endpoint. Django checks the signed-in driver against the run
+ * on every ping; no reusable vehicle-device token is embedded in the app.
  */
 class DriverLocationService : Service() {
     companion object {
-        const val EXTRA_SERVER = "server"
-        const val EXTRA_TRACKER_TOKEN = "tracker_token"
+        const val EXTRA_RUN_ID = "run_id"
         private const val CHANNEL_ID = "academialink_trip_tracking"
         private const val NOTIFICATION_ID = 4102
     }
@@ -40,7 +41,16 @@ class DriverLocationService : Service() {
     private val locationClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
     private var locationCallback: LocationCallback? = null
     private var server = ""
-    private var trackerToken = ""
+    private var runId = ""
+    private var csrfToken = ""
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+    private val http by lazy {
+        OkHttpClient.Builder()
+            .cookieJar(EncryptedCookieJar(this))
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .build()
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -50,9 +60,11 @@ class DriverLocationService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        server = intent?.getStringExtra(EXTRA_SERVER).orEmpty().trimEnd('/')
-        trackerToken = intent?.getStringExtra(EXTRA_TRACKER_TOKEN).orEmpty()
-        if (server.isBlank() || trackerToken.isBlank() || !server.startsWith("https://")) {
+        val session = SessionStore(this)
+        server = session.serverUrl()
+        runId = intent?.getStringExtra(EXTRA_RUN_ID).orEmpty().ifBlank { session.activeTripRunId() }
+        csrfToken = session.csrfToken()
+        if (!server.startsWith("https://") || runId.isBlank() || csrfToken.isBlank()) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -64,7 +76,7 @@ class DriverLocationService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
         startLocationUpdates()
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun startLocationUpdates() {
@@ -87,35 +99,28 @@ class DriverLocationService : Service() {
     }
 
     private fun publishLocation(location: android.location.Location) {
-        var connection: HttpURLConnection? = null
+        val payload = JSONObject()
+            .put("latitude", location.latitude)
+            .put("longitude", location.longitude)
+            .put("accuracy_metres", location.accuracy.toDouble())
+            .put("speed_kph", if (location.hasSpeed()) location.speed * 3.6 else JSONObject.NULL)
+            .put("heading_degrees", if (location.hasBearing()) location.bearing.toDouble() else JSONObject.NULL)
+            .put("recorded_at", java.time.Instant.ofEpochMilli(location.time).toString())
+        val request = Request.Builder()
+            .url("$server/transport/runs/$runId/location/update/")
+            .header("X-CSRFToken", csrfToken)
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
         try {
-            connection = (URL("$server/transport/api/gps/location/").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 10_000
-                readTimeout = 10_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("X-Transport-Device-Token", trackerToken)
-                setRequestProperty("X-Transport-Source", "driver_phone")
-            }
-            val payload = JSONObject()
-                .put("latitude", location.latitude)
-                .put("longitude", location.longitude)
-                .put("accuracy_metres", location.accuracy.toDouble())
-                .put("speed_kph", if (location.hasSpeed()) location.speed * 3.6 else JSONObject.NULL)
-                .put("heading_degrees", if (location.hasBearing()) location.bearing.toDouble() else JSONObject.NULL)
-                .put("recorded_at", Instant.ofEpochMilli(location.time).toString())
-            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
-            val response = connection.responseCode
-            if (response !in 200..299) {
-                // Do not present a rejected ping as delivered. A later fix retries.
-                connection.errorStream?.close()
+            http.newCall(request).execute().use { response ->
+                if (response.code == 401 || response.code == 403 || response.code == 404) {
+                    // Session expired, driver permission revoked, or trip ended.
+                    stopSelf()
+                }
             }
         } catch (_: Exception) {
-            // Network buffering/outbox is a follow-up phase; the dashboard will
-            // correctly mark the last accepted server ping delayed or offline.
-        } finally {
-            connection?.disconnect()
+            // Network retry/buffering is handled in the next offline-sync phase.
+            // Do not report the ping as live until Django acknowledges it.
         }
     }
 
