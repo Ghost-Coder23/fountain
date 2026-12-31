@@ -59,6 +59,10 @@ class MobileApi(context: Context) {
         val loginResponse = execute(
             Request.Builder()
                 .url("$base/api/mobile/session/")
+                // Native HTTP clients do not send a browser Referer automatically.
+                // Django requires Origin or Referer for HTTPS CSRF validation.
+                // This same-origin Origin keeps the normal CSRF protection enabled.
+                .header("Origin", base)
                 .header("X-CSRFToken", csrf)
                 .post(payload)
                 .build()
