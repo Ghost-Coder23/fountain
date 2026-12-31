@@ -32,5 +32,7 @@ class SessionStore(context: Context) {
         prefs.edit().putString("active_trip_run_id", runId).apply()
     }
 
+    fun clearActiveTrip() { prefs.edit().remove("active_trip_run_id").apply() }
+
     fun clear() { prefs.edit().clear().apply() }
 }
