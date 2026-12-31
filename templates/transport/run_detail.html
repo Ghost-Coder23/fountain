@@ -23,7 +23,8 @@
    if(!marker){marker=L.marker(point).addTo(map);map.setView(point,15);}else{marker.setLatLng(point);}
    const age=Math.max(0,Math.round((Date.now()-new Date(data.latest.recorded_at).getTime())/1000));
    marker.bindPopup(data.vehicle+" · "+data.latest.source);
-   const label=data.state==="live"?"LIVE":data.state==="delayed"?"DELAYED":"OFFLINE";\n   status.textContent=label+" · "+age+" seconds since update · Active source: "+data.latest.source+(data.latest.speed_kph===null?"":" · "+data.latest.speed_kph+" km/h")+(data.selected_source==="vehicle_device"?" · Primary tracker":" · Android backup");
+   const label=data.state==="live"?"LIVE":data.state==="delayed"?"DELAYED":"OFFLINE";
+   status.textContent=label+" · "+age+" seconds since update · Active source: "+data.latest.source+(data.latest.speed_kph===null?"":" · "+data.latest.speed_kph+" km/h")+(data.selected_source==="vehicle_device"?" · Primary tracker":" · Android backup");
   }catch(error){status.textContent="Unable to refresh vehicle location. Check your connection and access permissions.";}
  }
  refresh();setInterval(refresh,15000);
