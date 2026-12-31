@@ -164,6 +164,40 @@ class ModuleAccessMiddleware:
         if module_key == "reports" and self._is_linked_report_card(request, school, route_name, view_kwargs):
             return None
 
+        # Narrow transport exceptions for assigned drivers and linked parents.
+        if "transport" in (getattr(route_match, "app_names", []) or []) and route_name in {
+            "driver_tracking", "driver_location_update", "parent_tracking", "parent_run_location_feed",
+        }:
+            from core.models import SchoolModule
+            installation = SchoolModule.objects.select_related("module").filter(
+                school=school, module__key="transport", is_installed=True, is_enabled=True,
+            ).first() if school else None
+            if not installation or not installation.has_valid_entitlement:
+                raise PermissionDenied("The school's Transport application is not active.")
+            if route_name in {"driver_tracking", "driver_location_update"}:
+                from transport.models import TransportDriver, TransportRun
+                if route_name == "driver_tracking":
+                    allowed = TransportDriver.objects.filter(
+                        user=request.user, school=school, is_active=True,
+                    ).exists()
+                else:
+                    run = TransportRun.objects.filter(
+                        pk=view_kwargs.get("pk"), school=school, status="in_progress",
+                        route__driver__user=request.user, route__driver__is_active=True,
+                    ).exists()
+                    allowed = bool(run)
+                if not allowed:
+                    raise PermissionDenied("This driver account is not assigned to the requested trip.")
+                return None
+            from schools.models import SchoolUser
+            from core.services import portal_is_enabled_for_role
+            parent_membership = SchoolUser.objects.filter(
+                user=request.user, school=school, role="parent", is_active=True,
+            ).first()
+            if not parent_membership or not portal_is_enabled_for_role(school=school, role="parent"):
+                raise PermissionDenied("Parent portal access is not enabled.")
+            return None
+
         # Resolve the parent first so an unlinked learner identifier is hidden
         # even when the parent has no other linked children (and therefore no
         # general access to the module).
