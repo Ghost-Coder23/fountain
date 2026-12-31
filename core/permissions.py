@@ -63,6 +63,8 @@ def default_role_permissions(role):
         grant("examinations", "read", "create", "edit"); grant("communication", "read", "create")
         grant("notifications", "read"); grant("timetable", "read"); grant("reports", "read")
         grant("lms", "read", "create", "edit", "approve")
+        # Staff may raise maintenance requests; asset administration remains restricted.
+        grant("assets-maintenance", "read", "create")
     elif role == "senior":
         for module in ("students", "academics", "attendance", "examinations", "reports", "communication"): grant(module, "read", "create", "edit", "export")
         grant("examinations", "approve"); grant("notifications", "read")
