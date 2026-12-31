@@ -105,16 +105,17 @@ def mobile_session_login(request):
     if user is None or not user.is_active:
         return JsonResponse({"error": "The username or password is incorrect."}, status=401)
 
+    ensure_core_modules(school)
     identity = _mobile_identity(user, school)
     if identity is None:
         return JsonResponse({"error": "This account is not an active member of this school."}, status=403)
 
-    ensure_core_modules(school)
     login(request, user)
     identity["csrf_token"] = get_token(request)
     return JsonResponse(identity)
 
 
+@csrf_protect
 @require_POST
 def mobile_session_logout(request):
     """End the server-side Django session for this Android client."""
