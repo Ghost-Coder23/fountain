@@ -7,9 +7,13 @@ from datetime import date
 from decimal import Decimal
 from calendar import monthrange
 import uuid
+from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 import json
+import hashlib
+from decimal import InvalidOperation
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST, require_http_methods
 from core.utils import get_default_school
@@ -740,3 +744,99 @@ def fee_invoices_generate(request):
         f"skipped {skipped_count} duplicate allocation(s).",
     )
     return redirect("transport:fee_schedules")
+
+
+
+def _location_payload(request):
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    try:
+        from decimal import Decimal
+        latitude = Decimal(str(payload.get("latitude")))
+        longitude = Decimal(str(payload.get("longitude")))
+        accuracy = Decimal(str(payload["accuracy_metres"])) if payload.get("accuracy_metres") not in (None, "") else None
+        speed = Decimal(str(payload["speed_kph"])) if payload.get("speed_kph") not in (None, "") else None
+        heading = Decimal(str(payload["heading_degrees"])) if payload.get("heading_degrees") not in (None, "") else None
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    recorded_at = payload.get("recorded_at")
+    parsed_at = None
+    if recorded_at:
+        from django.utils.dateparse import parse_datetime
+        parsed_at = parse_datetime(recorded_at)
+    return {"latitude": latitude, "longitude": longitude, "accuracy_metres": accuracy,
+            "speed_kph": speed, "heading_degrees": heading, "recorded_at": parsed_at or timezone.now()}
+
+
+@login_required
+@require_POST
+def driver_location_update(request, pk):
+    school = get_default_school()
+    if not school:
+        raise PermissionDenied("No school is selected.")
+    from .models import TransportLocationPing
+    run = get_object_or_404(TransportRun.objects.select_related("route__driver", "route__vehicle"),
+                            pk=pk, school=school, status="in_progress")
+    driver = run.route.driver
+    if not driver or driver.user_id != request.user.pk or not driver.is_active:
+        raise PermissionDenied("This trip is not assigned to your driver account.")
+    payload = _location_payload(request)
+    if not payload:
+        return JsonResponse({"error": "Provide valid GPS coordinates."}, status=400)
+    ping = TransportLocationPing(school=run.school, campus=run.campus, run=run,
+                                 vehicle=run.route.vehicle, source="driver_phone", **payload)
+    try:
+        ping.save()
+    except ValidationError as exc:
+        return JsonResponse({"error": " ".join(exc.messages)}, status=400)
+    return JsonResponse({"ok": True, "received_at": ping.received_at.isoformat()})
+
+
+@csrf_exempt
+@require_POST
+def vehicle_device_location_update(request):
+    from .models import TransportTrackingDevice, TransportLocationPing
+    raw_token = request.headers.get("X-Transport-Device-Token", "").strip()
+    if not raw_token:
+        return JsonResponse({"error": "Device token required."}, status=401)
+    digest = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    device = TransportTrackingDevice.objects.select_related("vehicle").filter(
+        token_digest=digest, is_active=True, vehicle__status="available").first()
+    if not device:
+        return JsonResponse({"error": "Invalid or inactive tracking device."}, status=401)
+    run = TransportRun.objects.filter(school=device.school, campus=device.campus,
+        route__vehicle=device.vehicle, status="in_progress").order_by("-started_at").first()
+    if not run:
+        return JsonResponse({"error": "No active trip is assigned to this vehicle."}, status=409)
+    payload = _location_payload(request)
+    if not payload:
+        return JsonResponse({"error": "Provide valid GPS coordinates."}, status=400)
+    ping = TransportLocationPing(school=device.school, campus=device.campus, run=run,
+        vehicle=device.vehicle, device=device, source="vehicle_device", **payload)
+    try:
+        ping.save()
+    except ValidationError as exc:
+        return JsonResponse({"error": " ".join(exc.messages)}, status=400)
+    device.last_seen_at = ping.received_at
+    device.save(update_fields=["last_seen_at"])
+    return JsonResponse({"ok": True, "received_at": ping.received_at.isoformat()})
+
+
+@login_required
+def run_location_feed(request, pk):
+    school = _school(request, "read")
+    campuses = _campuses(request, school)
+    run = get_object_or_404(TransportRun.objects.select_related("route__vehicle"),
+                             pk=pk, school=school, campus__in=campuses)
+    latest = run.location_pings.order_by("-recorded_at").first()
+    return JsonResponse({"run_id": run.pk, "status": run.status,
+        "vehicle": run.route.vehicle.registration_number if run.route.vehicle_id else None,
+        "latest": ({"latitude": float(latest.latitude), "longitude": float(latest.longitude),
+            "accuracy_metres": float(latest.accuracy_metres) if latest.accuracy_metres is not None else None,
+            "speed_kph": float(latest.speed_kph) if latest.speed_kph is not None else None,
+            "recorded_at": latest.recorded_at.isoformat(), "source": latest.get_source_display()}
+            if latest else None)})
