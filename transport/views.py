@@ -113,6 +113,7 @@ def driver_add(request):
     school = _school(request, "create")
     campuses = _campuses(request, school)
     form = DriverForm(request.POST or None)
+    form.instance.school = school
     form.fields["campus"].queryset = campuses
     form.fields["user"].queryset = form.fields["user"].queryset.filter(pk__in=SchoolUser.objects.filter(school=school, is_active=True).values_list("user_id", flat=True))
     if request.method == "POST" and form.is_valid():
