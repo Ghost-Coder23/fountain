@@ -17,9 +17,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import zw.co.bclabs.academialink.data.MobileApi
+import zw.co.bclabs.academialink.data.MobileIdentity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Navy = Color(0xFF172B4D)
 private val Blue = Color(0xFF356AE6)
@@ -47,13 +53,20 @@ private fun AcademiaLinkTheme(content: @Composable () -> Unit) {
 
 @Composable
 private fun AcademiaLinkRoot() {
+    val context = LocalContext.current
+    val api = remember { MobileApi(context) }
+    val scope = rememberCoroutineScope()
     var server by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var connected by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("Connect to your school's AcademiaLink server to sign in.") }
+    var identity by remember { mutableStateOf<MobileIdentity?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("Sign in securely using your school's AcademiaLink account.") }
 
-    if (!connected) {
+    val signedIn = identity
+    if (signedIn != null) {
+        MobileWorkspace(signedIn)
+    } else {
         Surface(Modifier.fillMaxSize(), color = Canvas) {
             Column(
                 Modifier.fillMaxSize().padding(horizontal = 24.dp),
@@ -71,56 +84,100 @@ private fun AcademiaLinkRoot() {
                             value = server, onValueChange = { server = it },
                             modifier = Modifier.fillMaxWidth(), singleLine = true,
                             label = { Text("School server address") },
-                            placeholder = { Text("https://school.academialink.co.zw") }
+                            placeholder = { Text("https://school.academialink.co.zw") },
+                            enabled = !loading
                         )
                         OutlinedTextField(
-                            value = email, onValueChange = { email = it },
+                            value = username, onValueChange = { username = it },
                             modifier = Modifier.fillMaxWidth(), singleLine = true,
-                            label = { Text("Email or username") }
+                            label = { Text("Email or username") },
+                            enabled = !loading
                         )
                         OutlinedTextField(
                             value = password, onValueChange = { password = it },
                             modifier = Modifier.fillMaxWidth(), singleLine = true,
-                            label = { Text("Password") }
+                            label = { Text("Password") },
+                            enabled = !loading
                         )
-                        Text(message, color = Muted, fontSize = 12.sp)
+                        Text(message, color = if (message.startsWith("Unable") || message.startsWith("Use")) MaterialTheme.colorScheme.error else Muted, fontSize = 12.sp)
                         Button(
                             onClick = {
-                                message = if (!server.trim().startsWith("https://") && !server.trim().startsWith("http://"))
-                                    "Enter the HTTPS address provided by your school. Local LAN addresses can be enabled by the school administrator."
-                                else if (email.isBlank() || password.isBlank())
-                                    "Enter your username and password."
-                                else
-                                    "Mobile sign-in API is being connected to the AcademiaLink backend. No credentials have been sent."
+                                if (!server.trim().startsWith("https://")) {
+                                    message = "Use the secure HTTPS address provided by your school."
+                                } else if (username.isBlank() || password.isBlank()) {
+                                    message = "Enter your username and password."
+                                } else {
+                                    scope.launch {
+                                        loading = true
+                                        message = "Connecting securely to your school..."
+                                        try {
+                                            identity = withContext(Dispatchers.IO) {
+                                                api.signIn(server, username, password)
+                                            }
+                                            password = ""
+                                        } catch (error: Exception) {
+                                            message = error.message ?: "Unable to sign in. Check your connection and try again."
+                                        } finally {
+                                            loading = false
+                                        }
+                                    }
+                                }
                             },
+                            enabled = !loading,
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                             shape = RoundedCornerShape(14.dp)
-                        ) { Text("Continue") }
-                        Text("Your school controls your access and permissions.", color = Muted, fontSize = 12.sp)
+                        ) {
+                            if (loading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else Text("Sign in")
+                        }
+                        Text("Access is controlled by your school's roles, campus assignments and installed apps.", color = Muted, fontSize = 12.sp)
                     }
                 }
             }
         }
-    } else {
-        MobileWorkspace()
     }
 }
 
-private data class MobileModule(val name: String, val subtitle: String, val icon: ImageVector)
+private data class AppTile(val key: String, val name: String, val icon: ImageVector)
+
+private fun iconFor(key: String): ImageVector = when (key) {
+    "students", "portals" -> Icons.Default.Groups
+    "academics", "timetable" -> Icons.Default.CalendarMonth
+    "attendance" -> Icons.Default.HowToReg
+    "examinations", "reports" -> Icons.Default.Assessment
+    "fees", "basic-finance", "accounting" -> Icons.Default.ReceiptLong
+    "communication", "notifications" -> Icons.Default.Chat
+    "lms", "library" -> Icons.Default.MenuBook
+    "transport" -> Icons.Default.DirectionsBus
+    "hr-payroll", "hr" -> Icons.Default.Badge
+    "assets-maintenance", "inventory" -> Icons.Default.Inventory2
+    "hostel" -> Icons.Default.Hotel
+    "canteen" -> Icons.Default.Restaurant
+    "discipline" -> Icons.Default.Policy
+    "ai" -> Icons.Default.AutoAwesome
+    "audit" -> Icons.Default.FactCheck
+    "settings", "users" -> Icons.Default.Settings
+    else -> Icons.Default.Apps
+}
 
 @Composable
-private fun MobileWorkspace() {
-    var selected by remember { mutableStateOf("Home") }
-    val modules = listOf(
-        MobileModule("Timetable", "Classes and lessons", Icons.Default.CalendarMonth),
-        MobileModule("Attendance", "Your attendance workspace", Icons.Default.HowToReg),
-        MobileModule("Students", "Authorised learner records", Icons.Default.Groups),
-        MobileModule("Results", "Published academic results", Icons.Default.Assessment),
-        MobileModule("Fees", "Statements and balances", Icons.Default.ReceiptLong),
-        MobileModule("Communication", "School messages", Icons.Default.Chat),
-        MobileModule("Learning", "Courses and resources", Icons.Default.MenuBook),
-        MobileModule("Transport", "Routes and trip progress", Icons.Default.DirectionsBus)
-    )
+private fun MobileWorkspace(identity: MobileIdentity) {
+    val tiles = identity.modules.map {
+        AppTile(
+            key = it.key,
+            name = if (it.key == "transport" && identity.driverAccess) "Driver & Transport" else it.label,
+            icon = iconFor(it.key)
+        )
+    }.toMutableList()
+    if (identity.driverAccess && tiles.none { it.key == "transport" }) {
+        tiles.add(AppTile("transport", "Driver Tracking", Icons.Default.DirectionsBus))
+    }
+
     Scaffold(
         containerColor = Canvas,
         topBar = {
@@ -131,63 +188,47 @@ private fun MobileWorkspace() {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("AcademiaLink", color = Navy, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        Text("School workspace", color = Muted, fontSize = 12.sp)
+                        Text(identity.schoolName, color = Muted, fontSize = 12.sp)
                     }
                     Icon(Icons.Default.NotificationsNone, contentDescription = "Notifications", tint = Navy)
-                }
-            }
-        },
-        bottomBar = {
-            NavigationBar(containerColor = Color.White) {
-                listOf("Home", "My work", "Profile").forEach { item ->
-                    NavigationBarItem(
-                        selected = selected == item,
-                        onClick = { selected = item },
-                        icon = {
-                            Icon(
-                                when (item) {
-                                    "Home" -> Icons.Default.Home
-                                    "My work" -> Icons.Default.Apps
-                                    else -> Icons.Default.Person
-                                }, contentDescription = item
-                            )
-                        },
-                        label = { Text(item) }
-                    )
                 }
             }
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(20.dp)) {
-            Text("Good day", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            Text("Your authorised school tools in one place.", color = Muted)
+            Text("Hello, ${identity.displayName}", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text(identity.role.replace('_', ' ').replaceFirstChar { it.uppercase() }, color = Muted)
             Spacer(Modifier.height(20.dp))
             Card(colors = CardDefaults.cardColors(containerColor = Navy), shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text("Your AcademiaLink workspace", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                    Text("Your school workspace", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                     Spacer(Modifier.height(6.dp))
-                    Text("Modules and information will appear here based on your school role and permissions.", color = Color(0xFFD9E2F2), fontSize = 13.sp)
+                    Text(
+                        "Only apps enabled for your account are shown. Your school remains the source of truth.",
+                        color = Color(0xFFD9E2F2), fontSize = 13.sp
+                    )
                 }
             }
             Spacer(Modifier.height(20.dp))
             Text("Your apps", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
             Spacer(Modifier.height(12.dp))
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(modules) { module ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth().height(126.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White)
-                    ) {
-                        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                            Icon(module.icon, contentDescription = null, tint = Blue)
-                            Column {
-                                Text(module.name, fontWeight = FontWeight.SemiBold, color = Ink)
-                                Text(module.subtitle, color = Muted, fontSize = 10.sp, lineHeight = 13.sp)
+            if (tiles.isEmpty()) {
+                Text("No mobile apps are currently enabled for this account. Contact your school administrator.", color = Muted)
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(tiles) { tile ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth().height(126.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                        ) {
+                            Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                Icon(tile.icon, contentDescription = null, tint = Blue)
+                                Text(tile.name, fontWeight = FontWeight.SemiBold, color = Ink)
                             }
                         }
                     }
