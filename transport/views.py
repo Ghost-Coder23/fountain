@@ -764,6 +764,9 @@ def _location_payload(request):
         accuracy = Decimal(str(payload["accuracy_metres"])) if payload.get("accuracy_metres") not in (None, "") else None
         speed = Decimal(str(payload["speed_kph"])) if payload.get("speed_kph") not in (None, "") else None
         heading = Decimal(str(payload["heading_degrees"])) if payload.get("heading_degrees") not in (None, "") else None
+        numeric_values = [latitude, longitude] + [value for value in (accuracy, speed, heading) if value is not None]
+        if any(not value.is_finite() for value in numeric_values):
+            return None
     except (InvalidOperation, TypeError, ValueError):
         return None
     recorded_at = payload.get("recorded_at")
@@ -891,12 +894,16 @@ def _parent_transport_runs(request):
 
 @login_required
 def parent_tracking(request):
+    if request.method != "GET":
+        raise PermissionDenied("Parent trip tracking is read-only.")
     school, membership, runs = _parent_transport_runs(request)
     return render(request, "transport/parent_tracking.html", {"runs": runs})
 
 
 @login_required
 def parent_run_location_feed(request, pk):
+    if request.method != "GET":
+        raise PermissionDenied("Parent trip tracking is read-only.")
     school, membership, runs = _parent_transport_runs(request)
     run = get_object_or_404(runs, pk=pk)
     latest = run.location_pings.order_by("-recorded_at").first()
