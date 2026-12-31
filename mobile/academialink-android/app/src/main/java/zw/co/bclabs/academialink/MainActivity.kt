@@ -274,7 +274,7 @@ private fun MobileWorkspace(identity: MobileIdentity, api: MobileApi, onSignOut:
             selectedApp == "transport" && identity.driverAccess -> {
                 DriverWorkspace(api, Modifier.fillMaxSize().padding(padding))
             }
-            selectedApp == "attendance" && identity.role == "teacher" -> {
+            selectedApp == "attendance" && identity.role == "teacher" && !identity.isOffline -> {
                 AttendanceCaptureScreen(api, Modifier.fillMaxSize().padding(padding))
             }
             selectedApp != null -> {
