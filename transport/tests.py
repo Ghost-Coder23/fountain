@@ -490,6 +490,9 @@ class TransportScreenWorkflowTests(TransportIntegrityTests):
         super().setUp()
         from core.services import activate_module, ensure_core_modules, install_module
         ensure_core_modules(self.school)
+        # Transport depends on Students for learner allocations and parent links.
+        # Test the real module lifecycle in dependency order rather than bypassing it.
+        activate_module(school=self.school, module_key="students")
         install_module(school=self.school, module_key="transport")
         activate_module(school=self.school, module_key="transport")
         self.admin = get_user_model().objects.create_user(username="transport-screen-admin")
