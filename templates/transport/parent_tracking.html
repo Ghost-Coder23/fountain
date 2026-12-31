@@ -1,6 +1,7 @@
 {% extends "base_academialink.html" %}
 {% block title %}School transport tracking · AcademiaLink{% endblock %}
 {% block content %}
+{% if runs %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>{% endif %}
 <div class="container-fluid py-4">
   <div class="mb-4"><p class="text-uppercase small text-primary fw-semibold mb-1">Parent portal</p><h1 class="h3 mb-1">School transport tracking</h1><p class="text-muted mb-0">Live locations are shown only for active trips carrying your linked children.</p></div>
   {% for run in runs %}
@@ -31,5 +32,4 @@
     <div class="alert alert-info">There are no active school transport trips carrying your linked children at the moment.</div>
   {% endfor %}
 </div>
-{% if runs %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>{% endif %}
 {% endblock %}
