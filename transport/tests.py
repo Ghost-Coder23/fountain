@@ -649,9 +649,11 @@ class TripProgressTrackingTests(TransportViewWorkflowTests):
         )
         from unittest.mock import patch
         from core.services import install_module, activate_module
+        install_module(school=self.school, module_key="transport")
+        activate_module(school=self.school, module_key="transport")
         install_module(school=self.school, module_key="portals")
         activate_module(school=self.school, module_key="portals")
-        with patch("core.services.portal_is_enabled_for_role", return_value=True):
+        with patch("transport.views.get_default_school", return_value=self.school), patch("core.services.portal_is_enabled_for_role", return_value=True):
             self.client.force_login(self.parent_user)
             response = self.client.get(reverse("transport:parent_run_location_feed", kwargs={"pk": other_run.pk}))
         self.assertEqual(response.status_code, 404)
